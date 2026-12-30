@@ -1,6 +1,7 @@
 import { assert, test } from 'orca/testing'
 import type { Failure, InputEvent, Result } from '../../protocol.ts'
 import { fakeClock, settle } from '../testing/fake-clock.ts'
+import { fakeSpace } from '../testing/fake-space.ts'
 import { click, key, move, press, scroll } from '../testing/input.ts'
 import { createInputQueue } from './input-queue.ts'
 import { done, fail } from './result.ts'
@@ -43,6 +44,20 @@ function rig() {
       await settle()
     }
   }
+}
+
+/** A queue sending to a Space behind a link whose answers take `latency` ms. */
+function linked(latency: number) {
+  const clock = fakeClock(1000)
+  const space = fakeSpace(clock, { latency })
+  const reports: Failure[] = []
+  const queue = createInputQueue({
+    send: space.send,
+    now: clock.now,
+    setTimer: clock.setTimer,
+    onError: (failure) => reports.push(failure)
+  })
+  return { clock, space, reports, queue, push: (...events: InputEvent[]) => events.forEach(queue.push) }
 }
 
 const kinds = (events: InputEvent[]) => events.map((e) => (e.kind === 'key' ? `${e.code}${e.down ? '+' : '-'}` : e.kind))
@@ -569,3 +584,68 @@ test('drain rejects after 2 s', async () => {
   await r.clock.advance(1)
   assert.equal(outcome, 'rejected')
 })
+
+test('a key let go while its release is on the way is released again', async () => {
+  const w = linked(50)
+  w.push(key('ShiftLeft', true), press(true))
+  await w.clock.advance(300)
+  w.space.drop(80)
+  w.push(key('KeyA', true))
+  await w.clock.advance(60) // that failed, and the releases are on their way, unanswered
+  w.push(key('KeyA', false), press(false), key('ShiftLeft', false))
+  await w.clock.advance(60_000)
+  assert.deepEqual([...w.space.down], [])
+})
+
+test('moving the mouse in an outage neither restarts the tries nor reports again', async () => {
+  const w = linked(30)
+  w.push(key('ShiftLeft', true))
+  await w.clock.advance(300)
+  w.space.drop(10_000)
+  for (let i = 0; i < 400; i++) {
+    w.push(move((i % 100) / 100))
+    await w.clock.advance(25)
+  }
+  assert.equal(w.reports.length, 1)
+})
+
+test('the first send that gets through pays what is still owed, however many tries were spent', async () => {
+  const w = linked(20)
+  w.push(key('ShiftLeft', true))
+  await w.clock.advance(300)
+  w.space.drop(7000)
+  w.push(key('ShiftLeft', false))
+  await w.clock.advance(8000)
+  assert.deepEqual([...w.space.down], ['ShiftLeft'], 'the release and all five tries failed')
+  w.push(move(0.2))
+  await w.clock.advance(500)
+  assert.deepEqual([...w.space.down], [])
+})
+
+test('what is owed goes out before a new press, so an old Control cannot make W into Ctrl+W', async () => {
+  // While the next try waits, and after the last one has failed.
+  for (const [outage, wait] of [[60, 350], [7000, 8000]] as const) {
+    const w = linked(20)
+    w.push(key('ControlLeft', true))
+    await w.clock.advance(300)
+    w.space.drop(outage)
+    w.push(key('ControlLeft', false))
+    await w.clock.advance(wait)
+    w.push(key('KeyW', true))
+    await w.clock.advance(5000)
+    assert.deepEqual(w.space.arrived, ['ControlLeft+', 'ControlLeft-', 'KeyW+'], `after ${outage} ms`)
+  }
+})
+
+test('releaseAll stops the next try, so what is owed goes out once', async () => {
+  const w = linked(150)
+  w.push(key('ShiftLeft', true))
+  await w.clock.advance(500)
+  w.space.drop(200)
+  w.push(key('ShiftLeft', false))
+  await w.clock.advance(1250) // the next try is 50 ms away
+  w.queue.releaseAll()
+  await w.clock.advance(3000)
+  assert.deepEqual(w.space.arrived, ['ShiftLeft+', 'ShiftLeft-'])
+})
+
