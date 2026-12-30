@@ -59,6 +59,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     onStarted: () => noRoom.made('form'),
     onAsk: wish.ask,
     onLeft: () => noRoom.made('form'),
+    onClosed: () => setup.focus(),
     onRefused: (error) => noRoom.offer({ kind: 'form' }, error, { form: newComputer.element }),
     say: news.say
   })

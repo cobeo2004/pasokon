@@ -225,3 +225,12 @@ both('New computer: while the answer is out, Create reads Creating… and sends 
   await reads(page, '.pk-heading', 'Slow')
   await until('one create', async () => (await asked(page)).length === 1)
 })
+
+both('New computer: Cancel while pasokon is not ready leaves the focus on Setup’s heading', ROOM, async (page) => {
+  await openForm(page)
+  await page.act(act({ do: 'health', like: 'not-ready' }))
+  await page.waitFor(`document.querySelector('.pk-setup').hidden === false`)
+  await page.act({ key: 'Escape' })
+  assert.equal(await shown(page, '.pk-form'), false)
+  assert.equal(await page.evaluate(`document.activeElement === document.querySelector('${HEADING}')`), true)
+})

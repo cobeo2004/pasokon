@@ -145,5 +145,12 @@ export function createSetup(
     if (had && !shown) onGone?.()
   }
 
-  return { element, update }
+  return {
+    element,
+    update,
+    /** Puts the focus on its heading. */
+    focus(): void {
+      heading.focus()
+    }
+  }
 }

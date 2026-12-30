@@ -171,3 +171,14 @@ test('Close in the No room list gives the focus to the open logs when no compute
   press(page.button('Close', page.part('pk-room')))
   assert.ok(page.part('pk-logs').contains(fake.document.activeElement))
 })
+
+for (const how of ['Cancel', 'Escape']) {
+  test(`${how} in the New computer form while pasokon is not ready sends the focus to Setup`, async () => {
+    const page = await panelPage(fake.document, snapshot(1, { spaces: [space('web')] }))
+    press(page.button('New computer'))
+    await page.next({ health: { ...blocked, checks: [] } })
+    if (how === 'Cancel') press(page.button('Cancel', page.part('pk-new')))
+    else page.field('pk-new-name').dispatch('keydown', { key: 'Escape' })
+    assert.ok(fake.document.activeElement === withClass(page.part('pk-setup'), 'pk-part-heading')[0])
+  })
+}
