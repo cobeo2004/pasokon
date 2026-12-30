@@ -44,6 +44,11 @@ pub(crate) fn write(dir: &Path, info: &DaemonInfo<'_>) -> Result<(), CoreError> 
     result
 }
 
+/// Deletes `daemon.json`, ignoring a missing file.
+pub(crate) fn remove(dir: &Path) {
+    let _ = std::fs::remove_file(dir.join(FILE_NAME));
+}
+
 /// Deletes `daemon.json` only when it still holds the given process id.
 pub(crate) fn remove_if_pid(dir: &Path, pid: u32) {
     let path = dir.join(FILE_NAME);

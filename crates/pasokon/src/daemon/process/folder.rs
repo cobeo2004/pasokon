@@ -6,23 +6,41 @@ use pasokon_core::{CoreError, ErrorCode};
 
 /// Resolves the data folder from the flag or the default under `$HOME`.
 pub fn resolve_data_dir(given: Option<PathBuf>) -> Result<PathBuf, CoreError> {
-    match given {
+    let absolute = match given {
         Some(path) => {
             if path.is_absolute() {
-                Ok(path)
+                path
             } else {
                 let cwd = std::env::current_dir().map_err(|_| folder_error())?;
-                Ok(cwd.join(path))
+                cwd.join(path)
             }
         }
         None => {
             let home = user_home()?;
-            Ok(home
-                .join("Library")
+            home.join("Library")
                 .join("Application Support")
-                .join("pasokon"))
+                .join("pasokon")
+        }
+    };
+    rebuild(absolute)
+}
+
+fn rebuild(path: PathBuf) -> Result<PathBuf, CoreError> {
+    use std::path::Component;
+    let mut rebuilt = PathBuf::new();
+    for component in path.components() {
+        match component {
+            Component::ParentDir => return Err(folder_error()),
+            Component::CurDir => {}
+            Component::RootDir | Component::Prefix(_) | Component::Normal(_) => {
+                rebuilt.push(component.as_os_str());
+            }
         }
     }
+    if !rebuilt.is_absolute() {
+        return Err(folder_error());
+    }
+    Ok(rebuilt)
 }
 
 /// Returns the person's home folder from the environment.
