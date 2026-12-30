@@ -13,25 +13,37 @@ use super::errors::{from_cua, from_docker, is_not_found};
 use super::list;
 use super::owned::{self, FullId};
 
-const WAIT_READY_SECS: u64 = 120;
+pub(crate) const WAIT_READY_SECS: u64 = 120;
 const STOP_LIMIT_SECS: i32 = 10;
 
+/// Returns the time left before `deadline`, or zero once it has passed.
+fn time_left(deadline: tokio::time::Instant, now: tokio::time::Instant) -> Duration {
+    deadline.saturating_duration_since(now)
+}
+
 pub(crate) async fn start(cua: &Cua, home_tag: &str, id: SpaceId) -> Result<(), CoreError> {
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(WAIT_READY_SECS);
     let docker = engine::connect().await?;
     locate(&docker, home_tag, id).await?;
     // Cua leaves a running Space as it is, but learns its current port.
     let name = id.container_name();
     let spaces = cua.spaces();
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(WAIT_READY_SECS);
     loop {
         spaces
             .start(name.clone())
             .await
             .map_err(|error| from_cua(&error))?;
         match try_open_client(cua, id).await {
-            Ok(client) => return wait_ready(&client).await,
-            Err(error) if transient(&error) && tokio::time::Instant::now() < deadline => {
-                tokio::time::sleep(Duration::from_millis(250)).await;
+            Ok(client) => {
+                let left = time_left(deadline, tokio::time::Instant::now());
+                return wait_ready(&client, left).await;
+            }
+            Err(error) if transient(&error) => {
+                let left = time_left(deadline, tokio::time::Instant::now());
+                if left.is_zero() {
+                    return Err(not_ready());
+                }
+                tokio::time::sleep(Duration::from_millis(250).min(left)).await;
             }
             Err(error) => return Err(from_cua(&error)),
         }
@@ -162,17 +174,22 @@ fn transient(error: &CuaError) -> bool {
     )
 }
 
-pub(crate) async fn wait_ready(client: &SpacesdClient) -> Result<(), CoreError> {
+pub(crate) async fn wait_ready(client: &SpacesdClient, left: Duration) -> Result<(), CoreError> {
+    if left.is_zero() {
+        return Err(not_ready());
+    }
     client
-        .wait_desktop_ready(Duration::from_secs(WAIT_READY_SECS))
+        .wait_desktop_ready(left)
         .await
         .map(|_| ())
-        .map_err(|_| {
-            CoreError::new(
-                ErrorCode::BackendFailed,
-                "The desktop did not become ready.",
-            )
-        })
+        .map_err(|_| not_ready())
+}
+
+fn not_ready() -> CoreError {
+    CoreError::new(
+        ErrorCode::BackendFailed,
+        "The desktop did not become ready.",
+    )
 }
 
 async fn locate(
@@ -205,4 +222,27 @@ fn space_not_found() -> CoreError {
 
 fn space_not_running() -> CoreError {
     CoreError::new(ErrorCode::SpaceNotRunning, "The space is not running.")
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::time_left;
+
+    #[test]
+    fn time_left_counts_down_to_zero_and_never_goes_negative() {
+        let now = tokio::time::Instant::now();
+        let deadline = now + Duration::from_secs(5);
+        assert_eq!(time_left(deadline, now), Duration::from_secs(5));
+        assert_eq!(
+            time_left(deadline, now + Duration::from_secs(2)),
+            Duration::from_secs(3)
+        );
+        assert_eq!(time_left(deadline, deadline), Duration::ZERO);
+        assert_eq!(
+            time_left(deadline, deadline + Duration::from_secs(1)),
+            Duration::ZERO
+        );
+    }
 }
