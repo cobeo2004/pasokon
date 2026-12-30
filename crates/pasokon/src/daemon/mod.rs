@@ -1,8 +1,12 @@
-//! The pasokon hub: saved state, Space operations, control and agent calls.
+//! The pasokon hub: saved state, Space operations, control, HTTP server and process.
 
+mod auth;
 mod clock;
 mod gate;
 mod hub;
+pub mod log;
+pub mod process;
+pub mod server;
 mod store;
 mod timers;
 
@@ -12,5 +16,6 @@ pub use hub::{
     BindingView, Hub, HubSnapshot, LeaseView, Operation, OperationHandle, SpaceStatus, SpaceView,
     TakeOutcome, TakeoverState,
 };
+pub use server::RunningServer;
 pub use store::{Loaded, Store};
 pub use timers::run_timers;

@@ -1,0 +1,170 @@
+//! Request bodies and small response shapes for the local HTTP API.
+
+use pasokon_core::Limits;
+use serde::{Deserialize, Deserializer, Serialize};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct WorkspaceInput {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CreateSpaceBody {
+    pub name: String,
+    #[serde(deserialize_with = "de_nullable")]
+    pub workspace: Option<WorkspaceInput>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum RunOp {
+    Start,
+    Resume,
+    Restart,
+    Suspend,
+    Stop,
+    Reset,
+    Delete,
+    Keep,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RunBody {
+    pub op: RunOp,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct EmptyBody {}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct HandBackBody {
+    pub epoch: u64,
+    pub note: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct OrphanRunBody {
+    pub op: String,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SyncBody {
+    pub workspaces: Vec<WorkspaceInput>,
+    pub complete: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RemovedBody {
+    pub id: String,
+}
+
+/// Optional limit fields; a field left out keeps its default.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct SettingsInput {
+    #[serde(default, deserialize_with = "de_value")]
+    max_running: Option<u32>,
+    #[serde(default, deserialize_with = "de_value")]
+    memory_mb: Option<u64>,
+    #[serde(default, deserialize_with = "de_value")]
+    idle_suspend_minutes: Option<u32>,
+    #[serde(default, deserialize_with = "de_value")]
+    takeover_timeout_seconds: Option<u32>,
+    #[serde(default, deserialize_with = "de_value")]
+    human_wait_seconds: Option<u32>,
+    #[serde(default, deserialize_with = "de_value")]
+    max_file_bytes: Option<u64>,
+}
+
+impl SettingsInput {
+    pub(crate) fn to_limits(&self) -> Limits {
+        let mut limits = Limits::default();
+        if let Some(value) = self.max_running {
+            limits.max_running = value;
+        }
+        if let Some(value) = self.memory_mb {
+            limits.memory_mb = value;
+        }
+        if let Some(value) = self.idle_suspend_minutes {
+            limits.idle_suspend_minutes = value;
+        }
+        if let Some(value) = self.takeover_timeout_seconds {
+            limits.takeover_timeout_s = value;
+        }
+        if let Some(value) = self.human_wait_seconds {
+            limits.human_wait_s = value;
+        }
+        if let Some(value) = self.max_file_bytes {
+            limits.max_file_bytes = value;
+        }
+        limits
+    }
+}
+
+fn de_value<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    T::deserialize(deserializer).map(Some)
+}
+
+fn de_nullable<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Option::<T>::deserialize(deserializer)
+}
+
+#[derive(Serialize)]
+pub(crate) struct Empty {}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SpaceIdValue {
+    pub space_id: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SpaceIdMaybe {
+    pub space_id: Option<String>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct SyncResponse {
+    pub removed: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TakeResponse {
+    pub lease: crate::daemon::server::wire::lease::LeaseWire,
+    pub saved: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start_error: Option<StartError>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct StartError {
+    pub code: &'static str,
+    pub message: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct LeaseResponse {
+    pub lease: crate::daemon::server::wire::lease::LeaseWire,
+}

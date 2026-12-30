@@ -10,7 +10,7 @@ use crate::backend::{CreateProgress, SpaceBackend, SpaceRuntime, live_spaces};
 use crate::daemon::clock::Clock;
 use crate::daemon::store::Store;
 
-use super::types::{Operation, OperationHandle, save_failed};
+use super::types::{Operation, OperationHandle, daemon_not_running_error, save_failed};
 
 /// How the start gate should treat a Space's listed entry before reserving.
 #[derive(Clone, Copy)]
@@ -62,6 +62,7 @@ pub(crate) struct Inner {
     pub(crate) last_refresh_at: Option<u64>,
     pub(crate) refresh_running: bool,
     pub(crate) listed_once: bool,
+    pub(crate) closing: bool,
 }
 
 /// The daemon's hub of saved Spaces, backend state and running calls.
@@ -212,6 +213,7 @@ impl Hub {
     pub fn set_limits(&self, limits: Limits) -> Result<(), CoreError> {
         limits.validate()?;
         let mut inner = self.lock();
+        ensure_open(&inner)?;
         inner.limits = limits;
         drop(inner);
         self.bump();
@@ -230,6 +232,14 @@ impl Hub {
                 return *receiver.borrow();
             }
         }
+    }
+}
+
+pub(crate) fn ensure_open(inner: &Inner) -> Result<(), CoreError> {
+    if inner.closing {
+        Err(daemon_not_running_error())
+    } else {
+        Ok(())
     }
 }
 

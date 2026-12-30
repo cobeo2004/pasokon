@@ -113,6 +113,9 @@ impl Hub {
         if matched {
             self.bump();
             self.refresh().await;
+            if let Err(error) = &result {
+                crate::daemon::log::operation_failed(error.code);
+            }
         }
         let _ = sender.send(result);
     }

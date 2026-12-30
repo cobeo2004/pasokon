@@ -2951,6 +2951,7 @@ name = "pasokon"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "axum",
  "bollard",
  "cua-sdk",
  "cua-spacesd-client",
@@ -2959,6 +2960,9 @@ dependencies = [
  "getrandom 0.4.4",
  "pasokon",
  "pasokon-core",
+ "serde",
+ "serde_json",
+ "subtle",
  "tempfile",
  "tokio",
  "tokio-util",

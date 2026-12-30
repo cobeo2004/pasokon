@@ -12,6 +12,9 @@ use crate::daemon::store::Store;
 
 use super::state::{Hub, Inner};
 
+/// How long opening waits for the first list; it goes on in the background.
+const FIRST_LIST: std::time::Duration = std::time::Duration::from_secs(5);
+
 impl Hub {
     /// Loads saved state, reconciles it with the backend and returns the hub.
     pub async fn open(
@@ -49,11 +52,31 @@ impl Hub {
                 last_refresh_at: None,
                 refresh_running: false,
                 listed_once: false,
+                closing: false,
             }),
             start_gate: TokioMutex::new(StartGate::new()),
             changes,
         });
-        hub.refresh().await;
+        hub.lock().refresh_running = true;
+        let runner = Arc::clone(&hub);
+        let watcher = Arc::clone(&hub);
+        let first = tokio::spawn(async move {
+            if tokio::spawn(async move { runner.refresh().await })
+                .await
+                .is_err()
+            {
+                watcher.lock().refresh_running = false;
+            }
+        });
+        // A Docker that accepts and never answers must not hold up the start.
+        if tokio::time::timeout(FIRST_LIST, first).await.is_err() {
+            let mut inner = hub.lock();
+            if inner.refresh_running {
+                inner.backend_error = Some("Docker is not answering.".to_string());
+            }
+            drop(inner);
+            hub.bump();
+        }
         Ok(hub)
     }
 

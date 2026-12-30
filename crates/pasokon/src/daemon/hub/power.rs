@@ -6,7 +6,7 @@ use std::time::Duration;
 use pasokon_core::{CoreError, Limits, Power, SpaceId, should_pause};
 use tokio::sync::oneshot;
 
-use super::state::{Hub, OpEnd, touch_op_version};
+use super::state::{Hub, OpEnd, ensure_open, touch_op_version};
 use super::types::{
     Operation, OperationHandle, space_busy_error, space_not_found_error, space_not_running_error,
 };
@@ -45,6 +45,7 @@ impl Hub {
         paused: Option<bool>,
     ) -> BeginResult {
         let mut inner = self.lock();
+        ensure_open(&inner)?;
         if !inner.state.spaces.contains_key(&id) {
             return Err(space_not_found_error());
         }
@@ -93,6 +94,9 @@ impl Hub {
 
     pub(crate) fn mark_idle_pauses(&self, now: u64) -> Vec<(SpaceId, u64)> {
         let mut inner = self.lock();
+        if inner.closing {
+            return Vec::new();
+        }
         let limits: Limits = inner.limits;
         let ids: Vec<SpaceId> = inner.state.spaces.keys().copied().collect();
         let mut marked = Vec::new();

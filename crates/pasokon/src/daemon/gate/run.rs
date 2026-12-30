@@ -9,8 +9,8 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::daemon::hub::{
-    Hub, Operation, human_in_control_error, person_paused_error, space_busy_error,
-    space_not_found_error, space_not_running_error,
+    Hub, Operation, daemon_not_running_error, human_in_control_error, person_paused_error,
+    space_busy_error, space_not_found_error, space_not_running_error,
 };
 
 use super::running::{
@@ -50,6 +50,9 @@ impl Hub {
             let _ = *receiver.borrow_and_update();
             let action = {
                 let mut inner = self.lock();
+                if inner.closing {
+                    return Err(daemon_not_running_error());
+                }
                 let now = self.now();
                 let instant = tokio::time::Instant::now();
                 let owner = match inner.state.spaces.get(&id) {

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use pasokon_core::{CoreError, ErrorCode, Guest, Lease, Power, SpaceId, SpaceRecord};
 use tokio::sync::oneshot;
 
-use super::state::{Hub, touch_op_version};
+use super::state::{Hub, ensure_open, touch_op_version};
 use super::types::{operation_panicked, space_busy_error, space_not_found_error};
 
 impl Hub {
@@ -13,6 +13,7 @@ impl Hub {
     pub fn attach(&self, runtime_id: &str, name: &str) -> Result<SpaceId, CoreError> {
         let now = self.now();
         let mut inner = self.lock();
+        ensure_open(&inner)?;
         let index = match inner
             .orphans
             .iter()
@@ -70,6 +71,9 @@ impl Hub {
                 Ok(result) => result,
                 Err(_) => Err(operation_panicked()),
             };
+            if let Err(error) = &result {
+                crate::daemon::log::operation_failed(error.code);
+            }
             let succeeded = result.is_ok();
             {
                 let mut inner = hub.lock();
@@ -110,6 +114,9 @@ impl Hub {
                 Ok(result) => result,
                 Err(_) => Err(operation_panicked()),
             };
+            if let Err(error) = &result {
+                crate::daemon::log::operation_failed(error.code);
+            }
             let succeeded = result.is_ok();
             {
                 let mut inner = hub.lock();
@@ -136,6 +143,7 @@ impl Hub {
 
     fn begin_orphan_op(&self, runtime_id: &str) -> Result<SpaceId, CoreError> {
         let mut inner = self.lock();
+        ensure_open(&inner)?;
         let id = {
             let orphan = match inner
                 .orphans

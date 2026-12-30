@@ -7,7 +7,7 @@ use tokio::sync::oneshot;
 
 use crate::backend::{CreateProgress, CreateRequest, ProgressSink};
 
-use super::state::{GateEntry, Hub, touch_op_version};
+use super::state::{GateEntry, Hub, ensure_open, touch_op_version};
 use super::types::{
     Operation, OperationHandle, cancelled_create_error, operation_panicked, save_failed,
 };
@@ -37,6 +37,7 @@ impl Hub {
         let (verdict_sender, verdict_receiver) = oneshot::channel();
         let serial = {
             let mut inner = self.lock();
+            ensure_open(&inner)?;
             inner.state.add(record)?;
             let op = self.new_op(&mut inner, Operation::Create);
             let serial = op.serial;
@@ -94,6 +95,7 @@ impl Hub {
             Err(error) => {
                 self.remove_provisional(id);
                 self.refresh().await;
+                crate::daemon::log::operation_failed(error.code);
                 let _ = verdict.send(Err(error.clone()));
                 let _ = sender.send(Err(error));
                 return;
@@ -133,6 +135,9 @@ impl Hub {
             } else {
                 save_failed()
             };
+            if !cancelled_now {
+                crate::daemon::log::operation_failed(error.code);
+            }
             let _ = verdict.send(Err(error.clone()));
             let _ = sender.send(Err(error));
             return;
@@ -188,6 +193,9 @@ impl Hub {
         if let Some(result) = normal_result {
             self.bump();
             self.refresh().await;
+            if let Err(error) = &result {
+                crate::daemon::log::operation_failed(error.code);
+            }
             let _ = sender.send(result);
             return;
         }

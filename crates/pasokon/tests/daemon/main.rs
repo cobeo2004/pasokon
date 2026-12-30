@@ -1,10 +1,12 @@
 mod busy_limit;
 mod cancel;
 mod cancel_cleanup;
+mod close_waiters;
 mod control;
 mod create;
 mod delete;
 mod failures;
+mod first_list;
 mod gate;
 mod halfmade;
 mod idle;
