@@ -94,3 +94,12 @@ test('the form’s own refusal takes the focus from a field of the form, not fro
     assert.equal(fake.document.activeElement, inside ? r.heading() : field)
   }
 })
+
+test('a withdrawn Stop question gives the focus back to its button', () => {
+  const r = setUp()
+  r.refuseStart(short)
+  press(buttons(r.element, 'Stop…')[0]!)
+  r.store.lost = true
+  r.made.update()
+  assert.equal(fake.document.activeElement, buttons(r.element, 'Stop…')[0])
+})

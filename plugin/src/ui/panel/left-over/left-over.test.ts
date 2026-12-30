@@ -17,7 +17,12 @@ function setUp(orphans = [old, scratch]) {
   const host = fakeSurface(fake.document, snapshot(1, { orphans }))
   const attached: string[] = []
   const said: string[] = []
-  const made = createLeftOver(host.surface, { onAttach: () => (id) => void attached.push(id), say: (text) => void said.push(text) })
+  let gone = 0
+  const made = createLeftOver(host.surface, {
+    onAttach: () => (id) => void attached.push(id),
+    onGone: () => void gone++,
+    say: (text) => void said.push(text)
+  })
   const element = made.element as unknown as FakeElement
   fake.document.body.append(element)
   made.update()
@@ -27,6 +32,7 @@ function setUp(orphans = [old, scratch]) {
     element,
     attached,
     said,
+    gone: () => gone,
     row,
     button: (label: string, orphanLabel = 'pasokon-old') => buttons(row(orphanLabel), label)[0]!,
     question() {
@@ -149,4 +155,49 @@ test('without contact every button is off and does nothing', () => {
     press(button)
   }
   assert.deepEqual([r.calls.length, r.question()], [0, null])
+})
+
+test('a question that has been withdrawn sends nothing, whatever is pressed', () => {
+  const gone = setUp()
+  press(gone.button('Delete…'))
+  const first = gone.question()!.yes
+  gone.next([scratch])
+  press(first)
+  const lost = setUp()
+  press(lost.button('Delete…'))
+  const second = lost.question()!.yes
+  lost.lose()
+  press(second)
+  assert.deepEqual([gone.calls, lost.calls], [[], []])
+})
+
+test('Re-attach withdraws the question about deleting the same one', () => {
+  const r = setUp()
+  press(r.button('Delete…'))
+  const { yes } = r.question()!
+  press(r.button('Re-attach'))
+  assert.equal(r.question(), null)
+  press(yes)
+  assert.deepEqual(r.calls, [['orphan.run', { runtimeId: 'r1', op: 'reattach' }]])
+})
+
+test('a withdrawn question gives the focus back to its button', () => {
+  const r = setUp()
+  press(r.button('Delete…'))
+  r.lose()
+  assert.equal(fake.document.activeElement, r.button('Delete…'))
+})
+
+test('it tells who listens when the last one goes while it has the focus, and not otherwise', () => {
+  const focused = setUp([old])
+  focused.button('Delete…').focus()
+  focused.next([])
+  focused.next([])
+  assert.equal(focused.gone(), 1)
+  const elsewhere = setUp([old])
+  const other = fake.document.createElement('button')
+  fake.document.body.append(other)
+  other.focus()
+  elsewhere.next([])
+  assert.equal(elsewhere.gone(), 0)
 })

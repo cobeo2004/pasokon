@@ -19,6 +19,7 @@ export function createSetup(
     say,
     model = setupModel,
     fallback,
+    onGone,
     class: name = 'pk-part pk-setup'
   }: {
     say: (text: string) => void
@@ -26,6 +27,8 @@ export function createSetup(
     model?: (input: SetupInput) => SetupModel | null
     /** Takes the focus of a button that has gone, where there is no heading to take it. */
     fallback?: HTMLElement
+    /** It had the focus, and it has gone. */
+    onGone?: () => void
     class?: string
   }
 ) {
@@ -117,6 +120,7 @@ export function createSetup(
 
   function update(): void {
     const shown = model(input())
+    const had = !element.hidden && element.contains(surface.document.activeElement)
     keepingFocus(element, fallback ?? heading, () => {
       element.hidden = !shown
       if (!shown) return forget()
@@ -136,6 +140,7 @@ export function createSetup(
       againRefused.hidden = !shown.recheck.refused
       setText(againRefused, shown.recheck.refused ?? '')
     })
+    if (had && !shown) onGone?.()
   }
 
   return { element, update }

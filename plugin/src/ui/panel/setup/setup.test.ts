@@ -32,7 +32,8 @@ const blocked = (rev: number, checks = [docker, image], state: Snapshot['health'
 function setUp(first = blocked(1)) {
   const host = fakeSurface(fake.document, first)
   const said: string[] = []
-  const setup = createSetup(host.surface, { say: (text) => void said.push(text) })
+  let gone = 0
+  const setup = createSetup(host.surface, { say: (text) => void said.push(text), onGone: () => void gone++ })
   const element = setup.element as unknown as FakeElement
   fake.document.body.append(element)
   setup.update()
@@ -40,6 +41,7 @@ function setUp(first = blocked(1)) {
     ...host,
     said,
     element,
+    gone: () => gone,
     button: (label: string) => buttons(element, label)[0]!,
     next(rev: number, checks?: HealthCheck[], state?: Snapshot['health']['state']) {
       host.store.snapshot = blocked(rev, checks, state)
@@ -175,4 +177,18 @@ test('once health is ok nothing is kept for next time', async () => {
   assert.equal(seen(setup.element), false)
   setup.next(3)
   assert.deepEqual(read(setup.element, 'pk-refused'), [])
+})
+
+test('it tells who listens when it goes while it has the focus, and not otherwise', () => {
+  const focused = setUp()
+  focused.button('Check again').focus()
+  focused.next(2, [], 'ok')
+  focused.next(3, [], 'ok')
+  assert.equal(focused.gone(), 1)
+  const elsewhere = setUp()
+  const other = fake.document.createElement('button')
+  fake.document.body.append(other)
+  other.focus()
+  elsewhere.next(2, [], 'ok')
+  assert.equal(elsewhere.gone(), 0)
 })

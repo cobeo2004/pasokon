@@ -44,6 +44,8 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     say: news.say,
     onClosed: () => (surface.space ? shown.focus() : computers.focus())
   })
+  /** Logs stand where the computers do while they are open. */
+  const toList = () => (logs.showing ? logs.focus() : computers.focus())
   /** Some of what a computer is asked can be refused for room. */
   const onRefused: Refused = (spaceId, op, error) => isRoomOp(op) && noRoom.offer({ kind: 'run', spaceId, op }, error)
   const startOne = createStartOne(surface, {
@@ -60,12 +62,8 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     onRefused: (error) => noRoom.offer({ kind: 'form' }, error, { form: newComputer.element }),
     say: news.say
   })
-  const setup = createSetup(surface, { say: news.say })
-  const fixes = createFixes(surface, {
-    say: news.say,
-    // Logs stand where the computers do while they are open.
-    onGone: () => (logs.showing ? logs.focus() : computers.focus())
-  })
+  const setup = createSetup(surface, { say: news.say, onGone: () => (surface.space ? shown.focus() : toList()) })
+  const fixes = createFixes(surface, { say: news.say, onGone: toList })
   const logs = createLogs(surface, { say: news.say, onToggle: () => render(), onClosed: () => computers.focus() })
   const shown = createShownSpace(surface, { under: startOne.element, onRefused, onLogs: logs.open })
   const needsYou = createNeedsYou((spaceId) => {
@@ -75,7 +73,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
   })
   const computers = createComputers(show)
   const removed = createRemovedQuestions(surface, { rowOf: computers.rowOf, say: news.say })
-  const leftOver = createLeftOver(surface, { onAttach: wish.ask, say: news.say })
+  const leftOver = createLeftOver(surface, { onAttach: wish.ask, onGone: toList, say: news.say })
 
   function render(): void {
     // Showing the computer that was waited for draws everything again.

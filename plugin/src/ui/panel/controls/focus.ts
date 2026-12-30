@@ -26,6 +26,9 @@ export function keepingFocus(part: HTMLElement, fallback: HTMLElement, change: (
   const inside = part.contains(had)
   change()
   if (!inside || !had) return
+  // The change itself may have moved it, as a question does that gives it back to its button.
+  const now = document.activeElement as HTMLElement | null
+  if (now !== had && part.contains(now) && onShow(now!)) return
   const next = had.isConnected && onShow(had) ? had : onShow(fallback) ? fallback : null
   if (next && document.activeElement !== next) next.focus({ preventScroll: true })
 }

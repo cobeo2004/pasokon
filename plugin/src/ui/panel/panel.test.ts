@@ -1,6 +1,5 @@
-// How the panel joins its parts, on the whole panel: a computer the person picks while another is
-// being made stays on show, and a late answer to the No room list's Start app is only heard once the
-// list has been closed or replaced.
+// How the panel joins its parts, on the whole panel: what stays on show and what is only heard when
+// an answer is late, and where the focus goes when a part closes or leaves.
 
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import type { Orphan, Space } from '../../protocol.ts'
@@ -129,4 +128,26 @@ test('Cancel in the New computer form closes the No room list its refusal opened
   assert.equal(roomIsHidden(page), false)
   press(page.button('Cancel', page.part('pk-new')))
   assert.equal(roomIsHidden(page), true)
+})
+
+const blocked = { state: 'blocked', checks: [] } as const
+
+for (const [where, status, part] of [
+  ['the shown computer', { kind: 'running' }, 'pk-shown'],
+  ['the list, with none shown', { kind: 'stopped' }, 'pk-computers']
+] as const) {
+  test(`Setup finishing while it has the focus sends it to ${where}`, async () => {
+    const spaces = [space('web', { status })]
+    const page = await panelPage(fake.document, snapshot(1, { spaces, health: { ...blocked, checks: [] } }))
+    page.button('Check again').focus()
+    await page.next({ health: { state: 'ok', checks: [] } })
+    assert.ok(page.part(part).contains(fake.document.activeElement))
+  })
+}
+
+test('the last left-over going while it has the focus sends it to the computers', async () => {
+  const page = await panelPage(fake.document, snapshot(1, { spaces: [space('web')], orphans: [orphan] }))
+  press(page.button('Delete…', page.part('pk-left')))
+  await page.next({ orphans: [] })
+  assert.ok(page.part('pk-computers').contains(fake.document.activeElement))
 })

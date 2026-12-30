@@ -64,7 +64,7 @@ async function newComputer({ surface, wish, answer }: Panel) {
 }
 
 async function reattach({ surface, wish, answer }: Panel) {
-  const list = place(createLeftOver(surface, { onAttach: wish.ask, say: () => {} }))
+  const list = place(createLeftOver(surface, { onAttach: wish.ask, onGone: () => {}, say: () => {} }))
   press(buttons(list, 'Re-attach')[0]!)
   await answer(done({ spaceId: 'new' }))
 }

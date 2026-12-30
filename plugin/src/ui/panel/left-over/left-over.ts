@@ -13,10 +13,13 @@ export function createLeftOver(
   surface: Surface,
   {
     onAttach,
+    onGone,
     say
   }: {
     /** Called as re-attach is sent; what it answers is told the computer that came. */
     onAttach: () => (spaceId: string) => void
+    /** It had the focus, and the last one has gone. */
+    onGone: () => void
     say: (text: string) => void
   }
 ) {
@@ -82,6 +85,7 @@ export function createLeftOver(
   function update(): void {
     const { snapshot, lost } = surface.store
     const model = leftOverModel({ snapshot, lost, pending, refused, locale: surface.locale })
+    const had = element.contains(surface.document.activeElement)
     keepingFocus(element, heading, () => {
       // Nothing can be asked about what has gone or can no longer be done, or without contact.
       const about = model.find((next) => next.id === asking?.id)
@@ -98,6 +102,7 @@ export function createLeftOver(
       const listed = new Set(model.map((next) => next.id))
       for (const id of rows.keys()) if (!listed.has(id)) rows.delete(id)
     })
+    if (had && element.hidden) onGone()
   }
 
   return { element, update }
