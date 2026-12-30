@@ -75,6 +75,37 @@ check('a long name is cut with … and is whole in its title', { scenario: 'six-
   assert.deepEqual(await wide(page), [0, []])
 })
 
+/** The blank left after a cut name: its box less the longest start of it that fits there with its …. */
+const blank = (page) =>
+  page.evaluate(`(() => {
+    const name = document.querySelector('.pk-needs-name')
+    const probe = name.cloneNode()
+    probe.style.cssText = 'position:absolute;visibility:hidden;width:auto;overflow:visible'
+    name.parentElement.append(probe)
+    const room = name.getBoundingClientRect().width
+    let fits = 0
+    for (let length = 1; length < name.textContent.length; length++) {
+      probe.textContent = name.textContent.slice(0, length) + '…'
+      const width = probe.getBoundingClientRect().width
+      if (width <= room + 0.05) fits = width
+    }
+    probe.remove()
+    return room - fits
+  })()`)
+
+for (const width of [280, 340, 480]) {
+  check(`at ${width} px "needs you" follows a cut name, and the room left over is before Show`, { scenario: 'six-computers', width }, async (page) => {
+    await page.waitFor(LIVE)
+    await sleep(200)
+    const left = await blank(page)
+    assert.ok(left < 1.5, `${left.toFixed(1)} px of blank after the …`)
+    const [name, rest, button] = await page.evaluate(`['.pk-needs-name', '.pk-needs-rest', '.pk-needs button']
+      .map((selector) => document.querySelector(selector).getBoundingClientRect().toJSON())`)
+    assert.ok(Math.abs(rest.left - name.right) < 0.5)
+    assert.ok(button.left - rest.right >= 8 - 0.5)
+  })
+}
+
 /** The lowest WCAG contrast among the pieces of text on show, and whose it is. */
 const faintest = (page) =>
   page.evaluate(`(() => {
