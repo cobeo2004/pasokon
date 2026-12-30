@@ -1,7 +1,7 @@
 ---
 summary: UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
 paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/shown-space.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css
-updated: ebdccd6
+updated: d911d98
 ---
 
 # UI architecture
@@ -47,7 +47,9 @@ flowchart TD
    each part renders itself.
 
 Video frames skip all of this: they go from the bridge to the viewer client and the player
-(`plugin/src/ui/view/surface/surface.ts:179`).
+(`plugin/src/ui/view/surface/surface.ts:179`). A viewer's first frame past the gate is the
+exception: it turns the state `live`, so `bind` runs and the parts redraw
+(`plugin/src/ui/view/surface/surface.ts:139`).
 
 ## One press, back to the worker
 
@@ -73,11 +75,12 @@ The worker posts whole Snapshots because a post can be dropped
 (`plugin/src/protocol.ts:7`). Every heartbeat answers the current `rev`, and a higher one makes
 the UI refetch (`plugin/src/ui/core/state/store.ts:141`).
 
-The worker's `rev` starts from its clock, so it goes backwards only when that clock was set
-back. A heartbeat that was sent after the stored Snapshot arrived, and answers a lower `rev`,
-forces a refetch whose answer becomes the new baseline
-(`plugin/src/ui/core/state/store.ts:142`, commit 369195c). Without that, every later Snapshot
-would be ignored as old.
+The UI counts on the worker's `rev` starting from its clock, so that it goes backwards only when
+that clock was set back. A heartbeat that was sent after the stored Snapshot arrived, and answers
+a lower `rev`, forces a refetch (`plugin/src/ui/core/state/store.ts:142`, commit 369195c). Its
+answer becomes the new baseline, or a newer Snapshot posted meanwhile does
+(`plugin/src/ui/core/state/store.ts:103`). Without that, later Snapshots would be ignored as old
+until the `rev` caught up.
 
 ## Lost, not ready and rate limited
 
@@ -120,9 +123,13 @@ A page links `base.css`, `screen/screen.css`, `lease/lease.css`, `elements/menu.
 | Task | Open |
 |---|---|
 | Add a request | `protocol.ts` (agree it first), its time limit in `view/surface/bridge.ts`, the stand-in in `test-fixture/worker/`, the fake in `ui/testing/fake-host.ts` |
-| Add a status or operation | `protocol.ts`, `view/words.ts`, `view/space/status-words.ts`, `view/screen/screen-model.ts`, `panel/no-room/no-room-model.ts`, a scenario |
+| Add a status or operation | `protocol.ts`, `view/words.ts`, `view/space/status-words.ts`, `view/screen/screen-model.ts`, `view/space/more-model.ts`, `panel/no-room/no-room-model.ts`, the stand-in's `test-fixture/worker/spaces.ts`, a scenario |
 | Change words | `view/words.ts` for sentences both pages share, else the part's model file |
 | Add a sidebar part | `panel/panel.ts`, plus its stylesheet link in `test-fixture/pages/panel.html` |
 | Add a tab button | `tab/tab.ts` and `tab/toolbar/` |
 | Change input timing | `core/pacing.ts`, `core/input/input-queue.ts`, `core/input/held.ts` |
 | Change the picture | `core/viewer/viewer-client.ts`, `view/screen/player.ts`, the profiles in `protocol.ts` |
+
+The type check names no file for a new `space.run` operation, so the list in that row is all there
+is to go by. A new status or busy `op` does fail it in `view/words.ts`, and a status in
+`view/space/status-words.ts` too.

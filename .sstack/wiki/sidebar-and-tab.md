@@ -1,7 +1,7 @@
 ---
 summary: Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
 paths: plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**
-updated: ebdccd6
+updated: d911d98
 ---
 
 # Sidebar and full tab
@@ -17,7 +17,7 @@ Both sit on one surface ([ui-architecture](ui-architecture.md)) and share the sc
 | Computer shown | Chosen by rules below | The one its file names (`plugin/src/ui/tab/tab.ts:23`) |
 | Picture, at most | 960 px, 12 fps | 1600 px, 15 fps (`plugin/src/protocol.ts:30`) |
 | Actions | Open Full Tab; More with Logs and Delete | Toolbar: Clipboard, Send keys, More without Logs or Delete (`plugin/src/ui/tab/tab.ts:27`) |
-| Not ready | Setup stands where the computer was | Says to open the sidebar |
+| Not ready | Setup stands where the computer was | Says "Checking…", or to open the sidebar once health is `blocked` (`plugin/src/ui/view/screen/screen-model.ts:71`) |
 
 `panel.ts` also connects the parts: a refusal in one opens the no-room list, a new computer
 asks to be shown, and the logs stand where the list of computers does. Its live regions sit
@@ -38,6 +38,8 @@ A computer just made or re-attached is shown when a Snapshot holds it, for up to
 - While the person controls the shown one, the new one is only announced
   (`plugin/src/ui/panel/shown-space/show-wish.ts:32`). By itself the sidebar never moves off a
   computer the person holds (PR #12).
+- Known limit (PR #15): a computer made while another is controlled, and ready after a newer one,
+  is not announced.
 
 ## No room
 
@@ -49,8 +51,10 @@ A start refused for `space_limit_reached` or `not_enough_memory`
   (`plugin/src/ui/panel/no-room/no-room-model.ts:98`).
 - Try again asks for what brings it up as it is now: Start, Resume or Restart. Reset erases,
   so it stays Reset and asks again (`plugin/src/ui/panel/no-room/no-room-model.ts:31`).
-- A refused New computer form says "press Create again": the token is gone from the form,
-  which never keeps it (`plugin/src/ui/panel/new-computer/new-computer.ts:95`).
+- A New computer form refused for room gets the note "Then press Create again.", Docker's too
+  (`plugin/src/ui/panel/no-room/no-room-model.ts:147`). A refused remote form also says "Enter the
+  token again." (`plugin/src/ui/panel/new-computer/new-computer.ts:113`): the token is gone from the
+  form, which never keeps it (`plugin/src/ui/panel/new-computer/new-computer.ts:95`).
 - The list closes itself when what was refused no longer needs room
   (`plugin/src/ui/panel/no-room/no-room-model.ts:69`).
 - A late failure never reopens a closed list. It only goes to the screen-reader live region
@@ -70,15 +74,19 @@ above if the person has it or an agent asks for them, so it can still be handed 
 (`plugin/src/ui/panel/shown-space/shown-space-model.ts:39`).
 
 Once ready, a check that still fails gets one closed row at the foot, "1 thing needs fixing".
-It never opens or closes by itself (`plugin/src/ui/panel/setup/fixes.ts:2`), so a usable
-sidebar does not rearrange under the person.
+It never opens by itself, so a usable sidebar does not rearrange under the person, and it goes
+once nothing is left to fix (`plugin/src/ui/panel/setup/fixes.ts:50`).
 
 A Snapshot never closes an open New computer form, ready or not
 (`plugin/src/ui/panel/new-computer/new-computer.ts:133`).
 
+Known limit (PR #15): a computer made while pasokon is not ready leaves the focus nowhere when
+the form closes.
+
 ## The `.pasokon` file
 
-The full tab is Orca's custom editor for `.pasokon`. An editor is opened on a file in a
+The full tab is Orca's custom editor for `.pasokon`. So far only the fixture registers it
+(`plugin/test-fixture/manifest.json:26`): there is no real manifest. An editor is opened on a file in a
 workspace, and Orca unloads its frame on a tab switch (Orca 1.4.327 plugin guide), so the
 file is what tells a rebuilt tab which computer it was. The worker that writes it is not
 built.
@@ -98,12 +106,8 @@ The lease strip and its note scroll while the strip's buttons stay in view
 (`plugin/src/ui/tab/tab.css:12`), and the picture keeps a minimum height
 (`plugin/src/ui/tab/tab.css:115`).
 
-Known limits (PR #15):
-
-- At 400x350 and smaller, a note reopened after a failed hand back is partly cut off; at
-  400x300 a long reason shows only its first line.
-- A computer made while another is controlled, and ready after a newer one, is not announced.
-- A computer made while pasokon is not ready leaves the focus nowhere when the form closes.
+Known limit (PR #15): at 400x350 and smaller, a note reopened after a failed hand back is partly
+cut off; at 400x300 a long reason shows only its first line.
 
 ## External viewer and clipboard
 

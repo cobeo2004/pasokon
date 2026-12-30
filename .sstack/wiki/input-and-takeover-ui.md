@@ -1,7 +1,7 @@
 ---
 summary: Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
 paths: plugin/src/ui/core/input/**, plugin/src/ui/core/pacing.ts, plugin/src/ui/core/pacing.test.ts, plugin/src/ui/view/lease/**, plugin/src/ui/view/surface/input.ts, plugin/src/ui/view/surface/control.ts, plugin/src/ui/view/screen/screen-input.ts
-updated: ebdccd6
+updated: d911d98
 ---
 
 # Input and takeover
@@ -18,18 +18,21 @@ Both pages share this. [ui-architecture](ui-architecture.md) shows the path of a
 | `human` | no | yes, with a note for the agent |
 
 The strip is hidden when an agent owns a computer that is not running
-(`plugin/src/ui/view/lease/lease-model.ts:35`). Input goes only while the person holds the
+(`plugin/src/ui/view/lease/lease-model.ts:35`). New input is taken only while the person holds the
 lease, the viewer is live, health is `ok`, contact is up, the computer runs and no hand back is
-under way (`plugin/src/ui/view/surface/input.ts:112`).
+under way (`plugin/src/ui/view/surface/input.ts:112`). A hand back refuses new input, but what was
+already queued is still sent, for up to 2 s, before `lease.handBack` is asked for
+(`plugin/src/ui/view/surface/control.ts:78`).
 
-- No lease change shows until the worker answers (`plugin/src/ui/view/surface/control.ts:56`).
-  `lease.take` answers once the backend holds the lease (`plugin/src/protocol.ts:222`), so the
-  UI never claims a person has control while an agent can still act.
+- The UI lays no lease change over the Snapshot until the worker answers
+  (`plugin/src/ui/view/surface/control.ts:56`). `lease.take` answers once the backend holds the lease
+  (`plugin/src/protocol.ts:222`), so the UI claims no control that has not been given.
 - The click that takes control is not sent to the computer
   (`plugin/src/ui/view/screen/screen-input.ts:70`, PR #5): it was made on a picture the person
   did not control yet. Enter on the canvas takes control the same way.
-- `stale_lease` is never shown: the next Snapshot says who has control
-  (`plugin/src/ui/view/surface/control.ts:42`).
+- The strip and the line about lost typing never show `stale_lease`: the next Snapshot says who
+  has control (`plugin/src/ui/view/surface/control.ts:42`). The Clipboard menu does show it, as
+  "Control of this computer has changed." (`plugin/src/ui/tab/menus/clipboard-model.ts:36`).
 
 ## The request budget
 
@@ -46,10 +49,10 @@ One `viewer.input` is in flight at a time and events gather behind it:
 - Never merged or reordered, and never dropped to save budget: button and key events.
 - A batch keeps at most 8 drag points (`plugin/src/ui/core/input/queued.ts:16`).
 
-After `rate_limited`, nothing is sent until the named wait ends, and neither pausing nor
-clearing the queue ends it (`plugin/src/ui/core/input/input-queue.ts:32`, PR #15). The
-refused batch goes again as it was, unless the queue was paused meanwhile; then it counts as
-lost.
+After `rate_limited`, no input is sent until the named wait ends, and neither pausing nor
+clearing the queue ends it (`plugin/src/ui/core/input/input-queue.ts:32`, PR #15). The refused
+batch goes again as it was. A queue paused meanwhile counts it as lost instead, and one cleared,
+as the lease or viewer moves on, drops it.
 
 ## Held keys and buttons
 
@@ -67,7 +70,8 @@ Keys from a Mac (`plugin/src/ui/core/input/keys.ts:33`):
 
 - On a guest that is not macOS, left Command is Control. Right Command alone stays Super.
 - macOS sends no keyup for a key pressed while Command is down, so such a press goes as a
-  whole tap (`plugin/src/ui/core/input/keys.ts:88`).
+  whole tap. Shift and the other modifiers pressed then are held
+  (`plugin/src/ui/core/input/keys.ts:88`).
 - Caps Lock gives a keydown going on and a keyup going off, so each is a tap
   (`plugin/src/ui/core/input/keys.ts:71`).
 - Control+Option alone, let go, leaves the picture for Orca's own keys
@@ -80,16 +84,22 @@ Chords that this computer or Orca would take come from the Send keys menu in the
 
 ## Lost typing
 
-A batch that fails is said, unless the lease moved or only releases still owed were at stake
-(`plugin/src/ui/core/input/input-queue.ts:132`). Input dropped while still waiting is said only
-if it held a key press, click or scroll: when contact is lost, when pasokon stops being ready,
-and when a hand back fails after dropping it (`plugin/src/ui/view/surface/control.ts:86`).
+A batch that fails is said, unless it answers `stale_lease`, the UI moved to another lease or
+viewer while it was away, or nothing was at stake but releases still owed and movement made while
+they waited (`plugin/src/ui/core/input/input-queue.ts:132`). One left behind by a pause is said
+only if it held a press or a scroll (`plugin/src/ui/core/input/input-queue.ts:114`).
+
+Input dropped while it still waits is said, if it held a key press, click or scroll, when contact
+is lost, when pasokon stops being ready, and when a hand back that dropped it fails for another
+reason than `stale_lease` (`plugin/src/ui/view/surface/control.ts:86`). A computer that stops, or a
+lease or viewer that moves on, drops it without a word.
 
 The message stays at least 3 s (`plugin/src/ui/view/surface/input.ts:12`, commit ce33123),
-since typing on would otherwise remove it unread. After that, only a later press or scroll
-that gets through removes it (any input, if only movement was lost). A batch that left before
-typing was dropped does not count (`plugin/src/ui/view/surface/input.ts:93`). A new lease
-removes the message at once.
+since typing on would otherwise remove it unread. It goes once a later press or scroll has got
+through (any input, if only movement was lost), but not before the 3 s are up: one that gets
+through within them counts, with no further press
+(`plugin/src/ui/view/surface/input.ts:99`). A batch that left before typing was dropped does not
+count (`plugin/src/ui/view/surface/input.ts:93`). A new lease removes the message at once.
 
 ## What must stay true
 
@@ -100,7 +110,7 @@ removes the message at once.
 - **While health is not `ok`, only releases go.** Anything but `ok` stops the person's input
   (`plugin/src/protocol.ts:143`), yet a key left down on the computer would outlive the fault,
   so what is held is still let go (`plugin/src/ui/view/surface/input.ts:161`, PR #9).
-- **Hand Back always works.** A person must not be stuck holding a computer the agents wait
+- **Hand Back stays usable.** A person must not be stuck holding a computer the agents wait
   for. It works while pasokon is not ready, and goes even when the queue will not drain in
   2 s (`plugin/src/ui/view/surface/control.ts:78`, PR #9). It is disabled only while contact
   is lost or a take or hand back is in flight (`plugin/src/ui/view/lease/lease-model.ts:39`).
@@ -109,7 +119,14 @@ removes the message at once.
   (`plugin/src/ui/view/elements/held-keys.ts:10`, PR #6, commit bb3c531 for Space). On the
   canvas and in the note, the Enter that brought the person there is ignored too
   (`plugin/src/ui/view/lease/lease-strip.ts:167`).
-- **Nothing takes the focus from someone typing.** Keys meant for one place would land in
-  another (PR #12). The lease strip scrolls a failure into view only when focus is already in
-  it (`plugin/src/ui/view/lease/lease-strip.ts:77`, PR #15). The sidebar's rules are in
+- **The aim is that nothing takes the focus from someone typing.** Keys meant for one place
+  would land in another (PR #12). The lease strip scrolls a failure into view only when focus is
+  already in it (`plugin/src/ui/view/lease/lease-strip.ts:77`, PR #15). Two gaps are known:
+  - Take Control moves the focus to the picture when its answer comes, though the person may be
+    typing in a field by then, so what they type next goes to the computer
+    (`plugin/src/ui/view/surface/control.ts:57`).
+  - A hand-back note that closes because the lease moved elsewhere sends the focus to Take
+    Control, which a typed space would press (`plugin/src/ui/view/lease/lease-strip.ts:125`).
+
+  The sidebar's rules, a refused New computer form's exception among them, are in
   [sidebar-and-tab](sidebar-and-tab.md).

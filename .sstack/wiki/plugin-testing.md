@@ -1,7 +1,7 @@
 ---
 summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
-updated: ebdccd6
+updated: d911d98
 ---
 
 # Plugin testing
@@ -34,8 +34,8 @@ requires every computer status and lease shape to have a shared scenario
 (`plugin/test-fixture/scenarios.test.ts:8`).
 
 For a moment rather than a state, such as a lost frame, a stall, lost contact or a refusal, use
-`fixture.act` (`plugin/test-fixture/worker/acts.ts:17`). `fixture.calls` reads back every
-request the UI made.
+`fixture.act` (`plugin/test-fixture/worker/acts.ts:17`). `fixture.calls` reads back the
+requests the UI made, the last 5,000 of them (`plugin/test-fixture/worker/requests.ts:8`).
 
 ## Adding a unit test
 
@@ -45,7 +45,7 @@ request the UI made.
 - Start from a rig: `surface-rig.ts`, `viewer-rig.ts`, `queue-rig.ts`, `control-rig.ts`,
   `player-rig.ts`, or `fake-host.ts` for a whole surface over a worker that can be cut off,
   rate limited or made to fail.
-- A fake surface must have `ready`. Without it every control is off and nothing fails the type
+- A fake surface must have `ready`. Without it controls turn off and nothing fails the type
   check (`plugin/src/ui/testing/fake-surface.ts:26`).
 - `privacy.test.ts` holds the rule that typed text, tokens and log lines reach no log,
   storage or error (`plugin/src/ui/privacy.test.ts:52`).
@@ -92,7 +92,10 @@ requests in order found no drift in PR #14.
 - `test-fixture/.build` is a copy made by `build.mjs` (`plugin/test-fixture/build.mjs:12`).
   Rebuild it before testing the built plugin, or the old code is what passes. Page checks and
   previews read the sources, not the copy.
-- The fixture worker cannot refuse a lease request. A check that needs that replaces
-  `window.orca.plugin.request` in the page (`plugin/test-fixture/checks/reason-in-view.check.mjs:19`).
+- `fixture.act` with `stale_lease` makes `lease.handBack` answer that
+  (`plugin/test-fixture/worker/spaces.ts:104`). The fixture cannot refuse a lease request with
+  another error, such as `backend_failed`, and leave the rest working. A check that needs that
+  replaces `window.orca.plugin.request` in the page
+  (`plugin/test-fixture/checks/reason-in-view.check.mjs:19`).
 - The test host gives every caller the panel id `test-panel`, so worker tests with two
   surfaces wrap it (`plugin/test-fixture/worker/rig.ts:14`).
