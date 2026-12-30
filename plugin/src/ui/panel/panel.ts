@@ -8,7 +8,9 @@ import type { Refused } from '../view/screen/screen.ts'
 import { createSurface } from '../view/surface.ts'
 import { computersModel } from './computers/computers-model.ts'
 import { createAnnouncer } from './controls/announcer.ts'
+import { createLeftOver } from './left-over/left-over.ts'
 import { createComputers } from './computers/computers.ts'
+import { createRemovedQuestions } from './computers/removed-questions.ts'
 import { needsYouModel } from './needs-you/needs-you-model.ts'
 import { createNeedsYou } from './needs-you/needs-you.ts'
 import { createNewComputer } from './new-computer/new-computer.ts'
@@ -67,6 +69,8 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     if (needsYou.element.hidden) shown.focus()
   })
   const computers = createComputers(show)
+  const removed = createRemovedQuestions(surface, { rowOf: computers.rowOf, say: news.say })
+  const leftOver = createLeftOver(surface, { onAttached: wish.want, say: news.say })
 
   function render(): void {
     // Showing the computer that was waited for draws everything again.
@@ -80,6 +84,8 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     newComputer.update()
     noRoom.update()
     computers.update(snapshot ? computersModel(snapshot, space) : null)
+    removed.update()
+    leftOver.update()
   }
 
   // The live regions are outside what gets hidden, or their first words go unheard. The lease's come
@@ -95,6 +101,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
       setup.element,
       noRoom.element,
       computers.element,
+      leftOver.element,
       newComputer.element,
       needsYou.live
     )
