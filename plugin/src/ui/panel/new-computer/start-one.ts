@@ -1,6 +1,7 @@
 // Start one: the focused workspace's own computer, on Docker.
 
-import type { Failure } from '../../../protocol.ts'
+import type { Failure, Result } from '../../../protocol.ts'
+import { errorText, fail } from '../../core/result.ts'
 import { el, setText } from '../../view/elements/el.ts'
 import type { Surface } from '../../view/surface.ts'
 import { answered } from '../controls/answered.ts'
@@ -15,7 +16,7 @@ export function createStartOne(
     onRefused,
     say
   }: {
-    onStarted: (spaceId: string) => void
+    onStarted: (spaceId: string, workspaceId: string) => void
     /** Called as it is sent; what it answers is told the computer that came. */
     onAsk?: () => (spaceId: string) => void
     /** True when the refusal is shown somewhere else. */
@@ -28,14 +29,14 @@ export function createStartOne(
   const failed = new Map<string, string>()
   const button = pressButton('Start one', {
     target: () => model?.workspace.id ?? '',
-    run: () => void (model && start(model.workspace))
+    run: () => void (model && press(model.workspace))
   })
   const refused = el('p', { class: 'pk-error pk-refused' })
   const element = el('div', { class: 'pk-start-one', hidden: true }, button, refused)
 
-  /** Asks for the workspace's computer, and answers whether it is on its way. */
-  async function start(workspace: StartOne['workspace']): Promise<boolean> {
-    if (pending.has(workspace.id)) return false
+  /** Asks for the workspace's computer. Why it was refused is for the caller to say. */
+  async function ask(workspace: StartOne['workspace']): Promise<Result<{ spaceId: string }>> {
+    if (pending.has(workspace.id)) return fail('space_busy', errorText('space_busy'))
     const came = onAsk?.()
     pending.add(workspace.id)
     failed.delete(workspace.id)
@@ -45,14 +46,21 @@ export function createStartOne(
     )
     pending.delete(workspace.id)
     if (result.ok) {
-      onStarted(result.value.spaceId)
+      onStarted(result.value.spaceId, workspace.id)
       came?.(result.value.spaceId)
-    } else if (!onRefused(workspace, result.error)) {
-      failed.set(workspace.id, result.error.message)
-      say(result.error.message)
     }
     update()
-    return result.ok
+    return result
+  }
+
+  /** This button's own request: a refusal shows under it, unless it is listed somewhere else. */
+  async function press(workspace: StartOne['workspace']): Promise<void> {
+    if (pending.has(workspace.id)) return
+    const result = await ask(workspace)
+    if (result.ok || onRefused(workspace, result.error)) return
+    failed.set(workspace.id, result.error.message)
+    say(result.error.message)
+    update()
   }
 
   function update(): void {
@@ -66,5 +74,5 @@ export function createStartOne(
     setText(refused, model.refused ?? '')
   }
 
-  return { element, update, start }
+  return { element, update, ask }
 }

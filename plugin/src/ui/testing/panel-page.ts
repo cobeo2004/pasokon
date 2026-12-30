@@ -73,8 +73,9 @@ export async function panelPage(document: ReturnType<typeof fakeDocument>, first
     pick(id: string): void {
       press(body.all((node) => node.getAttribute('data-id') === id && node.className === 'pk-computer')[0]!)
     },
-    async answer(value: unknown): Promise<void> {
-      waiting.shift()!(value)
+    /** Answers the oldest request still waiting, or the one that many after it. */
+    async answer(value: unknown, after = 0): Promise<void> {
+      waiting.splice(after, 1)[0]!(value)
       await settle()
     },
     /** The worker posts its next Snapshot. */

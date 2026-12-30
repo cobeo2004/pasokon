@@ -47,10 +47,10 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
   /** Some of what a computer is asked can be refused for room. */
   const onRefused: Refused = (spaceId, op, error) => isRoomOp(op) && noRoom.offer({ kind: 'run', spaceId, op }, error)
   const startOne = createStartOne(surface, {
-    onStarted: () => noRoom.made('start-one'),
+    onStarted: (_, workspaceId) => noRoom.made('start-one', workspaceId),
     onAsk: wish.ask,
     onRefused: (workspace, error) =>
-      noRoom.offer({ kind: 'start-one', workspace, again: () => startOne.start(workspace) }, error),
+      noRoom.offer({ kind: 'start-one', workspace, again: () => startOne.ask(workspace) }, error),
     say: news.say
   })
   const newComputer = createNewComputer(surface, {

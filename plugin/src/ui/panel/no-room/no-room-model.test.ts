@@ -18,7 +18,7 @@ const run = (error: Refusal['error'] = full, over: { spaceId?: string; op?: Room
 const startOne = (error: Refusal['error'] = full): Refusal => ({
   kind: 'start-one',
   workspace: { id: 'ws-app', name: 'app' },
-  again: async () => true,
+  again: async () => ({ ok: true as const, value: null }),
   error
 })
 const form = (error: Refusal['error'] = full): Refusal => ({ kind: 'form', error })

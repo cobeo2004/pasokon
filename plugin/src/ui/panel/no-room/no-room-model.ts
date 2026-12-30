@@ -1,7 +1,7 @@
 // The "no room" list: why a start was refused, what can be stopped to make room, and how to try again
 // (plan section 8). Pure.
 
-import type { ErrorCode, Failure, Snapshot, Space } from '../../../protocol.ts'
+import type { ErrorCode, Failure, Result, Snapshot, Space } from '../../../protocol.ts'
 import type { SpaceRun } from '../../view/screen/screen.ts'
 import { leaseText, RESTART, RESUME, START } from '../../view/words.ts'
 
@@ -21,7 +21,7 @@ export const isRoomOp = (op: SpaceRun): op is RoomOp => Object.hasOwn(AGAIN, op)
 /** What was asked for. */
 export type Asked =
   | { kind: 'run'; spaceId: string; op: RoomOp }
-  | { kind: 'start-one'; workspace: { id: string; name: string }; again: () => Promise<boolean> }
+  | { kind: 'start-one'; workspace: { id: string; name: string }; again: () => Promise<Result<unknown>> }
   | { kind: 'form' }
 
 export type Refusal = Asked & { error: Failure }

@@ -1,6 +1,7 @@
 // Trying again from the No room list, and when the list closes.
 
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
+import type { Result } from '../../../protocol.ts'
 import { done, fail } from '../../core/result.ts'
 import { useFakeDocument } from '../../testing/fake-dom.ts'
 import { buttons, off, press, read, seen, withClass } from '../../testing/fake-surface.ts'
@@ -53,15 +54,34 @@ test('a repeat that is refused for room again shows the new reason; other refusa
 
 test('Start one is asked for again through what asked, and closes once it works', async () => {
   const r = setUp([web, bot])
-  const answers: ((ok: boolean) => void)[] = []
-  const again = () => new Promise<boolean>((resolve) => answers.push(resolve))
+  const answers: ((result: Result<unknown>) => void)[] = []
+  const again = () => new Promise<Result<unknown>>((resolve) => answers.push(resolve))
   r.made.offer({ kind: 'start-one', workspace: { id: 'ws-app', name: 'app' }, again }, short)
   press(r.button('Start app'))
   press(r.button('Start app'))
   assert.equal(answers.length, 1)
-  answers[0]!(true)
+  answers[0]!(done(null))
   await r.clock.advance(0)
   assert.equal(seen(r.element), false)
+})
+
+test('a failed Start one from the list says why under the button, and is heard', async () => {
+  const r = setUp([web, bot])
+  const again = async () => fail('backend_failed', 'Docker broke.')
+  r.made.offer({ kind: 'start-one', workspace: { id: 'ws-app', name: 'app' }, again }, short)
+  press(r.button('Start app'))
+  await r.clock.advance(0)
+  assert.deepEqual(read(r.element, 'pk-refused'), ['Docker broke.'])
+  assert.deepEqual(r.said.at(-1), 'Docker broke.')
+})
+
+test('a repeat refused after Close is only heard', async () => {
+  const r = setUp()
+  r.refuseStart(short)
+  press(r.button('Start app'))
+  press(r.button('Close'))
+  await r.answer(fail('not_enough_memory', 'Late.'))
+  assert.deepEqual([seen(r.element), r.said.at(-1)], [false, 'Late.'])
 })
 
 const refuseRunning = (r: ReturnType<typeof setUp>, op: 'restart' | 'reset') =>
@@ -140,7 +160,7 @@ test('the form has no repeat, and its list closes when the form makes one', () =
   r.made.offer({ kind: 'form' }, full)
   assert.equal(r.element.textContent!.includes('Then press Create again.'), true)
   assert.equal(buttons(r.element, 'Start app').length, 0)
-  r.made.made('start-one')
+  r.made.made('start-one', 'ws-app')
   assert.equal(seen(r.element), true)
   r.made.made('form')
   assert.equal(seen(r.element), false)

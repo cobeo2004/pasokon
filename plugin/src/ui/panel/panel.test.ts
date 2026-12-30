@@ -1,9 +1,10 @@
 // How the panel joins its parts, on the whole panel: a computer the person picks while another is
-// being made stays on show.
+// being made stays on show, and a late answer to the No room list's Start app is only heard once the
+// list has been closed or replaced.
 
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import type { Orphan, Space } from '../../protocol.ts'
-import { done } from '../core/result.ts'
+import { done, fail } from '../core/result.ts'
 import { useFakeDocument } from '../testing/fake-dom.ts'
 import { press } from '../testing/fake-surface.ts'
 import { panelPage } from '../testing/panel-page.ts'
@@ -51,3 +52,54 @@ for (const [how, { spaces, ask }] of Object.entries(ASKS)) {
     })
   }
 }
+
+/** Start one refused for room, and Start app pressed in the list that opens, still unanswered. */
+async function triedAgain() {
+  const stopped = { status: { kind: 'stopped' } as const }
+  const focused = { id: 'ws-app', name: 'app', local: true }
+  const running = { count: 1, max: 2 }
+  const page = await panelPage(fake.document, snapshot(1, { spaces: [space('web', stopped), space('bot', stopped)], focused, running }))
+  press(page.button('Start one'))
+  await page.answer(fail('not_enough_memory', 'Short of 2 GB.'))
+  press(page.button('Start app', page.part('pk-room')))
+  return page
+}
+
+const said = (page: Page) => page.part('pk-news').textContent
+
+for (const [code, what] of [['not_enough_memory', 'for room'], ['backend_failed', 'for another reason']] as const) {
+  test(`Start app refused ${what} after its list was closed: it stays closed and takes no focus`, async () => {
+    const page = await triedAgain()
+    press(page.button('Close', page.part('pk-room')))
+    const elsewhere = page.button('New computer')
+    elsewhere.focus()
+    await page.answer(fail(code, 'Late.'))
+    assert.equal(page.body.all((node) => node.className.includes('pk-room'))[0]!.hidden, true)
+    assert.equal(fake.document.activeElement, elsewhere)
+    assert.equal(said(page), 'Late.')
+  })
+}
+
+test('Start app refused after a newer refusal took the list: the newer one stays, and the late one is heard', async () => {
+  const page = await triedAgain()
+  page.pick('web')
+  press(page.button('Start', page.part('pk-shown')))
+  await page.answer(fail('space_limit_reached', 'Two are running.'), 1) // web's Start, asked last
+  await page.answer(fail('not_enough_memory', 'Late.'))
+  const room = page.part('pk-room')
+  assert.ok(page.button('Start web', room), 'the list is still about web')
+  assert.equal(page.button('Start app', room), undefined)
+  assert.equal(said(page), 'Late.')
+})
+
+test('a Start one that works leaves a list about another workspace as it is', async () => {
+  const stopped = { status: { kind: 'stopped' } as const }
+  const running = { count: 1, max: 2 }
+  const page = await panelPage(fake.document, snapshot(1, { spaces: [space('web', stopped)], focused: { id: 'ws-app', name: 'app', local: true }, running }))
+  press(page.button('Start one'))
+  await page.next({ focused: { id: 'ws-docs', name: 'docs', local: true } })
+  press(page.button('Start one'))
+  await page.answer(fail('not_enough_memory', 'Short.'), 1) // the one for docs
+  await page.answer(done({ spaceId: 'new' })) // the one for app
+  assert.ok(page.button('Start docs', page.part('pk-room')))
+})

@@ -80,13 +80,13 @@ test('a refusal shows under the button, unless it is taken over', async () => {
 
 test('it can be asked for again from elsewhere, and says whether it worked', async () => {
   const r = setUp()
-  const first = r.made.start({ id: 'ws-app', name: 'app' })
+  const first = r.made.ask({ id: 'ws-app', name: 'app' })
   assert.equal(off(r.button()), true)
   await r.answer(fail('backend_failed', 'Broke.'))
-  assert.equal(await first, false)
-  const second = r.made.start({ id: 'ws-app', name: 'app' })
+  assert.equal((await first).ok, false)
+  const second = r.made.ask({ id: 'ws-app', name: 'app' })
   await r.answer(done({ spaceId: 's1' }))
-  assert.equal(await second, true)
+  assert.equal((await second).ok, true)
   assert.deepEqual(r.calls, [create, create])
 })
 

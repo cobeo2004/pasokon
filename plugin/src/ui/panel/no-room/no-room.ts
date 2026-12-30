@@ -143,14 +143,11 @@ export function createNoRoom(
     repeating = true
     repeatRefused = null
     update()
-    if (now.kind === 'start-one') {
-      const made = await now.again().catch(() => false)
-      if (mine !== turn) return
-      repeating = false
-      return made ? shut() : update()
-    }
-    const result = await answered(surface.request('space.run', { spaceId: now.spaceId, op: now.op }))
-    if (mine !== turn) return
+    const result = await (now.kind === 'start-one'
+      ? now.again()
+      : answered(surface.request('space.run', { spaceId: now.spaceId, op: now.op })))
+    // The list has been closed or replaced since: a failure is only heard.
+    if (mine !== turn) return void (result.ok || say(result.error.message))
     repeating = false
     if (result.ok) return shut()
     if (isRoomError(result.error.code)) refusal = { ...now, error: result.error }
@@ -229,8 +226,9 @@ export function createNoRoom(
       return true
     },
     /** The thing that was refused has been asked for again elsewhere, and accepted. */
-    made(kind: 'start-one' | 'form'): void {
-      if (refusal?.kind === kind) shut()
+    made(kind: 'start-one' | 'form', workspaceId?: string): void {
+      if (refusal?.kind !== kind || (refusal.kind === 'start-one' && refusal.workspace.id !== workspaceId)) return
+      shut()
     }
   }
 }
