@@ -13,7 +13,7 @@ const busyAgent: Lease = { owner: 'agent', epoch: 1, agent: { label: 'Claude', l
 
 test('the rows of the takeover table', () => {
   const none = strip(agentLease())
-  assert.deepEqual([none.tone, none.text, buttons(none)], ['muted', 'No agent is using this computer', ['Take Control']])
+  assert.deepEqual([none.tone, none.text, buttons(none)], ['muted', 'No agent active', ['Take Control']])
   const active = strip(busyAgent)
   assert.deepEqual([active.tone, active.text, buttons(active)], ['muted', 'Claude is in control', ['Take Control']])
   const asks = strip({ ...(askingLease() as Extract<Lease, { owner: 'agent_requested_human' }>), expiresAt: new Date(2026, 11, 30, 14, 35).getTime() })
@@ -24,7 +24,7 @@ test('the rows of the takeover table', () => {
   const human = strip(humanLease())
   assert.deepEqual(
     [human.tone, human.text, buttons(human)],
-    ['primary', "You're in control. Agents can't click or type until you hand back", ['Hand Back']]
+    ['primary', "You're in control", ['Hand Back']]
   )
   const waiting = strip({ owner: 'human', epoch: 2, since: 0, request: { agentLabel: 'Claude', reason: 'Sign in', waiting: true } })
   assert.equal(waiting.text, "You're in control. Claude asked: Sign in")
@@ -44,6 +44,15 @@ test('with the note box open, only the button that sends the note says it is han
   assert.deepEqual(model.handBack, { label: 'Hand Back', disabled: true })
 })
 
+test('while contact is lost neither button can be pressed, and the labels stay', () => {
+  for (const lease of [agentLease(), askingLease(), humanLease()]) {
+    const model = stripModel({ space: space('app', { lease }), busy: null, locale: 'en', lost: true })!
+    const shown = [model.take, model.handBack].filter((button) => button !== null)
+    assert.deepEqual(buttons(model), buttons(strip(lease)), lease.owner)
+    assert.ok(shown.every((button) => button.disabled), lease.owner)
+  }
+})
+
 test('hidden while the Space is down and only agents are involved', () => {
   const down = { status: { kind: 'stopped' } } as const
   assert.equal(stripModel({ space: space('app', down), busy: null, locale: 'en' }), null)
@@ -56,11 +65,11 @@ test('a lease change is announced politely once, and a request assertively once'
   const heard = new Map<string, number>()
   const hear = (lease: Lease) => announcement(heard, space('app', { lease }))
   assert.equal(hear(agentLease(1)), null, 'what was already so is not news')
-  assert.deepEqual(hear(humanLease(2)), { urgent: false, text: "You're in control. Agents can't click or type until you hand back" })
+  assert.deepEqual(hear(humanLease(2)), { urgent: false, text: "You're in control. Agents can't click or type until you hand back." })
   assert.equal(hear(humanLease(2)), null)
   assert.deepEqual(hear(askingLease(3)), { urgent: true, text: 'Claude needs you. Sign in' })
   assert.equal(hear(askingLease(3)), null)
-  assert.deepEqual(hear(agentLease(4)), { urgent: false, text: 'No agent is using this computer' })
+  assert.deepEqual(hear(agentLease(4)), { urgent: false, text: 'No agent active' })
 })
 
 test('a request already waiting when the surface opens is announced', () => {

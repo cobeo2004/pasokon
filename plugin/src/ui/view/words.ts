@@ -12,7 +12,9 @@ export const HAND_BACK_TO_AGENT = 'Hand Back to Agent'
 export const HANDING_BACK = 'Handing back…'
 export const CANCEL = 'Cancel'
 export const TAKE_HINT = 'Click to take control'
-export const LEAVE_HINT = 'Press Control+Option to leave the desktop'
+/** The strip says who has control in one line, so the rest of it is said under the picture. */
+const AGENTS_WAIT = "Agents can't click or type until you hand back."
+export const LEAVE_HINT = `${AGENTS_WAIT} Press Control+Option to leave the desktop.`
 export const LOST = 'Lost contact with pasokon. Trying again…'
 export const NOTE_LABEL = 'Note for the agent (optional)'
 export const EXTERNAL_CLOSES = 'This also closes the external viewer.'
@@ -87,12 +89,17 @@ export function viewerText(viewer: ViewerState, surface: Surface): string | null
 
 export function leaseText(lease: Lease): string {
   if (lease.owner === 'agent') {
-    return lease.agent ? `${lease.agent.label} is in control` : 'No agent is using this computer'
+    return lease.agent ? `${lease.agent.label} is in control` : 'No agent active'
   }
   if (lease.owner === 'agent_requested_human') return `${lease.agent.label} needs you`
-  if (!lease.request) return "You're in control. Agents can't click or type until you hand back"
+  if (!lease.request) return "You're in control"
   const { agentLabel, reason, waiting } = lease.request
   return waiting ? `You're in control. ${agentLabel} asked: ${reason}` : `You're in control. ${agentLabel} stopped waiting`
+}
+
+/** What a screen reader is told when the lease changes: the strip, with what the line below adds. */
+export function heardText(lease: Lease): string {
+  return lease.owner === 'human' && !lease.request ? `${leaseText(lease)}. ${AGENTS_WAIT}` : leaseText(lease)
 }
 
 export function waitsUntil(expiresAt: number, locale: string): string {

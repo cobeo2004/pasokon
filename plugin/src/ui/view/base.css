@@ -98,6 +98,12 @@ body {
   flex: 1;
   min-height: 0;
 }
+/* The tab's picture takes what the lines below leave, so the hint keeps its place while unseen:
+   taking control then does not move or resize the picture. */
+.pk-screen--fill .pk-leave[hidden] {
+  display: block !important;
+  visibility: hidden;
+}
 .pk-canvas {
   display: block;
   width: 100%;

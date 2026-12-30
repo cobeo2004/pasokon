@@ -61,10 +61,10 @@ test('what the picture says while the viewer is not showing', () => {
 })
 
 test('each row of the takeover table', () => {
-  assert.equal(leaseText(agentLease()), 'No agent is using this computer')
+  assert.equal(leaseText(agentLease()), 'No agent active')
   assert.equal(leaseText({ owner: 'agent', epoch: 1, agent: { label: 'Claude', lastActionAt: 0 } }), 'Claude is in control')
   assert.equal(leaseText(askingLease()), 'Claude needs you')
-  assert.equal(leaseText(humanLease()), "You're in control. Agents can't click or type until you hand back")
+  assert.equal(leaseText(humanLease()), "You're in control")
   const asked = (waiting: boolean) =>
     leaseText({ owner: 'human', epoch: 3, since: 0, request: { agentLabel: 'Claude', reason: 'Sign in', waiting } })
   assert.equal(asked(true), "You're in control. Claude asked: Sign in")
@@ -113,7 +113,7 @@ test('the confirmations', () => {
 test('the sentences around the strip and the picture', () => {
   assert.equal(TAKING, 'Taking control…')
   assert.equal(TAKE_HINT, 'Click to take control')
-  assert.equal(LEAVE_HINT, 'Press Control+Option to leave the desktop')
+  assert.equal(LEAVE_HINT, "Agents can't click or type until you hand back. Press Control+Option to leave the desktop.")
   assert.equal(LOST, 'Lost contact with pasokon. Trying again…')
   assert.equal(EXTERNAL_CLOSES, 'This also closes the external viewer.')
   assert.equal(NOTE_LABEL, 'Note for the agent (optional)')

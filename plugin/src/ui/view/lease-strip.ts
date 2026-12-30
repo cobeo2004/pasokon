@@ -9,6 +9,7 @@ import {
   HAND_BACK,
   HAND_BACK_TO_AGENT,
   HANDING_BACK,
+  heardText,
   leaseText,
   NOTE_LABEL,
   TAKE_CONTROL,
@@ -31,19 +32,22 @@ export function stripModel({
   space,
   busy,
   locale,
-  noteOpen = false
+  noteOpen = false,
+  lost = false
 }: {
   space: Space | null
   busy: 'taking' | 'handing' | null
   locale: string
   /** The note box is open, so its own button is the one that says it is handing back. */
   noteOpen?: boolean
+  /** Contact with pasokon is lost: the strip may be out of date, and a press cannot work. */
+  lost?: boolean
 }): Strip | null {
   if (!space || (space.status.kind !== 'running' && space.lease.owner === 'agent')) return null
   const { lease } = space
   const button = (label: string, waiting: string, mine: typeof busy): StripButton => ({
     label: busy === mine ? waiting : label,
-    disabled: busy !== null
+    disabled: busy !== null || lost
   })
   const asking = lease.owner === 'agent_requested_human' ? lease : null
   return {
@@ -67,7 +71,7 @@ export function announcement(heard: Map<string, number>, space: Space | null): {
   if (before === lease.epoch) return null
   heard.set(space.id, lease.epoch)
   if (lease.owner === 'agent_requested_human') return { urgent: true, text: `${leaseText(lease)}. ${lease.reason}` }
-  return before === undefined ? null : { urgent: false, text: leaseText(lease) }
+  return before === undefined ? null : { urgent: false, text: heardText(lease) }
 }
 
 let made = 0
@@ -125,7 +129,8 @@ export function createLeaseStrip(surface: Surface) {
     const space = surface.space
     const news = announcement(heard, space)
     if (news) setText(news.urgent ? urgent : polite, news.text)
-    const model = stripModel({ space, busy: surface.busy, locale: surface.locale, noteOpen: writing !== null })
+    const { busy, locale, store } = surface
+    const model = stripModel({ space, busy, locale, noteOpen: writing !== null, lost: store.lost })
     const moved = writing && (writing.spaceId !== space?.id || writing.epoch !== space.lease.epoch || !model?.handBack)
     const focusLeaves = moved && box.contains(element.ownerDocument.activeElement)
     if (moved) closeNote()
@@ -138,12 +143,13 @@ export function createLeaseStrip(surface: Surface) {
     waits.hidden = !model?.waits
     setText(waits, model?.waits ?? '')
     show(take, model?.take ?? null)
+    take.classList.toggle('pk-button--primary', model?.tone === 'warning') // what a request for help asks for
     show(handBack, model?.handBack ?? null)
     handBack.setAttribute('aria-expanded', String(writing !== null))
 
     const handing = surface.busy === 'handing'
     setText(send, handing ? HANDING_BACK : HAND_BACK_TO_AGENT)
-    send.setAttribute('aria-disabled', String(surface.busy !== null))
+    send.setAttribute('aria-disabled', String(busy !== null || store.lost))
     external.hidden = !surface.externalOpened
     const why = surface.leaseError ?? ''
     noteFailure.hidden = !writing || !why
@@ -153,8 +159,11 @@ export function createLeaseStrip(surface: Surface) {
     if (focusLeaves) take.focus()
   }
 
+  /** A press that cannot work, or would have to wait for another. */
+  const blocked = () => surface.busy !== null || surface.store.lost
+
   async function submit(): Promise<void> {
-    if (!writing || surface.busy) return
+    if (!writing || blocked()) return
     const result = await surface.handBack(note.value)
     // A failure keeps the note. A stale lease is silent: the next Snapshot says who has control.
     if (result.ok || result.error.code === 'stale_lease') closeNote()
@@ -162,11 +171,11 @@ export function createLeaseStrip(surface: Surface) {
   }
 
   take.addEventListener('click', () => {
-    if (!surface.busy) void surface.takeControl()
+    if (!blocked()) void surface.takeControl()
   })
   handBack.addEventListener('click', () => {
     const space = surface.space
-    if (!space || surface.busy) return
+    if (!space || blocked()) return
     writing = { spaceId: space.id, epoch: space.lease.epoch }
     box.hidden = false
     render()
