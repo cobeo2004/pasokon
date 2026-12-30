@@ -284,11 +284,14 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
     return done({ lease: space.lease })
   })
 
-  answer('viewer.open', ({ spaceId, profile, codecs }, { panel }) => {
+  // Nothing here waits, so the slot is checked and claimed in one step: a viewer is live from then on.
+  answer('viewer.open', ({ spaceId, profile, codecs, takeOver }, { panel }) => {
     const space = find(spaceId)
     if (!space) return unknown()
     if (space.status.kind !== 'running') return fail('space_not_running', errorText('space_not_running'))
-    end('displaced')
+    const silent = viewer !== null && time.now() - viewer.heardAt >= LIMITS.viewerSilenceMs
+    if (viewer && !silent && !takeOver) return fail('viewer_elsewhere', errorText('viewer_elsewhere'))
+    end(silent ? 'timed_out' : 'displaced')
     const id = `fixture-viewer-${++opened}`
     viewer = { id, spaceId, panel: panel.id, profile, codecs, epoch: 1, seq: 0, next: 0, heardAt: time.now() }
     schedule(VIDEO_MS)

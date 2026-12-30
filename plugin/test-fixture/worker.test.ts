@@ -3,7 +3,9 @@ import type { PluginRequests } from 'orca'
 import type { Frame, Snapshot } from '../src/protocol.ts'
 import { codecString } from '../src/ui/core/avc.ts'
 import { createFrameGate } from '../src/ui/core/frame-gate.ts'
-import { fakeClock } from '../src/ui/testing/fake-clock.ts'
+import type { Request } from '../src/ui/core/store.ts'
+import { createViewerClient } from '../src/ui/core/viewer-client.ts'
+import { fakeClock, settle } from '../src/ui/testing/fake-clock.ts'
 import activate, { deactivate } from './worker.ts'
 
 let worker: TestWorker | undefined
@@ -17,7 +19,7 @@ async function start() {
   const ended = () => w.posts.filter((p) => p.event === 'viewer.ended').map((p) => p.payload as { viewerId: string; why: string })
   const state = () => w.request('state.get')
   async function open(codecs: ('h264' | 'jpeg')[] = ['h264', 'jpeg'], profile: 'panel' | 'tab' = 'panel') {
-    const answer = await w.request('viewer.open', { spaceId: 'app', profile, codecs })
+    const answer = await w.request('viewer.open', { spaceId: 'app', profile, codecs, takeOver: true })
     assert.ok(answer.ok)
     return answer.value.viewerId
   }
@@ -150,6 +152,139 @@ test('opening another viewer displaces the first', async () => {
   assert.equal(f.w.posts.find((p) => p.event === 'viewer.ended')!.panel, 'test-panel')
 })
 
+const ask = (w: TestWorker, takeOver: boolean) =>
+  w.request('viewer.open', { spaceId: 'app', profile: 'tab', codecs: ['h264'], takeOver })
+
+test('an open that does not take over is refused while another viewer is live', async () => {
+  const f = await start()
+  const first = await f.open()
+  const refused = await ask(f.w, false)
+  assert.equal(!refused.ok && refused.error.code, 'viewer_elsewhere')
+  assert.deepEqual(f.ended(), [])
+  const beat = await f.w.request('viewer.heartbeat', { viewerId: first, lastSeq: 0, needKey: false })
+  assert.equal(beat.viewer, 'live')
+})
+
+test('the slot is claimed as it is asked for: of two opens at once, one is let in', async () => {
+  const f = await start()
+  const [a, b] = await Promise.all([ask(f.w, false), ask(f.w, false)])
+  assert.deepEqual([a.ok, b.ok], [true, false])
+})
+
+test('a viewer silent for viewerSilenceMs does not hold the slot', async () => {
+  let at = 1000
+  // No timer runs, so nothing but the open itself can notice the silence.
+  worker = await mountWorker({
+    default: (orca) => activate(orca, { now: () => at, setTimer: () => () => {} }),
+    deactivate
+  })
+  assert.ok((await ask(worker, false)).ok)
+  at += 6999
+  assert.equal((await ask(worker, false)).ok, false)
+  at += 1
+  assert.ok((await ask(worker, false)).ok)
+  assert.deepEqual(worker.posts.filter((p) => p.event === 'viewer.ended').map((p) => (p.payload as { why: string }).why), ['timed_out'])
+})
+
+test('closing frees the slot, closing again is ok, and a refused open claims nothing', async () => {
+  const f = await start()
+  const first = await f.open()
+  assert.ok((await f.w.request('viewer.close', { viewerId: first })).ok)
+  assert.ok((await f.w.request('viewer.close', { viewerId: first })).ok)
+  await f.w.request('fixture.set', { name: 'status-stopped' })
+  const down = await ask(f.w, true)
+  assert.equal(!down.ok && down.error.code, 'space_not_running')
+  await f.w.request('fixture.set', { name: 'status-running' })
+  assert.ok((await ask(f.w, false)).ok)
+})
+
+/** A panel and a tab, each with its viewer client, on one fixture worker. */
+async function surfaces() {
+  const f = await start()
+  const clients: ReturnType<typeof createViewerClient>[] = []
+  let delivered = 0
+  async function run(ms: number) {
+    for (let t = 0; t < ms; t += 100) {
+      await f.clock.advance(100)
+      for (; delivered < f.w.posts.length; delivered++) {
+        const { event, payload } = f.w.posts[delivered]!
+        for (const client of clients) {
+          if (event === 'viewer.frame') client.frame(payload as Frame)
+          if (event === 'viewer.ended') client.ended(payload as Parameters<typeof client.ended>[0])
+        }
+      }
+      await settle()
+    }
+  }
+  function surface(kind: 'panel' | 'tab') {
+    let asleep = false
+    const request = (name: string, input: unknown) =>
+      asleep && name === 'viewer.heartbeat' ? new Promise(() => {}) : f.w.request(name as 'state.get', input as never)
+    const client = createViewerClient({
+      request: request as unknown as Request,
+      now: f.clock.now,
+      setTimer: f.clock.setTimer,
+      surface: kind,
+      codecs: async () => ['h264', 'jpeg'],
+      onFrame() {},
+      onState() {},
+      onRev() {}
+    })
+    clients.push(client)
+    return {
+      client,
+      shows: () => (client.state.kind === 'ended' ? client.state.why : client.state.kind),
+      /** Hidden so hard that even its heartbeats stop, or back again. */
+      sleep(on: boolean) {
+        asleep = on
+        client.setVisible(!on)
+      }
+    }
+  }
+  return { f, run, panel: surface('panel'), tab: surface('tab') }
+}
+
+test('a panel that timed out while hidden does not take the picture back from the tab; Show here does', async () => {
+  const { run, panel, tab } = await surfaces()
+  panel.client.open('app', true)
+  await run(500)
+  assert.equal(panel.shows(), 'live')
+  panel.sleep(true)
+  await run(10_000)
+  assert.equal(panel.shows(), 'timed_out')
+  tab.client.open('app', true)
+  await run(500)
+  panel.sleep(false)
+  await run(5000)
+  assert.deepEqual([panel.shows(), tab.shows()], ['displaced', 'live'])
+  panel.client.open('app', true) // Show here
+  await run(500)
+  assert.deepEqual([panel.shows(), tab.shows()], ['live', 'displaced'])
+})
+
+test('a heartbeat answering gone before the displaced post does not take the picture back either', async () => {
+  const { f, run, panel, tab } = await surfaces()
+  panel.client.open('app', true)
+  await run(500)
+  tab.client.open('app', true)
+  await f.clock.advance(2000) // the panel's heartbeat is answered before any post reaches it
+  assert.equal(panel.shows(), 'displaced')
+  await run(5000)
+  assert.deepEqual([panel.shows(), tab.shows()], ['displaced', 'live'])
+})
+
+test('with nobody else live, a panel that timed out reopens by itself', async () => {
+  const { run, panel } = await surfaces()
+  panel.client.open('app', true)
+  await run(500)
+  panel.sleep(true)
+  await run(10_000)
+  assert.equal(panel.shows(), 'timed_out')
+  panel.sleep(false)
+  await run(1000)
+  assert.equal(panel.shows(), 'live')
+})
+
 test('a viewer nobody has heard from for 7 s times out', async () => {
   const f = await start()
   await f.open()
@@ -237,7 +372,7 @@ const EVERY: { [K in Exclude<keyof PluginRequests, `fixture.${string}`>]: Plugin
   'orphan.run': { runtimeId: 'r1', op: 'stop' },
   'lease.take': { spaceId: 'app' },
   'lease.handBack': { spaceId: 'app', epoch: 1, note: 'SECRET-NOTE' },
-  'viewer.open': { spaceId: 'app', profile: 'tab', codecs: ['h264'] },
+  'viewer.open': { spaceId: 'app', profile: 'tab', codecs: ['h264'], takeOver: true },
   'viewer.setProfile': { viewerId: 'x', profile: 'tab' },
   'viewer.heartbeat': { viewerId: null, lastSeq: 0, needKey: false },
   'viewer.close': { viewerId: 'x' },

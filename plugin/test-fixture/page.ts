@@ -26,6 +26,8 @@ export function startPage(surface: 'panel' | 'tab', choose: (snapshot: Snapshot)
   let choice: Choice = { spaceId: null, why: 'Loading…' }
   let followed: string | null = null
   let picture = ''
+  /** Opening the page is a person asking; what it follows afterwards is not. */
+  let asked = true
 
   const store = createStore({ request, now, setTimer, onChange: update })
   const player = createPlayer({
@@ -37,7 +39,7 @@ export function startPage(surface: 'panel' | 'tab', choose: (snapshot: Snapshot)
     now,
     onNeedKey: () => client.needKey(),
     onJpegOnly: () => {
-      if (followed) client.open(followed)
+      if (followed) client.open(followed, false)
     }
   })
   const client = createViewerClient({
@@ -95,8 +97,9 @@ export function startPage(surface: 'panel' | 'tab', choose: (snapshot: Snapshot)
     const space = snapshot.spaces.find((s) => s.id === choice.spaceId)
     if (!followed && space?.status.kind === 'running') {
       followed = space.id
-      client.open(space.id)
+      client.open(space.id, asked)
     }
+    asked = false
   }
 
   function update(): void {

@@ -90,10 +90,17 @@ export function createKeys(guest: Space['guest']) {
     )
   }
 
+  /**
+   * macOS host behaviour: Caps Lock gives a keydown when it goes on and a keyup only when it goes off.
+   * Each is one press on the Space, and it is never held or part of the chord.
+   */
+  const capsPress = (event: KeyPress) => [keyEvent(event, true, mods(event)), keyEvent(event, false, mods(event))]
+
   return {
     mods,
 
     down(event: KeyPress): InputEvent[] {
+      if (event.code === 'CapsLock') return event.repeat ? [] : capsPress(event)
       if (sent.size === 0) chord.clear()
       chord.add(event.code)
       const modifier = isModifier(event.code, event.key)
@@ -110,6 +117,7 @@ export function createKeys(guest: Space['guest']) {
     },
 
     up(event: KeyPress): { events: InputEvent[]; leave: boolean } {
+      if (event.code === 'CapsLock') return { events: capsPress(event), leave: false }
       const was = sent.get(event.code)
       if (!was) return { events: [], leave: false }
       sent.delete(event.code)

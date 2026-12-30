@@ -12,6 +12,7 @@ const CODES: Record<ErrorCode, true> = {
   not_enough_memory: true,
   stale_lease: true,
   viewer_gone: true,
+  viewer_elsewhere: true,
   no_local_workspace: true,
   not_supported: true,
   invalid_input: true,

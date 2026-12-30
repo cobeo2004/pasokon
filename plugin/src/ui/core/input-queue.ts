@@ -25,6 +25,19 @@ function thin(batch: Queued[]): InputEvent[] {
   return batch.filter((item) => !item.drag || kept.has(item)).map((item) => item.event)
 }
 
+/** What a press or release does to what is down: its name, and for a press the up that lets it go. */
+function change(event: InputEvent): { id: string; release: Release | null } | null {
+  if (event.kind === 'button') {
+    const { button } = event
+    const release: Release = ({ x, y }) => ({ kind: 'button', button, down: false, x, y, mods: [] })
+    return { id: `button:${button}`, release: event.down ? release : null }
+  }
+  if (event.kind !== 'key') return null
+  const { key, code } = event
+  const release: Release = () => ({ kind: 'key', key, code, down: false, repeat: false, mods: [] })
+  return { id: `key:${code}`, release: event.down ? release : null }
+}
+
 export function createInputQueue({
   send,
   now,
@@ -38,8 +51,12 @@ export function createInputQueue({
 }) {
   const bucket = new TokenBucket(now)
   const queue: Queued[] = []
-  /** What is down, oldest first, with the event that lets each go. */
+  /** What is down once the queue has gone out, oldest first, with the event that lets each go. */
   const held = new Map<string, Release>()
+  /** What the Space may have down: noted when a down is sent, forgotten when its up is accepted. */
+  const onSpace = new Map<string, Release>()
+  /** Releases were queued after a failed send and nothing has got through since. */
+  let releasing = false
   let buttons = 0
   let pointer: Point = { x: 0, y: 0 }
   let inFlight = false
@@ -60,22 +77,30 @@ export function createInputQueue({
   function forget(): void {
     queue.length = 0
     held.clear()
+    onSpace.clear()
+    releasing = false
     buttons = 0
     resend = null
   }
 
   function track(event: InputEvent): void {
     if (event.kind !== 'key') pointer = { x: event.x, y: event.y }
-    if (event.kind === 'button') {
-      const { button } = event
-      hold(
-        `button:${button}`,
-        event.down ? ({ x, y }) => ({ kind: 'button', button, down: false, x, y, mods: [] }) : null
-      )
-    } else if (event.kind === 'key') {
-      const { key, code } = event
-      hold(`key:${code}`, event.down ? () => ({ kind: 'key', key, code, down: false, repeat: false, mods: [] }) : null)
-    }
+    const changed = change(event)
+    if (changed) hold(changed.id, changed.release)
+  }
+
+  /**
+   * A batch that failed may still have reached the Space, so drops what waits and lets go of all the
+   * Space may hold. Once: if that fails too, the list is kept for blur and hand back to try again.
+   */
+  function recover(): void {
+    queue.length = 0
+    held.clear()
+    buttons = 0
+    for (const [id, release] of onSpace) hold(id, release)
+    if (releasing) return
+    releasing = onSpace.size > 0
+    for (const release of [...onSpace.values()].reverse()) add(release(pointer))
   }
 
   function add(event: InputEvent): void {
@@ -137,6 +162,10 @@ export function createInputQueue({
   async function deliver(events: InputEvent[]): Promise<void> {
     const mine = generation
     inFlight = true
+    for (const event of events) {
+      const changed = change(event)
+      if (changed?.release) onSpace.set(changed.id, changed.release)
+    }
     let failure: Failure | null = null
     try {
       const result = await send(events)
@@ -148,10 +177,20 @@ export function createInputQueue({
     }
     inFlight = false
     // After `clear`, what happened to an older batch no longer matters.
-    if (failure && mine === generation) {
-      forget()
+    if (mine !== generation) return pump()
+    if (failure) {
+      const saidAlready = releasing
+      if (failure.code === 'stale_lease' || failure.code === 'viewer_gone') forget()
+      else recover()
       // A stale lease means someone else has control now: the next Snapshot says so.
-      if (failure.code !== 'stale_lease') onError(failure)
+      if (failure.code !== 'stale_lease' && !saidAlready) onError(failure)
+    } else if (!resend) {
+      releasing = false
+      for (const event of events) {
+        const changed = change(event)
+        if (changed && !changed.release) onSpace.delete(changed.id)
+        else if (changed?.release) onSpace.set(changed.id, changed.release)
+      }
     }
     pump()
   }

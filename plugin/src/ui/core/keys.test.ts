@@ -191,6 +191,25 @@ test('Control or Option alone, or one after the other, does not leave', () => {
   assert.deepEqual(chord(['AltLeft'], ['AltLeft'], keys), [false])
 })
 
+test('each Caps Lock event macOS gives is one whole press', () => {
+  const keys = createKeys('linux')
+  const tap = [down('CapsLock', 'CapsLock'), up('CapsLock', 'CapsLock')]
+  assert.deepEqual(keys.down(on('CapsLock')), tap, 'going on: macOS gives only a keydown')
+  assert.deepEqual(keys.up(on('CapsLock')), { events: tap, leave: false }, 'going off: only a keyup')
+  assert.deepEqual(keys.down(on('CapsLock', 'CapsLock', [], true)), [])
+})
+
+test('with Caps Lock on, Control+Option still leaves', () => {
+  const keys = createKeys('linux')
+  keys.down(on('CapsLock'))
+  assert.deepEqual(chord(['ControlLeft', 'AltLeft'], ['AltLeft', 'ControlLeft'], keys), [false, true])
+  keys.down(on('ControlLeft'))
+  keys.down(on('AltLeft'))
+  keys.up(on('CapsLock')) // turned off in the middle of the chord
+  keys.up(on('AltLeft'))
+  assert.equal(keys.up(on('ControlLeft')).leave, true)
+})
+
 test('after reset nothing is remembered, and a keyup with no press sends nothing', () => {
   const keys = createKeys('linux')
   keys.down(on('KeyA', 'a'))

@@ -53,8 +53,8 @@ function rig({
     opens: () => sent('viewer.open').length,
     asks: () => (sent('viewer.heartbeat') as Beat[]).filter((beat) => beat.needKey).length,
     state: () => client.state,
-    async open(spaceId = 'app') {
-      client.open(spaceId)
+    async open(spaceId = 'app', takeOver = true) {
+      client.open(spaceId, takeOver)
       await settle()
     },
     /** A frame for whichever viewer is open now. */
@@ -96,7 +96,7 @@ function deferred<T>() {
 test('opens with its profile and codecs, and is live from the first picture', async () => {
   const r = rig()
   await r.open()
-  assert.deepEqual(r.sent('viewer.open'), [{ spaceId: 'app', profile: 'panel', codecs: ['h264', 'jpeg'] }])
+  assert.deepEqual(r.sent('viewer.open'), [{ spaceId: 'app', profile: 'panel', codecs: ['h264', 'jpeg'], takeOver: true }])
   assert.deepEqual(r.state(), { kind: 'connecting', spaceId: 'app', stalled: false })
   assert.equal(r.client.viewerId, 'v1')
   await r.picture(1)
@@ -107,7 +107,7 @@ test('opens with its profile and codecs, and is live from the first picture', as
 test('the tab asks for the tab profile', async () => {
   const r = rig({ surface: 'tab', codecs: ['jpeg'] })
   await r.open()
-  assert.deepEqual(r.sent('viewer.open'), [{ spaceId: 'app', profile: 'tab', codecs: ['jpeg'] }])
+  assert.deepEqual(r.sent('viewer.open'), [{ spaceId: 'app', profile: 'tab', codecs: ['jpeg'], takeOver: true }])
 })
 
 test('heartbeats every 2 s, with or without a viewer, and reports the rev with its send time', async () => {
@@ -321,15 +321,53 @@ test('5 s of silence asks for a key frame, 10 s reopens, and the second failure 
   assert.equal(r.opens(), 4, 'and the count starts afresh')
 })
 
-test('a picture resets the count of failures', async () => {
+test('a picture that has lasted 10 s resets the count of failures', async () => {
   const r = rig()
   await r.open()
-  await r.clock.advance(10_000)
+  await r.clock.advance(10_000) // one failure
   await r.picture(1)
-  assert.equal(r.state().kind, 'live')
-  await r.clock.advance(10_000)
+  await r.clock.advance(5000)
+  await r.picture(2)
+  await r.clock.advance(5000)
+  await r.picture(3)
+  await r.ended('stream_failed')
   assert.equal(r.opens(), 3)
   assert.equal(r.state().kind, 'connecting')
+})
+
+test('a stream that fails as soon as it shows a picture stops after 2 opens', async () => {
+  const r = rig()
+  await r.open()
+  for (let i = 0; i < 20 && r.client.viewerId; i++) {
+    await r.picture(1)
+    await r.ended('stream_failed')
+    await r.clock.advance(50)
+  }
+  assert.equal(r.opens(), 2)
+  assert.equal(r.state().kind, 'failed')
+})
+
+test('one picture and then silence is not a picture that lasted', async () => {
+  const r = rig()
+  await r.open()
+  await r.picture(1)
+  await r.clock.advance(10_000)
+  await r.picture(1)
+  await r.clock.advance(10_000)
+  assert.equal(r.opens(), 2)
+  assert.equal(r.state().kind, 'failed')
+})
+
+test('frames that draw nothing do not restart the silence clock: one reopen, then failed', async () => {
+  const r = rig()
+  await r.open()
+  for (let seq = 1; seq < 750; seq++) {
+    if (r.client.viewerId) await r.picture(seq, { key: false })
+    await r.clock.advance(80) // 60 s of delta frames with no key frame before them
+  }
+  assert.deepEqual(r.drawn, [])
+  assert.equal(r.opens(), 2)
+  assert.equal(r.state().kind, 'failed')
 })
 
 test('a JPEG viewer waits 10 s and asks for nothing', async () => {
@@ -472,6 +510,51 @@ test('a refused profile change is sent again with the next heartbeat', async () 
   assert.equal(r.sent('viewer.setProfile').length, tries + 1)
 })
 
+test('a refused profile change waits 2 s before it is asked again, however often the pointer moves', async () => {
+  for (const refusal of [() => fail('backend_failed', 'no'), () => Promise.reject(new Error('no'))]) {
+    const r = rig()
+    await r.open()
+    await r.stills(302_000)
+    const before = r.sent('viewer.setProfile').length
+    r.answers['viewer.setProfile'] = refusal
+    for (let i = 0; i < 120; i++) {
+      r.client.activity() // 1.9 s of pointer movement
+      await r.clock.advance(16)
+    }
+    assert.equal(r.sent('viewer.setProfile').length, before + 1)
+    await r.clock.advance(100)
+    r.client.activity()
+    await settle()
+    assert.equal(r.sent('viewer.setProfile').length, before + 2)
+  }
+})
+
+test('an accepted profile change restarts the silence clock', async () => {
+  const r = rig()
+  await r.open()
+  await r.stills(302_000) // idle now, and the last still was 2 s ago
+  await r.clock.advance(7000)
+  r.client.activity()
+  await settle()
+  await r.clock.advance(4999)
+  assert.equal(r.asks(), 0)
+  assert.equal(r.opens(), 1)
+  await r.clock.advance(1)
+  assert.equal(r.asks(), 1)
+  await r.clock.advance(5000)
+  assert.equal(r.opens(), 2)
+})
+
+test('refused profile changes never restart the silence clock, so a dead picture is still found', async () => {
+  const r = rig()
+  await r.open()
+  r.answers['viewer.setProfile'] = () => fail('backend_failed', 'no')
+  await r.stills(304_000) // left alone: asks for idle, and is refused, every 2 s
+  assert.equal(r.opens(), 1)
+  await r.clock.advance(10_000)
+  assert.equal(r.opens(), 2)
+})
+
 test('a Space that stops and starts again reopens once', async () => {
   const r = rig()
   await r.see(shown(1))
@@ -514,6 +597,174 @@ test('close forgets a reopen that was waiting', async () => {
   r.client.close()
   await r.see(shown(2))
   assert.equal(r.opens(), 2)
+})
+
+for (const code of ['space_not_running', 'space_busy', 'not_ready'] as const) {
+  test(`an open answered ${code} waits for a newer Snapshot with the Space running and health ok`, async () => {
+    const r = rig()
+    await r.see(shown(1))
+    r.answers['viewer.open'] = () => fail(code, 'Not yet.')
+    await r.open()
+    assert.equal(r.opens(), 1)
+    assert.deepEqual(r.state(), { kind: 'failed', spaceId: 'app', message: 'Not yet.' })
+    await r.see(shown(1))
+    await r.clock.advance(60_000)
+    await r.see(shown(2, 'stopped'))
+    await r.see(shown(3, 'running', 'blocked'))
+    assert.equal(r.opens(), 1)
+    r.answers['viewer.open'] = () => done({ viewerId: 'v2' })
+    await r.see(shown(4))
+    assert.equal(r.opens(), 2)
+    assert.equal(r.client.viewerId, 'v2')
+  })
+}
+
+test('a running Snapshot that lands while the open is in flight causes the reopen', async () => {
+  const r = rig()
+  await r.see(shown(1))
+  const slow = deferred<Result<{ viewerId: string }>>()
+  r.answers['viewer.open'] = () => slow.promise
+  await r.open()
+  await r.see(shown(2))
+  r.answers['viewer.open'] = () => done({ viewerId: 'v2' })
+  slow.resolve(fail('space_not_running', 'Not yet.'))
+  await settle()
+  assert.equal(r.opens(), 2)
+  assert.equal(r.client.viewerId, 'v2')
+})
+
+test('a fast rising rev reopens a refused viewer at most once every 2 s', async () => {
+  const r = rig()
+  await r.see(shown(1))
+  r.answers['viewer.open'] = () => fail('not_ready', 'Not yet.')
+  await r.open()
+  for (let rev = 2; rev <= 100; rev++) {
+    await r.see(shown(rev))
+    await r.clock.advance(100) // 9.9 s in all
+  }
+  assert.equal(r.opens(), 1 + 5, 'the first, then at 0, 2, 4, 6 and 8 s')
+  await r.clock.advance(100)
+  assert.equal(r.opens(), 7, 'the last newer Snapshot is not forgotten')
+  await r.clock.advance(60_000)
+  assert.equal(r.opens(), 7, 'and nothing newer came, so nothing more')
+})
+
+type Rig = ReturnType<typeof rig>
+const tookOver = (r: Rig) => r.sent('viewer.open').map((input) => input.takeOver)
+
+const reopens: [string, (r: Rig) => Promise<void>][] = [
+  ['silence', (r) => r.clock.advance(10_000)],
+  ['a failed stream', (r) => r.ended('stream_failed')],
+  ['a time out', (r) => r.ended('timed_out')],
+  [
+    'a time out while hidden, once visible',
+    async (r) => {
+      r.client.setVisible(false)
+      await r.ended('timed_out')
+      r.client.setVisible(true)
+      await settle()
+    }
+  ],
+  [
+    'a viewer the worker no longer knows',
+    async (r) => {
+      r.answers['viewer.heartbeat'] = () => ({ rev: 1, viewer: 'gone' })
+      await r.clock.advance(2000)
+    }
+  ],
+  [
+    'the Space stopping and starting',
+    async (r) => {
+      await r.ended('space_stopped')
+      await r.see(shown(2))
+    }
+  ],
+  [
+    'the sidecar coming back',
+    async (r) => {
+      await r.ended('sidecar_lost')
+      await r.see(shown(2))
+    }
+  ]
+]
+
+for (const [name, happen] of reopens) {
+  test(`a reopen after ${name} does not take over`, async () => {
+    const r = rig()
+    await r.see(shown(1))
+    await r.open()
+    await happen(r)
+    assert.deepEqual(tookOver(r), [true, false])
+  })
+}
+
+test('a reopen after a not-running answer does not take over', async () => {
+  const r = rig()
+  await r.see(shown(1))
+  r.answers['viewer.open'] = () => fail('space_not_running', 'Not yet.')
+  await r.open()
+  r.answers['viewer.open'] = () => done({ viewerId: 'v2' })
+  await r.see(shown(2))
+  assert.deepEqual(tookOver(r), [true, false])
+})
+
+test('a rate limited retry asks as the open it retries asked', async () => {
+  for (const takeOver of [true, false]) {
+    const r = rig()
+    let refusals = 2
+    const open = r.answers['viewer.open']!
+    const slow = Object.assign(new Error('slow down'), { code: 'rate_limited', retryAfterMs: 1000 })
+    r.answers['viewer.open'] = (input) => (refusals-- > 0 ? Promise.reject(slow) : open(input))
+    await r.open('app', takeOver)
+    await r.clock.advance(2000)
+    assert.deepEqual(tookOver(r), [takeOver, takeOver, takeOver])
+  }
+})
+
+test('viewer_elsewhere is a displacement: no retry, and not a second failure', async () => {
+  const r = rig()
+  await r.see(shown(1))
+  await r.open()
+  r.answers['viewer.open'] = () => fail('viewer_elsewhere', 'Showing elsewhere.')
+  await r.clock.advance(10_000) // one failure, then the reopen is refused
+  assert.deepEqual(r.state(), { kind: 'ended', spaceId: 'app', why: 'displaced', message: 'Showing elsewhere.' })
+  r.client.setVisible(false)
+  await r.clock.advance(60_000)
+  r.client.setVisible(true)
+  await r.see(shown(2))
+  await r.clock.advance(60_000)
+  assert.equal(r.opens(), 2)
+})
+
+test('an open that does not take over waits for our own unanswered one, so we do not refuse ourselves', async () => {
+  const r = rig()
+  // The worker's slot: claimed as the open arrives, freed as the close does.
+  let live: string | null = null
+  let claimed = 0
+  r.answers['viewer.open'] = ({ takeOver }) => {
+    if (live && !takeOver) return fail('viewer_elsewhere', 'Showing elsewhere.')
+    live = `s${++claimed}`
+    return done({ viewerId: live })
+  }
+  r.answers['viewer.close'] = ({ viewerId }) => {
+    if (viewerId === live) live = null
+    return done(null)
+  }
+  const claim = r.answers['viewer.open']!
+  const slow = deferred<null>()
+  r.answers['viewer.open'] = (input) => {
+    const answer = claim(input)
+    r.answers['viewer.open'] = claim
+    return slow.promise.then(() => answer)
+  }
+  await r.open('app', false)
+  await r.open('web', false) // the panel followed focus before the first answer
+  assert.equal(r.opens(), 1)
+  slow.resolve(null)
+  await settle()
+  assert.equal(r.opens(), 2)
+  assert.equal(r.client.viewerId, 's2')
+  assert.equal(r.state().kind, 'connecting')
 })
 
 test('dispose closes the viewer and stops the heartbeats', async () => {
