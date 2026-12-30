@@ -147,7 +147,10 @@ export function createSurface({
   function follow(): void {
     const snapshot = store.snapshot
     if (!snapshot) return
-    selection = choose(snapshot, selection, file)
+    // A lease answer counts here too, or a Snapshot made before it could leave the Space just taken.
+    const known = shownSpace()
+    const spaces = snapshot.spaces.map((space) => (known && space.id === known.id ? known : space))
+    selection = choose({ ...snapshot, spaces }, selection, file)
     if (followed !== null && selection.shownId !== followed) {
       followed = null
       client.close()
