@@ -10,6 +10,7 @@ mod list;
 pub mod memory;
 pub mod owned;
 mod power;
+mod ready;
 
 pub use docker_backend::DockerBackend;
 pub use engine::{check_engine, connect as connect_docker};

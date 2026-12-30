@@ -113,14 +113,19 @@ pub(crate) async fn memory(home_tag: &str) -> Result<DockerMemory, CoreError> {
     })
 }
 
-/// Samples again when a container restarted between the two looks.
+/// Samples again when a container restarted between the two looks, within one limit for all tries.
 async fn sample(docker: &Docker, id: &str) -> Result<Option<u64>, CoreError> {
-    for _ in 1..SAMPLE_TRIES {
-        if let Ok(found) = sample_once(docker, id).await {
-            return Ok(found);
+    let tries = async {
+        for _ in 1..SAMPLE_TRIES {
+            if let Ok(found) = sample_once(docker, id).await {
+                return Ok(found);
+            }
         }
-    }
-    sample_once(docker, id).await
+        sample_once(docker, id).await
+    };
+    tokio::time::timeout(Duration::from_secs(STATS_TIMEOUT_SECS), tries)
+        .await
+        .unwrap_or_else(|_| Err(unreadable()))
 }
 
 async fn sample_once(docker: &Docker, id: &str) -> Result<Option<u64>, CoreError> {
@@ -129,18 +134,16 @@ async fn sample_once(docker: &Docker, id: &str) -> Result<Option<u64>, CoreError
         one_shot: true,
     };
     let mut stats = docker.stats(id, Some(options));
-    let next = tokio::time::timeout(Duration::from_secs(STATS_TIMEOUT_SECS), stats.next()).await;
-    match next {
-        Err(_) => Err(unreadable()),
-        Ok(None) => Err(unreadable()),
-        Ok(Some(Err(error))) => {
+    match stats.next().await {
+        None => Err(unreadable()),
+        Some(Err(error)) => {
             if is_not_found(&error) {
                 Ok(None)
             } else {
                 Err(unreadable())
             }
         }
-        Ok(Some(Ok(response))) => {
+        Some(Ok(response)) => {
             let memory = response.memory_stats.ok_or_else(unreadable)?;
             let Some(usage) = memory.usage else {
                 return if holds_memory(docker, id).await? {
