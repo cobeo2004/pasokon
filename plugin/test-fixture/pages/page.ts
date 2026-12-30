@@ -2,13 +2,13 @@
 // put the real panel and full tab in their place. The menu is here so that `menu.ts`, `confirm.ts`
 // and the external viewer note can be tried.
 
-import { createConfirm } from '../src/ui/view/elements/confirm.ts'
-import { el, setText } from '../src/ui/view/elements/el.ts'
-import { createLeaseStrip } from '../src/ui/view/lease/lease-strip.ts'
-import { createMenu, type MenuItem } from '../src/ui/view/elements/menu.ts'
-import { createScreen } from '../src/ui/view/screen/screen.ts'
-import { createSurface, type Choose } from '../src/ui/view/surface.ts'
-import { confirmText, LOST } from '../src/ui/view/words.ts'
+import { createConfirm } from '../../src/ui/view/elements/confirm.ts'
+import { el, setText } from '../../src/ui/view/elements/el.ts'
+import { createLeaseStrip } from '../../src/ui/view/lease/lease-strip.ts'
+import { createMenu, type MenuItem } from '../../src/ui/view/elements/menu.ts'
+import { createScreen } from '../../src/ui/view/screen/screen.ts'
+import { createSurface, type Choose } from '../../src/ui/view/surface.ts'
+import { confirmText, LOST } from '../../src/ui/view/words.ts'
 
 /** `nothing` says why there is no Space to show, from the tab's file. */
 export function startPage(kind: 'panel' | 'tab', choose: Choose, nothing: (file: string | null | undefined) => string): void {

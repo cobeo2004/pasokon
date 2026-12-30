@@ -16,8 +16,8 @@ import {
   type ViewerEnd
 } from '../src/protocol.ts'
 import { done, errorText, fail } from '../src/ui/core/result.ts'
-import { CLIP_SIZE, clipFrames, STILL_JPEG_BASE64, STILL_SIZE } from './clip.ts'
-import { recordedFrames, RECORDING_MS, RECORDING_SIZE } from './recording.ts'
+import { CLIP_SIZE, clipFrames, STILL_JPEG_BASE64, STILL_SIZE } from './media/clip.ts'
+import { recordedFrames, RECORDING_MS, RECORDING_SIZE } from './media/recording.ts'
 import { SCENARIOS, type ScenarioName } from './scenarios.ts'
 
 /** What `fixture.act` can be told to do, so a test or a shot can reach a state on purpose. */

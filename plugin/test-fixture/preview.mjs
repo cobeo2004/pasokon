@@ -514,7 +514,7 @@ export async function launch() {
     await send('Emulation.setFocusEmulationEnabled', { enabled: true })
     await send('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: 1, mobile: false })
     await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${standIn})(${JSON.stringify(file)})` })
-    await send('Page.navigate', { url: `${origin}/test-fixture/${page}.html?theme=${theme}` })
+    await send('Page.navigate', { url: `${origin}/test-fixture/pages/${page}.html?theme=${theme}` })
     await waitFor(`document.querySelector('.fx-head') !== null`, { what: 'the page to start' })
 
     return {

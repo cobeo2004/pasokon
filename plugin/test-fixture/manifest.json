@@ -14,7 +14,7 @@
         "id": "pasokon-fixture",
         "title": "Pasokon Fixture",
         "icon": "blocks",
-        "entry": "test-fixture/panel.html",
+        "entry": "test-fixture/pages/panel.html",
         "ui": "html",
         "whenHidden": "keep"
       }
@@ -24,7 +24,7 @@
         "id": "pasokon-fixture-tab",
         "title": "Pasokon Fixture",
         "extensions": [".pasokon"],
-        "entry": "test-fixture/tab.html",
+        "entry": "test-fixture/pages/tab.html",
         "frame": "isolated"
       }
     ]
