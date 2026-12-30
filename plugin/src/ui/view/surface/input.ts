@@ -8,6 +8,9 @@ import { errorText, fail } from '../../core/result.ts'
 import type { createStore, Request } from '../../core/state/store.ts'
 import type { createViewerClient } from '../../core/viewer/viewer-client.ts'
 
+/** A message about lost input stays this long, though what is typed next gets there. */
+const SAID_MS = 3000
+
 export function createInput({
   request,
   now,
@@ -32,6 +35,10 @@ export function createInput({
   changed: () => void
 }) {
   let inputError: string | null = null
+  /** When `inputError` was last set. */
+  let saidAt = 0
+  /** Stops the wait to take away a message that what got through since has made good. */
+  let cancelUnsay: (() => void) | null = null
   /** True while pointer movement is all that `inputError` is about. */
   let onlyMovesLost = false
   /** How often typing has been dropped here: what left before a drop cannot answer for it. */
@@ -48,10 +55,25 @@ export function createInput({
   /** False while contact is lost or the Space is not running: nothing may be sent to it. */
   const reachable = () => !store.lost && shownSpace()?.status.kind === 'running'
 
+  /** A loss: its message is up from now, and nothing that got through before it takes it away. */
+  function say(message: string, movesOnly: boolean): void {
+    // A loss already made good does not add to this one, though its message is still up.
+    onlyMovesLost = movesOnly && (inputError === null || cancelUnsay !== null || onlyMovesLost)
+    cancelUnsay?.()
+    cancelUnsay = null
+    inputError = message
+    saidAt = now()
+  }
+
+  function unsay(): void {
+    cancelUnsay?.()
+    cancelUnsay = null
+    inputError = null
+  }
+
   /** What was typed and never got there is said, as any other lost input is. */
   function sayLost(): void {
-    inputError = errorText('backend_failed')
-    onlyMovesLost = false
+    say(errorText('backend_failed'), false)
     drops++
   }
 
@@ -69,14 +91,19 @@ export function createInput({
       // through that we may have owed, says nothing of what was lost.
       const news = () => events.some((e) => e.kind !== 'move' && (!('down' in e) || e.down))
       if (result.ok && before === drops && inputError !== null && (onlyMovesLost || news())) {
-        inputError = null
-        changed()
+        const takeAway = () => {
+          unsay()
+          changed()
+        }
+        // Gone at once it would not be read. Only the message waits: input goes on as ever.
+        const left = saidAt + SAID_MS - now()
+        if (left <= 0) takeAway()
+        else cancelUnsay ??= setTimer(takeAway, left)
       }
       return result
     },
     onError: (failure, movesOnly) => {
-      onlyMovesLost = movesOnly && (inputError === null || onlyMovesLost)
-      inputError = failure.message
+      say(failure.message, movesOnly)
       changed()
     }
   })
@@ -101,7 +128,7 @@ export function createInput({
     /** A new lease: its guest's keys, and nothing said of what was lost under another. */
     leaseMoved(guest: Space['guest']): void {
       keys = createKeys(guest)
-      inputError = null
+      unsay()
     },
     /**
      * Input belongs to one lease and one viewer. When either moves on, what waits and what is held go:
@@ -180,6 +207,10 @@ export function createInput({
     pause: () => queue.pause(),
     /** Sends what a pause left owed. */
     releaseOwed: () => queue.releaseAll(),
-    clear: () => queue.clear()
+    /** The surface closes. */
+    clear(): void {
+      unsay()
+      queue.clear()
+    }
   }
 }
