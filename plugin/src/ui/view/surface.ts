@@ -67,6 +67,7 @@ export function createSurface({
   let busy: 'taking' | 'handing' | null = null
   let externalOpened = false
   let inputError: string | null = null
+  let leaseError: string | null = null
   let idleMinutes: number | null = null
   let file: string | null | undefined
   let boundLease = ''
@@ -97,6 +98,7 @@ export function createSurface({
       keys = createKeys(space?.guest ?? 'linux')
       externalOpened = false
       inputError = null
+      leaseError = null
     }
     const input = `${lease}:${client.viewerId}:${store.lost}`
     if (input === boundInput) return
@@ -134,6 +136,11 @@ export function createSurface({
     follow()
     bind()
     changed()
+  }
+
+  /** A stale lease says nothing: the next Snapshot shows who has control. */
+  function refused<T>(result: Result<T>): void {
+    if (!result.ok && result.error.code !== 'stale_lease') leaseError = result.error.message
   }
 
   /** A lease answer counts at once. A fresh `state.get` then has the last word. */
@@ -288,6 +295,10 @@ export function createSurface({
     get inputError() {
       return inputError
     },
+    /** Why the last take or hand back failed, until the next try or the lease moves. */
+    get leaseError() {
+      return leaseError
+    },
     get idleMinutes() {
       return idleMinutes
     },
@@ -322,13 +333,17 @@ export function createSurface({
       const space = shownSpace()
       if (!space || busy) return fail('space_busy', errorText('space_busy'))
       busy = 'taking'
+      leaseError = null
       changed()
       const result = await ask(request('lease.take', { spaceId: space.id }))
       busy = null
       if (result.ok) {
         accept(space.id, result.value.lease)
         if (selection.shownId === space.id) canvas.focus({ preventScroll: true })
-      } else update()
+      } else {
+        refused(result)
+        update()
+      }
       return result
     },
 
@@ -336,6 +351,7 @@ export function createSurface({
       const space = shownSpace()
       if (!space || busy || space.lease.owner === 'agent') return fail('space_busy', errorText('space_busy'))
       busy = 'handing' // no more input from here on
+      leaseError = null
       changed()
       queue.releaseAll()
       keys.reset()
@@ -346,6 +362,7 @@ export function createSurface({
       if (result.ok) accept(space.id, result.value.lease)
       else {
         if (result.error.code === 'stale_lease') void store.refresh()
+        refused(result)
         update()
       }
       return result

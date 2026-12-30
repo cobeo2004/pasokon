@@ -359,6 +359,7 @@ test('a failed hand back answers why, and can be tried again', async () => {
   r.answers['lease.handBack'] = () => fail('backend_failed', 'The computer did not answer.')
   const first = await r.surface.handBack('note')
   assert.deepEqual(first, fail('backend_failed', 'The computer did not answer.'))
+  assert.equal(r.surface.leaseError, 'The computer did not answer.')
   assert.equal(r.surface.busy, null)
   assert.equal(r.surface.space!.lease.owner, 'human')
   r.answers['lease.handBack'] = () => Promise.reject(new Error('timeout'))
@@ -438,4 +439,17 @@ test('leaving the page closes the viewer and stops everything', async () => {
   assert.equal(r.sent('viewer.heartbeat').length, 0)
   assert.equal(r.clock.pending(), 0)
   assert.deepEqual([...r.listeners.values()].map((set) => set.size).filter(Boolean), [])
+})
+
+test('why a lease change failed is kept for the strip until the next try; a stale lease says nothing', async () => {
+  const r = rig()
+  await settle()
+  r.answers['lease.take'] = () => fail('backend_failed', 'The computer did not answer.')
+  await r.surface.takeControl()
+  assert.equal(r.surface.leaseError, 'The computer did not answer.')
+  r.answers['lease.take'] = () => fail('stale_lease', 'moved on')
+  const taking = r.surface.takeControl()
+  assert.equal(r.surface.leaseError, null, 'cleared by the next try')
+  await taking
+  assert.equal(r.surface.leaseError, null)
 })

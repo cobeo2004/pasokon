@@ -31,3 +31,11 @@ export function el<K extends keyof HTMLElementTagNameMap>(
 export function setText(node: { textContent: string | null }, text: string): void {
   if (node.textContent !== text) node.textContent = text
 }
+
+/** Makes these the children, moving only what is out of place: a node that moves loses its focus. */
+export function setChildren(host: Element, nodes: readonly Element[]): void {
+  nodes.forEach((node, i) => {
+    if (host.children[i] !== node) host.insertBefore(node, host.children[i] ?? null)
+  })
+  while (host.children.length > nodes.length) host.lastElementChild!.remove()
+}
