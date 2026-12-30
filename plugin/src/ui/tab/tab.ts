@@ -62,14 +62,18 @@ export function startTab({ orca, document }: { orca: OrcaFrameApi; document: Doc
     el('div', { class: 'pk-tab-said' }, message.element, more.failure)
   )
   const nothing = el('p', { class: 'pk-tab-nothing' })
+  let shownId: string | null = null
 
   function render(): void {
     const space = surface.space
     toolbar.update(space, { clipboard: clipboard.items(space), sendKeys: sendKeys.items(space) })
     more.update(space)
     message.about(space?.id ?? null)
-    // Hiding does not always blur, and the canvas lets go of held keys when it loses focus.
-    if (!space && stage.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
+    // Typing never goes on to another computer: when the file moves to one, or to none, the picture
+    // loses the focus, and with it the held keys. Hiding does not always blur.
+    const id = space?.id ?? null
+    if (id !== shownId && stage.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
+    shownId = id
     screen.element.hidden = stage.hidden = !space
     nothing.hidden = Boolean(space)
     const { snapshot, lost } = surface.store
