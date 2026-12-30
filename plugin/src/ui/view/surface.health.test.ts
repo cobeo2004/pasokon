@@ -155,6 +155,17 @@ test('typing that waits is dropped when pasokon stops being ready, and is said t
   assert.equal(it.surface.inputError, SAID)
 })
 
+test('the answer to what left before the loss does not take the message away', async () => {
+  const it = await rig()
+  for (const next of [a, key('b', 'KeyB')]) {
+    it.surface.keyDown(next)
+    it.surface.keyUp(next)
+  }
+  it.host.setHealth('blocked') // the first press has left, and is not answered yet
+  await it.host.wait(3000)
+  assert.equal(it.surface.inputError, SAID)
+})
+
 test('nothing is said when only the pointer was waiting', async () => {
   const it = await rig()
   await holding(it)

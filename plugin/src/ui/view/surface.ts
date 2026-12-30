@@ -81,6 +81,8 @@ export function createSurface({
   let inputError: string | null = null
   /** True while pointer movement is all that `inputError` is about. */
   let onlyMovesLost = false
+  /** How often typing has been dropped here: what left before a drop cannot answer for it. */
+  let drops = 0
   let leaseError: string | null = null
   let idleMinutes: number | null = null
   let file: string | null | undefined
@@ -115,6 +117,7 @@ export function createSurface({
   function sayLost(): void {
     inputError = errorText('backend_failed')
     onlyMovesLost = false
+    drops++
   }
 
   /**
@@ -264,11 +267,12 @@ export function createSurface({
       const lease = shownSpace()?.lease
       // `bind` empties the queue when either moves, so these are what the events were made under.
       if (!viewerId || lease?.owner !== 'human') return fail('stale_lease', errorText('stale_lease'))
+      const before = drops
       const result = await request('viewer.input', { viewerId, epoch: lease.epoch, events })
       // Lost movement is made good by any input. After more than that, a move, or a release getting
       // through that we may have owed, says nothing of what was lost.
       const news = () => events.some((e) => e.kind !== 'move' && (!('down' in e) || e.down))
-      if (result.ok && inputError !== null && (onlyMovesLost || news())) {
+      if (result.ok && before === drops && inputError !== null && (onlyMovesLost || news())) {
         inputError = null
         changed()
       }

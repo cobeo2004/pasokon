@@ -51,6 +51,21 @@ check('pasokon stops being ready with a key held: it is let go, nothing more goe
   assert.equal(count(await page.calls(), 'lease.handBack'), 1)
 })
 
+check('typing that waits is never sent once pasokon stops being ready, and is said to be lost', { page: 'tab' }, async (page) => {
+  await control(page)
+  await page.act({ hold: 'viewer.input' }) // what is typed next waits behind the first press
+  await page.act({ key: 'a' })
+  await page.act({ key: 'b' })
+  await health(page, 'not-ready')
+  await reads(page, '.pk-overlay-text', BLOCKED)
+  await page.act({ release: 'viewer.input' })
+  await reads(page, '.pk-input-error', 'Something went wrong with this computer.')
+  await sleep(300)
+  const [first, ...after] = await went(page)
+  assert.equal(first, 'KeyA+', 'it left while pasokon was ready')
+  assert.deepEqual(after, ['KeyA-'])
+})
+
 check('pasokon stops being ready while More asks: the question goes, and every item is off', { page: 'tab' }, async (page) => {
   await control(page)
   await choose(page, 'More', 'Reset…')
