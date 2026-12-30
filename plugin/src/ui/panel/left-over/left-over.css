@@ -1,0 +1,16 @@
+/* The left-over computers. */
+
+.pk-left > .pk-muted {
+  margin: 4px 0;
+}
+.pk-orphan {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pk-orphan-label {
+  font-weight: 600;
+}
+.pk-orphan .pk-confirm {
+  padding-top: 4px;
+}
