@@ -261,25 +261,93 @@ test('stale_lease drops the queue and what is held, and says nothing', async () 
   assert.deepEqual(kinds(r.sent[1]!), ['KeyB+'])
 })
 
-test('another failure drops the queue, forgets what is held and reports once', async () => {
-  const r = rig()
-  r.push(press(true))
-  await settle()
-  r.push(key('KeyA', true), key('KeyB', true))
-  await r.answer(fail('backend_failed', 'The desktop did not answer.'))
-  assert.deepEqual(r.reports, [{ code: 'backend_failed', message: 'The desktop did not answer.' }])
-  r.queue.releaseAll()
-  await r.clock.advance(5000)
-  assert.equal(r.sent.length, 1)
-})
+/** Both ways a send can fail for a reason other than the lease, the viewer or the rate limit. */
+const failures = [
+  ['backend_failed', (r: ReturnType<typeof rig>) => r.answer(fail('backend_failed', 'The desktop did not answer.'))],
+  ['a thrown timeout', (r: ReturnType<typeof rig>) => r.refuse(Object.assign(new Error('gone'), { code: 'timeout' }))]
+] as const
 
-test('a call that throws is a failure too', async () => {
+const downs = (batch: InputEvent[]) => batch.filter((e) => (e.kind === 'key' || e.kind === 'button') && e.down)
+
+for (const [name, failNow] of failures) {
+  test(`after ${name} the queue is dropped, what the Space may hold is let go, and it is said once`, async () => {
+    const r = rig()
+    r.push(key('ShiftLeft', true))
+    await settle()
+    await r.answer()
+    r.push(press(true, 0.2))
+    await settle()
+    r.push(key('KeyA', true)) // waits behind the press, so the Space never had it
+    await failNow(r)
+    assert.equal(r.reports.length, 1)
+    assert.equal(r.reports[0]!.code, 'backend_failed')
+    assert.deepEqual(kinds(r.sent[2]!), ['button', 'ShiftLeft-'], 'newest first')
+    assert.deepEqual(downs(r.sent[2]!), [])
+    await r.answer()
+    r.queue.releaseAll()
+    await r.clock.advance(5000)
+    assert.equal(r.sent.length, 3, 'nothing is left to release')
+  })
+
+  test(`an up that fails with ${name} is sent again`, async () => {
+    const r = rig()
+    r.push(key('ShiftLeft', true))
+    await settle()
+    await r.answer()
+    r.push(key('ShiftLeft', false))
+    await settle()
+    await failNow(r)
+    assert.deepEqual(kinds(r.sent[2]!), ['ShiftLeft-'])
+  })
+
+  test(`when the releases fail with ${name} too, blur and hand back can try again, and nothing more is said`, async () => {
+    const r = rig()
+    r.push(key('ShiftLeft', true))
+    await settle()
+    await r.answer()
+    r.push(key('KeyA', true))
+    await settle()
+    await failNow(r)
+    await failNow(r) // the releases
+    await r.clock.advance(5000)
+    assert.equal(r.sent.length, 3, 'no loop of releases')
+    r.queue.releaseAll() // blur
+    await settle()
+    assert.deepEqual(kinds(r.sent[3]!), ['KeyA-', 'ShiftLeft-'])
+    await failNow(r)
+    assert.equal(r.sent.length, 4)
+    r.queue.releaseAll() // hand back
+    await settle()
+    assert.deepEqual(kinds(r.sent[4]!), ['KeyA-', 'ShiftLeft-'])
+    await r.answer()
+    r.queue.releaseAll()
+    await r.clock.advance(5000)
+    assert.equal(r.sent.length, 5)
+    assert.equal(r.reports.length, 1)
+  })
+}
+
+test('a failure after a later success is said again', async () => {
   const r = rig()
   r.push(key('KeyA', true))
   await settle()
-  await r.refuse(Object.assign(new Error('worker gone'), { code: 'timeout' }))
+  await r.answer(fail('backend_failed', 'no'))
+  await r.answer() // the release
+  r.push(key('KeyB', true))
+  await settle()
+  await r.answer(fail('backend_failed', 'no'))
+  assert.equal(r.reports.length, 2)
+})
+
+test('viewer_gone forgets what is held: the worker let go when the viewer ended', async () => {
+  const r = rig()
+  r.push(press(true))
+  await settle()
+  await r.answer(fail('viewer_gone', 'gone'))
+  r.queue.releaseAll()
+  await r.clock.advance(5000)
+  assert.equal(r.sent.length, 1)
   assert.equal(r.reports.length, 1)
-  assert.equal(r.reports[0]!.code, 'backend_failed')
 })
 
 test('releaseAll sends an up for everything held, newest first and at the last position', async () => {
