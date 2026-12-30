@@ -11,11 +11,12 @@ use pasokon_core::{CoreError, DockerMemory, ErrorCode, SpaceId};
 use super::engine;
 use super::errors::{from_docker, is_not_found};
 use super::list;
-use super::owned::{is_ours, normalize_name};
+use super::owned::{is_ours, map_power, normalize_name};
 
 const MIB: u64 = 1024 * 1024;
 const MAX_SAMPLES: usize = 8;
 const STATS_TIMEOUT_SECS: u64 = 5;
+const SAMPLE_TRIES: usize = 3;
 
 /// Rounds a byte total down to MiB.
 pub fn total_mb(mem_total_bytes: u64) -> u64 {
@@ -69,7 +70,9 @@ pub fn counts_for_others(
         return false;
     }
     let pasokon_name = SpaceId::from_container_name(normalize_name(name)).is_some();
-    !(is_ours(labels, home_tag) && pasokon_name)
+    // A Space in a state `map_power` does not know (such as `removing`) is
+    // left out of `list`, so it must count here or nobody counts its memory.
+    !(is_ours(labels, home_tag) && pasokon_name && map_power(state).is_some())
 }
 
 /// Returns whether a container still holds memory when Docker sends no usage.
@@ -110,7 +113,17 @@ pub(crate) async fn memory(home_tag: &str) -> Result<DockerMemory, CoreError> {
     })
 }
 
+/// Samples again when a container restarted between the two looks.
 async fn sample(docker: &Docker, id: &str) -> Result<Option<u64>, CoreError> {
+    for _ in 1..SAMPLE_TRIES {
+        if let Ok(found) = sample_once(docker, id).await {
+            return Ok(found);
+        }
+    }
+    sample_once(docker, id).await
+}
+
+async fn sample_once(docker: &Docker, id: &str) -> Result<Option<u64>, CoreError> {
     let options = StatsOptions {
         stream: false,
         one_shot: true,
