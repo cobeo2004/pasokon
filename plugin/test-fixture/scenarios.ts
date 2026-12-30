@@ -30,7 +30,7 @@ const humanTimedOut: Lease = {
   request: { agentLabel: 'Claude', reason: REASON, waiting: false }
 }
 
-function space(over: Partial<Space> = {}): Space {
+export function space(over: Partial<Space> = {}): Space {
   return {
     id: 'app',
     name: 'app',
@@ -49,7 +49,7 @@ function space(over: Partial<Space> = {}): Space {
 const docs = space({ id: 'docs', name: 'docs', workspace: DOCS })
 const bot = space({ id: 'bot', name: 'Research bot', workspace: null })
 
-function check(id: HealthCheck['id'], title: string, over: Partial<HealthCheck> = {}): HealthCheck {
+export function check(id: HealthCheck['id'], title: string, over: Partial<HealthCheck> = {}): HealthCheck {
   return { id, title, status: 'ok', detail: '', fix: null, progress: null, ...over }
 }
 
@@ -79,7 +79,7 @@ const blocked = [
   check('lume', 'Lume', { status: 'optional_missing', detail: 'Needed only for macOS desktops.' })
 ]
 
-function snapshot(spaces: Space[], over: Partial<Snapshot> = {}): Snapshot {
+export function snapshot(spaces: Space[], over: Partial<Snapshot> = {}): Snapshot {
   return {
     protocol: 1,
     rev: 1,
