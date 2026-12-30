@@ -20,7 +20,14 @@ import { createShowWish } from './shown-space/show-wish.ts'
 import { createShownSpace } from './shown-space/shown-space.ts'
 
 export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: Document }): void {
-  const surface = createSurface({ kind: 'panel', orca, document, choose: selectSpace })
+  const surface = createSurface({
+    kind: 'panel',
+    orca,
+    document,
+    choose: selectSpace,
+    // Control has been given and the canvas has the focus, so the list is announced and takes none.
+    onStartRefused: (spaceId, error) => noRoom.offer({ kind: 'run', spaceId, op: 'resume' }, error, { focus: false })
+  })
   const news = createAnnouncer()
   const wish = createShowWish(surface)
   /** The person picked a computer, which ends the wait to show another. */
