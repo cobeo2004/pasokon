@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { check, reads } from './harness.mjs'
 import { faintest, wide } from './panel-look.check.mjs'
-import { act, click, refuse } from './sidebar-steps.mjs'
+import { act, click, refuse, scenario } from './sidebar-steps.mjs'
 
 const LONG = 'Quarterly reconciliation and reporting scratch machine no'
 const MEMORY = 'Not enough memory to start another computer.'
@@ -74,6 +74,22 @@ const STATES = [
       await page.act({ click: '.pk-menu > button' })
       await page.evaluate(`[...document.querySelectorAll('.pk-menu-item')].find((n) => n.firstElementChild.textContent === 'Logs').click()`)
       await page.waitFor(`document.querySelector('.pk-logs-box').textContent !== ''`)
+    }
+  ],
+  [
+    'the fix row open, with long words and a long command',
+    'long-fixes',
+    async (page) => {
+      await page.act({ click: '.pk-fixes > button' })
+    }
+  ],
+  [
+    'the fix row open with a download',
+    'needs-fixing',
+    async (page) => {
+      await page.act({ click: '.pk-fixes > button' })
+      await page.act(scenario('fixing'))
+      await reads(page, '.pk-fixes > button', '1 thing needs fixing')
     }
   ],
   [

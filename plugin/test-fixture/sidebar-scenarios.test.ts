@@ -22,4 +22,9 @@ test('they hold what their names say', () => {
   assert.ok(all['markup-orphans'].orphans.some((o) => o.label.includes('<')))
   assert.ok(all['with-remote'].spaces.some((s) => s.backend === 'remote'))
   assert.ok(all['paused-while-full'].running.count === all['paused-while-full'].running.max)
+  for (const name of ['needs-fixing', 'fixing', 'long-fixes'] as const) {
+    assert.equal(all[name].health.state, 'ok', name)
+  }
+  assert.ok(all['needs-fixing'].health.checks.filter((c) => c.status === 'failed').length === 2)
+  assert.ok(all.fixing.health.checks.some((c) => c.status === 'checking' && c.progress !== null))
 })

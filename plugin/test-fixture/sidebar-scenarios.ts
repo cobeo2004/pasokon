@@ -1,7 +1,8 @@
 // More Snapshots, for the sidebar's own parts: a download, things too long for 280 px, markup in
-// left-over computers, a remote computer and a paused one with no room to start.
+// left-over computers, a remote computer, a paused one with no room to start, and checks that fail
+// while pasokon is ready.
 
-import type { Orphan, Snapshot, Space, SpaceStatus } from '../src/protocol.ts'
+import type { HealthCheck, Orphan, Snapshot, Space, SpaceStatus } from '../src/protocol.ts'
 import { check, NOW, SCENARIOS, snapshot, space } from './scenarios.ts'
 
 const MINUTE = 60_000
@@ -36,7 +37,39 @@ const running: SpaceStatus = { kind: 'running' }
 const paused: SpaceStatus = { kind: 'suspended', why: 'person' }
 const asks = SCENARIOS['lease-asks'].spaces[0]!.lease
 
+const download = { kind: 'action', label: 'Download image' } as const
+const onPath = check('path', 'pasokon on PATH', {
+  status: 'failed',
+  detail: 'Agents can’t run pasokon by name.',
+  fix: { kind: 'command', command: 'ln -s ~/.pasokon/bin/pasokon /usr/local/bin/pasokon' }
+})
+/** pasokon is ready, and these of its checks are not. */
+const ready = (...checks: HealthCheck[]) =>
+  snapshot([space()], {
+    health: {
+      state: 'ok',
+      checks: [
+        check('docker', 'Docker'),
+        ...checks,
+        check('lume', 'lume', { status: 'optional_missing', detail: 'Only for macOS desktops.' })
+      ]
+    }
+  })
+
 export const SIDEBAR_SCENARIOS = {
+  'needs-fixing': ready(
+    onPath,
+    check('image', 'Desktop image', { status: 'failed', detail: 'The download stopped.', fix: download })
+  ),
+  /** As `needs-fixing`, with the path put right and the image on its way. */
+  fixing: ready(check('path', 'pasokon on PATH'), image(0.42)),
+  'long-fixes': ready(
+    check('sidecar', long(1), {
+      status: 'failed',
+      detail: `${long(2)} is not installed.`,
+      fix: { kind: 'command', command: COMMAND }
+    })
+  ),
   downloading: snapshot([], {
     health: { state: 'blocked', checks: [check('docker', 'Docker'), image(0.42)] }
   }),
