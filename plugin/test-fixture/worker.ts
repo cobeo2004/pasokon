@@ -23,6 +23,10 @@ import { SCENARIOS, type ScenarioName } from './scenarios.ts'
 /** What `fixture.act` can be told to do, so a test or a shot can reach a state on purpose. */
 export type Act =
   | { do: 'skip_seq' | 'new_epoch' }
+  /** No pictures, for the viewer there is and any later one, until `resume`. */
+  | { do: 'stall' | 'resume' }
+  /** `state.get` fails until `online`, and the `rev` moves once so that a surface asks. */
+  | { do: 'offline' | 'online' }
   | { do: 'end'; why: ViewerEnd }
   | { do: 'rate_limited'; times?: number; retryAfterMs?: number }
   | { do: 'stale_lease'; times?: number }
@@ -113,6 +117,8 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
   let rateLimits = 0
   let retryAfterMs = 0
   let staleLeases = 0
+  let stalled = false
+  let offline = false
 
   const find = (id: string) => state.spaces.find((s) => s.id === id)
   const isUp = (s: Space) => s.status.kind === 'running' || s.status.kind === 'busy'
@@ -163,6 +169,7 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
     if (!viewer) return
     if (time.now() - viewer.heardAt > LIMITS.viewerSilenceMs) return end('timed_out')
     const stream = streamFor(viewer)
+    if (stalled) return schedule(stream.ms)
     const picture = stream.pictures[viewer.next]!
     viewer.seq++
     const frame: Frame = {
@@ -193,7 +200,10 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
     })
   }
 
-  answer('state.get', () => state)
+  answer('state.get', () => {
+    if (offline) throw new Error('The fixture is offline.')
+    return state
+  })
   answer('setup.recheck', () => done(null))
   answer('setup.run', () => done(null))
   answer('setup.copyCommand', () => done(null))
@@ -364,6 +374,7 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
     if (!Object.hasOwn(SCENARIOS, name)) return fail('invalid_input', `There is no scenario ${name}.`)
     state = { ...structuredClone<Snapshot>(SCENARIOS[name as ScenarioName]), rev: state.rev }
     rateLimits = staleLeases = 0
+    stalled = offline = false
     watchable()
     publish()
     return done(null)
@@ -374,7 +385,14 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
     return done(null)
   })
   orca.panels.handle('fixture.act', (act) => {
-    if (act.do === 'rate_limited') {
+    if (act.do === 'stall' || act.do === 'resume') {
+      stalled = act.do === 'stall'
+      // What comes after a stall starts from a key frame, as a restarted encoder would.
+      if (!stalled && viewer) rewind(viewer, true)
+    } else if (act.do === 'offline' || act.do === 'online') {
+      offline = act.do === 'offline'
+      if (offline) state.rev++ // not posted: the next heartbeat tells
+    } else if (act.do === 'rate_limited') {
       rateLimits = act.times ?? 1
       retryAfterMs = act.retryAfterMs ?? 2000
     } else if (act.do === 'stale_lease') {

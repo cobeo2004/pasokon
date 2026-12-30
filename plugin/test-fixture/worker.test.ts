@@ -336,6 +336,34 @@ test('a viewer nobody has heard from for 7 s times out', async () => {
   assert.deepEqual(f.ended().map((e) => e.why), ['timed_out'])
 })
 
+test('fixture.act stalls the picture of this viewer and any later one, until resume', async () => {
+  const f = await start()
+  assert.ok((await f.w.request('fixture.act', { do: 'stall' })).ok, 'no viewer is needed')
+  const viewerId = await f.open()
+  await f.watch(viewerId, 9000)
+  assert.equal(f.frames().length, 0)
+  assert.deepEqual(f.ended(), [], 'a stalled picture is not a silent surface')
+  await f.w.request('fixture.act', { do: 'resume' })
+  await f.watch(viewerId, 500)
+  assert.equal(f.frames()[0]!.key, true)
+  await f.w.request('fixture.act', { do: 'stall' })
+  await f.w.request('fixture.set', { name: 'agent-working' })
+  const count = f.frames().length
+  await f.watch(viewerId, 500)
+  assert.ok(f.frames().length > count, 'a new scenario starts clean')
+})
+
+test('fixture.act goes offline: a heartbeat makes the surface ask, and state.get fails until online', async () => {
+  const f = await start()
+  const before = (await f.state()).rev // the number: the test host hands over the worker's own object
+  assert.ok((await f.w.request('fixture.act', { do: 'offline' })).ok)
+  const beat = await f.w.request('viewer.heartbeat', { viewerId: null, lastSeq: 0, needKey: false })
+  assert.ok(beat.rev > before)
+  await assert.rejects(f.state(), (error) => String(error).includes('offline'))
+  await f.w.request('fixture.act', { do: 'online' })
+  assert.equal((await f.state()).rev, beat.rev)
+})
+
 test('a jpeg viewer gets a still every 2 s', async () => {
   const f = await start()
   const viewerId = await f.open(['jpeg'])
