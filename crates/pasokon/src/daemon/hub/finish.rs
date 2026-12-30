@@ -75,7 +75,8 @@ impl Hub {
             let mut inner = self.lock();
             if inner.ops.get(&id).is_some_and(|op| op.serial == serial) {
                 matched = true;
-                let ended = inner.ops.remove(&id).map(|op| op.kind);
+                let ended = inner.ops.remove(&id);
+                let ended_kind = ended.as_ref().map(|op| op.kind);
                 inner.cancelled_creates.remove(&id);
                 match &result {
                     Ok(()) => {
@@ -85,7 +86,8 @@ impl Hub {
                         let mut unpaused = false;
                         if let Some(record) = inner.state.spaces.get_mut(&id) {
                             record.last_active_at = now;
-                            unpaused = record.paused_by_person && ended != Some(Operation::Pause);
+                            unpaused =
+                                record.paused_by_person && ended_kind != Some(Operation::Pause);
                             if unpaused {
                                 record.paused_by_person = false;
                             }
@@ -96,6 +98,12 @@ impl Hub {
                         }
                     }
                     Err(error) => {
+                        let restored = ended
+                            .as_ref()
+                            .is_some_and(|op| restore_paused_by_person(&mut inner, id, op));
+                        if restored {
+                            let _ = self.persist(&mut inner);
+                        }
                         inner.failures.insert(id, error.message.clone());
                     }
                 }
@@ -130,7 +138,10 @@ impl Hub {
             let mut inner = self.lock();
             if inner.ops.get(&id).is_some_and(|op| op.serial == serial) {
                 removed = true;
-                inner.ops.remove(&id);
+                let ended = inner.ops.remove(&id);
+                if let Some(op) = &ended {
+                    restore_paused_by_person(&mut inner, id, op);
+                }
                 inner.cancelled_creates.remove(&id);
                 inner.failures.insert(id, error.message.clone());
                 touch_op_version(&mut inner, id);
@@ -150,10 +161,29 @@ impl Hub {
             kind,
             detail: None,
             by_person: false,
+            paused_before: None,
             serial,
             gate_accepted: false,
         }
     }
+}
+
+fn restore_paused_by_person(inner: &mut Inner, id: SpaceId, op: &OpState) -> bool {
+    if op.kind != Operation::Pause {
+        return false;
+    }
+    let Some(before) = op.paused_before else {
+        return false;
+    };
+    let Some(record) = inner.state.spaces.get_mut(&id) else {
+        return false;
+    };
+    if record.paused_by_person == before {
+        return false;
+    }
+    record.paused_by_person = before;
+    inner.dirty = true;
+    true
 }
 
 pub(crate) fn next_serial(inner: &mut Inner) -> u64 {
