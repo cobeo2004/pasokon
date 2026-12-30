@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { launch } from './preview.mjs'
+import { launch } from './preview/launch.mjs'
 
 const checks = []
 const check = (name, options, run) => checks.push({ name, options, run })
