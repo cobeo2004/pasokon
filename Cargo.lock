@@ -2965,6 +2965,17 @@ dependencies = [
 [[package]]
 name = "pasokon"
 version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "bollard",
+ "cua-sdk",
+ "cua-spacesd-client",
+ "cua-vmm",
+ "futures-util",
+ "pasokon",
+ "pasokon-core",
+ "tokio",
+]
 
 [[package]]
 name = "pasokon-core"
