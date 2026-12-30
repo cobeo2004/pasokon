@@ -1,7 +1,7 @@
 import { assert, test } from 'orca/testing'
 import type { Snapshot, Space } from '../../../protocol.ts'
 import { agentLease, askingLease, humanLease, snapshot, space } from '../../testing/snapshots.ts'
-import { isRoomError, isRoomOp, noRoomModel, overtaken, type Refusal, type RoomOp } from './no-room-model.ts'
+import { isRoomError, isRoomOp, noRoomModel, offeredOp, overtaken, type Refusal, type RoomOp } from './no-room-model.ts'
 
 const full = { code: 'space_limit_reached' as const, message: 'Too many.' }
 const short = { code: 'not_enough_memory' as const, message: 'This needs 2 GB more memory.' }
@@ -157,4 +157,40 @@ test('it is over when the refused computer is gone or runs, or its workspace has
   assert.equal(over(startOne(), [space('app')]), false)
   assert.equal(over(startOne(), [bound]), true)
   assert.equal(over(form(), []), false)
+})
+
+const STATUSES: Record<string, Space['status']> = {
+  running: { kind: 'running' },
+  suspended: paused,
+  stopped: off,
+  busy: { kind: 'busy', op: 'stopping' },
+  failed: { kind: 'failed', message: 'x' }
+}
+/** For each status, what is offered where Start, Resume, Restart and Reset were refused. */
+const OFFERED: Record<string, readonly RoomOp[]> = {
+  running: ['start', 'resume', 'restart', 'reset'],
+  suspended: ['resume', 'resume', 'resume', 'reset'],
+  stopped: ['start', 'start', 'start', 'reset'],
+  busy: ['start', 'resume', 'restart', 'reset'],
+  failed: ['restart', 'restart', 'restart', 'reset']
+}
+const LABELS: Record<RoomOp, string> = { start: 'Start app', resume: 'Resume app', restart: 'Restart app', reset: 'Reset app…' }
+
+test('the button that tries again offers what brings the computer up as it is now', () => {
+  for (const [status, offered] of Object.entries(OFFERED)) {
+    for (const [i, asked] of (['start', 'resume', 'restart', 'reset'] as const).entries()) {
+      const what = `${asked} refused, now ${status}`
+      assert.equal(offeredOp(asked, STATUSES[status]!.kind), offered[i], what)
+      const spaces = [space('app', { status: STATUSES[status]! })]
+      const shown = noRoomModel({ refusal: run(short, { op: asked }), snapshot: at(spaces, { running: { count: 0, max: 3 } }), ...nothing })
+      assert.deepEqual([shown.repeat!.label, shown.repeat!.disabled], [LABELS[offered[i]!], status === 'busy'], what)
+    }
+  }
+})
+
+test('it is off for a computer that has gone, and Reset for one that cannot be reset', () => {
+  assert.equal(model(run(short), []).repeat!.disabled, true)
+  const kept = space('app', { status: off, can: { ...space('x').can, reset: false } })
+  assert.equal(model(run(short, { op: 'reset' }), [kept], { snapshot: at([kept], { running: { count: 0, max: 3 } }) }).repeat!.disabled, true)
+  assert.equal(model(run(short, { op: 'start' }), [kept], { snapshot: at([kept], { running: { count: 0, max: 3 } }) }).repeat!.disabled, false)
 })

@@ -84,6 +84,31 @@ test('a repeat refused after Close is only heard', async () => {
   assert.deepEqual([seen(r.element), r.said.at(-1)], [false, 'Late.'])
 })
 
+test('the request follows the button, and what was refused is remembered', async () => {
+  const paused = { ...web, status: { kind: 'suspended', why: 'person' } as const }
+  const r = setUp([app, paused, bot])
+  r.made.offer({ kind: 'run', spaceId: 'web', op: 'resume' }, short)
+  r.next([app, { ...web, status: { kind: 'stopped' } }, bot])
+  press(r.button('Start web'))
+  assert.deepEqual(r.calls, [['space.run', { spaceId: 'web', op: 'start' }]])
+  await r.answer(fail('not_enough_memory', 'Still short.'))
+  r.next([app, paused, bot])
+  press(r.button('Resume web'))
+  assert.deepEqual(r.calls.at(-1), ['space.run', { spaceId: 'web', op: 'resume' }])
+})
+
+test('the Reset question is withdrawn as the computer becomes busy, and its yes then sends nothing', () => {
+  const r = setUp()
+  r.made.offer({ kind: 'run', spaceId: 'web', op: 'reset' }, short)
+  press(r.button('Reset web…'))
+  const { yes } = r.question()!
+  r.next([app, { ...web, status: { kind: 'busy', op: 'stopping' } }, bot])
+  assert.equal(r.question(), null)
+  press(yes)
+  assert.deepEqual(r.calls, [])
+  assert.equal(off(r.button('Reset web…')), true)
+})
+
 const refuseRunning = (r: ReturnType<typeof setUp>, op: 'restart' | 'reset') =>
   r.made.offer({ kind: 'run', spaceId: 'web', op }, short)
 

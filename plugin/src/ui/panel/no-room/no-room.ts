@@ -8,7 +8,7 @@ import { confirmText } from '../../view/words.ts'
 import { answered } from '../controls/answered.ts'
 import { keepingFocus, onShow } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
-import { isRoomError, noRoomModel, overtaken, type Asked, type Refusal } from './no-room-model.ts'
+import { isRoomError, noRoomModel, offeredOp, overtaken, type Asked, type Refusal } from './no-room-model.ts'
 import { createRoomRow } from './room-row.ts'
 
 export function createNoRoom(
@@ -62,9 +62,12 @@ export function createNoRoom(
   const failures = new Map<string, string>()
   const rows = new Map<string, ReturnType<typeof createRoomRow>>()
 
+  const computer = (spaceId: string) => surface.store.snapshot?.spaces.find((found) => found.id === spaceId)
+  const offered = ({ spaceId, op }: Extract<Refusal, { kind: 'run' }>) => offeredOp(op, computer(spaceId)?.status.kind)
+
   const target = () => {
     if (!refusal || refusal.kind === 'form') return ''
-    return refusal.kind === 'run' ? `${refusal.op} ${refusal.spaceId}` : `start-one ${refusal.workspace.id}`
+    return refusal.kind === 'run' ? `${offered(refusal)} ${refusal.spaceId}` : `start-one ${refusal.workspace.id}`
   }
 
   function reset(): void {
@@ -100,7 +103,7 @@ export function createNoRoom(
   }
 
   function press(spaceId: string, button: HTMLButtonElement): void {
-    const space = surface.store.snapshot?.spaces.find((found) => found.id === spaceId)
+    const space = computer(spaceId)
     if (!space) return
     if (button.textContent !== 'Stop…') return void act(spaceId, 'suspend')
     // The question sits under the row it is about.
@@ -120,8 +123,7 @@ export function createNoRoom(
   /** Reset erases the computer, so it is asked about again. */
   function tryAgain(): void {
     if (refusal?.kind !== 'run' || refusal.op !== 'reset') return void repeat()
-    const { spaceId } = refusal
-    const space = surface.store.snapshot?.spaces.find((found) => found.id === spaceId)
+    const space = computer(refusal.spaceId)
     if (!space) return
     asked.append(confirm.element)
     confirm.ask({
@@ -145,7 +147,7 @@ export function createNoRoom(
     update()
     const result = await (now.kind === 'start-one'
       ? now.again()
-      : answered(surface.request('space.run', { spaceId: now.spaceId, op: now.op })))
+      : answered(surface.request('space.run', { spaceId: now.spaceId, op: offered(now) })))
     // The list has been closed or replaced since: a failure is only heard.
     if (mine !== turn) return void (result.ok || say(result.error.message))
     repeating = false
@@ -165,8 +167,7 @@ export function createNoRoom(
   function update(): void {
     const { snapshot, lost } = surface.store
     if (refusal?.kind === 'run') {
-      const { spaceId } = refusal
-      const status = snapshot?.spaces.find((found) => found.id === spaceId)?.status.kind
+      const status = computer(refusal.spaceId)?.status.kind
       if (status && status !== 'running') down = true
     }
     if (refusal && snapshot && overtaken(refusal, snapshot, down)) return shut()

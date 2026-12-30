@@ -24,6 +24,17 @@ export type Asked =
   | { kind: 'start-one'; workspace: { id: string; name: string }; again: () => Promise<Result<unknown>> }
   | { kind: 'form' }
 
+/**
+ * What to offer where `asked` was refused: what brings the computer up as it is now. Reset erases it,
+ * which nothing else stands for, so it stays Reset.
+ */
+export function offeredOp(asked: RoomOp, status: Space['status']['kind'] | undefined): RoomOp {
+  if (asked === 'reset') return asked
+  if (status === 'stopped') return 'start'
+  if (status === 'suspended') return 'resume'
+  return status === 'failed' ? 'restart' : asked
+}
+
 export type Refusal = Asked & { error: Failure }
 
 export type RoomRow = {
@@ -108,9 +119,11 @@ export function noRoomModel({
   const repeatLabel = () => {
     if (refusal.kind === 'form') return null
     if (refusal.kind === 'start-one') return `${START} ${refusal.workspace.name}`
-    return AGAIN[refusal.op](own?.name ?? '')
+    return AGAIN[offeredOp(refusal.op, own?.status.kind)](own?.name ?? '')
   }
   const label = repeatLabel()
+  // Nothing is asked of a computer that is busy or gone, nor Reset of one that cannot be reset.
+  const askable = refusal.kind !== 'run' || (own !== undefined && own.status.kind !== 'busy' && (refusal.op !== 'reset' || own.can.reset))
   // One that is being restarted may already hold a place, which it does not have to wait for.
   const held = own?.status.kind === 'running' || own?.status.kind === 'busy' ? 1 : 0
   const full = limit && running.count - held >= running.max
@@ -130,7 +143,7 @@ export function noRoomModel({
     repeat:
       label === null
         ? null
-        : { label, disabled: lost || repeating || full || health.state !== 'ok', refused: repeatRefused },
+        : { label, disabled: lost || repeating || !askable || full || health.state !== 'ok', refused: repeatRefused },
     note: refusal.kind === 'form' ? 'Then press Create again.' : null,
     close: { disabled: lost }
   }
