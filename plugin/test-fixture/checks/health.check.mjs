@@ -1,4 +1,4 @@
-// What stops while pasokon is not ready: input that was going.
+// What stops while pasokon is not ready: input that was going, and Take Control.
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -12,6 +12,7 @@ const NOT_READY = "pasokon isn't ready"
 const health = (page, like) => page.act({ fixture: { name: 'fixture.act', input: { do: 'health', like } } })
 const went = async (page) => sent(await page.calls()).map(short)
 const inDocument = (selector) => `document.querySelector('${selector}')`
+const off = (page, selector) => page.evaluate(`${inDocument(selector)}.getAttribute('aria-disabled')`)
 
 /** In control with Shift down, which has arrived; then pasokon stops being ready. */
 async function blockedWhileHolding(page) {
@@ -59,3 +60,21 @@ check('pasokon is ready again: typing goes on without control being taken again'
   assert.deepEqual(await went(page), ['KeyA+', 'KeyA-'])
   assert.equal(count(await page.calls(), 'lease.take'), 0)
 })
+
+for (const surface of ['panel', 'tab']) {
+  check(`Take Control is disabled while pasokon is not ready, Hand Back is not (${surface})`, { page: surface, scenario: 'agent-asks' }, async (page) => {
+    await reads(page, '.pk-take', 'Take Control')
+    await health(page, 'not-ready')
+    await page.waitFor(`${inDocument('.pk-take')}.getAttribute('aria-disabled') === 'true'`)
+    await press(page, inDocument('.pk-take'))
+    await sleep(300)
+    assert.equal(count(await page.calls(), 'lease.take'), 0)
+    assert.equal(await off(page, '.pk-hand-back'), 'false')
+    await health(page, 'agent-working')
+    await page.waitFor(`${inDocument('.pk-take')}.getAttribute('aria-disabled') === 'false'`)
+    await health(page, 'not-ready')
+    await press(page, inDocument('.pk-hand-back'))
+    await press(page, inDocument('.pk-send'))
+    await until('the hand back', async () => count(await page.calls(), 'lease.handBack') === 1)
+  })
+}
