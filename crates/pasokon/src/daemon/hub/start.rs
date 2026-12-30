@@ -6,7 +6,7 @@ use std::time::Duration;
 use pasokon_core::{CoreError, Power, SpaceId};
 use tokio::sync::oneshot;
 
-use super::state::{GateEntry, Hub, OpEnd, touch_op_version};
+use super::state::{GateEntry, Hub, OpEnd, ensure_open, touch_op_version};
 use super::types::{
     Operation, OperationHandle, operation_panicked, space_busy_error, space_not_found_error,
     space_not_running_error,
@@ -16,6 +16,7 @@ impl Hub {
     pub async fn start(self: &Arc<Self>, id: SpaceId) -> Result<OperationHandle, CoreError> {
         let serial = {
             let mut inner = self.lock();
+            ensure_open(&inner)?;
             if !inner.state.spaces.contains_key(&id) {
                 return Err(space_not_found_error());
             }
@@ -59,6 +60,7 @@ impl Hub {
         let (verdict_sender, verdict_receiver) = oneshot::channel();
         let serial = {
             let mut inner = self.lock();
+            ensure_open(&inner)?;
             if !inner.state.spaces.contains_key(&id) {
                 return Err(space_not_found_error());
             }

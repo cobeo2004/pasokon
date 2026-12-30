@@ -49,6 +49,7 @@ impl Hub {
                 last_refresh_at: None,
                 refresh_running: false,
                 listed_once: false,
+                closing: false,
             }),
             start_gate: TokioMutex::new(StartGate::new()),
             changes,

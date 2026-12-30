@@ -6,7 +6,7 @@ use pasokon_core::{AgentRef, CoreError, Owner, Power, Private, SpaceId};
 
 use crate::daemon::gate::cancel_calls_locked;
 
-use super::state::Hub;
+use super::state::{Hub, ensure_open};
 use super::types::{
     TakeoverState, human_in_control_error, space_not_found_error, space_not_running_error,
 };
@@ -29,6 +29,7 @@ impl Hub {
     ) -> Result<u64, CoreError> {
         let now = self.now();
         let mut inner = self.lock();
+        ensure_open(&inner)?;
         if !inner.state.spaces.contains_key(&id) {
             return Err(space_not_running_error());
         }
@@ -57,6 +58,10 @@ impl Hub {
         agent_id: &str,
         wait_ms: u64,
     ) -> Result<TakeoverState, CoreError> {
+        {
+            let inner = self.lock();
+            ensure_open(&inner)?;
+        }
         let wait = Duration::from_millis(wait_ms.min(MAX_STATUS_WAIT_MS));
         let deadline = tokio::time::Instant::now() + wait;
         let mut receiver = self.changes.subscribe();

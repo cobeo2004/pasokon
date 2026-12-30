@@ -1,6 +1,7 @@
 //! The hub: records, operations, control and snapshots.
 
 mod cancel;
+mod close;
 mod control;
 mod create;
 mod delete;
@@ -23,6 +24,6 @@ pub use types::{
 
 pub(crate) use state::{Inner, RunningCall};
 pub(crate) use types::{
-    human_in_control_error, person_paused_error, space_busy_error, space_not_found_error,
-    space_not_running_error,
+    daemon_not_running_error, human_in_control_error, person_paused_error, space_busy_error,
+    space_not_found_error, space_not_running_error,
 };

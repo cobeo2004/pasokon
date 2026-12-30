@@ -8,7 +8,7 @@ use tokio::sync::oneshot;
 
 use crate::backend::{CreateProgress, CreateRequest, ProgressSink};
 
-use super::state::{GateEntry, Hub, OpEnd, touch_op_version};
+use super::state::{GateEntry, Hub, OpEnd, ensure_open, touch_op_version};
 use super::types::{
     Operation, OperationHandle, operation_panicked, space_busy_error, space_not_found_error,
     space_not_running_error,
@@ -19,6 +19,7 @@ impl Hub {
     pub async fn delete(self: &Arc<Self>, id: SpaceId) -> Result<OperationHandle, CoreError> {
         let creating = {
             let inner = self.lock();
+            ensure_open(&inner)?;
             if !inner.state.spaces.contains_key(&id) {
                 return Err(space_not_found_error());
             }
@@ -34,6 +35,7 @@ impl Hub {
         }
         let (handle, sender, serial) = {
             let mut inner = self.lock();
+            ensure_open(&inner)?;
             if !inner.state.spaces.contains_key(&id) {
                 return Err(space_not_found_error());
             }
@@ -61,6 +63,7 @@ impl Hub {
         let (verdict_sender, verdict_receiver) = oneshot::channel();
         let serial = {
             let mut inner = self.lock();
+            ensure_open(&inner)?;
             if !inner.state.spaces.contains_key(&id) {
                 return Err(space_not_found_error());
             }

@@ -1,0 +1,63 @@
+//! Reading the change number and closing the hub for shutdown.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use pasokon_core::SpaceId;
+
+use super::state::Hub;
+use super::types::{Operation, daemon_not_running_error};
+
+impl Hub {
+    /// Returns the current change number.
+    pub fn version(&self) -> u64 {
+        *self.changes.borrow()
+    }
+
+    /// Refuses new work, cancels running calls and creates, waits for operations
+    /// until the limit and saves.
+    pub async fn close(self: &Arc<Self>, limit: Duration) {
+        let creates: Vec<SpaceId> = {
+            let mut inner = self.lock();
+            inner.closing = true;
+            let closing = daemon_not_running_error();
+            for call in inner.calls.values_mut() {
+                call.error = Some(closing.clone());
+                call.cancelled.cancel();
+            }
+            inner
+                .ops
+                .iter()
+                .filter(|(_, op)| op.kind == Operation::Create)
+                .map(|(id, _)| *id)
+                .collect()
+        };
+        for id in creates {
+            let hub = Arc::clone(self);
+            tokio::spawn(async move {
+                let _ = hub.cancel_create(id).await;
+            });
+        }
+        let deadline = tokio::time::Instant::now() + limit;
+        let mut receiver = self.changes.subscribe();
+        loop {
+            let ops_left = {
+                let inner = self.lock();
+                !inner.ops.is_empty() || !inner.calls.is_empty() || !inner.orphan_ops.is_empty()
+            };
+            if !ops_left {
+                break;
+            }
+            if tokio::time::Instant::now() >= deadline {
+                break;
+            }
+            match tokio::time::timeout_at(deadline, receiver.changed()).await {
+                Ok(Ok(())) => {}
+                Ok(Err(_)) => tokio::time::sleep(Duration::from_millis(10)).await,
+                Err(_) => {}
+            }
+        }
+        let mut inner = self.lock();
+        let _ = self.persist(&mut inner);
+    }
+}

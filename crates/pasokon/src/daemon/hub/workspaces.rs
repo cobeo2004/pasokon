@@ -2,7 +2,7 @@
 
 use pasokon_core::{Binding, CoreError, ErrorCode, SpaceId};
 
-use super::state::Hub;
+use super::state::{Hub, ensure_open};
 use super::types::space_not_found_error;
 
 impl Hub {
@@ -13,6 +13,7 @@ impl Hub {
         complete: bool,
     ) -> Result<Vec<SpaceId>, CoreError> {
         let mut inner = self.lock();
+        ensure_open(&inner)?;
         let previous = inner.state.clone();
         let removed = inner.state.sync_workspaces(list, complete);
         if inner.state != previous {
@@ -26,6 +27,7 @@ impl Hub {
     /// Marks the Space bound to a removed workspace as standalone.
     pub fn workspace_removed(&self, workspace_id: &str) -> Result<Option<SpaceId>, CoreError> {
         let mut inner = self.lock();
+        ensure_open(&inner)?;
         let previous = inner.state.clone();
         let removed = inner.state.workspace_removed(workspace_id);
         if removed.is_some() {
@@ -39,6 +41,7 @@ impl Hub {
     /// Clears the removed-workspace marker from a Space.
     pub fn keep(&self, id: SpaceId) -> Result<(), CoreError> {
         let mut inner = self.lock();
+        ensure_open(&inner)?;
         let had_marker = match inner.state.spaces.get(&id) {
             Some(record) => record.removed_workspace.is_some(),
             None => return Err(space_not_found_error()),
@@ -66,6 +69,7 @@ impl Hub {
             ));
         }
         let mut inner = self.lock();
+        ensure_open(&inner)?;
         let unchanged = match inner.state.spaces.get(&id) {
             Some(record) => record.name == trimmed,
             None => return Err(space_not_found_error()),

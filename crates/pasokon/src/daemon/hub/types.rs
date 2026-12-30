@@ -227,6 +227,10 @@ pub(crate) fn human_in_control_error() -> CoreError {
     CoreError::new(ErrorCode::HumanInControl, "Human is in control.")
 }
 
+pub(crate) fn daemon_not_running_error() -> CoreError {
+    CoreError::new(ErrorCode::DaemonNotRunning, "pasokon is closing.")
+}
+
 pub(crate) fn operation_panicked() -> CoreError {
     CoreError::new(
         ErrorCode::BackendFailed,
