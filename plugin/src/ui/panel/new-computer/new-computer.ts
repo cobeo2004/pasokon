@@ -16,12 +16,15 @@ export function createNewComputer(
   {
     onStarted,
     onAsk,
+    onLeft,
     onRefused,
     say
   }: {
     onStarted: (spaceId: string) => void
     /** Called as it is sent; what it answers is told the computer that came. */
     onAsk?: () => (spaceId: string) => void
+    /** The form was cancelled. */
+    onLeft?: () => void
     /** True when the refusal is also listed somewhere that is heard by itself. */
     onRefused: (error: Failure) => boolean
     say: (text: string) => void
@@ -68,6 +71,7 @@ export function createNewComputer(
     if (surface.store.lost) return
     close()
     open.focus()
+    onLeft?.()
   }
 
   async function submit(): Promise<void> {
@@ -107,7 +111,7 @@ export function createNewComputer(
 
   form.addEventListener('submit', (event) => event.preventDefault())
   form.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') {
+    if (event.key === 'Escape' && !event.isComposing) {
       event.preventDefault()
       event.stopPropagation()
       return leave()

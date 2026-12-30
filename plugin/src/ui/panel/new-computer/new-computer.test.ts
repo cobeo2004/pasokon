@@ -123,3 +123,37 @@ test('made: the form closes and empties, and the focus goes to New computer', as
   assert.equal(r.name().value, '')
   assert.equal(r.address().value, '')
 })
+
+test('a name over 60 characters is refused under its field, and nothing is sent', () => {
+  const r = setUp()
+  r.open()
+  // The field takes all that is typed or pasted, so nothing is cut without the person seeing it.
+  assert.equal((r.name() as unknown as { maxLength?: number }).maxLength, undefined)
+  r.fill('x'.repeat(61))
+  press(r.button('Create'))
+  assert.deepEqual([r.errors(), r.calls], [['Use at most 60 characters.'], []])
+  assert.equal(r.name().getAttribute('aria-describedby'), 'pk-new-name-error')
+  assert.equal(fake.document.activeElement, r.name())
+  r.fill(`  ${'x'.repeat(60)}  `)
+  press(r.button('Create'))
+  assert.equal(r.calls[0]![1].name, 'x'.repeat(60))
+})
+
+test('the token is sent without the spaces around it', () => {
+  const r = setUp()
+  r.open()
+  r.choose('remote')
+  r.fill('Box', 'https://box.example', `  ${TOKEN} `)
+  press(r.button('Create'))
+  assert.equal(r.calls[0]![1].source.token, TOKEN)
+})
+
+test('Escape while text is being composed leaves the form as it is', () => {
+  const r = setUp()
+  r.open()
+  r.fill('Bot')
+  const composing = r.key('Escape', r.name(), { isComposing: true })
+  assert.deepEqual([seen(r.form()), r.name().value, composing.defaultPrevented], [true, 'Bot', false])
+  r.key('Escape', r.name())
+  assert.equal(seen(r.form()), false)
+})

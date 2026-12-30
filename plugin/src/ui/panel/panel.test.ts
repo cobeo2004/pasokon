@@ -116,3 +116,17 @@ test('the New computer form sent from its field has its refusal for room take th
   // Compared as booleans: a failed comparison of two fake elements takes a minute to print.
   assert.ok(fake.document.activeElement === withClass(page.part('pk-room'), 'pk-part-heading')[0])
 })
+
+const roomIsHidden = (page: Page) => page.body.all((node) => node.className.includes('pk-room'))[0]!.hidden
+
+test('Cancel in the New computer form closes the No room list its refusal opened', async () => {
+  const running = { count: 2, max: 2 }
+  const page = await panelPage(fake.document, snapshot(1, { spaces: [space('web'), space('bot')], running }))
+  press(page.button('New computer'))
+  page.field('pk-new-name').value = 'Scratch'
+  press(page.button('Create'))
+  await page.answer(fail('space_limit_reached', 'Two are running.'))
+  assert.equal(roomIsHidden(page), false)
+  press(page.button('Cancel', page.part('pk-new')))
+  assert.equal(roomIsHidden(page), true)
+})

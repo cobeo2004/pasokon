@@ -2,7 +2,7 @@
 // nowhere else.
 
 import { el, setText } from '../../view/elements/el.ts'
-import { NAME_LIMIT, type FieldName, type FormErrors, type FormValues, type Where } from './form-model.ts'
+import { type FieldName, type FormErrors, type FormValues, type Where } from './form-model.ts'
 
 const WHERE: readonly [Where, string][] = [
   ['docker', 'Docker on this Mac'],
@@ -35,7 +35,7 @@ function field(name: FieldName, label: string, props: Record<string, unknown>) {
 
 export function createFormFields() {
   const fields = {
-    name: field('name', 'Name', { type: 'text', maxLength: NAME_LIMIT }),
+    name: field('name', 'Name', { type: 'text' }),
     address: field('address', 'Address', { type: 'text', inputMode: 'url' }),
     token: field('token', 'Token', { type: 'password' })
   }
@@ -78,7 +78,7 @@ export function createFormFields() {
       hasToken: fields.token.input.value.trim() !== ''
     }),
     takeToken(): string {
-      const token = fields.token.input.value
+      const token = fields.token.input.value.trim()
       fields.token.input.value = ''
       return token
     },
