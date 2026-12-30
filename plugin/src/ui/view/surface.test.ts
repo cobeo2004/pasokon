@@ -198,7 +198,32 @@ test('a Space that is not running, or a worker that is not ready, is not opened'
   r.change('app', { status: { kind: 'running' } })
   r.post()
   await settle()
-  assert.deepEqual(r.opens(), [['app', true]], 'opening the surface still stands: nothing has been opened for it')
+  assert.deepEqual(r.opens(), [['app', false]], 'by itself by now')
+})
+
+test('an ask holds only for its moment: a Space that starts later does not take the picture', async () => {
+  const stopped = { status: { kind: 'stopped' as const } }
+  // The tab's moment is when its file is in.
+  const tab = rig({
+    kind: 'tab',
+    spaces: [space('app', stopped)],
+    choose: (_snapshot, _selection, file) => ({ shownId: file ? 'app' : null, picked: null })
+  })
+  await settle()
+  await tab.file('{}')
+  tab.change('app', { status: { kind: 'running' } })
+  tab.post()
+  await settle()
+  assert.deepEqual(tab.opens(), [['app', false]])
+
+  const panel = rig({ spaces: [space('app'), space('web', stopped)] })
+  await settle()
+  panel.surface.show('web')
+  await settle()
+  panel.change('web', { status: { kind: 'running' } })
+  panel.post()
+  await settle()
+  assert.deepEqual(panel.opens(), [['app', true], ['web', false]])
 })
 
 test('showing the Space already on screen leaves nothing asked for', async () => {

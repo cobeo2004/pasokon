@@ -131,8 +131,10 @@ export function createSurface({
     if (!followed && space?.status.kind === 'running' && snapshot.health.state === 'ok') {
       followed = space.id
       client.open(space.id, personAsked)
-      personAsked = false // only an open uses it up: before one there may be no Snapshot, or no file
     }
+    // An ask is for this moment only, or a Space that starts much later would take the picture from
+    // another surface. The tab's moment is when its file is in.
+    if (kind === 'panel' || file !== undefined) personAsked = false
   }
 
   function update(): void {
@@ -322,8 +324,7 @@ export function createSurface({
     show(spaceId: string): void {
       const snapshot = store.snapshot
       if (!snapshot) return
-      // Picking what is already on screen leaves nothing to ask for, or a later follow would take over.
-      personAsked = spaceId !== followed
+      personAsked = true
       const gone = client.state.kind === 'ended' || client.state.kind === 'failed'
       selection = pickSpace(snapshot, spaceId)
       if (spaceId === followed && gone) client.open(spaceId, true)
