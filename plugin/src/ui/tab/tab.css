@@ -118,9 +118,17 @@ body {
 .pk-screen--fill:has(> :is(.pk-notice, .pk-input-error):not([hidden])) .pk-view {
   min-height: clamp(40px, 100vh - 210px, 130px);
 }
-/* The hand-back note needs its own buttons in view more than the picture. */
-body:has(.pk-note:not([hidden])) .pk-tab-stage .pk-view {
-  min-height: 0;
+/* The strip scrolls, but the hand-back note's own buttons stay in view at its foot. */
+.pk-lease .pk-note .pk-actions {
+  position: sticky;
+  bottom: 0;
+  margin-block: -4px;
+  background: var(--orca-background);
+  padding-block: 4px;
+}
+/* What scrolls the text box into view leaves it clear of those buttons. */
+.pk-lease:has(> .pk-note:not([hidden])) {
+  scroll-padding-bottom: 44px;
 }
 .pk-tab-question {
   position: absolute;

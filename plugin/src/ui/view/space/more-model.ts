@@ -1,9 +1,9 @@
 // The More menu's items: which there are, and why one cannot run now (ui-plan section 8). Pure.
 
 import type { Space, SpaceStatus } from '../../../protocol.ts'
-import { busyText, NOT_READY_WHY, RESTART, RESUME, STOP } from '../words.ts'
+import { busyText, LOGS, NOT_READY_WHY, RESTART, RESUME, STOP } from '../words.ts'
 
-export type MoreId = 'external' | 'restart' | 'suspend' | 'resume' | 'stop' | 'reset' | 'delete'
+export type MoreId = 'external' | 'logs' | 'restart' | 'suspend' | 'resume' | 'stop' | 'reset' | 'delete'
 export type MoreItem = { id: MoreId; label: string; detail: string | null; disabled: string | null }
 
 /** How far the external viewer's address has got. */
@@ -15,7 +15,7 @@ const LOST_CONTACT = 'Lost contact'
 const EXTERNAL_DETAIL = 'Closes when you hand back. Open it again to watch.'
 
 /** The statuses each can run in, as the buttons over the picture have it. A busy Space runs none. */
-const RUNS_IN: Record<MoreId, readonly SpaceStatus['kind'][]> = {
+const RUNS_IN: Record<Exclude<MoreId, 'logs'>, readonly SpaceStatus['kind'][]> = {
   external: ['running'],
   restart: ['running', 'failed'],
   suspend: ['running'],
@@ -26,14 +26,24 @@ const RUNS_IN: Record<MoreId, readonly SpaceStatus['kind'][]> = {
 }
 
 /**
- * `remove: false` leaves Delete out, for a surface that offers it somewhere else. While contact with
- * pasokon is `lost`, or pasokon is not `ready`, a press cannot work, so no item can run.
+ * `remove: false` leaves Delete out, for a surface that offers it somewhere else. `onLogs` is given by
+ * a surface that can show the logs; without it there is no such item. While contact with pasokon is
+ * `lost`, or pasokon is not `ready`, a press cannot work, so no item can run.
  */
-export function moreItems(space: Space, external: External, { remove = true, lost = false, ready = true } = {}): MoreItem[] {
+export function moreItems(
+  space: Space,
+  external: External,
+  {
+    remove = true,
+    lost = false,
+    ready = true,
+    onLogs
+  }: { remove?: boolean; lost?: boolean; ready?: boolean; onLogs?: (spaceId: string) => void } = {}
+): MoreItem[] {
   const { status, can } = space
-  const refusal = (id: MoreId) =>
+  const refusal = (id: Exclude<MoreId, 'logs'>) =>
     status.kind === 'busy' ? busyText(status.op) : RUNS_IN[id].includes(status.kind) ? null : NOT_RUNNING
-  const item = (id: MoreId, label: string): MoreItem => ({ id, label, detail: null, disabled: refusal(id) })
+  const item = (id: Exclude<MoreId, 'logs'>, label: string): MoreItem => ({ id, label, detail: null, disabled: refusal(id) })
 
   const items: MoreItem[] = []
   if (can.externalViewer) {
@@ -44,6 +54,8 @@ export function moreItems(space: Space, external: External, { remove = true, los
       disabled: refusal('external') ?? waiting
     })
   }
+  // Logs are not read from the desktop, so they can be asked for in every status.
+  if (onLogs) items.push({ id: 'logs', label: LOGS, detail: null, disabled: null })
   items.push(item('restart', RESTART))
   // A paused Space keeps Resume whatever `can.suspend` says: it has to be able to come back.
   if (status.kind === 'suspended') items.push(item('resume', RESUME))

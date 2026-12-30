@@ -6,6 +6,7 @@ import { done, errorText, fail } from '../../core/result.ts'
 import { createConfirm } from '../elements/confirm.ts'
 import { el, setText } from '../elements/el.ts'
 import { createMenu } from '../elements/menu.ts'
+import type { Refused, SpaceRun } from '../screen/screen.ts'
 import type { Surface } from '../surface.ts'
 import { confirmText } from '../words.ts'
 import { createExternalViewer } from './external-viewer.ts'
@@ -13,7 +14,13 @@ import { moreItems, type MoreId } from './more-model.ts'
 
 const NO_BROWSER = "Couldn't open the browser."
 
-export function createSpaceMenu(surface: Surface, { remove }: { remove: boolean }) {
+/** How far each owner is along the way from the agent to the person. */
+const WAY = { agent: 0, agent_requested_human: 1, human: 2 } as const
+
+export function createSpaceMenu(
+  surface: Surface,
+  { remove, onRefused, onLogs }: { remove: boolean; onRefused?: Refused; onLogs?: (spaceId: string) => void }
+) {
   const view = surface.document.defaultView!
   const menu = createMenu({ label: 'More' })
   const confirm = createConfirm()
@@ -40,29 +47,32 @@ export function createSpaceMenu(surface: Surface, { remove }: { remove: boolean 
   const keyOf = ({ id, lease }: Space) => `${id}:${lease.epoch}`
   const menuOpen = () => menu.button.getAttribute('aria-expanded') === 'true'
   const itemsOf = (of: Space, state = external.state(keyOf(of))) =>
-    moreItems(of, state, { remove, lost: surface.store.lost, ready: surface.ready })
+    moreItems(of, state, { remove, lost: surface.store.lost, ready: surface.ready, onLogs })
   const wantsAddress = (of: Space) => itemsOf(of, { kind: 'ready' }).some((i) => i.id === 'external' && !i.disabled)
 
   /**
    * One press of a button on this Space: what failed before is cleared, and if this answer is a
-   * refusal it is said, unless another request has followed. Nothing to wait for: pass null.
+   * refusal it is said, unless another request has followed. Nothing to wait for: pass null. A refusal
+   * of `space.run` is offered to `onRefused` first.
    */
-  async function press(spaceId: string, answer: Promise<Result<unknown>> | null): Promise<void> {
+  async function press(spaceId: string, answer: Promise<Result<unknown>> | null, op?: SpaceRun): Promise<void> {
     failed = null
     render()
     if (!answer) return
     const mine = ++presses
     const result = await answer.catch(() => fail('backend_failed', errorText('backend_failed')))
-    if (result.ok || mine !== presses) return
+    if (result.ok || mine !== presses || (op && onRefused?.(spaceId, op, result.error))) return
     failed = { spaceId, message: result.error.message }
     render()
   }
 
-  /** A lease that has moved has closed the viewer, unless it moved by the person taking control. */
+  /**
+   * The viewer closes on a hand back. So a lease that has moved has closed it, unless every move was
+   * towards the person: from the agent to its request, or on to the person taking control.
+   */
   function stillOpen(on: Space): boolean {
     if (space?.id !== on.id) return false
-    const moves = space.lease.epoch - on.lease.epoch
-    return moves === 0 || (moves === 1 && space.lease.owner === 'human' && on.lease.owner !== 'human')
+    return space.lease.epoch - on.lease.epoch <= WAY[space.lease.owner] - WAY[on.lease.owner]
   }
 
   function openExternal(on: Space): void {
@@ -84,7 +94,8 @@ export function createSpaceMenu(surface: Surface, { remove }: { remove: boolean 
     const on = space
     if (!on) return
     if (id === 'external') return openExternal(on)
-    const go = () => void press(on.id, surface.request('space.run', { spaceId: on.id, op: id }))
+    if (id === 'logs') return onLogs?.(on.id)
+    const go = () => void press(on.id, surface.request('space.run', { spaceId: on.id, op: id }), id)
     if (id !== 'stop' && id !== 'reset' && id !== 'delete') return go()
     confirm.ask({
       ...confirmText(id, on),

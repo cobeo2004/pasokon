@@ -2,15 +2,23 @@
 
 import { assert, test } from 'orca/testing'
 import type { Failure, InputEvent, Result } from '../protocol.ts'
+import { createLogs } from './panel/logs/logs.ts'
+import { createNewComputer } from './panel/new-computer/new-computer.ts'
 import { createInputQueue } from './core/input/input-queue.ts'
 import { createKeys } from './core/input/keys.ts'
 import { done, fail } from './core/result.ts'
 import { fakeClock, settle } from './testing/fake-clock.ts'
+import { useFakeDocument, type FakeElement } from './testing/fake-dom.ts'
+import { buttons, fakeSurface, press } from './testing/fake-surface.ts'
 import { frame } from './testing/frames.ts'
+import { space } from './testing/snapshots.ts'
 import { fakeWebCodecs } from './testing/webcodecs.ts'
 import { createPlayer, type PlayerDeps } from './view/screen/player.ts'
+import type { Surface } from './view/surface.ts'
 
 const TYPED = 'Tr0ub4dor&3'
+const TOKEN = 'sk-9f2c7e1a44b0'
+const LOG_LINE = 'session cookie 5d41402abc4b'
 const METHODS = ['log', 'info', 'warn', 'error', 'debug', 'trace', 'dir', 'table'] as const
 
 /** Runs `run` and returns every line written to the console or to web storage meanwhile. */
@@ -108,4 +116,88 @@ test('typed text and screen content are never logged, stored or put in an error'
   assert.deepEqual(lines, [])
   assert.equal(failures.length, 1)
   assert.ok(!JSON.stringify(failures).includes('"key"') && !JSON.stringify(failures).includes(TYPED))
+})
+
+/** True when any element under this one, or this one, still holds the text anywhere. */
+function holds(node: FakeElement, text: string): boolean {
+  const own = Object.entries(node)
+    .filter(([key]) => key !== 'parent' && key !== 'ownerDocument' && key !== 'children')
+    .flatMap(([, value]) => (value instanceof Map ? [...value.values()] : [value]))
+  return own.some((value) => typeof value === 'string' && value.includes(text)) || node.children.some((child) => holds(child, text))
+}
+
+test('a token typed and submitted is afterwards in no field, console line or storage, refused or not', async () => {
+  const fake = useFakeDocument()
+  try {
+    const host = fakeSurface(fake.document)
+    const lines = await written(async () => {
+      const made = createNewComputer(host.surface, { onStarted() {}, onRefused: () => false, say() {} })
+      const element = made.element as unknown as FakeElement
+      fake.document.body.append(element)
+      made.update()
+      const find = (id: string) => element.all((node) => node.id === id)[0]!
+      const button = (label: string) => buttons(element, label)[0]!
+      // Each made only when it is used, or a test that fails early leaves a rejection with no handler.
+      const answers = [
+        () => fail('invalid_input', 'That address did not answer.'),
+        // A request that breaks, with an error that quotes what was sent.
+        () => Promise.reject(new Error(`could not send ${TOKEN}`)),
+        () => done({ spaceId: 's1' })
+      ]
+      press(button('New computer'))
+      find('pk-where-remote').dispatch('change')
+      find('pk-new-name').value = 'Box'
+      find('pk-new-address').value = 'https://box.example'
+      for (const answer of answers) {
+        find('pk-new-token').value = TOKEN
+        press(button('Create'))
+        assert.equal(holds(fake.document.body, TOKEN), false, 'gone as it is sent')
+        await host.answer(answer())
+        assert.equal(holds(fake.document.body, TOKEN), false)
+      }
+      // Cancelling a form with a token typed leaves none either.
+      press(button('New computer'))
+      find('pk-where-remote').dispatch('change')
+      find('pk-new-token').value = TOKEN
+      assert.equal(holds(fake.document.body, TOKEN), true, 'the search finds one that is there')
+      press(button('Cancel'))
+      assert.equal(holds(fake.document.body, TOKEN), false)
+    })
+    assert.equal(host.calls.filter(([, input]) => input.source.token === TOKEN).length, 3, 'it did go')
+    assert.deepEqual(lines, [])
+  } finally {
+    fake.restore()
+  }
+})
+
+test('log lines are in no element, console line or storage once the view is closed', async () => {
+  const fake = useFakeDocument()
+  try {
+    const host = fakeSurface(fake.document)
+    host.store.snapshot = { ...host.store.snapshot!, spaces: [space('app')] }
+    const saved: string[] = []
+    const surface = Object.assign(host.surface as object, {
+      saveFile: ({ data }: { data: string }) => (saved.push(data), Promise.reject(new Error(`no: ${data}`)))
+    }) as unknown as Surface
+    const lines = await written(async () => {
+      const logs = createLogs(surface, { say: (text) => assert.ok(!text.includes(LOG_LINE)), onToggle() {}, onClosed() {} })
+      const element = logs.element as unknown as FakeElement
+      fake.document.body.append(element)
+      logs.open('app')
+      await host.answer(done({ lines: [LOG_LINE], truncated: true }))
+      assert.equal(holds(fake.document.body, LOG_LINE), true)
+      press(buttons(element, 'Save…')[0]!)
+      await settle()
+      press(buttons(element, 'Refresh')[0]!)
+      press(buttons(element, 'Close')[0]!)
+      assert.equal(holds(fake.document.body, LOG_LINE), false)
+      // What was still on its way comes in after the view has gone.
+      await host.answer(done({ lines: [LOG_LINE], truncated: false }))
+      assert.equal(holds(fake.document.body, LOG_LINE), false)
+    })
+    assert.equal(saved.length, 1)
+    assert.deepEqual(lines, [])
+  } finally {
+    fake.restore()
+  }
 })

@@ -138,6 +138,11 @@ export type HealthCheck = {
 export type Snapshot = {
   protocol: number
   rev: number
+  /**
+   * `checking` only before the first result and while rechecking after `blocked`, never for a routine
+   * recheck: anything but `ok` stops the person's input. Once `ok`, `blocked` means no desktop can be
+   * used; any other failed check shows on its own line.
+   */
   health: { state: 'ok' | 'checking' | 'blocked'; checks: HealthCheck[] }
   spaces: Space[]
   orphans: Orphan[]
@@ -215,7 +220,14 @@ declare module 'orca' {
     }
 
     /** Answers once the backend holds the lease for the person. Safe to call twice. */
-    'lease.take': { input: { spaceId: string }; output: Result<{ lease: Lease }> }
+    'lease.take': {
+      input: { spaceId: string }
+      /**
+       * Taking a paused Space also starts it. `startError` says why that start was refused; the
+       * person has control all the same.
+       */
+      output: Result<{ lease: Lease; startError?: Failure }>
+    }
     /** Also releases every held key and button first. Allowed from `agent_requested_human` too. */
     'lease.handBack': { input: { spaceId: string; epoch: number; note: string }; output: Result<{ lease: Lease }> }
 

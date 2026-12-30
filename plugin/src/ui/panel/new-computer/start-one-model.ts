@@ -1,0 +1,40 @@
+// Start one, under "… has no computer yet." (plan section 8). Pure.
+
+import type { Snapshot, Space } from '../../../protocol.ts'
+import { busyText } from '../../view/words.ts'
+
+export type StartOne = {
+  /** The workspace it is for. */
+  workspace: { id: string; name: string }
+  label: string
+  disabled: boolean
+  refused: string | null
+}
+
+export function startOneModel({
+  snapshot,
+  lost,
+  space,
+  pending,
+  refused
+}: {
+  snapshot: Snapshot | null
+  lost: boolean
+  /** The Space on show. */
+  space: Space | null
+  /** Workspaces whose computer is being asked for. */
+  pending: ReadonlySet<string>
+  refused: ReadonlyMap<string, string>
+}): StartOne | null {
+  const focused = snapshot?.focused
+  // A workspace has at most one computer.
+  if (!snapshot || snapshot.health.state !== 'ok' || space || !focused?.local) return null
+  if (snapshot.spaces.some((found) => found.workspace?.id === focused.id)) return null
+  const busy = pending.has(focused.id)
+  return {
+    workspace: { id: focused.id, name: focused.name },
+    label: busy ? busyText('creating') : 'Start one',
+    disabled: lost || busy,
+    refused: refused.get(focused.id) ?? null
+  }
+}

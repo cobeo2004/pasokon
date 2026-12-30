@@ -2,58 +2,9 @@
 // is ready again.
 
 import { assert, test } from 'orca/testing'
-import type { InputEvent } from '../../protocol.ts'
 import { sendKeysFor } from '../core/input/send-keys.ts'
-import { selectSpace } from '../core/state/store.ts'
-import { fakeClock, settle } from '../testing/fake-clock.ts'
-import { fakeHost } from '../testing/fake-host.ts'
-import { createSurface } from './surface.ts'
+import { a, at, button, holding, key, rig, SAID, shift } from '../testing/control-rig.ts'
 
-const key = (name: string, code: string) => ({
-  key: name,
-  code,
-  repeat: false,
-  shiftKey: false,
-  ctrlKey: false,
-  altKey: false,
-  metaKey: false
-})
-const shift = { ...key('Shift', 'ShiftLeft'), shiftKey: true }
-const a = key('a', 'KeyA')
-const c = { ...key('C', 'KeyC'), shiftKey: true }
-const at = { x: 0.5, y: 0.5, mods: [] }
-const button = (down: boolean): InputEvent => ({ kind: 'button', button: 'left', down, ...at })
-
-/** A surface with a live picture and the person in control. */
-async function rig() {
-  const clock = fakeClock(1000)
-  const odds = { handBackFails: false }
-  // The one draw of three the worker makes is whether a hand back fails.
-  const host = fakeHost(clock, (below) => (below === 3 && odds.handBackFails ? 0 : below - 1))
-  const sent: string[] = []
-  let takes = 0
-  host.listen((name, input) => {
-    if (name === 'lease.take') takes++
-    if (name !== 'viewer.input') return
-    for (const event of input.events as InputEvent[]) {
-      sent.push(event.kind === 'key' ? `${event.code}${event.down ? '+' : '-'}` : event.kind === 'button' ? `${event.button}${event.down ? '+' : '-'}` : event.kind)
-    }
-  })
-  const surface = createSurface({
-    kind: 'panel',
-    orca: host.orca as never,
-    document: host.document as never,
-    choose: selectSpace
-  })
-  await settle()
-  await host.wait(100)
-  void surface.takeControl()
-  await host.wait(3000)
-  assert.ok(surface.controlling, 'the rig has control')
-  return { host, surface, sent, odds, takes: () => takes }
-}
-
-const SAID = 'Something went wrong with this computer.'
 /** Whatever is sent once pasokon is not ready may only let go. */
 const releasesOnly = (sent: string[]) => assert.deepEqual(sent.filter((event) => !event.endsWith('-')), [])
 
@@ -65,16 +16,6 @@ async function typedAndWaiting(it: Awaited<ReturnType<typeof rig>>) {
     it.surface.keyUp(next)
   }
   await it.host.wait(300)
-  it.sent.length = 0
-}
-
-/** Shift, C and the left button held, all of them arrived. */
-async function holding(it: Awaited<ReturnType<typeof rig>>) {
-  it.surface.keyDown(shift)
-  it.surface.keyDown(c)
-  it.surface.pointer(button(true))
-  await it.host.wait(1000)
-  assert.deepEqual([...it.host.onSpace], ['ShiftLeft', 'KeyC', 'left'])
   it.sent.length = 0
 }
 
@@ -204,4 +145,52 @@ test('releases that ran out of tries go once pasokon is ready again', async () =
   it.host.setHealth('ok')
   await it.host.wait(3000)
   assert.deepEqual([...it.host.onSpace], [])
+})
+
+/** Shift, C and the button stay down on the Space: their releases ran out of tries while not ready. */
+async function givenUp(it: Awaited<ReturnType<typeof rig>>) {
+  await holding(it)
+  it.host.failInput(15_000)
+  it.host.setHealth('blocked')
+  for (let i = 0; i < 20; i++) await it.host.wait(1000)
+  assert.ok(it.host.onSpace.size, 'the rig has given up on them')
+  it.sent.length = 0
+}
+
+test('ready again, a held key whose first release then fails is still let go', async () => {
+  const it = await rig()
+  await givenUp(it)
+  it.host.failInput(1500)
+  it.host.setHealth('ok')
+  for (let i = 0; i < 8; i++) await it.host.wait(1000)
+  assert.deepEqual([...it.host.onSpace], [])
+})
+
+test('what is typed the moment pasokon is ready again arrives, after what was owed', async () => {
+  const it = await rig()
+  await givenUp(it)
+  it.host.setHealth('ok')
+  it.surface.keyDown(a)
+  it.surface.keyUp(a)
+  await it.host.wait(3000)
+  assert.deepEqual(it.sent, ['left-', 'KeyC-', 'ShiftLeft-', 'KeyA+', 'KeyA-'])
+  assert.equal(it.surface.inputError, null)
+})
+
+test('a Command held as pasokon stops being ready does not join the next key', async () => {
+  const it = await rig()
+  const command = (side: 'Left' | 'Right') => ({ ...key('Meta', `Meta${side}`), metaKey: true })
+  it.surface.keyDown(command('Left'))
+  await it.host.wait(1000)
+  it.host.setHealth('blocked')
+  await it.host.wait(1000)
+  it.surface.keyUp(command('Left')) // let go while no key is taken
+  it.host.setHealth('ok')
+  await it.host.wait(1000)
+  it.sent.length = 0
+  it.surface.keyDown(command('Right'))
+  it.surface.keyUp(command('Right'))
+  await it.host.wait(1000)
+  // Were the left one still remembered, this would go as the right Control.
+  assert.deepEqual(it.sent, ['MetaRight+', 'MetaRight-'])
 })

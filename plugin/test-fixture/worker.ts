@@ -7,6 +7,7 @@ import type { OrcaWorkerApi, PanelRequestContext } from 'orca/worker'
 import {
   LIMITS,
   PROFILES,
+  type Failure,
   type Frame,
   type FrameCodec,
   type Profile,
@@ -19,6 +20,10 @@ import { done, errorText, fail } from '../src/ui/core/result.ts'
 import { CLIP_SIZE, clipFrames, STILL_JPEG_BASE64, STILL_SIZE } from './media/clip.ts'
 import { recordedFrames, RECORDING_MS, RECORDING_SIZE } from './media/recording.ts'
 import { SCENARIOS, type ScenarioName } from './scenarios.ts'
+import { createScript, type ScriptedAct } from './scripted.ts'
+import { SIDEBAR_SCENARIOS } from './sidebar-scenarios.ts'
+
+const ALL = { ...SCENARIOS, ...SIDEBAR_SCENARIOS }
 
 /** What `fixture.act` can be told to do, so a test or a shot can reach a state on purpose. */
 export type Act =
@@ -30,6 +35,7 @@ export type Act =
   | { do: 'end'; why: ViewerEnd }
   | { do: 'rate_limited'; times?: number; retryAfterMs?: number }
   | { do: 'stale_lease'; times?: number }
+  | ScriptedAct
   /** pasokon's health becomes that scenario's, and nothing else changes. */
   | { do: 'health'; like: ScenarioName }
 
@@ -121,16 +127,24 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
   let staleLeases = 0
   let stalled = false
   let offline = false
+  const script = createScript()
+  /** The refusal a test asked for, as an answer. */
+  const refused = () => {
+    const why = script.refusal()
+    return why && fail(why.code, why.message)
+  }
 
   const find = (id: string) => state.spaces.find((s) => s.id === id)
   const isUp = (s: Space) => s.status.kind === 'running' || s.status.kind === 'busy'
-  const atLimit = () => state.spaces.filter(isUp).length >= state.running.max
+  /** A remote computer takes no place: it is not counted, or refused for the limit. */
+  const running = () => state.spaces.filter((s) => isUp(s) && s.backend !== 'remote').length
+  const full = (backend: Space['backend']) => backend !== 'remote' && running() >= state.running.max
   const unknown = () => fail('space_not_found', errorText('space_not_found'))
   const gone = () => fail('viewer_gone', errorText('viewer_gone'))
   const stale = () => fail('stale_lease', errorText('stale_lease'))
 
   function publish(): void {
-    state.running.count = state.spaces.filter(isUp).length
+    state.running.count = running()
     state.rev++
     orca.panels.post('state.changed', state)
   }
@@ -211,7 +225,9 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
   answer('setup.copyCommand', () => done(null))
 
   answer('space.create', ({ name, workspaceId, source }) => {
-    if (atLimit()) return fail('space_limit_reached', AT_LIMIT)
+    const no = refused()
+    if (no) return no
+    if (full(source.kind)) return fail('space_limit_reached', AT_LIMIT)
     const id = `new-${state.spaces.length + 1}`
     state.spaces.push({
       id,
@@ -232,7 +248,9 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
   answer('space.run', ({ spaceId, op }) => {
     const space = find(spaceId)
     if (!space) return unknown()
-    if ((op === 'start' || op === 'resume' || op === 'restart') && !isUp(space) && atLimit())
+    const no = refused()
+    if (no) return no
+    if ((op === 'start' || op === 'resume' || op === 'restart' || op === 'reset') && !isUp(space) && full(space.backend))
       return fail('space_limit_reached', AT_LIMIT)
     if (op === 'delete') state.spaces = state.spaces.filter((s) => s !== space)
     else if (op === 'keep') space.removedWorkspace = null
@@ -244,7 +262,7 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
     return done(null)
   })
 
-  answer('space.logs', () => done({ lines: ['desktop started', 'viewer attached'], truncated: false }))
+  answer('space.logs', () => done(script.logs()))
 
   answer('orphan.run', ({ runtimeId, op }) => {
     const orphan = state.orphans.find((o) => o.runtimeId === runtimeId)
@@ -280,7 +298,16 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
       space.lease = { owner: 'human', epoch: lease.epoch + 1, since: time.now(), request }
       publish()
     }
-    return done({ lease: space.lease })
+    // Taking a paused computer also starts it. A refused start leaves the person in control of it.
+    let startError: Failure | null = null
+    if (space.status.kind === 'suspended') {
+      startError = script.refusal() ?? (full(space.backend) ? { code: 'space_limit_reached', message: AT_LIMIT } : null)
+      if (!startError) {
+        space.status = { kind: 'running' }
+        publish()
+      }
+    }
+    return done(startError ? { lease: space.lease, startError } : { lease: space.lease })
   })
 
   answer('lease.handBack', ({ spaceId, epoch }) => {
@@ -373,8 +400,9 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
   answer('teleport.run', () => done(null))
 
   orca.panels.handle('fixture.set', ({ name }) => {
-    if (!Object.hasOwn(SCENARIOS, name)) return fail('invalid_input', `There is no scenario ${name}.`)
-    state = { ...structuredClone<Snapshot>(SCENARIOS[name as ScenarioName]), rev: state.rev }
+    if (!Object.hasOwn(ALL, name)) return fail('invalid_input', `There is no scenario ${name}.`)
+    state = { ...structuredClone<Snapshot>(ALL[name as keyof typeof ALL]), rev: state.rev }
+    script.reset()
     rateLimits = staleLeases = 0
     stalled = offline = false
     watchable()
@@ -387,7 +415,9 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
     return done(null)
   })
   orca.panels.handle('fixture.act', (act) => {
-    if (act.do === 'stall' || act.do === 'resume') {
+    if (act.do === 'refuse' || act.do === 'logs') {
+      script.set(act)
+    } else if (act.do === 'stall' || act.do === 'resume') {
       stalled = act.do === 'stall'
       // What comes after a stall starts from a key frame, as a restarted encoder would.
       if (!stalled && viewer) rewind(viewer, true)

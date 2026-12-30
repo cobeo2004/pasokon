@@ -7,6 +7,7 @@ const GROUPS: readonly GroupId[] = ['this', 'other', 'standalone']
 
 export function createComputers(onShow: (spaceId: string) => void) {
   const count = el('span', { class: 'pk-count' })
+  const heading = el('h2', { class: 'pk-part-heading', tabIndex: -1 }, 'Computers')
   const groups = new Map(
     GROUPS.map((id) => {
       const title = el('h3')
@@ -17,7 +18,7 @@ export function createComputers(onShow: (spaceId: string) => void) {
   const element = el(
     'section',
     { class: 'pk-computers', hidden: true },
-    el('div', { class: 'pk-computers-head' }, el('h2', null, 'Computers'), count),
+    el('div', { class: 'pk-computers-head' }, heading, count),
     ...[...groups.values()].map((group) => group.element)
   )
   const rows = new Map<string, ReturnType<typeof makeRow>>()
@@ -49,6 +50,12 @@ export function createComputers(onShow: (spaceId: string) => void) {
 
   return {
     element,
+    /** Puts the focus on the list's heading. */
+    focus(): void {
+      heading.focus()
+    },
+    /** The row of a computer, its button first. */
+    rowOf: (spaceId: string): HTMLLIElement | null => rows.get(spaceId)?.element ?? null,
     update(model: ReturnType<typeof computersModel> | null): void {
       element.hidden = !model
       if (!model) return
@@ -66,7 +73,7 @@ export function createComputers(onShow: (spaceId: string) => void) {
       // A row that changed place was taken out and put back, which drops its focus.
       if (had && focused?.isConnected && element.ownerDocument.activeElement !== focused) {
         focused.focus({ preventScroll: true })
-      }
+      } else if (had && focused && !focused.isConnected) heading.focus({ preventScroll: true })
     }
   }
 }

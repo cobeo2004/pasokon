@@ -3,13 +3,13 @@
 // build on what it returns.
 
 import type { OrcaFrameApi, SaveAsOptions } from 'orca/frame'
-import type { InputEvent, Lease, Result, Snapshot, Space } from '../../protocol.ts'
+import type { Failure, InputEvent, Lease, Result, Snapshot, Space } from '../../protocol.ts'
 import { createInputQueue } from '../core/input/input-queue.ts'
 import { createKeys, type KeyPress } from '../core/input/keys.ts'
 import { errorText, fail } from '../core/result.ts'
 import { createStore, NO_SELECTION, pickSpace, type Request, type Selection } from '../core/state/store.ts'
 import { createViewerClient } from '../core/viewer/viewer-client.ts'
-import { stopHeldEnter } from './elements/held-enter.ts'
+import { stopHeldKeys } from './elements/held-keys.ts'
 import { createPlayer } from './screen/player.ts'
 
 /** Which Space to show. `file` is the full tab's document: undefined until it arrives. */
@@ -37,12 +37,15 @@ export function createSurface({
   kind,
   orca,
   document,
-  choose
+  choose,
+  onStartRefused
 }: {
   kind: 'panel' | 'tab'
   orca: OrcaFrameApi
   document: Document
   choose: Choose
+  /** Offered why the start that came with taking control was refused. True: the caller shows it. */
+  onStartRefused?: (spaceId: string, error: Failure) => boolean
 }) {
   const view = document.defaultView!
   const now = () => view.performance.now()
@@ -84,6 +87,8 @@ export function createSurface({
   /** How often typing has been dropped here: what left before a drop cannot answer for it. */
   let drops = 0
   let leaseError: string | null = null
+  /** Why the start that came with taking control was refused. It holds only while the Space is paused. */
+  let startError: string | null = null
   let idleMinutes: number | null = null
   let file: string | null | undefined
   let boundSpace: Space | null = null
@@ -139,8 +144,9 @@ export function createSurface({
       boundLease = lease
       keys = createKeys(space?.guest ?? 'linux')
       inputError = null
-      leaseError = null
+      leaseError = startError = null
     }
+    if (space?.status.kind !== 'suspended') startError = null
     const input = `${lease}:${client.viewerId}`
     const cut = !reachable()
     const turned = wasReady !== ready()
@@ -156,8 +162,9 @@ export function createSurface({
       if (cut) queue.pause()
       else if (busy !== 'handing') queue.releaseAll()
     } else if (turned && !cut) {
-      // What waits may not go once pasokon is not ready, though a hand back is draining it.
-      if (!ready() && queue.pause()) sayLost()
+      // What waits may not go once pasokon is not ready, though a hand back is draining it. Coming
+      // back it gives the releases their tries afresh: the first one sent then may fail too.
+      if (queue.pause() && !ready()) sayLost()
       // Once for each change: asked again, it would stop the retries of releases that failed. As it
       // comes back, this sends those that ran out of tries. A hand back lets go by itself.
       if (busy !== 'handing') queue.releaseAll()
@@ -305,7 +312,7 @@ export function createSurface({
   const seen = () => client.setVisible(document.visibilityState !== 'hidden')
   const used = () => client.activity()
 
-  const allowHeldEnter = stopHeldEnter(document)
+  const allowHeldKeys = stopHeldKeys(document)
 
   function dispose(): void {
     if (disposed) return
@@ -313,7 +320,7 @@ export function createSurface({
     listeners.clear()
     for (const subscription of subscriptions) subscription.dispose()
     document.removeEventListener('visibilitychange', seen)
-    allowHeldEnter()
+    allowHeldKeys()
     for (const type of USE_EVENTS) view.removeEventListener(type, used)
     view.removeEventListener('pagehide', dispose)
     queue.clear()
@@ -379,7 +386,7 @@ export function createSurface({
     },
     /** Why the last take or hand back failed, until the next try or the lease moves. */
     get leaseError() {
-      return leaseError
+      return leaseError ?? startError
     },
     get idleMinutes() {
       return idleMinutes
@@ -411,17 +418,22 @@ export function createSurface({
       if (followed) client.open(followed, true)
     },
 
-    async takeControl(): Promise<Result<{ lease: Lease }>> {
+    async takeControl(): Promise<Result<{ lease: Lease; startError?: Failure }>> {
       const space = shownSpace()
       if (!space || busy) return fail('space_busy', errorText('space_busy'))
       busy = 'taking'
-      leaseError = null
+      leaseError = startError = null
       changed()
       const result = await ask(request('lease.take', { spaceId: space.id }))
       busy = null
       if (result.ok) {
         accept(space.id, result.value.lease)
         if (selection.shownId === space.id) canvas.focus({ preventScroll: true })
+        const why = result.value.startError
+        if (why && !onStartRefused?.(space.id, why) && selection.shownId === space.id) {
+          startError = why.message
+          changed()
+        }
       } else {
         refused(space.id, result)
         update()
@@ -433,7 +445,7 @@ export function createSurface({
       const space = shownSpace()
       if (!space || busy || space.lease.owner === 'agent') return fail('space_busy', errorText('space_busy'))
       busy = 'handing' // no more input from here on
-      leaseError = null
+      leaseError = startError = null
       changed()
       if (reachable()) queue.releaseAll()
       keys.reset()

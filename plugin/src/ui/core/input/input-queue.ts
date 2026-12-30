@@ -41,6 +41,9 @@ function change(event: InputEvent): { id: string; release: Release | null } | nu
   return { id: `key:${code}`, release: event.down ? release : null }
 }
 
+/** A press or a scroll: its loss is said, where movement and releases are made good. */
+const misses = (event: InputEvent) => event.kind === 'scroll' || Boolean(change(event)?.release)
+
 export function createInputQueue({
   send,
   now,
@@ -74,6 +77,8 @@ export function createInputQueue({
   let resend: { events: InputEvent[]; at: number } | null = null
   let sentAt = -Infinity
   let generation = 0
+  /** Counts `clear`: the lease or viewer of what left before one has gone, and its news with it. */
+  let cleared = 0
   let cancelTimer: (() => void) | null = null
   const drains = new Set<() => void>()
 
@@ -210,6 +215,7 @@ export function createInputQueue({
 
   async function deliver(events: InputEvent[]): Promise<void> {
     const mine = generation
+    const since = cleared
     inFlight = true
     for (const event of events) {
       const changed = change(event)
@@ -221,12 +227,20 @@ export function createInputQueue({
       if (!result.ok) failure = result.error
     } catch (error) {
       const { code, retryAfterMs } = error as { code?: string; retryAfterMs?: number }
-      if (code !== 'rate_limited') failure = { code: 'backend_failed', message: errorText('backend_failed') }
-      else if (mine === generation) resend = { events, at: now() + (retryAfterMs ?? RETRY_MS) }
+      // Behind a `pause` nothing is sent again, so what is refused for the rate limit is lost too.
+      if (code === 'rate_limited' && mine === generation) resend = { events, at: now() + (retryAfterMs ?? RETRY_MS) }
+      else failure = { code: 'backend_failed', message: errorText('backend_failed') }
     }
     inFlight = false
-    // After `clear`, what happened to an older batch no longer matters.
-    if (mine !== generation) return pump()
+    // The queue has moved on, so what became of an older batch changes nothing in it. A press or a
+    // scroll that failed behind a `pause` is still a loss. It is said in the words `pause` uses for
+    // what waited, so that the two are heard once.
+    if (mine !== generation) {
+      const gone = failure?.code === 'stale_lease' || failure?.code === 'viewer_gone'
+      if (failure && !gone && since === cleared && events.some(misses))
+        onError({ code: 'backend_failed', message: errorText('backend_failed') }, false)
+      return pump()
+    }
     if (failure) {
       // Moves are no loss; anything else the person did, sent or still waiting, is.
       const payment = (event: InputEvent) => event.kind === 'move' || payments.has(event)
@@ -236,7 +250,8 @@ export function createInputQueue({
       // What waits behind those moves is still queued, unless the failure ends the lease or viewer.
       const kept = onlyMoves && failure.code !== 'stale_lease' && failure.code !== 'viewer_gone'
       const nothingLost = kept || ((releasesOnly || onlyMoves) && queue.every((item) => payment(item.event)))
-      const movesOnly = [...events, ...queue.map((item) => item.event)].every((event) => event.kind === 'move')
+      // What is held is let go as well, which cuts a drag short: then more than movement is lost.
+      const movesOnly = onSpace.size === 0 && [...events, ...queue.map((item) => item.event)].every((event) => event.kind === 'move')
       if (failure.code === 'stale_lease' || failure.code === 'viewer_gone') forget()
       else if (!onlyMoves) recover(releasesOnly)
       // A stale lease means someone else has control now: the next Snapshot says so.
@@ -285,6 +300,7 @@ export function createInputQueue({
     /** Drops the queue and forgets what is held: the lease or the viewer moved on. */
     clear(): void {
       generation++
+      cleared++
       forget()
       pump()
     },
@@ -296,8 +312,8 @@ export function createInputQueue({
      */
     pause(): boolean {
       const waiting = [...(resend?.events ?? []), ...queue.map((item) => item.event)]
-      const dropped = waiting.some((event) => event.kind === 'scroll' || Boolean(change(event)?.release))
-      generation++ // what is in flight has left; what becomes of it no longer matters
+      const dropped = waiting.some(misses)
+      generation++ // what is in flight has left: of it, only a loss is still said
       queue.length = 0
       resend = null
       stopWaiting()

@@ -85,3 +85,35 @@ test('other keys press nothing down', () => {
   button.click(0)
   assert.deepEqual(button.ran, ['bot'])
 })
+
+// The pointer and a key can both be down on one button, each since another moment.
+test('a key that goes down during a pointer press leaves that press what it began on', () => {
+  const button = setUp()
+  button.down() // on app
+  button.move('bot')
+  button.send(keyEvent('keydown', ' '))
+  button.click() // the pointer is let go: it began on app
+  assert.deepEqual(button.ran, [])
+  button.click(0) // Space is let go: it began on bot
+  assert.deepEqual(button.ran, ['bot'])
+})
+
+test('a pointer press during a key press leaves the key what it began on', () => {
+  const button = setUp()
+  button.send(keyEvent('keydown', ' ')) // on app
+  button.move('bot')
+  button.down()
+  button.click()
+  assert.deepEqual(button.ran, ['bot'], 'the pointer began on bot')
+  button.click(0) // Space is let go: it began on app
+  assert.deepEqual(button.ran, ['bot'])
+})
+
+test('a key’s click spends the key: a click with no press after it goes by what is there', () => {
+  const button = setUp()
+  button.send(keyEvent('keydown', 'Enter'))
+  button.click(0) // the key's own
+  button.move('bot')
+  button.click(0) // a screen reader
+  assert.deepEqual(button.ran, ['app', 'bot'])
+})

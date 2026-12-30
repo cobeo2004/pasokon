@@ -1,0 +1,18 @@
+/* The removed-workspace question, under its computer's row. */
+
+.pk-removed {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-wrap: anywhere;
+  padding: 2px 4px 8px 18px;
+}
+.pk-removed p {
+  margin: 0;
+}
+.pk-removed .pk-error {
+  padding: 0;
+}
+.pk-removed .pk-actions {
+  justify-content: flex-start;
+}
