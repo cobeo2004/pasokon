@@ -217,6 +217,26 @@ async fn panicking_work_still_releases_the_change() {
     assert_eq!(view(&hub, id).lease.pen_holder, None);
 }
 
+struct ActiveWork {
+    active: Arc<Mutex<BTreeMap<String, usize>>>,
+    agent_id: String,
+}
+
+impl Drop for ActiveWork {
+    fn drop(&mut self) {
+        let mut map = match self.active.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if let Some(count) = map.get_mut(&self.agent_id) {
+            *count = count.saturating_sub(1);
+            if *count == 0 {
+                map.remove(&self.agent_id);
+            }
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn two_hundred_calls_from_three_agents_respect_control_and_the_pen() {
     let dir = tempfile::tempdir().unwrap();
@@ -268,7 +288,7 @@ async fn two_hundred_calls_from_three_agents_respect_control_and_the_pen() {
                     if in_control.load(Ordering::SeqCst) {
                         violation.store(true, Ordering::SeqCst);
                     }
-                    {
+                    let _active = {
                         let mut map = active.lock().unwrap();
                         if map
                             .iter()
@@ -277,19 +297,14 @@ async fn two_hundred_calls_from_three_agents_respect_control_and_the_pen() {
                             violation.store(true, Ordering::SeqCst);
                         }
                         *map.entry(my_id.clone()).or_insert(0) += 1;
-                    }
+                        ActiveWork {
+                            active: Arc::clone(&active),
+                            agent_id: my_id.clone(),
+                        }
+                    };
                     ran.fetch_add(1, Ordering::SeqCst);
                     for _ in 0..3 {
                         tokio::task::yield_now().await;
-                    }
-                    {
-                        let mut map = active.lock().unwrap();
-                        if let Some(count) = map.get_mut(&my_id) {
-                            *count = count.saturating_sub(1);
-                            if *count == 0 {
-                                map.remove(&my_id);
-                            }
-                        }
                     }
                     Ok(())
                 }
