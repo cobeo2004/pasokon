@@ -1,5 +1,6 @@
-// Random sessions with a fixed list of seeds: presses, releases and moves over a link that is slow
-// and drops. The tests beside this one fix the cases already found; this one looks for timings.
+// Random sessions with a fixed list of seeds: presses, releases, moves and blur over a link that is
+// slow, drops, throws and limits the rate. The tests beside this one fix the cases already found;
+// this one looks for timings.
 
 import { assert, test } from 'orca/testing'
 import type { InputEvent } from '../../protocol.ts'
@@ -35,12 +36,19 @@ async function session(seed: number, latency: number): Promise<string | null> {
   let order = 0
   let failedAt = 0
   let underFinger: string | null = null
+  /** What the person has let go and not pressed again, and what that was as they made each press. */
+  const lifted = new Set<string>()
+  const liftedAt = new Map<InputEvent, string[]>()
+  let pressedOverOld: string | null = null
+  let limitedUntil = 0
   const space = fakeSpace(clock, {
     latency,
     arrives: () => chance(2) === 0,
     onArrive(event) {
       if (event.kind !== 'key' && event.kind !== 'button') return
       const id = event.kind === 'key' ? event.code : event.button
+      const old = liftedAt.get(event)?.find((other) => other !== id && space.down.has(other))
+      if (old) pressedOverOld ??= `${id} was pressed while ${old}, let go before, was still down`
       const held = fingers.get(id)
       if (!held) return
       if (event === held.press) held.there = true
@@ -50,8 +58,13 @@ async function session(seed: number, latency: number): Promise<string | null> {
   })
   const queue = createInputQueue({
     async send(events) {
+      // A refused send reaches nothing.
+      if (clock.now() < limitedUntil) throw Object.assign(new Error(), { code: 'rate_limited', retryAfterMs: chance(1500) })
       const result = await space.send(events)
-      if (!result.ok) failedAt = ++order
+      if (!result.ok) {
+        failedAt = ++order
+        if (chance(2) === 0) throw Object.assign(new Error(), { code: 'timeout' })
+      }
       return result
     },
     now: clock.now,
@@ -60,7 +73,14 @@ async function session(seed: number, latency: number): Promise<string | null> {
   })
   const lift = (name: string) => {
     fingers.delete(name)
+    lifted.add(name)
     queue.push(change(name, false))
+  }
+  /** The window loses focus: everything held is let go at once. */
+  const blur = () => {
+    for (const name of fingers.keys()) lifted.add(name)
+    fingers.clear()
+    queue.releaseAll()
   }
   /** Once the link is back and the mouse has moved, the Space may hold nothing the person does not. */
   async function quiet(): Promise<string | null> {
@@ -74,19 +94,23 @@ async function session(seed: number, latency: number): Promise<string | null> {
   for (let step = 1; step <= 60; step++) {
     // Now and then the link drops, sometimes for longer than every try together.
     if (chance(10) === 0) space.drop(chance(6) === 0 ? 7000 : 50 + chance(1500))
+    if (chance(12) === 0) limitedUntil = clock.now() + 50 + chance(2500)
+    if (chance(15) === 0) blur()
     const name = THINGS[chance(THINGS.length)]!
     if (chance(5) === 0) queue.push(move(chance(100) / 100))
     else if (fingers.has(name)) lift(name)
     else {
       const event = change(name, true)
       fingers.set(name, { press: event, at: ++order, there: false })
+      liftedAt.set(event, [...lifted])
+      lifted.delete(name)
       queue.push(event)
     }
     await clock.advance(chance(250))
     // A key stuck now would be hidden by the next press of it, so look along the way.
     if (step % 6 === 0) {
       const stuck = await quiet()
-      if (stuck) return stuck
+      if (stuck) return pressedOverOld ?? stuck
     }
   }
   for (const name of [...fingers.keys()]) {
@@ -94,10 +118,10 @@ async function session(seed: number, latency: number): Promise<string | null> {
     await clock.advance(chance(100))
   }
   const stuck = await quiet()
-  return underFinger ? `${underFinger} was released under the finger` : stuck
+  return underFinger ? `${underFinger} was released under the finger` : (pressedOverOld ?? stuck)
 }
 
-test('random sessions leave nothing down, and release nothing held unless a send failed', async () => {
+test('random sessions leave nothing down, release nothing held without a failure, and keep the order', async () => {
   const failures: string[] = []
   for (const latency of LATENCIES) {
     for (const seed of SEEDS) {
