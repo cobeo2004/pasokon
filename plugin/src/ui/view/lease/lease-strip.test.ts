@@ -3,7 +3,7 @@
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import type { Space } from '../../../protocol.ts'
 import { useFakeDocument, type FakeElement } from '../../testing/fake-dom.ts'
-import { agentLease, askingLease, space } from '../../testing/snapshots.ts'
+import { agentLease, askingLease, humanLease, space } from '../../testing/snapshots.ts'
 import type { Surface } from '../surface.ts'
 import { createLeaseStrip } from './lease-strip.ts'
 
@@ -54,5 +54,15 @@ test('with no Space shown, or another, the words go and nothing new is said for 
 test('another Space that is asking is still announced', () => {
   const strip = setUp(asks)
   strip.show(space('docs', { lease: askingLease() }))
+  assert.match(strip.words()[1]!, /^Claude needs you/)
+})
+
+test('a new announcement leaves only itself to be read, in whichever region it goes', () => {
+  const strip = setUp(asks)
+  strip.show(space('app', { lease: humanLease(3) }))
+  assert.match(strip.words()[0]!, /^You're in control/)
+  assert.equal(strip.words()[1], '', 'the request is no longer said')
+  strip.show(space('app', { lease: askingLease(4) }))
+  assert.equal(strip.words()[0], '', 'nor what was said of the control')
   assert.match(strip.words()[1]!, /^Claude needs you/)
 })

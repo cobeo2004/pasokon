@@ -69,8 +69,12 @@ export function createLeaseStrip(surface: Surface) {
       urgent.replaceChildren()
     }
     const news = announcement(heard, space)
-    // Always a new text node, or the same words asked a second time are not spoken.
-    if (news) (news.urgent ? urgent : polite).replaceChildren(news.text)
+    if (news) {
+      // What was said before is no longer so, wherever it was said.
+      ;(news.urgent ? polite : urgent).replaceChildren()
+      // Always a new text node, or the same words asked a second time are not spoken.
+      ;(news.urgent ? urgent : polite).replaceChildren(news.text)
+    }
     const { busy, locale, store } = surface
     const model = stripModel({ space, busy, locale, noteOpen: writing !== null, lost: store.lost })
     const moved = writing && (writing.spaceId !== space?.id || writing.epoch !== space.lease.epoch || !model?.handBack)
