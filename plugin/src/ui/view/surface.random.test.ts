@@ -69,7 +69,10 @@ async function session(seed: number) {
     choose: selectSpace
   })
   const input = createScreenInput(surface, {
-    taking: () => canTake({ space: surface.space, viewer: surface.viewer, lost: surface.store.lost, busy: surface.busy }),
+    taking: () => {
+      const health = surface.store.snapshot?.health.state ?? null // as the screen has it
+      return canTake({ space: surface.space, viewer: surface.viewer, lost: surface.store.lost, health, busy: surface.busy })
+    },
     onPaste: () => {}
   })
   surface.onChange(() => {

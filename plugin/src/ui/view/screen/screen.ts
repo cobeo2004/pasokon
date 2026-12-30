@@ -90,17 +90,21 @@ export function createScreen(surface: Surface, { onLogs }: { onLogs?: (spaceId: 
     return node
   }
 
-  const taking = () => canTake({ space: surface.space, viewer: surface.viewer, lost: surface.store.lost, busy: surface.busy })
+  const health = () => surface.store.snapshot?.health.state ?? null
+  const taking = () =>
+    canTake({ space: surface.space, viewer: surface.viewer, lost: surface.store.lost, health: health(), busy: surface.busy })
 
   function render(): void {
     const space = surface.space
-    // Nor can it be answered while contact is lost: what it asks about may have changed.
-    if (confirming && (surface.store.lost || space?.id !== confirming.spaceId || space.status.kind !== confirming.status))
-      confirm.cancel()
+    // Nor can it be answered while contact is lost or pasokon is not ready: what it asks about may
+    // have changed, and the box that says so has no buttons.
+    const cut = surface.store.lost || health() !== 'ok'
+    if (confirming && (cut || space?.id !== confirming.spaceId || space.status.kind !== confirming.status)) confirm.cancel()
     const model = pictureModel({
       space,
       viewer: surface.viewer,
       lost: surface.store.lost,
+      health: health(),
       kind: surface.kind,
       idleMinutes: surface.idleMinutes,
       pending: (space && pending.get(space.id)) ?? null,
