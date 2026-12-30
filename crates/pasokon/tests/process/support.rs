@@ -3,14 +3,59 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc::Receiver;
-use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
+use std::sync::{Arc, Condvar, Mutex};
+use std::thread::{JoinHandle, ThreadId};
 use std::time::{Duration, Instant};
 
 use tempfile::TempDir;
 
 pub const VALID_LINE: &str = "{\"protocol\":1,\"settings\":{}}";
+const MAX_ACTIVE_TESTS: usize = 3;
+static SLOTS: (Mutex<Vec<(ThreadId, usize)>>, Condvar) = (Mutex::new(Vec::new()), Condvar::new());
 
+struct SlotGuard {
+    owner: ThreadId,
+}
+
+impl Drop for SlotGuard {
+    fn drop(&mut self) {
+        let (lock, ready) = &SLOTS;
+        let mut held = match lock.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if let Some(index) = held.iter().position(|(id, _)| *id == self.owner) {
+            held[index].1 = held[index].1.saturating_sub(1);
+            if held[index].1 == 0 {
+                held.remove(index);
+            }
+            ready.notify_all();
+        }
+    }
+}
+
+fn acquire_slot() -> SlotGuard {
+    let owner = std::thread::current().id();
+    let (lock, ready) = &SLOTS;
+    let mut held = match lock.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    loop {
+        if let Some(entry) = held.iter_mut().find(|(id, _)| *id == owner) {
+            entry.1 += 1;
+            return SlotGuard { owner };
+        }
+        if held.len() < MAX_ACTIVE_TESTS {
+            held.push((owner, 1));
+            return SlotGuard { owner };
+        }
+        held = match ready.wait(held) {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+    }
+}
 pub struct Dirs {
     pub temp: TempDir,
     pub data_dir: PathBuf,
@@ -49,6 +94,7 @@ pub struct Daemon {
     stdout_thread: Option<JoinHandle<()>>,
     stderr_text: Arc<Mutex<String>>,
     stderr_thread: Option<JoinHandle<()>>,
+    _slot: SlotGuard,
 }
 
 pub fn spawn_at(
@@ -57,6 +103,7 @@ pub fn spawn_at(
     docker_host: Option<&str>,
     extra_env: &[(&str, &str)],
 ) -> Daemon {
+    let slot = acquire_slot();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pasokon"));
     command
         .arg("daemon")
@@ -122,6 +169,7 @@ pub fn spawn_at(
         stdout_thread: Some(stdout_thread),
         stderr_text,
         stderr_thread: Some(stderr_thread),
+        _slot: slot,
     }
 }
 

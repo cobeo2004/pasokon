@@ -74,6 +74,12 @@ fn stopping_before_ready_exits_zero_quickly_and_frees_the_lock() {
         let dirs = dirs();
         let hung = hung_socket(&dirs.temp);
         let mut daemon = Daemon::spawn(&dirs, &[], &hung);
+        let lock = dirs.data_dir.join("daemon.lock");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !lock.exists() {
+            assert!(Instant::now() < deadline, "daemon did not start");
+            std::thread::sleep(Duration::from_millis(20));
+        }
         daemon.send_line(VALID_LINE);
         std::thread::sleep(Duration::from_secs(1));
         let started = Instant::now();
