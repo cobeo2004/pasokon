@@ -117,16 +117,10 @@ impl Hub {
         serial: u64,
         verdict: oneshot::Sender<Result<(), CoreError>>,
     ) -> OpEnd {
-        let limits = match self.reserve_start(id, GateEntry::Omitted).await {
+        let limits = match self.ask_gate(id, serial, GateEntry::Omitted, verdict).await {
             Ok(limits) => limits,
-            Err(error) => {
-                self.refuse_operation(id, serial).await;
-                let _ = verdict.send(Err(error.clone()));
-                return OpEnd::Quiet(Err(error));
-            }
+            Err(end) => return end,
         };
-        self.mark_gate_accepted(id, serial);
-        let _ = verdict.send(Ok(()));
         self.cancel_and_wait(id, space_not_running_error(), Duration::from_millis(500))
             .await;
         match self.backend.delete(id).await {

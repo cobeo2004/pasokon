@@ -3,13 +3,34 @@
 use std::future::Future;
 use std::sync::Arc;
 
-use pasokon_core::{CoreError, SpaceId};
+use pasokon_core::{CoreError, Limits, SpaceId};
 use tokio::sync::oneshot;
 
-use super::state::{Hub, Inner, OpEnd, OpState, touch_op_version};
+use super::state::{GateEntry, Hub, Inner, OpEnd, OpState, touch_op_version};
 use super::types::{Operation, operation_panicked};
 
 impl Hub {
+    pub(crate) async fn ask_gate(
+        &self,
+        id: SpaceId,
+        serial: u64,
+        entry: GateEntry,
+        verdict: oneshot::Sender<Result<(), CoreError>>,
+    ) -> Result<Limits, OpEnd> {
+        match self.reserve_start(id, entry).await {
+            Ok(limits) => {
+                self.mark_gate_accepted(id, serial);
+                let _ = verdict.send(Ok(()));
+                Ok(limits)
+            }
+            Err(error) => {
+                self.refuse_operation(id, serial).await;
+                let _ = verdict.send(Err(error.clone()));
+                Err(OpEnd::Quiet(Err(error)))
+            }
+        }
+    }
+
     pub(crate) fn spawn_watched<F, Fut>(
         self: &Arc<Self>,
         id: SpaceId,

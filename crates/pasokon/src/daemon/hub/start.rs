@@ -89,13 +89,9 @@ impl Hub {
         serial: u64,
         verdict: oneshot::Sender<Result<(), CoreError>>,
     ) -> OpEnd {
-        if let Err(error) = self.reserve_start(id, GateEntry::AsIs).await {
-            self.refuse_operation(id, serial).await;
-            let _ = verdict.send(Err(error.clone()));
-            return OpEnd::Quiet(Err(error));
+        if let Err(end) = self.ask_gate(id, serial, GateEntry::AsIs, verdict).await {
+            return end;
         }
-        self.mark_gate_accepted(id, serial);
-        let _ = verdict.send(Ok(()));
         let started = self.backend.start(id).await;
         self.release_start(id).await;
         match started {
@@ -120,13 +116,9 @@ impl Hub {
         serial: u64,
         verdict: oneshot::Sender<Result<(), CoreError>>,
     ) -> OpEnd {
-        if let Err(error) = self.reserve_start(id, GateEntry::Stopped).await {
-            self.refuse_operation(id, serial).await;
-            let _ = verdict.send(Err(error.clone()));
-            return OpEnd::Quiet(Err(error));
+        if let Err(end) = self.ask_gate(id, serial, GateEntry::Stopped, verdict).await {
+            return end;
         }
-        self.mark_gate_accepted(id, serial);
-        let _ = verdict.send(Ok(()));
         self.cancel_and_wait(id, space_not_running_error(), Duration::from_millis(500))
             .await;
         match self.backend.stop(id).await {
