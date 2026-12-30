@@ -1,3 +1,4 @@
+mod busy_limit;
 mod cancel;
 mod cancel_cleanup;
 mod control;
@@ -12,6 +13,7 @@ mod lifecycle;
 mod matrix;
 mod orphans;
 mod panics;
+mod pause_outcome;
 mod power;
 mod privacy;
 mod random;

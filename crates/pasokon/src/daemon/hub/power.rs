@@ -164,7 +164,24 @@ impl Hub {
                 drop(inner);
                 OpEnd::FinishKeepFailure(Ok(()))
             }
-            Err(error) => OpEnd::Finish(Err(error)),
+            Err(error) => {
+                // It may have paused the desktop before failing, so look again.
+                self.refresh().await;
+                let mut inner = self.lock();
+                if inner.backend_error.is_some() {
+                    if let Some(op) = inner.ops.get_mut(&id) {
+                        op.paused_before = None;
+                    }
+                    drop(inner);
+                    return OpEnd::Finish(Err(error));
+                }
+                let paused = inner
+                    .runtime
+                    .get(&id)
+                    .is_some_and(|runtime| runtime.runtime.power == Power::Paused);
+                drop(inner);
+                OpEnd::Finish(if paused { Ok(()) } else { Err(error) })
+            }
         }
     }
 
