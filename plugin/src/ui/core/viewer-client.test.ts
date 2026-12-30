@@ -358,6 +358,18 @@ test('one picture and then silence is not a picture that lasted', async () => {
   assert.equal(r.state().kind, 'failed')
 })
 
+test('frames that draw nothing do not restart the silence clock: one reopen, then failed', async () => {
+  const r = rig()
+  await r.open()
+  for (let seq = 1; seq < 750; seq++) {
+    if (r.client.viewerId) await r.picture(seq, { key: false })
+    await r.clock.advance(80) // 60 s of delta frames with no key frame before them
+  }
+  assert.deepEqual(r.drawn, [])
+  assert.equal(r.opens(), 2)
+  assert.equal(r.state().kind, 'failed')
+})
+
 test('a JPEG viewer waits 10 s and asks for nothing', async () => {
   const r = rig({ codecs: ['jpeg'] })
   await r.open()

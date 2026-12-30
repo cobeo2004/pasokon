@@ -42,7 +42,7 @@ type Viewer = {
   /** H.264 was offered, so a key frame can be asked for. */
   video: boolean
   lastSeq: number
-  /** When a frame last came, or the silence clock was restarted. */
+  /** When a picture was last drawn, or the silence clock was restarted. */
   heardAt: number
   askedKey: boolean
   /** When the first picture was drawn. */
@@ -145,7 +145,7 @@ export function createViewerClient({
     }, refused)
   }
 
-  /** Runs when the silence reaches its next mark. Frames only move `heardAt`. */
+  /** Runs when the silence reaches its next mark. Drawn frames only move `heardAt`. */
   function watch(): void {
     cancelWatch?.()
     const mine = viewer
@@ -320,12 +320,13 @@ export function createViewerClient({
     frame(next: Frame): void {
       const mine = viewer
       if (!mine?.gate || mine.id !== next.viewerId) return
-      mine.heardAt = now()
-      mine.askedKey = false
       mine.lastSeq = next.seq
       const { draw, needKey } = mine.gate.accept(next)
       if (needKey) void beat(true)
       if (!draw) return
+      // Frames that draw nothing are silence too, or deltas with no key frame would wait for ever.
+      mine.heardAt = now()
+      mine.askedKey = false
       mine.liveAt ??= now()
       // Only a picture that lasted starts the count again, or one that dies at once reopens for ever.
       if (now() - mine.liveAt >= LASTED_MS) failures = 0
