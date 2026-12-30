@@ -24,15 +24,14 @@ async fn inner() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(old) = find_space(&spaces, "pasokon-b0-4").await {
         delete_space(&spaces, &old.id).await;
     }
-    let outcome = create_space(&spaces, "pasokon-b0-4", HashMap::new()).await?;
-    let info = outcome.info.clone();
+    let info = create_space(&spaces, "pasokon-b0-4", HashMap::new()).await?;
     let id = info.id.clone();
     let result = async {
         let space = spaces.space(id.clone()).await?;
         let raw = space.spacesd()?.inner().clone();
         raw.wait_desktop_ready(Duration::from_secs(120)).await?;
         let tag = host_tag(&std::env::var("CUA_HOME")?);
-        let cid = docker_container_id(&tag, "pasokon-b0-4").ok_or("no container")?;
+        let cid = find_space_container(&tag, "pasokon-b0-4")?;
         let path = "/home/cua/pasokon-b0-persist.txt";
         let marker = "pasokon-b0-persist-marker\n";
         space

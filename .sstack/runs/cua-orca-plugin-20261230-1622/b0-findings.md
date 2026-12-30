@@ -3,21 +3,22 @@
 Tested 30 Dec 2026 on macOS Apple Silicon, Docker Desktop 29.10.2, Cua SDK 0.36.21, image
 `ghcr.io/trycua/linux:24.04@sha256:ba25cc7555f4d8e84f4df46244ff50ed376c83de27bed8eeec04a586af7ade26`.
 All Cua runs used a private `CUA_HOME` under `$TMPDIR` and `DO_NOT_TRACK=1 CUA_TELEMETRY=0`.
-Facts 2-10 ran with `CUA_SECURE_DEFAULT=0`; fact 10b ran with `CUA_SECURE_DEFAULT` unset (Cua's
-default firewall) and a new private `CUA_HOME` under `$TMPDIR` (home label `59c3542dc34e`).
+Facts 2-10 were run with `CUA_SECURE_DEFAULT=0` (legacy open network); the final live runs of
+facts 7 and 10b used a new private `CUA_HOME` under `$TMPDIR` (home label `7ae7fbd4123f`) with
+`CUA_SECURE_DEFAULT` unset (Cua's default firewall).
 
 | Fact | Result | One line |
 |---|---|---|
 | 1 Build | yes | clean release build OK without protoc: exit 0, user 2207.48s + sys 95.43s, binary 85,076,960 B, 435 unique crates (1,596 tree lines); wall time invalid due Mac sleep |
 | 2 Start | yes | digest image accepted; 3.57s / 3.31s create-to-ready; 2 GiB, runc, 127.0.0.1 ports only |
 | 3 Ownership | yes, with caveat | `ai.cua.home` matches SHA-256 prefix; SpaceCreateOptions label is not on the container; ~/.cua unchanged |
-| 4 Power | partly | suspend keeps file+window+memory; Cua `stop` also suspends; real Docker stop keeps file, closes window, frees memory |
+| 4 Power | partly | suspend keeps file+window+memory; Cua `stop` also suspends; real Docker stop keeps file and closes window (0B / 0B is printed for any stopped container, so it does not measure memory freed) |
 | 5 Tools | yes, one error | 26 Cua-mapped tools ran; driver `set_window_frame` reported `suspected_noop`; 4 daemon-only tools not tested |
-| 6 Video / JPEG | yes | 0 frames over 184320 B even at 60fps full-motion worst case (960/12: 11.73fps, max 178087B; 1600/15: 14.53fps, max 101905B; all keyframes, ~12Mbps vs 1500/3000 requested); keyframe RPC 8-15ms; still screen idle IDR 3s; JPEG ~135-142/s |
-| 7 Held keys | no (keys stay down) | drop connection does not release Shift or left button at 1s/10s; new-connection up releases both |
-| 8 Viewer page | yes, with caveat | page/assets/gRPC-Web/media work under /x/<nonce>/; no absolute paths; view-only input refused; cut proxy stops input; ticket still works directly afterwards |
-| 9 Telemetry | yes (no telemetry host) | 406 lsof samples ~10/s; only ghcr.io 20.205.243.164 and pkg-containers.githubusercontent.com 185.199.108-111.154 seen; no PostHog |
-| 10 Network helper / firewall | yes | legacy `CUA_SECURE_DEFAULT=0`: no helper, host.docker.internal and another Space IP:3211 reachable; firewall on (default): helper cua-vmm/helper:2 privileged (host PID, /:/host, 256MiB) returns and outlives Spaces, host.docker.internal and B:3211 blocked, example.com and Mac SDK on 127.0.0.1 work, localhost preset opens one port (applied=now, no new Space), cleanup leaves no labelled container/network and helper image (33,875 B) in place |
+| 6 Video / JPEG | yes | 0 frames over 184320 B even at 60fps full-motion worst case (960/12: 11.73fps, max 178087B; 1600/15: 14.53fps, max 101905B; all keyframes, ~12Mbps vs 1500/3000 requested); keyframe request 12-15ms from send (8ms after RPC return); still screen idle IDR 3s; JPEG ~135-142/s |
+| 7 Held keys | no (keys stay down) | drop connection does not release Shift or left button at 1s/10s; new-connection up releases both; media-socket close auto-released both through ComputerService; all reads/moves/actions checked, new motion events required |
+| 8 Viewer page | partly | holds: view-only input refused, input on open socket stopped by cut, ticket still worked directly on Space port; not proven, first checks of B4: ticket revocation, and viewer page in a real browser under prefix (no browser ran the page; absolute-path scan only sees single/double quotes) |
+| 9 Telemetry | yes (no telemetry host) | 406 lsof samples ~10/s (a failed lsof still counted as a sample); only ghcr.io 20.205.243.164 and pkg-containers.githubusercontent.com 185.199.110.154 / .111.154 seen; no PostHog |
+| 10 Network helper / firewall | yes | legacy `CUA_SECURE_DEFAULT=0`: no helper, host.docker.internal and another Space IP:3211 reachable; firewall on (default): helper cua-vmm/helper:2 privileged (host PID, /:/host, 256MiB) returns and outlives Spaces — its `ai.cua.home` label only names the creating home, it is shared by every Cua home and remove_helper_if_unused() removes it only when no other `ai.cua.managed` container exists; host.docker.internal and B:3211 blocked, example.com and Mac SDK on 127.0.0.1 work, localhost preset opens one port (applied=now, no new Space), cleanup leaves no labelled container/network and helper image (33,875 B) in place |
 
 ## 1. Build
 
@@ -101,15 +102,15 @@ fact3: ~/.cua after delete: unchanged_since_start=true
 ```
 `ai.cua.home` is the first 6 bytes of SHA-256 of the `CUA_HOME` path in hex. A label passed in
 `SpaceCreateOptions.labels` is stored in `$CUA_HOME/space-meta.json`, not on the Docker container.
-`~/.cua` (Simon's 24 Dec folder) was unchanged before/after create and delete (metadata snapshot
+`~/.cua` (the person's 24 Dec folder) was unchanged before/after create and delete (metadata snapshot
 of all 296 entries identical). Note: with the default secure setting, the same `ai.cua.home` label
 also appears on the separate `cua-runsc-helper` container (fact 10), so ownership must also require
-`ai.cua.kind=sandbox` / `cua.sandbox=true` or the Space name.
+`ai.cua.kind=sandbox` (only; `cua.sandbox=true` is also on sidecar containers).
 
 Changes needed in backend-plan.md: A3 is confirmed (`ai.cua.home` = first 6 bytes of SHA-256 of
 the CUA_HOME path in hex), but with Cua's default network protection the same label is also on
-`cua-runsc-helper`; ownership must require `ai.cua.kind=sandbox` / `cua.sandbox=true` (or the
-Space name), not only `ai.cua.home`. SpaceCreateOptions labels never reach the container; they
+`cua-runsc-helper`; ownership must require `ai.cua.kind=sandbox` (or the
+Space name), not only `ai.cua.home`; `cua.sandbox=true` is also on sidecar containers. SpaceCreateOptions labels never reach the container; they
 live in `$CUA_HOME/space-meta.json`, so do not use them for ownership. `~/.cua` stayed unchanged.
 
 ## 4. Power
@@ -133,15 +134,18 @@ fact4: real stop->start file_same=true window_present=false start_rpc=434.22ms w
 ```
 Surprise: `Spaces::stop` on a `runc` container with a private `CUA_HOME` calls suspend (Docker pause),
 not stop: report says `power=suspend`, memory stays ~196 MiB, file and window stay. Source:
-`cua-vmm` `power_control` returns `Stop` for containers only when `managed::in_use()` (the built-in
-Linux VM exists in this `CUA_HOME`); otherwise it returns `Suspend`. A real Docker stop freed memory
-(0B / 0B), kept the file across `Spaces::start`, closed the window, and took ~949ms to desktop ready.
+`cua-daemon-core/src/local.rs` `power_control` returns `Stop` for containers only when
+`managed::in_use()` (the built-in Linux VM exists in this `CUA_HOME`); otherwise it returns
+`Suspend`. A real Docker stop made `docker stats` print `0B / 0B`; **that is what Docker prints for
+any stopped container, so it does not measure memory freed**. The file survived across
+`Spaces::start`, the window was gone, and ready took ~949ms.
 
 Changes needed in backend-plan.md: A2 says Stop frees memory, but with a private CUA_HOME on
 Docker Desktop `Spaces::stop` is a suspend (Docker pause; report `power=suspend`) because Cua's
 built-in Linux runtime is absent (`managed::in_use()` false): memory is not freed, the window
-stays. A real Docker stop is needed to free memory/close apps; after a real `docker stop`,
-`Spaces::start` boots the container again (file kept, window gone, ~0.95s to desktop ready).
+stays. A real Docker stop is needed to close apps and actually release the container; after a real
+`docker stop`, `Spaces::start` boots the container again (file kept, window gone, ~0.95s to desktop
+ready). The 0B / 0B line from `docker stats` is not a measurement of memory freed.
 Suspend->start takes ~0.1s and keeps file, window and ~196 MiB memory.
 
 ## 5. Tools
@@ -262,8 +266,9 @@ fact6b: 4. reopen try3: open_to_first_keyframe_ms=1.2 open_rpc_ms=36.6
 re-encodes the last frame as an IDR every 3s when no frame was sent, "not counted as a client
 keyframe request". `CUA_ENV_MEDIA_IDLE_KEYFRAME_MS=0` disables it. Nothing on screen was moving;
 the frames are periodic idle-refresh keyframes.
-2. `StreamService.RequestKeyframe` RPC gave a new keyframe 5/5 times, 7.9-8.4ms after the RPC
-was sent (RPC itself 3.5-5.8ms); all within 5s.
+2. `StreamService.RequestKeyframe` RPC gave a new keyframe 5/5 times; 7.9-8.4ms is measured
+from after the RPC returned (the timer starts after the call), so from sending it is about 12-14ms
+(RPC itself 3.5-5.8ms); all within 5s.
 3. Not tested: skipped because step 2's RPC produced keyframes every time. (Not needed.)
 4. Reopen on still screen: OpenMedia + WebSocket attach took 36.6-37.4ms; first keyframe arrived
 1.2-1.5ms after waiting began (3/3).
@@ -272,7 +277,7 @@ Changes needed in backend-plan.md: section 8's "a frame over 184,320 bytes is dr
 everything up to the next key frame, with one RequestKeyframe" holds, but note idle refresh sends
 an IDR every 3s on a still desktop (~0.3 fps forever); the daemon must not mistake this for
 activity for idle detection, and `CUA_ENV_MEDIA_IDLE_KEYFRAME_MS=0` can be set if a completely
-silent still screen is wanted. Keyframe RPC and attach keyframe are fast (~8ms / ~1.5ms).
+silent still screen is wanted. Keyframe request from send is ~12-14ms (8ms after the RPC returns); attach keyframe ~1.5ms.
 
 
 ### 6c. Full motion (worst-case page)
@@ -307,28 +312,49 @@ on frame size/rate limits, not the requested bitrate.
 
 ## 7. Held keys
 
-Command: `env ... ./target/debug/b0-spike fact7`. One client connection sent `ComputerService.Keyboard`
-Down `KEY_SHIFT_LEFT` and `ComputerService.Pointer` Down button LEFT at the grid window, then the
-client was dropped without sending Up. State observed through the grid fixture's motion events
-(`mods` from GDK event state); the image has `/usr/bin/xdotool` and `/usr/bin/xev`, no `xinput`.
+Command: `caffeinate -i env -u CUA_SECURE_DEFAULT CUA_HOME=$CUA_HOME DO_NOT_TRACK=1 CUA_TELEMETRY=0 ./target/debug/b0-spike fact7`
+(new private `CUA_HOME` under `$TMPDIR`, home label `7ae7fbd4123f`, Cua's default firewall; Space
+runc/2GiB, fixture grid window). Every read/move/key/button call is checked (any failure ends the
+fact); each pointer move waited for a new motion event in `grid.jsonl` within 3s and printed the
+count. Raw output:
 ```
 fact7: image tools: /usr/bin/xdotool, NO_XINPUT, /usr/bin/xev
-fact7: grid fixture exit=Some(0) out=grid started (pid 247)
-fact7: grid window pid=Some(247) bounds=(5,29,640,480) pointer=(325,269)
-fact7: sent Shift down ok=true and left button down ok=true on one connection
+fact7: grid fixture out=grid started (pid 226)
+fact7: grid window pid=Some(226) bounds=(5,29,640,480) pointer=(325,269)
+fact7: sent Shift down and left button down on one connection
 fact7: dropped that connection without sending releases
-fact7: after 1s (new connection moved pointer): mods=["shift", "button1"]
-fact7: after 10s (new connection moved pointer): mods=["shift", "button1"]
-fact7: new connection sent Shift up ok=true and left button up ok=true
-fact7: after up actions: mods=[]
+fact7: after 1s pointer=(331.0,272.0) motion_events_before=1 motion_events_after=2 mods=["shift", "button1"]
+fact7: after 10s pointer=(319.0,266.0) motion_events_before=2 motion_events_after=3 mods=["shift", "button1"]
+fact7: new connection sent Shift up and left button up
+fact7: after up actions pointer=(325.0,269.0) motion_events_before=4 motion_events_after=5 mods=[]
 fact7: SUMMARY shift_down_1s=true button_down_1s=true shift_down_10s=true button_down_10s=true released_after_new_connection_up=true
+fact7: after media down pointer=(327.0,271.0) motion_events_before=6 motion_events_after=7 mods=["shift", "button1"]
+fact7: media socket downs confirmed mods=["shift", "button1"]
+fact7: closed media socket without sending releases
+fact7: after media close pointer=(323.0,267.0) motion_events_before=8 motion_events_after=9 mods=[]
+fact7: after media socket close shift_still_down=false button_still_down=false mods=[]
+fact7: after media release pointer=(325.0,269.0) motion_events_before=10 motion_events_after=11 mods=[]
+fact7: after ComputerService release via new client mods=[] released=true
+deleted local:pasokon-b0-7: Deleted local:pasokon-b0-7 (local sandbox pasokon-b0-7).
+remove_helper_if_unused: removed helper 67d2b85d9039 67d2b85d9039
 ```
-Answer: **no**, neither Shift nor left button is released by dropping the client connection; both
-remain down after 1 s and after 10 s. Sending the Up actions from a new connection releases both.
-Checked the image tools: xdotool present, xinput absent; used grid window behaviour.
-Changes needed in backend-plan.md: section 6's daemon-side held-input tracking and explicit release
-on lease move / viewer close is required; Cua does not clean up on disconnect. Plan also needs a
-held-button release path for `Pointer` actions (`PointerDown`/`PointerUp`), not only keys.
+Part 1: **no**, neither Shift nor left button is released by dropping the ComputerService client
+connection; both remain down after 1 s and after 10 s (new motion events showed
+`mods=["shift", "button1"]` both times). The Up actions were sent from a new client opened after
+the first was dropped, while reading/moving used a different client; both were released
+(`mods=[]`).
+Part 2 (media socket): OpenMedia was opened with input allowed; Shift down and left button down
+sent as `InteractiveInput` text frames on `/media` were acknowledged and confirmed down
+(`mods=["shift", "button1"]`). Closing that media socket without sending releases left **neither**
+Shift nor left button down (`shift_still_down=false button_still_down=false mods=[]`): Cua's Linux
+input session released them when the last socket/input worker closed. Releasing both through
+ComputerService from a new client then confirmed them up (`mods=[]`). Checked image tools:
+xdotool present, xinput absent; used grid window behaviour.
+Changes needed in backend-plan.md: section 6's daemon-side held-input tracking and explicit
+release on lease move / viewer close is still required for ComputerService-held input (Cua did
+not clean it up on disconnect), and for the media path the daemon should not rely only on Cua's
+socket-close release if it needs to release before closing; plan needs a held-button release path
+for `Pointer` actions (`PointerDown`/`PointerUp`) as well as keys.
 
 ## 8. Viewer page
 
@@ -360,13 +386,31 @@ fact8: direct media socket opened=true
 fact8: direct after cut send_ok=true ack=Ok((true, Some("null"))) reached_window=true
 ```
 Answers:
-- Page and assets work under `/x/<nonce>/viewer/`: 200 HTML (script `./viewer.js`), viewer.js 274692 bytes, index.css 5407 bytes.
-- gRPC-Web works through the prefix: GetCapabilities and ListDisplays returned gRPC status 0, OpenMedia returned policy/ws_path; `/media` WebSocket through the prefix opened a session and delivered H.264 video (960x600, 7524 B first frame).
-- The page builds **no absolute path literals** (scan of served index.html and viewer.js found none; base URL is derived from the page's parent directory).
-- View-only ticket: the Space clamps OpenMedia `AllowActivation` to `policy=1` (view_only); media `interactive_input` is refused with `code: view_only` ("interactive input is not available for this session") and does not reach the window. A direct `ComputerService.Pointer` call with the viewer ticket is refused `PermissionDenied` ("a viewer ticket cannot call /cua.env.v1.ComputerService/Pointer").
-- Input ticket through the proxy: OpenMedia policy allowed activation, text input reached the focused form entry. After cutting the proxy's WebSocket/upstream connection, the next input batch got no acknowledgement and did not reach the window (`input_stopped_at_once=true`).
-- After the cut, the same viewer ticket still worked **directly against the Space's own port**: OpenMedia again returned policy=3, the direct `/media` WebSocket opened, and input reached the window. Cutting proxy connections is not a Space-side revocation.
-Changes needed in backend-plan.md: section 8's plan to cut the viewer's connections and refuse its nonce and cookie on hand-back is necessary, because closing proxy connections does not revoke the ticket at the Space; also a viewer ticket cannot call `ComputerService.Pointer`/`Keyboard` at all — human input must go through the media socket `InteractiveInput` (with a policy at least background/allow_activation), not `ComputerService`. Requested media policy is clamped by the ticket's grant.
+- Parts that hold: view-only input is refused (the Space clamps OpenMedia `AllowActivation` to
+  `policy=1` view_only; media `interactive_input` is refused with `code: view_only`, "interactive
+  input is not available for this session", and does not reach the window; a direct
+  `ComputerService.Pointer` call with the view-only ticket is refused `PermissionDenied`, "a viewer
+  ticket cannot call /cua.env.v1.ComputerService/Pointer"); input on the open media socket through
+  the proxy stopped when the proxy cut its connections (next batch got no acknowledgement and did
+  not reach the window, `input_stopped_at_once=true`); and the same viewer ticket still worked
+  directly against the Space's own port afterwards (OpenMedia policy=3, direct `/media` socket
+  opened, input reached the window).
+- **Not proven, first checks of B4: that tickets can be revoked.** No revocation was tested; we
+  only observed that cutting the proxy's connections did not stop the ticket working directly on
+  the Space's port.
+- **Not proven, first checks of B4: that the viewer page works in a real browser under the
+  prefix.** No browser ran the page; index.html/viewer.js/index.css were fetched with an HTTP
+  client and gRPC-Web/media were exercised with HTTP/WebSocket clients. The scan for absolute
+  paths only sees single- and double-quoted literals, so it is not a complete proof that the page
+  builds no absolute paths.
+- Observed through the prefix: page 200 HTML (script `./viewer.js`), viewer.js 274692 bytes,
+  index.css 5407 bytes; gRPC-Web GetCapabilities/ListDisplays returned grpc status 0; OpenMedia
+  returned ws_path and `/media` WebSocket delivered H.264 video (960x600, 7524 B first frame).
+Changes needed in backend-plan.md: section 8's plan to cut the viewer's connections and refuse its
+nonce and cookie on hand-back is needed; B4 must still prove ticket revocation and the page in a
+real browser under the prefix. A viewer ticket cannot call `ComputerService.Pointer`/`Keyboard` —
+human input must go through the media socket `InteractiveInput` with a policy of at least
+background/allow_activation, and the ticket's grant clamps the requested media policy.
 
 ## 9. Telemetry
 
@@ -381,9 +425,12 @@ fact9: total samples=406 over 40.61s; rate range 9.99-10.00/s
 fact9: every non-loopback remote address seen in facts 2-5=["185.199.110.154:443", "185.199.111.154:443", "20.205.243.164:443"]
 ```
 Every non-loopback remote address seen: `20.205.243.164:443` (resolves as `ghcr.io`) and
-`185.199.108-111.154:443` (`pkg-containers.githubusercontent.com`, GitHub Container Registry blob
-CDN). They appear during Space create (image resolution/check even though the image was local).
-No PostHog/telemetry endpoint (`eu.i.posthog.com`) was seen with `DO_NOT_TRACK=1 CUA_TELEMETRY=0`.
+`185.199.110.154:443` / `185.199.111.154:443` (`pkg-containers.githubusercontent.com`, GitHub
+Container Registry blob CDN); only `.110` and `.111` were seen, not `.108`-`.109`. They appear
+during Space create (image resolution/check even though the image was local). No PostHog/telemetry
+endpoint (`eu.i.posthog.com`) was seen with `DO_NOT_TRACK=1 CUA_TELEMETRY=0`. A failed `lsof`
+invocation still counted as a sample in the 406 (the sampler records a sample even when the lsof
+spawn/read fails), so successful samples may be slightly fewer.
 What this method cannot see: UNIX-domain sockets (Docker socket, local Cua sockets), child processes
 of the spike (lsof was only on the spike PID), hostnames (lsof -nP shows raw IPs; hostnames above
 were inferred by DNS lookup afterwards), connections shorter than the ~100ms sampling interval,
@@ -405,10 +452,13 @@ Binds ["/:/host"]  Mounts [("bind","/","/host",true)]
 State running
 ```
 It was created with the Space and was still running after the Space was deleted (it outlives the
-Space); it was removed only after confirming its `ai.cua.home` label matched our `CUA_HOME`
-(`3c9dcbdcc7fa`). Its label shares `ai.cua.home` with the Space container, so an ownership filter
-on that label alone also catches the helper (`ai.cua.kind=helper` vs `sandbox`). No `cua-t-*`
-network with our home label remained after deleting Spaces.
+Space). **The helper is shared by every Cua home on this Docker:** its `ai.cua.home` label only
+names the home that created it (here `3c9dcbdcc7fa`), so the label does **not** prove it is ours.
+It is identified by the exact name `cua-runsc-helper` and `ai.cua.kind=helper` (whatever its home
+label); the spike's `remove_helper_if_unused()` removes it only when
+`docker ps -a --filter label=ai.cua.managed=true` shows no other container from any home (running
+or stopped), and removes nothing if any docker command fails. No `cua-t-*` network with our home
+label remained after deleting Spaces.
 
 With `CUA_SECURE_DEFAULT=0` set in the environment before every fact process: fact 2/3/4/5/10
 all reported `helper_present=false`; after both Spaces in fact 10 were running, containers with
@@ -455,94 +505,113 @@ shared privileged `cua-runsc-helper`, 256 MiB, host VM disk mounted at `/host`, 
 namespace, outlives Spaces) and `CUA_SECURE_DEFAULT=0` (no helper, but Spaces can reach host
 services via `host.docker.internal` and each other's container addresses). Plan section 3/A2
 should count the helper's 256 MiB and its lifetime; also ownership filtering must require
-`ai.cua.kind=sandbox` / `cua.sandbox=true`, not just `ai.cua.home`. If we run with the default,
+`ai.cua.kind=sandbox`, not just `ai.cua.home` (`cua.sandbox=true` is also on sidecar containers). If we run with the default,
 we must accept/name the helper privilege; if we run legacy, we need our own network isolation.
 
 ## 10b. Firewall on
 
-Command: `caffeinate -i env -u CUA_SECURE_DEFAULT CUA_HOME=$CUA_HOME DO_NOT_TRACK=1 CUA_TELEMETRY=0 ./target/debug/b0-spike fact10b`, new private `CUA_HOME` under `$TMPDIR` (`.../T/pasokon-b0-cua.GcOCiT`, home label `59c3542dc34e`), `runc`, 2 GiB, two Spaces A and B with the default network preset (`CUA_SECURE_DEFAULT` unset). Raw output:
+Command: `caffeinate -i env -u CUA_SECURE_DEFAULT CUA_HOME=$CUA_HOME DO_NOT_TRACK=1 CUA_TELEMETRY=0 ./target/debug/b0-spike fact10b`,
+new private `CUA_HOME` under `$TMPDIR` (`$TMPDIR/pasokon-b0-cua.ZQdoVI`, home label
+`7ae7fbd4123f`), `runc`, 2 GiB, two Spaces A and B with the default network preset
+(`CUA_SECURE_DEFAULT` unset). Raw output (temp path shortened):
 ```
-fact10b: CUA_HOME=/var/folders/84/t8437_3n45g_0xq_n1t1ktw00000gp/T/pasokon-b0-cua.GcOCiT home_tag=59c3542dc34e CUA_SECURE_DEFAULT=unset
-fact10b: host listeners on 127.0.0.1:62490 and 0.0.0.0:62491
-fact10b: 1. both ready: A=pasokon-b0-10a ready_in=3.79s power=running B=pasokon-b0-10b ready_in=1.33s power=running
-fact10b: 1. helper running: id=1a968d172fbf name=cua-runsc-helper image=cua-vmm/helper:2 kind=helper labels_home=59c3542dc34e labels_kind=helper mem=2.363MiB / 256MiB status=running
-fact10b: 1. helper labels={"ai.cua.created":"1798640821","ai.cua.home":"59c3542dc34e","ai.cua.kind":"helper","ai.cua.managed":"true"}
-fact10b: A cid=b7bb38e01ae7 ip=172.23.180.2 ...; B cid=a76cbe541cce ip=172.23.32.2 ...
+fact10b: CUA_HOME=$TMPDIR/pasokon-b0-cua.ZQdoVI home_tag=7ae7fbd4123f CUA_SECURE_DEFAULT=unset
+fact10b: host listeners on 127.0.0.1:63475 and 0.0.0.0:63476
+fact10b: 1. both ready: A=pasokon-b0-10a ready_in=3.44s power=running B=pasokon-b0-10b ready_in=1.13s power=running
+fact10b: 1. helper running: id=b95092aaa508 name=cua-runsc-helper image=cua-vmm/helper:2 kind=helper created_by_home_label=7ae7fbd4123f mem=2.246MiB / 256MiB status=running
+fact10b: A cid=322565ad1f91 ip=10.239.7.2; B cid=7f6ad4b882d6 ip=172.26.242.2
 fact10b: 2. probes from A (secure default):
-fact10b: probe: {"error": "timed out", "host": "host.docker.internal", "port": 62490, "resolved": "192.168.65.254", "target": "host.docker.internal:looplistener", "tcp_open": false}
-fact10b: probe: {"error": "timed out", "host": "host.docker.internal", "port": 62491, "resolved": "192.168.65.254", "target": "host.docker.internal:anylistener", "tcp_open": false}
-fact10b: probe: {"error": "timed out", "host": "172.23.32.2", "port": 3211, "resolved": "172.23.32.2", "target": "space-b:3211", "tcp_open": false}
+fact10b: probe: {"error": "timed out", "host": "host.docker.internal", "port": 63475, "resolved": "192.168.65.254", "target": "host.docker.internal:looplistener", "tcp_open": false}
+fact10b: probe: {"error": "timed out", "host": "host.docker.internal", "port": 63476, "resolved": "192.168.65.254", "target": "host.docker.internal:anylistener", "tcp_open": false}
+fact10b: probe: {"error": "timed out", "host": "172.26.242.2", "port": 3211, "resolved": "172.26.242.2", "target": "space-b:3211", "tcp_open": false}
 fact10b: 2. summary=[("host.docker.internal:looplistener", false), ("host.docker.internal:anylistener", false), ("space-b:3211", false)]
-fact10b: 3. from A https://example.com exit=Some(0) out=example_http=200 time=0.171297 err=
-fact10b: 3. from Mac SDK on 127.0.0.1 ports: A... ok=true version=Some("0.28.1"); B... ok=true version=Some("0.28.1")
-fact10b: 4. docker stop A exit=0 out=b7bb38e01ae7 err=
-fact10b: 4. Spaces::start A report power=suspend state=running ready_after=1.10s
-fact10b: 4. A after real stop/start cid=b7bb38e01ae7 ip=172.23.180.2
+fact10b: 3. from A https://example.com exit=Some(0) out=example_http=200 time=0.243756 err=
+fact10b: 3. from Mac SDK on 127.0.0.1 ports: A ok=true version=Some("0.28.1"); B ok=true version=Some("0.28.1")
+fact10b: 4. docker stop A exit=0 out=322565ad1f91
+fact10b: 4. Spaces::start A report power=suspend state=running ready_after=0.84s
+fact10b: 4. A after real stop/start cid=322565ad1f91 ip=10.239.7.2
 fact10b: 4. probes from A after real stop/start:
-fact10b: probe: {"error": "timed out", "host": "host.docker.internal", "port": 62490, "resolved": "192.168.65.254", "target": "host.docker.internal:looplistener", "tcp_open": false}
-fact10b: probe: {"error": "timed out", "host": "host.docker.internal", "port": 62491, "resolved": "192.168.65.254", "target": "host.docker.internal:anylistener", "tcp_open": false}
-fact10b: probe: {"error": "timed out", "host": "172.23.32.2", "port": 3211, "resolved": "172.23.32.2", "target": "space-b:3211", "tcp_open": false}
+fact10b: probe: {"error": "timed out", "host": "host.docker.internal", "port": 63475, "resolved": "192.168.65.254", "target": "host.docker.internal:looplistener", "tcp_open": false}
+fact10b: probe: {"error": "timed out", "host": "host.docker.internal", "port": 63476, "resolved": "192.168.65.254", "target": "host.docker.internal:anylistener", "tcp_open": false}
+fact10b: probe: {"error": "timed out", "host": "172.26.242.2", "port": 3211, "resolved": "172.26.242.2", "target": "space-b:3211", "tcp_open": false}
 fact10b: 4. summary=[("host.docker.internal:looplistener", false), ("host.docker.internal:anylistener", false), ("space-b:3211", false)]
-fact10b: 5. Spaces::set_network A with NetworkSettings{preset:"localhost", localhost_ports:[62490]} applied=now enforcement=enforced point=nftables in the container engine's own network namespace, on the Space's bridge port (outside the container, runc and gVisor alike) summary="Allow this computer's localhost (ports 62490)" widenings=["Allows this computer's localhost (ports 62490)"] note=None
-fact10b: 5. probes from A after set_network localhost port 62490:
-fact10b: probe: {"banner": "pasokon-b0-host-loop", "host": "host.docker.internal", "port": 62490, "resolved": "192.168.65.254", "target": "host.docker.internal:looplistener", "tcp_open": true}
-fact10b: probe: {"error": "timed out", "host": "host.docker.internal", "port": 62491, "resolved": "192.168.65.254", "target": "host.docker.internal:anylistener", "tcp_open": false}
-fact10b: probe: {"error": "timed out", "host": "172.23.32.2", "port": 3211, "resolved": "172.23.32.2", "target": "space-b:3211", "tcp_open": false}
+fact10b: 5. Spaces::set_network A with NetworkSettings{preset:"localhost", localhost_ports:[63475]} applied=now enforcement=enforced point=nftables in the container engine's own network namespace, on the Space's bridge port (outside the container, runc and gVisor alike) summary="Allow this computer's localhost (ports 63475)" widenings=["Allows this computer's localhost (ports 63475)"] note=None
+fact10b: 5. probes from A after set_network localhost port 63475:
+fact10b: probe: {"banner": "pasokon-b0-host-loop", "host": "host.docker.internal", "port": 63475, "resolved": "192.168.65.254", "target": "host.docker.internal:looplistener", "tcp_open": true}
+fact10b: probe: {"error": "timed out", "host": "host.docker.internal", "port": 63476, "resolved": "192.168.65.254", "target": "host.docker.internal:anylistener", "tcp_open": false}
+fact10b: probe: {"error": "timed out", "host": "172.26.242.2", "port": 3211, "resolved": "172.26.242.2", "target": "space-b:3211", "tcp_open": false}
 fact10b: 5. summary=[("host.docker.internal:looplistener", true), ("host.docker.internal:anylistener", false), ("space-b:3211", false)]
-fact10b: 5. from A after localhost preset https://example.com exit=Some(0) out=example_http=200 time=0.139707 err=
-fact10b: 6. containers with our home label after deleting A and B=[("1a968d172fbf", "cua-runsc-helper", "cua-vmm/helper:2", "helper")]
-fact10b: 6. confirming helper ours: id=1a968d172fbf name=cua-runsc-helper image=cua-vmm/helper:2 kind=helper ai.cua.home=59c3542dc34e ai.cua.kind=helper match_home=true match_kind=true
-fact10b: 6. removed helper exit=0 out=1a968d172fbf err=
+fact10b: 5. from A after localhost preset https://example.com exit=Some(0) out=example_http=200 time=0.133830 err=
+deleted local:pasokon-b0-10a: Deleted local:pasokon-b0-10a (local sandbox pasokon-b0-10a).
+deleted local:pasokon-b0-10b: Deleted local:pasokon-b0-10b (local sandbox pasokon-b0-10b).
+fact10b: 6. containers with our home label after deleting A and B=[("b95092aaa508", "cua-runsc-helper", "helper", "7ae7fbd4123f")]
+fact10b: 6. helper found by exact name cua-runsc-helper + ai.cua.kind=helper (whatever its home label): id=b95092aaa508 kind=helper created_by_home_label=7ae7fbd4123f
+remove_helper_if_unused: removed helper b95092aaa508 b95092aaa508
+fact10b: 6. remove_helper_if_unused removed=true
 fact10b: 6. containers with our home label after helper removal=[]
-fact10b: 6. new Space D=pasokon-b0-10d ready_in=1.07s power=running
-fact10b: 6. helper came back: id=10ff401e8854 name=cua-runsc-helper image=cua-vmm/helper:2 kind=helper mem=2.215MiB / 256MiB
+fact10b: 6. new Space D=pasokon-b0-10d ready_in=1.03s power=running
+fact10b: 6. helper came back: id=2c26a12d9467 name=cua-runsc-helper image=cua-vmm/helper:2 kind=helper created_by_home_label=7ae7fbd4123f mem=2.176MiB / 256MiB status=running
 fact10b: 6. probes from new Space D (host listeners):
-fact10b: probe: {"error": "timed out", "host": "host.docker.internal", "port": 62490, "resolved": "192.168.65.254", "target": "host.docker.internal:looplistener", "tcp_open": false}
-fact10b: probe: {"error": "timed out", "host": "host.docker.internal", "port": 62491, "resolved": "192.168.65.254", "target": "host.docker.internal:anylistener", "tcp_open": false}
+fact10b: probe: {"error": "timed out", "host": "host.docker.internal", "port": 63475, "resolved": "192.168.65.254", "target": "host.docker.internal:looplistener", "tcp_open": false}
+fact10b: probe: {"error": "timed out", "host": "host.docker.internal", "port": 63476, "resolved": "192.168.65.254", "target": "host.docker.internal:anylistener", "tcp_open": false}
 fact10b: 6. summary=[("host.docker.internal:looplistener", false), ("host.docker.internal:anylistener", false)]
-fact10b: 7. containers with our home label after deleting D=[("10ff401e8854", "cua-runsc-helper", "cua-vmm/helper:2", "helper")]
-fact10b: 7. helper labels ai.cua.home=59c3542dc34e ai.cua.kind=helper
-fact10b: 7. removed helper exit=0 out=10ff401e8854
+deleted local:pasokon-b0-10d: Deleted local:pasokon-b0-10d (local sandbox pasokon-b0-10d).
+fact10b: 7. containers with our home label after deleting D=[("2c26a12d9467", "cua-runsc-helper", "helper", "7ae7fbd4123f")]
+fact10b: 7. helper labels ai.cua.home=7ae7fbd4123f ai.cua.kind=helper
+remove_helper_if_unused: removed helper 2c26a12d9467 2c26a12d9467
+fact10b: 7. remove_helper_if_unused removed=true
 fact10b: 7. left containers_with_home=[] networks_with_home=[] cua_t_networks=[]
 fact10b: 7. helper image left in place: exit=0 out=sha256:8b746435b07af7955217a4bc08057b3dabd629f1cea76f5efba1b4d94e71c115 33875 err=
+remove_helper_if_unused: no cua-runsc-helper (ai.cua.kind=helper) found
 ```
 Answers:
-1. Yes: helper running (`cua-runsc-helper`, image `cua-vmm/helper:2`, `ai.cua.home=59c3542dc34e`,
-   `ai.cua.kind=helper`, memory 2.363 MiB / 256 MiB); both Spaces reached desktop ready
-   (A 3.79s, B 1.33s; A on tree IP 172.23.180.2, B on a different tree IP 172.23.32.2).
+1. Yes: helper running (`cua-runsc-helper`, image `cua-vmm/helper:2`, `ai.cua.kind=helper`,
+   `created_by_home_label=7ae7fbd4123f`, memory 2.246 MiB / 256 MiB); both Spaces reached desktop
+   ready (A 3.44s, B 1.13s; A tree IP 10.239.7.2, B on a different tree IP 172.26.242.2).
 2. Yes, blocked: from A, `host.docker.internal` timed out for both the loopback-only listener
-   (port 62490) and the 0.0.0.0 listener (port 62491), and B's container address `172.23.32.2:3211`
+   (port 63475) and the 0.0.0.0 listener (port 63476), and B's container address `172.26.242.2:3211`
    timed out; all three `tcp_open=false`.
-3. Yes: from A, `https://example.com` returned HTTP 200 in 0.171s; from the Mac, the SDK reached
-   both A and B on their 127.0.0.1 published endpoints (`GetCapabilities` ok, version 0.28.1).
-4. After real `docker stop A` and `Spaces::start A` (report power=suspend state=running, desktop
-   ready in 1.10s; same container/IP 172.23.180.2), step 2 repeated: all three probes still blocked
-   (`tcp_open=false`).
+3. Yes: from A, `https://example.com` returned HTTP 200 in 0.244s; from the Mac, the SDK reached
+   both A and B on their 127.0.0.1 endpoints (`GetCapabilities` ok, version 0.28.1).
+4. After real `docker stop A` (looked up via exact name + our home tag + `ai.cua.kind=sandbox`)
+   and `Spaces::start A` (report power=suspend state=running, desktop ready in 0.84s; same
+   container/IP 10.239.7.2), step 2 repeated: all three probes still blocked (`tcp_open=false`).
 5. Yes, one port can be opened while others stay blocked, and it applies to running A with no new
-   Space. Exact SDK option: `NetworkSettings { preset: "localhost", localhost_ports: vec![62490],
+   Space. Exact SDK option: `NetworkSettings { preset: "localhost", localhost_ports: vec![63475],
    ..Default::default() }` (the `localhost` preset includes internet plus the listed host loopback
    ports; `NetworkSettings` is passed as `SpaceCreateOptions.network_settings` at create, or via
    `Spaces::set_network(space_id, settings, false, false)` on an existing Space). On A,
    `set_network` returned `applied=now`, `enforcement=enforced`, `point=nftables in the container
    engine's own network namespace, on the Space's bridge port`, summary "Allow this computer's
-   localhost (ports 62490)". After it, `host.docker.internal:62490` was open (banner
-   `pasokon-b0-host-loop`), while `host.docker.internal:62491` and B `172.23.32.2:3211` were still
-   blocked; `https://example.com` still returned HTTP 200 (0.140s).
-6. Yes: deleted A and B; only `cua-runsc-helper` (`1a968d172fbf`) remained with our home label and
-   kind=helper; confirmed `ai.cua.home=59c3542dc34e` and `ai.cua.kind=helper`, removed it. Created
-   new Space `pasokon-b0-10d` (ready in 1.07s): the helper came back (`10ff401e8854`, 2.215 MiB /
-   256 MiB) and `host.docker.internal` was blocked again for both listeners (`tcp_open=false`).
-7. Cleaned up: deleted D, confirmed and removed the helper; `containers_with_home=[]`,
-   `networks_with_home=[]`, `cua_t_networks=[]`; left image `cua-vmm/helper:2`
-   (`sha256:8b746435b07af7955217a4bc08057b3dabd629f1cea76f5efba1b4d94e71c115`, 33,875 bytes /
-   33.9kB) in place. Temp `CUA_HOME` removed afterwards, `docker ps -a` matches the start by
-   ID/name/image, and `~/.cua` is unchanged (296 entries).
+   localhost (ports 63475)". After it, `host.docker.internal:63475` was open (banner
+   `pasokon-b0-host-loop`), while `host.docker.internal:63476` and B `172.26.242.2:3211` stayed
+   blocked; `https://example.com` still returned HTTP 200 (0.134s).
+6. Yes: deleted A and B; the helper (`b95092aaa508`) was found by exact name `cua-runsc-helper`
+   and `ai.cua.kind=helper` whatever its home label (`created_by_home_label=7ae7fbd4123f`);
+   `remove_helper_if_unused()` removed it only when `ai.cua.managed` showed no other container.
+   Created new Space `pasokon-b0-10d` (ready in 1.03s): the helper came back (`2c26a12d9467`,
+   2.176 MiB / 256 MiB) and `host.docker.internal` was blocked again for both listeners
+   (`tcp_open=false`).
+7. Cleaned up: deleted D, `remove_helper_if_unused()` removed the helper (`removed=true`);
+   `containers_with_home=[]`, `networks_with_home=[]`, `cua_t_networks=[]`; left image
+   `cua-vmm/helper:2` (`sha256:8b746435b07af7955217a4bc08057b3dabd629f1cea76f5efba1b4d94e71c115`,
+   33,875 bytes / 33.9kB) in place. Temp `CUA_HOME` removed afterwards; `docker ps -a` and the
+   `~/.cua` listing were identical before and after the live runs.
+
+Limits of this test: fact 10b tested TCP to `host.docker.internal` and to one Space on another
+Docker network. It did **not** test the Mac's own network address, and it cannot say whether
+Docker's bridge isolation or Cua's rules blocked the other Space. The helper is shared by every
+Cua home on this Docker; `ai.cua.home` only names the home that created it, so it is not an
+ownership proof and was never used as one (`remove_helper_if_unused()` finds it by exact name and
+`ai.cua.kind=helper`, and removes it only when no other `ai.cua.managed=true` container from any
+home exists; any failed docker command removes nothing and says so).
 
 Changes needed in backend-plan.md: if the daemon keeps Cua's secure default, the helper is part
-of the environment (one shared 256 MiB container per CUA_HOME, outliving Spaces, gone when removed
-and recreated with the next Space) and ownership must include `ai.cua.kind=sandbox` to exclude it;
-per-Space localhost ports need `NetworkSettings { preset: "localhost", localhost_ports: [...] }`
-(via `SpaceCreateOptions.network_settings` at create or `Spaces::set_network` while running, which
-returns `applied=now`; `set_network` is refused under `CUA_SECURE_DEFAULT=0`). Default protection
-blocks `host.docker.internal` and other Spaces' addresses while keeping public internet and the
-Mac's loopback SDK/daemon port working.
+of the environment (one shared 256 MiB container per Docker/Cua home installation, outliving
+Spaces, recreated with the next Space) and ownership must use `ai.cua.kind=sandbox` only (not
+`cua.sandbox=true`, which sidecar containers also carry); per-Space localhost ports use
+`NetworkSettings { preset: "localhost", localhost_ports: [...] }` via
+`SpaceCreateOptions.network_settings` or `Spaces::set_network` (returns `applied=now`; refused
+under `CUA_SECURE_DEFAULT=0`). Default protection blocks `host.docker.internal` and the other
+Space while keeping public internet and the Mac's loopback SDK/daemon port working; B4/B7 should
+also test the Mac's own LAN address and separate Docker isolation from Cua's rules.

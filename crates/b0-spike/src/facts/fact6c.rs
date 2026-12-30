@@ -213,8 +213,8 @@ async fn inner() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(old) = find_space(&spaces, "pasokon-b0-6c").await {
         delete_space(&spaces, &old.id).await;
     }
-    let outcome = create_space(&spaces, "pasokon-b0-6c", HashMap::new()).await?;
-    let id = outcome.info.id.clone();
+    let info = create_space(&spaces, "pasokon-b0-6c", HashMap::new()).await?;
+    let id = info.id.clone();
     let result = async {
         let space = spaces.space(id.clone()).await?;
         let spacesd = space.spacesd()?;

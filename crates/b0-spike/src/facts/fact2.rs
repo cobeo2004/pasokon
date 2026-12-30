@@ -20,21 +20,13 @@ async fn inner() -> Result<(), Box<dyn std::error::Error>> {
         delete_space(&spaces, &old.id).await;
     }
     let t0 = Instant::now();
-    let outcome = create_space(&spaces, "pasokon-b0-2", HashMap::new()).await?;
+    let info = create_space(&spaces, "pasokon-b0-2", HashMap::new()).await?;
     let create_elapsed = t0.elapsed();
-    let info = outcome.info.clone();
     let id = info.id.clone();
     let result = async {
         println!("fact2: space id={} name={} image={}", info.id, info.name, info.image);
         println!("fact2: requested image={IMAGE_DIGEST}");
-        match &outcome.digest_error {
-            None => println!("fact2: digest accepted=yes"),
-            Some(e) => {
-                println!("fact2: digest accepted=no");
-                println!("fact2: digest error={e}");
-                println!("fact2: fallback image={IMAGE_TAG}");
-            }
-        }
+        println!("fact2: digest accepted=yes");
         println!("fact2: create returned after {:.2?}", create_elapsed);
         let space = spaces.space(id.clone()).await?;
         let spacesd = space.spacesd()?;
@@ -82,8 +74,7 @@ async fn inner() -> Result<(), Box<dyn std::error::Error>> {
             std::env::var("CUA_SECURE_DEFAULT").unwrap_or_else(|_| "unset".into()),
             names.iter().any(|n| n.contains("cua-runsc-helper"))
         );
-        let cid = docker_container_id(&tag, "pasokon-b0-2")
-            .ok_or("no container found with ai.cua.home label")?;
+        let cid = find_space_container(&tag, "pasokon-b0-2")?;
         println!("fact2: container id={cid} label_home={tag}");
         let insp = docker_inspect_json(&cid)?;
         let memory = insp.pointer("/HostConfig/Memory").cloned().unwrap_or(Value::Null);

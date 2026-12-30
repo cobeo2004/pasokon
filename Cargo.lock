@@ -258,7 +258,6 @@ dependencies = [
  "cua-sdk",
  "cua-spacesd-client",
  "futures-util",
- "hyper",
  "prost",
  "serde_json",
  "tokio",

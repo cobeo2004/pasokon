@@ -2,7 +2,6 @@ use std::collections::HashMap;
 use std::time::Duration;
 
 use crate::common::*;
-use crate::facts::maybe_delete;
 
 fn trim(s: &str, n: usize) -> String {
     let s = s.replace('\n', " ");
@@ -88,15 +87,17 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
     });
     println!("fact10: host listeners on 127.0.0.1:{loop_port} and 0.0.0.0:{any_port}");
 
-    // Start Space A and check the helper did not come back.
-    let a = create_space(&spaces, "pasokon-b0-10a", HashMap::new()).await?;
-    let id_a = a.info.id.clone();
-    let result = async {
+    let mut made: Vec<String> = Vec::new();
+    let result: Result<(), Box<dyn std::error::Error>> = async {
+        // Start Space A and check the helper did not come back.
+        let a = create_space(&spaces, "pasokon-b0-10a", HashMap::new()).await?;
+        let id_a = a.id.clone();
+        made.push(id_a.clone());
         let spa = spaces.space(id_a.clone()).await?;
         let raw_a = spa.spacesd()?.inner().clone();
         raw_a.wait_desktop_ready(Duration::from_secs(120)).await?;
         let after_a = labeled_containers(&tag);
-        let helper_after_a = after_a.iter().any(|(_, n, _)| n == "cua-runsc-helper");
+        let helper_after_a = find_helper_row()?.is_some();
         let nets_after_a = labeled_networks(&tag);
         println!(
             "fact10: after first Space starts: containers_with_our_home={:?} helper_present={helper_after_a} networks_with_our_label={:?}",
@@ -110,18 +111,18 @@ pub async fn run() -> Result<(), Box<dyn std::error::Error>> {
 
         // Start Space B (second Space, max two at once).
         let b = create_space(&spaces, "pasokon-b0-10b", HashMap::new()).await?;
-        let id_b = b.info.id.clone();
+        let id_b = b.id.clone();
+        made.push(id_b.clone());
         let spb = spaces.space(id_b.clone()).await?;
         let raw_b = spb.spacesd()?.inner().clone();
         raw_b.wait_desktop_ready(Duration::from_secs(120)).await?;
-        let cid_b = docker_container_id(&tag, "pasokon-b0-10b").ok_or("container B not found")?;
+        let cid_b = find_space_container(&tag, "pasokon-b0-10b")?;
         let ip_b = container_ip(&cid_b).ok_or("container B has no IP")?;
-        let cid_a = docker_container_id(&tag, "pasokon-b0-10a").ok_or("container A not found")?;
+        let cid_a = find_space_container(&tag, "pasokon-b0-10a")?;
         let ip_a = container_ip(&cid_a).ok_or("container A has no IP")?;
-        let after_b = labeled_containers(&tag);
         println!(
             "fact10: Space A container={cid_a} ip={ip_a}; Space B container={cid_b} ip={ip_b}; helper_present_after_second_space={}",
-            after_b.iter().any(|(_, n, _)| n == "cua-runsc-helper")
+            find_helper_row()?.is_some()
         );
         println!(
             "fact10: networks with our home label after two Spaces={:?}",
@@ -175,13 +176,20 @@ PY"#
             println!("fact10: probe stderr: {}", trim(&out.stderr, 400));
         }
 
-        // Also check both Spaces' own port 3211 works from inside A by its published host? Not needed.
-        delete_space(&spaces, &id_b).await;
         Ok::<(), Box<dyn std::error::Error>>(())
     }
     .await;
-    maybe_delete(&spaces, Some(&id_a)).await;
+    let mut first = result.err();
+    for id in &made {
+        delete_space(&spaces, id).await;
+    }
     tokio::time::sleep(Duration::from_millis(300)).await;
+    if let Err(error) = remove_helper_if_unused() {
+        eprintln!("fact10: remove_helper_if_unused failed: {error}");
+        if first.is_none() {
+            first = Some(error.into());
+        }
+    }
     let after_all = labeled_containers(&tag);
     let nets_all = labeled_networks(&tag);
     println!(
@@ -192,5 +200,8 @@ PY"#
             .collect::<Vec<_>>(),
         nets_all.iter().map(|(_, n)| n.clone()).collect::<Vec<_>>()
     );
-    result
+    match first {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
 }

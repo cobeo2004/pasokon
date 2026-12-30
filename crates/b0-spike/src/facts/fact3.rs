@@ -50,8 +50,7 @@ async fn inner() -> Result<(), Box<dyn std::error::Error>> {
         "pasokon.b0.label".to_string(),
         "from-space-create-options".to_string(),
     );
-    let outcome = create_space(&spaces, "pasokon-b0-3", labels).await?;
-    let info = outcome.info.clone();
+    let info = create_space(&spaces, "pasokon-b0-3", labels).await?;
     let id = info.id.clone();
     let result = async {
         let space = spaces.space(id.clone()).await?;
@@ -63,7 +62,7 @@ async fn inner() -> Result<(), Box<dyn std::error::Error>> {
         );
         let home = std::env::var("CUA_HOME")?;
         let tag = host_tag(&home);
-        let cid = docker_container_id(&tag, "pasokon-b0-3").ok_or("no container")?;
+        let cid = find_space_container(&tag, "pasokon-b0-3")?;
         let insp = docker_inspect_json(&cid)?;
         let container_labels = insp
             .pointer("/Config/Labels")

@@ -52,8 +52,7 @@ async fn inner() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(old) = find_space(&spaces, "pasokon-b0-5").await {
         delete_space(&spaces, &old.id).await;
     }
-    let outcome = create_space(&spaces, "pasokon-b0-5", HashMap::new()).await?;
-    let info = outcome.info.clone();
+    let info = create_space(&spaces, "pasokon-b0-5", HashMap::new()).await?;
     let id = info.id.clone();
     let result = async {
         let space = spaces.space(id.clone()).await?;
@@ -706,9 +705,12 @@ async fn inner() -> Result<(), Box<dyn std::error::Error>> {
             ),
             Err(e) => println!("fact5: fs_list -> ERR {e}"),
         }
-        let host_in = "/tmp/pasokon-b0-copy-in.txt";
-        std::fs::write(host_in, b"pasokon-b0-copy-in-body")?;
-        let in_bytes = std::fs::read(host_in)?;
+        let tmp_dir = cua_home().join("tmp");
+        std::fs::create_dir_all(&tmp_dir)?;
+        let host_in = tmp_dir.join("pasokon-b0-copy-in.txt");
+        std::fs::write(&host_in, b"pasokon-b0-copy-in-body")?;
+        let in_bytes = std::fs::read(&host_in)?;
+        std::fs::remove_file(&host_in)?;
         let check_in = in_bytes.len() <= 10 * 1024 * 1024;
         match raw
             .upload(
@@ -735,13 +737,15 @@ async fn inner() -> Result<(), Box<dyn std::error::Error>> {
                 };
                 match out_bytes {
                     Some(bytes) => {
-                        let host_out = "/tmp/pasokon-b0-copy-out.txt";
-                        std::fs::write(host_out, &bytes)?;
+                        let host_out = tmp_dir.join("pasokon-b0-copy-out.txt");
+                        std::fs::write(&host_out, &bytes)?;
+                        let written_back = std::fs::read(&host_out)?;
+                        std::fs::remove_file(&host_out)?;
                         println!(
                             "fact5: fs_copy_out -> FilesystemService.ReadFile (stat+download) ok guest_size={} size_check_10MiB={} host_same={}",
                             entry.size,
                             entry.size <= 10 * 1024 * 1024,
-                            bytes == in_bytes
+                            bytes == in_bytes && written_back == in_bytes
                         );
                     }
                     None => println!("fact5: fs_copy_out -> ERR empty or over 10 MiB"),

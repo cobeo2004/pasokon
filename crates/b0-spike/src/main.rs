@@ -13,30 +13,49 @@ async fn cleanup() -> Result<(), Box<dyn std::error::Error>> {
             common::delete_space(&spaces, &s.id).await;
         }
     }
+    let removed = common::remove_helper_if_unused()?;
+    println!("cleanup: remove_helper_if_unused removed={removed}");
     let tag = common::host_tag(&env::var("CUA_HOME")?);
-    let (_, containers, _) = common::sh(&format!(
+    let (ps_code, containers, ps_err) = common::sh(&format!(
         "docker ps -a --filter label=ai.cua.home={tag} --format '{{{{.ID}}}} {{{{.Names}}}}'"
     ));
-    for line in containers.lines() {
-        let mut parts = line.split_whitespace();
-        if let (Some(id), Some(name)) = (parts.next(), parts.next()) {
-            println!("cleanup: leftover container with our home label: {id} {name}");
-            if name == "cua-runsc-helper" {
-                let _ = common::sh(&format!("docker rm -f {id}"));
-                println!("cleanup: removed helper {id}");
+    if ps_code != 0 {
+        eprintln!(
+            "cleanup: docker ps filtered by home failed: {}",
+            ps_err.trim()
+        );
+    } else {
+        for line in containers.lines() {
+            let mut parts = line.split_whitespace();
+            if let (Some(id), Some(name)) = (parts.next(), parts.next()) {
+                println!("cleanup: leftover container with our home label: {id} {name}");
             }
         }
     }
-    let (_, nets, _) = common::sh(&format!(
+    let (net_code, nets, net_err) = common::sh(&format!(
         "docker network ls --filter label=ai.cua.home={tag} --format '{{{{.ID}}}} {{{{.Name}}}}'"
     ));
-    for line in nets.lines() {
-        let mut parts = line.split_whitespace();
-        if let (Some(id), Some(name)) = (parts.next(), parts.next())
-            && name.starts_with("cua-t-")
-        {
-            let _ = common::sh(&format!("docker network rm {id}"));
-            println!("cleanup: removed our network {name} ({id})");
+    if net_code != 0 {
+        eprintln!(
+            "cleanup: docker network ls filtered by home failed: {}",
+            net_err.trim()
+        );
+    } else {
+        for line in nets.lines() {
+            let mut parts = line.split_whitespace();
+            if let (Some(id), Some(name)) = (parts.next(), parts.next())
+                && name.starts_with("cua-t-")
+            {
+                let (rm_code, _, rm_err) = common::sh(&format!("docker network rm {id}"));
+                if rm_code != 0 {
+                    eprintln!(
+                        "cleanup: docker network rm {name} ({id}) failed: {}",
+                        rm_err.trim()
+                    );
+                } else {
+                    println!("cleanup: removed our network {name} ({id})");
+                }
+            }
         }
     }
     Ok(())
@@ -45,7 +64,28 @@ async fn cleanup() -> Result<(), Box<dyn std::error::Error>> {
 #[tokio::main]
 async fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
-    let result = match args.first().map(String::as_str) {
+    let command = args.first().map(String::as_str);
+    if matches!(
+        command,
+        Some(
+            "fact2"
+                | "fact3"
+                | "fact4"
+                | "fact5"
+                | "fact6"
+                | "fact6b"
+                | "fact6c"
+                | "fact7"
+                | "fact8"
+                | "fact9"
+                | "fact10"
+                | "fact10b"
+                | "cleanup"
+        )
+    ) {
+        let _ = common::checked_cua_home();
+    }
+    let result = match command {
         Some("fact2") => facts::fact2::run().await,
         Some("fact3") => facts::fact3::run().await,
         Some("fact4") => facts::fact4::run().await,

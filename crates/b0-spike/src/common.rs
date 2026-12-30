@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 use std::env;
-use std::path::PathBuf;
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,10 +14,104 @@ use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
 
 pub const IMAGE_DIGEST: &str = "ghcr.io/trycua/linux:24.04@sha256:ba25cc7555f4d8e84f4df46244ff50ed376c83de27bed8eeec04a586af7ade26";
-pub const IMAGE_TAG: &str = "ghcr.io/trycua/linux:24.04";
 
 pub fn cua_home() -> PathBuf {
     PathBuf::from(env::var("CUA_HOME").expect("CUA_HOME must be set"))
+}
+
+/// Pure decision for a candidate `CUA_HOME`. `resolved` and
+/// `resolved_user_cua` are already symlink/`..`-resolved absolute paths.
+pub fn decide_cua_home(
+    raw: Option<&str>,
+    resolved: &Path,
+    resolved_user_cua: &Path,
+) -> Result<(), String> {
+    let raw = match raw {
+        None => return Err("CUA_HOME is unset".into()),
+        Some(value) if value.trim().is_empty() => return Err("CUA_HOME is empty".into()),
+        Some(value) => value,
+    };
+    if !Path::new(raw).is_absolute() {
+        return Err(format!("CUA_HOME is not an absolute path: {raw}"));
+    }
+    if resolved == resolved_user_cua || resolved.starts_with(resolved_user_cua) {
+        return Err(format!(
+            "CUA_HOME resolves to ~/.cua or inside it: {}",
+            resolved.display()
+        ));
+    }
+    Ok(())
+}
+
+/// Resolves symlinks and `..` for a path that may not exist yet by resolving
+/// its nearest existing parent and appending the remaining components.
+pub fn resolve_for_check(path: &Path) -> std::io::Result<PathBuf> {
+    if path.exists() {
+        return std::fs::canonicalize(path);
+    }
+    let comps: Vec<Component<'_>> = path.components().collect();
+    let mut existing = comps.len();
+    let canonical = loop {
+        let mut candidate = PathBuf::new();
+        for comp in &comps[..existing] {
+            candidate.push(comp.as_os_str());
+        }
+        if candidate.exists() {
+            break std::fs::canonicalize(candidate)?;
+        }
+        if existing == 0 {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::NotFound,
+                "no existing ancestor",
+            ));
+        }
+        existing -= 1;
+    };
+    let mut out = canonical;
+    for comp in &comps[existing..] {
+        match comp {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            Component::RootDir => out.push(Path::new("/")),
+            Component::Prefix(prefix) => out.push(prefix.as_os_str()),
+            Component::Normal(part) => out.push(part),
+        }
+    }
+    Ok(out)
+}
+
+pub fn validate_cua_home(raw: Option<&str>, home: Option<&Path>) -> Result<PathBuf, String> {
+    let raw_value = match raw {
+        None => return Err("CUA_HOME is unset".into()),
+        Some(value) if value.trim().is_empty() => return Err("CUA_HOME is empty".into()),
+        Some(value) => value,
+    };
+    let raw_path = Path::new(raw_value);
+    if !raw_path.is_absolute() {
+        return Err(format!("CUA_HOME is not an absolute path: {raw_value}"));
+    }
+    let home = home.ok_or_else(|| "HOME is unset; cannot check ~/.cua".to_string())?;
+    let resolved = resolve_for_check(raw_path)
+        .map_err(|e| format!("cannot resolve CUA_HOME {}: {e}", raw_path.display()))?;
+    let user_cua = resolve_for_check(&home.join(".cua")).unwrap_or_else(|_| home.join(".cua"));
+    decide_cua_home(raw, &resolved, &user_cua)?;
+    Ok(raw_path.to_path_buf())
+}
+
+/// The one guard every subcommand calls before opening Cua. Prints the reason
+/// and exits 2 on a bad CUA_HOME.
+pub fn checked_cua_home() -> PathBuf {
+    let raw = env::var("CUA_HOME").ok();
+    let home = env::var_os("HOME").map(PathBuf::from);
+    match validate_cua_home(raw.as_deref(), home.as_deref()) {
+        Ok(path) => path,
+        Err(reason) => {
+            eprintln!("CUA_HOME refused: {reason}");
+            std::process::exit(2);
+        }
+    }
 }
 
 pub fn fixtures_dir() -> PathBuf {
@@ -84,43 +178,17 @@ pub async fn find_space(spaces: &cua_sdk::Spaces, name: &str) -> Option<SpaceInf
         .find(|s| s.name == name)
 }
 
-pub struct CreateOutcome {
-    pub info: SpaceInfo,
-    pub digest_error: Option<String>,
-}
-
 pub async fn create_space(
     spaces: &cua_sdk::Spaces,
     name: &str,
     labels: std::collections::HashMap<String, String>,
-) -> Result<CreateOutcome, CuaError> {
-    match spaces
-        .create(create_options(name, IMAGE_DIGEST, labels.clone()))
-        .await
-    {
-        Ok(r) => {
-            let info = r
-                .space
-                .ok_or_else(|| CuaError::Internal("create returned no space".into()))?;
-            Ok(CreateOutcome {
-                info,
-                digest_error: None,
-            })
-        }
-        Err(first) => {
-            let err_text = first.to_string();
-            let r = spaces
-                .create(create_options(name, IMAGE_TAG, labels))
-                .await?;
-            let info = r
-                .space
-                .ok_or_else(|| CuaError::Internal("create returned no space".into()))?;
-            Ok(CreateOutcome {
-                info,
-                digest_error: Some(err_text),
-            })
-        }
-    }
+) -> Result<SpaceInfo, CuaError> {
+    let created = spaces
+        .create(create_options(name, IMAGE_DIGEST, labels))
+        .await?;
+    created
+        .space
+        .ok_or_else(|| CuaError::Internal("create returned no space".into()))
 }
 
 pub async fn delete_space(spaces: &cua_sdk::Spaces, id: &str) {
@@ -163,30 +231,188 @@ pub fn host_tag(home: &str) -> String {
     s
 }
 
-pub fn docker_container_id(home_tag: &str, hint: &str) -> Option<String> {
-    let (code, out, _) = sh(&format!(
-        "docker ps -a --filter label=ai.cua.home={home_tag} --format '{{{{.ID}}}}\t{{{{.Names}}}}'"
-    ));
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContainerRow {
+    pub id: String,
+    pub name: String,
+    pub home: String,
+    pub kind: String,
+}
+
+pub fn parse_ps_rows(out: &str) -> Vec<ContainerRow> {
+    out.lines()
+        .filter_map(|line| {
+            let mut parts = line.split('\t');
+            let id = parts.next()?.trim();
+            let name = parts.next()?.trim();
+            if id.is_empty() || name.is_empty() {
+                return None;
+            }
+            let home = parts.next().unwrap_or("").trim().to_string();
+            let kind = parts.next().unwrap_or("").trim().to_string();
+            Some(ContainerRow {
+                id: id.to_string(),
+                name: name.to_string(),
+                home,
+                kind,
+            })
+        })
+        .collect()
+}
+
+pub fn list_container_rows() -> Result<Vec<ContainerRow>, String> {
+    let (code, out, err) = sh(
+        "docker ps -a --format '{{.ID}}\t{{.Names}}\t{{.Label \"ai.cua.home\"}}\t{{.Label \"ai.cua.kind\"}}'",
+    );
     if code != 0 {
-        return None;
+        return Err(format!("docker ps failed: {}", err.trim()));
     }
-    let rows: Vec<(String, String)> = out
-        .lines()
-        .filter_map(|l| {
-            l.split_once('\t')
-                .map(|(a, b)| (a.to_string(), b.to_string()))
+    Ok(parse_ps_rows(&out))
+}
+
+/// Exactly one container must have the exact name, our home tag and
+/// ai.cua.kind=sandbox. No fallback to the only or first row.
+pub fn decide_space_container(
+    rows: &[ContainerRow],
+    expected_name: &str,
+    expected_home: &str,
+) -> Result<String, String> {
+    let matches: Vec<&ContainerRow> = rows
+        .iter()
+        .filter(|row| {
+            row.name == expected_name && row.home == expected_home && row.kind == "sandbox"
         })
         .collect();
-    if rows.len() == 1 {
-        return Some(rows[0].0.clone());
+    match matches.len() {
+        1 => Ok(matches[0].id.clone()),
+        0 => Err(format!(
+            "no container named {expected_name} with ai.cua.home={expected_home} and ai.cua.kind=sandbox"
+        )),
+        count => Err(format!(
+            "{count} containers match name {expected_name} with ai.cua.home={expected_home} and ai.cua.kind=sandbox; refusing to pick one"
+        )),
     }
-    rows.iter()
-        .find(|(_, name)| {
-            name.to_ascii_lowercase()
-                .contains(&hint.to_ascii_lowercase())
-        })
-        .map(|(id, _)| id.clone())
-        .or_else(|| rows.first().map(|(id, _)| id.clone()))
+}
+
+pub fn find_space_container(home_tag: &str, exact_name: &str) -> Result<String, String> {
+    let rows = list_container_rows()?;
+    decide_space_container(&rows, exact_name, home_tag)
+}
+
+/// The helper is shared by every Cua home on this Docker. Its home label only
+/// names the home that created it; it is identified by exact name and
+/// ai.cua.kind=helper, whatever its home label.
+pub fn pick_helper(rows: &[ContainerRow]) -> Result<Option<ContainerRow>, String> {
+    let mut matches: Vec<ContainerRow> = rows
+        .iter()
+        .filter(|row| row.name == "cua-runsc-helper" && row.kind == "helper")
+        .cloned()
+        .collect();
+    match matches.len() {
+        0 => Ok(None),
+        1 => Ok(matches.pop()),
+        count => Err(format!(
+            "{count} containers named cua-runsc-helper with ai.cua.kind=helper"
+        )),
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum HelperDecision {
+    Remove(String),
+    KeepInUse(Vec<String>),
+    NoHelper,
+    ReadFailed(String),
+}
+
+pub fn decide_helper_removal(
+    helper: Option<&ContainerRow>,
+    managed_ids: Result<Vec<String>, String>,
+) -> HelperDecision {
+    let Some(helper) = helper else {
+        return HelperDecision::NoHelper;
+    };
+    let ids = match managed_ids {
+        Ok(ids) => ids,
+        Err(error) => return HelperDecision::ReadFailed(error),
+    };
+    let others: Vec<String> = ids.into_iter().filter(|id| id != &helper.id).collect();
+    if others.is_empty() {
+        HelperDecision::Remove(helper.id.clone())
+    } else {
+        HelperDecision::KeepInUse(others)
+    }
+}
+
+fn read_managed_container_ids() -> Result<Vec<String>, String> {
+    let (code, out, err) = sh("docker ps -a --filter label=ai.cua.managed=true --format '{{.ID}}'");
+    if code != 0 {
+        return Err(format!("docker ps managed list failed: {}", err.trim()));
+    }
+    Ok(out
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(str::to_string)
+        .collect())
+}
+
+/// Removes cua-runsc-helper only when no other container from any Cua home
+/// has ai.cua.managed=true. Any failed docker command means nothing is removed.
+pub fn remove_helper_if_unused() -> Result<bool, String> {
+    let rows = match list_container_rows() {
+        Ok(rows) => rows,
+        Err(error) => {
+            eprintln!("remove_helper_if_unused: {error}; removing nothing");
+            return Err(error);
+        }
+    };
+    let helper = match pick_helper(&rows) {
+        Ok(helper) => helper,
+        Err(error) => {
+            eprintln!("remove_helper_if_unused: {error}; removing nothing");
+            return Err(error);
+        }
+    };
+    let managed = match read_managed_container_ids() {
+        Ok(ids) => Ok(ids),
+        Err(error) => {
+            eprintln!("remove_helper_if_unused: {error}; removing nothing");
+            Err(error)
+        }
+    };
+    match decide_helper_removal(helper.as_ref(), managed) {
+        HelperDecision::NoHelper => {
+            println!("remove_helper_if_unused: no cua-runsc-helper (ai.cua.kind=helper) found");
+            Ok(false)
+        }
+        HelperDecision::ReadFailed(error) => Err(error),
+        HelperDecision::KeepInUse(others) => {
+            let helper_id = helper.map(|h| h.id).unwrap_or_default();
+            println!(
+                "remove_helper_if_unused: not removing helper {helper_id}: other managed container(s) present: {others:?}"
+            );
+            Ok(false)
+        }
+        HelperDecision::Remove(id) => {
+            let (code, out, err) = sh(&format!("docker rm -f {id}"));
+            if code != 0 {
+                let error = format!("docker rm -f {id} failed: {}", err.trim());
+                eprintln!("remove_helper_if_unused: {error}; removing nothing");
+                return Err(error);
+            }
+            println!(
+                "remove_helper_if_unused: removed helper {id} {}",
+                out.trim()
+            );
+            Ok(true)
+        }
+    }
+}
+
+pub fn find_helper_row() -> Result<Option<ContainerRow>, String> {
+    let rows = list_container_rows()?;
+    pick_helper(&rows)
 }
 
 pub fn docker_inspect_json(container: &str) -> Result<Value, String> {
@@ -707,6 +933,116 @@ impl LsofSummary {
         println!(
             "lsof[{}]: NON-LOOPBACK remotes={:?}",
             self.tag, self.non_loopback_remotes
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(id: &str, name: &str, home: &str, kind: &str) -> ContainerRow {
+        ContainerRow {
+            id: id.into(),
+            name: name.into(),
+            home: home.into(),
+            kind: kind.into(),
+        }
+    }
+
+    #[test]
+    fn cua_home_refuses_unset_empty_relative_and_person_cua_tree() {
+        let user_cua = Path::new("/Users/person/.cua");
+        let ok = Path::new("/tmp/pasokon-home");
+        assert!(decide_cua_home(None, ok, user_cua).is_err());
+        assert!(decide_cua_home(Some(""), ok, user_cua).is_err());
+        assert!(decide_cua_home(Some("relative/home"), ok, user_cua).is_err());
+        assert!(decide_cua_home(Some("/Users/person/.cua"), user_cua, user_cua).is_err());
+        assert!(
+            decide_cua_home(
+                Some("/Users/person/.cua/child"),
+                Path::new("/Users/person/.cua/child"),
+                user_cua
+            )
+            .is_err()
+        );
+        assert!(decide_cua_home(Some("/tmp/pasokon-home"), ok, user_cua).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn validate_cua_home_resolves_parent_dotdot_and_symlinks() {
+        let root = env::temp_dir().join(format!("pasokon-b0-home-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let user_cua = root.join("home/.cua");
+        let sub = user_cua.join("sub");
+        let accepted = root.join("home/ok");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::create_dir_all(&accepted).unwrap();
+        let link = root.join("home/link");
+        std::os::unix::fs::symlink(&user_cua, &link).unwrap();
+        let home = root.join("home");
+        let sub_str = sub.to_string_lossy().into_owned();
+        assert!(validate_cua_home(Some(&sub_str), Some(&home)).is_err());
+        let missing_inside = user_cua.join("not/yet");
+        assert!(validate_cua_home(Some(&missing_inside.to_string_lossy()), Some(&home)).is_err());
+        let link_str = link.to_string_lossy().into_owned();
+        assert!(validate_cua_home(Some(&link_str), Some(&home)).is_err());
+        let dotdot = format!("{}/../.cua/sub", user_cua.display());
+        assert!(validate_cua_home(Some(&dotdot), Some(&home)).is_err());
+        let accepted_str = accepted.to_string_lossy().into_owned();
+        assert!(validate_cua_home(Some(&accepted_str), Some(&home)).is_ok());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn space_container_lookup_needs_exactly_one_exact_sandbox_match() {
+        let tag = "hometag123456";
+        let only_helper = vec![row("h", "cua-runsc-helper", tag, "helper")];
+        assert!(decide_space_container(&only_helper, "pasokon-b0-7", tag).is_err());
+        let wrong_name = vec![row("x", "pasokon-b0-70", tag, "sandbox")];
+        assert!(decide_space_container(&wrong_name, "pasokon-b0-7", tag).is_err());
+        let two = vec![
+            row("a", "pasokon-b0-7", tag, "sandbox"),
+            row("b", "pasokon-b0-7", tag, "sandbox"),
+        ];
+        assert!(decide_space_container(&two, "pasokon-b0-7", tag).is_err());
+        let one = vec![row("abc", "pasokon-b0-7", tag, "sandbox")];
+        assert_eq!(
+            decide_space_container(&one, "pasokon-b0-7", tag).unwrap(),
+            "abc"
+        );
+    }
+
+    #[test]
+    fn helper_is_identified_by_name_and_kind_regardless_of_home_label() {
+        let other_home_helper = vec![row("h", "cua-runsc-helper", "other-home", "helper")];
+        let picked = pick_helper(&other_home_helper).unwrap().unwrap();
+        assert_eq!(picked.id, "h");
+        assert_eq!(picked.home, "other-home");
+    }
+
+    #[test]
+    fn helper_removal_respects_other_managed_containers_and_failed_reads() {
+        let helper = row("h", "cua-runsc-helper", "other-home", "helper");
+        assert_eq!(
+            decide_helper_removal(
+                Some(&helper),
+                Ok(vec!["h".into(), "other-home-space".into()])
+            ),
+            HelperDecision::KeepInUse(vec!["other-home-space".into()])
+        );
+        assert_eq!(
+            decide_helper_removal(Some(&helper), Ok(vec!["h".into()])),
+            HelperDecision::Remove("h".into())
+        );
+        assert_eq!(
+            decide_helper_removal(Some(&helper), Err("docker ps failed: boom".into())),
+            HelperDecision::ReadFailed("docker ps failed: boom".into())
+        );
+        assert_eq!(
+            decide_helper_removal(None, Ok(vec![])),
+            HelperDecision::NoHelper
         );
     }
 }

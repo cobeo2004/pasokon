@@ -21,5 +21,8 @@ pub(crate) fn maybe_delete<'a>(
         if let Some(id) = id {
             crate::common::delete_space(spaces, id).await;
         }
+        if let Err(error) = crate::common::remove_helper_if_unused() {
+            eprintln!("cleanup: remove_helper_if_unused failed: {error}");
+        }
     })
 }

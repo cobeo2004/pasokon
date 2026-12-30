@@ -232,8 +232,8 @@ async fn inner() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(old) = find_space(&spaces, "pasokon-b0-6").await {
         delete_space(&spaces, &old.id).await;
     }
-    let outcome = create_space(&spaces, "pasokon-b0-6", HashMap::new()).await?;
-    let id = outcome.info.id.clone();
+    let info = create_space(&spaces, "pasokon-b0-6", HashMap::new()).await?;
+    let id = info.id.clone();
     let result = async {
         let space = spaces.space(id.clone()).await?;
         let spacesd = space.spacesd()?;
@@ -241,6 +241,8 @@ async fn inner() -> Result<(), Box<dyn std::error::Error>> {
         let (host, port) = endpoint_host_port(&spacesd.endpoint());
         let host_port = format!("{host}:{port}");
         raw.wait_desktop_ready(Duration::from_secs(120)).await?;
+        let tmp_dir = cua_home().join("tmp");
+        std::fs::create_dir_all(&tmp_dir)?;
 
         let http_start = space.bash("cua-fixtures start http".into(), Some(60_000)).await?;
         println!("fact6: fixtures http exit={:?} out={}", http_start.exit_code, http_start.stdout.trim());
@@ -343,8 +345,13 @@ async fn inner() -> Result<(), Box<dyn std::error::Error>> {
             .await
         {
             let shot = shot.into_inner();
-            std::fs::write("/tmp/pasokon-b0-fact6-shot.jpg", &shot.image)?;
-            println!("fact6: saved check screenshot {} bytes", shot.image.len());
+            let shot_path = tmp_dir.join("pasokon-b0-fact6-shot.jpg");
+            std::fs::write(&shot_path, &shot.image)?;
+            std::fs::remove_file(&shot_path)?;
+            println!(
+                "fact6: wrote and removed temporary check screenshot {} bytes",
+                shot.image.len()
+            );
         }
 
         // Scroller task keeps the page moving while streaming/screenshot benchmarks run.
@@ -420,7 +427,9 @@ async fn inner() -> Result<(), Box<dyn std::error::Error>> {
             let elapsed = start.elapsed().as_secs_f64();
             let count = sizes.len();
             if quality == 70 {
-                std::fs::write("/tmp/pasokon-b0-fact6-jpeg70.jpg", &last_image)?;
+                let jpeg_path = tmp_dir.join("pasokon-b0-fact6-jpeg70.jpg");
+                std::fs::write(&jpeg_path, &last_image)?;
+                std::fs::remove_file(&jpeg_path)?;
             }
             let (n, med, p95, max) = size_stats(sizes);
             println!(

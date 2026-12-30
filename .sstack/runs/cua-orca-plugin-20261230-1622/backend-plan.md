@@ -1,8 +1,8 @@
 # pasokon backend plan: sidecar, CLI, MCP and Orca worker
 
 Owner: Engineering Lead. Ticket: `decisions.md`. UI: `ui-plan.md`. Contract: `protocol.draft.ts`. All beside this file.
-Status, 30 Dec 2026: approach decided. No code yet. Builder specs are cut from this after slice B0 proves the
-items in section 9. "Read" means seen in source or docs; nothing here has been run yet.
+Status, 30 Dec 2026: approach decided and slice B0 run. "Measured" means B0 ran it on a real desktop (`b0-findings.md`). "Read"
+means seen in source or docs only. "Not proven" means a later slice must test it first.
 
 ## 1. Decision
 
@@ -23,7 +23,7 @@ holds secrets.
 | `cua-sdk`, `cua-spacesd-client`, `cua-proto` | `=0.36.21` from crates.io, `Cargo.lock` committed | Published 30 Dec 2026; tag `cua-sdk-v0.36.21`, commit `b83e4ed479246868359a72521ba1ca9bb7475283` |
 | Rust | `1.97.1`, edition 2024, with clippy and rustfmt, in `rust-toolchain.toml` | Cua's own pin; its `rust-version` is 1.97 |
 | Desktop image | `ghcr.io/trycua/linux:24.04@sha256:ba25cc7555f4d8e84f4df46244ff50ed376c83de27bed8eeec04a586af7ade26` | Registry index read 30 Dec 2026; has linux/arm64 |
-| MCP crate | `rmcp`, exact version fixed in B0 | docs.rs shows 3.12.0; not confirmed as newest |
+| MCP crate | `rmcp`, exact version fixed in the slice that adds MCP | docs.rs shows 3.12.0; not confirmed as newest |
 
 - crates.io replaces the ticket's git tag: same release, no clone of a very large repository, and a checksum in the lockfile.
 - `protoc` and `cmake` are not needed for the Cua crates we use: the published `cua-proto` compiles its protos in-process
@@ -152,8 +152,8 @@ Error codes: `human_in_control`, `takeover_timeout`, `space_busy`, `space_not_fo
   daemon under the same lock as the lease.
 - **External viewer.** The Space already serves Cua's viewer page, so no extra server. The daemon proxies it at
   `/x/<nonce>/`; the nonce works once and expires in 60 s, then sets a cookie. The ticket comes from `CreateViewerTicket`: view
-  only by default, input allowed only while the person has control. Cua can only revoke tickets all at once, so on hand back
-  the daemon cuts that viewer's connections and refuses its nonce and cookie. The page must be opened again to watch.
+  only by default, input allowed only while the person has control. On hand back the
+  daemon cuts that viewer's connections and refuses its nonce and cookie. The page must be opened again to watch.
 - **Clipboard.** Text only, at most 1 MiB, only while the person has control. The daemon uses `pbcopy` and `pbpaste`.
 - **Worker.** Capabilities: `workspace:read`, `workspace:write` (for `editor.open`), `agent:read`, `notifications:show`,
   `storage:own`, `secrets:own`, `settings:own`. The manifest's MCP entry is `pasokon mcp`, so the binary must be on the agents'
@@ -168,6 +168,12 @@ Error codes: `human_in_control`, `takeover_timeout`, `space_busy`, `space_not_fo
 - **One viewer slot.** `viewer.open` checks and claims the slot in one step, before any await. `takeOver: true` displaces the live
   viewer; `false` is refused with `viewer_elsewhere` if another is live or opening. A failed open, or `viewerSilenceMs` without a
   heartbeat, frees the slot. `viewer.close` frees it at once, before the sidecar answers, and is ok for a viewer already gone.
+  The slot is keyed on `context.panel.id`. An open always replaces a viewer from its own surface, whatever `takeOver` says, with no
+  `viewer.ended`; `viewer_elsewhere` and `displaced` are only between different surfaces. A replaced open that was still waiting
+  answers `viewer_gone`, and its late stream is closed and never takes the slot. `viewer.open` gives up after 8 s with
+  `backend_failed` and frees the slot. It never starts or resumes a Space: `space_not_running` comes back at once.
+  Tests: the UI builder reports that Orca's test kit gives every caller the panel id `test-panel` and that `{ panel }` sets only
+  `contributionId`. Check this first; if so, set distinct ids in the test context, as `plugin/test-fixture/worker.test.ts` does.
 - **When `rev` rises.** Only with a posted Snapshot: at most 2 a second, plus lease changes at once. Input and frames never raise it.
   `lastActiveAt` and `lastActionAt` alone raise it at most once every 30 s.
 - **`viewer.ended` is never dropped.** The worker always keeps room for it in the post budget: snapshots and video wait first. If
@@ -182,23 +188,31 @@ Error codes: `human_in_control`, `takeover_timeout`, `space_busy`, `space_not_fo
   frame was a key frame, and Cua went far over the asked bitrate (about 12 Mbps), so lowering the bitrate may not shrink frames.
   If a second frame in a row is too large, lower `max_dimension` as well.
 - **Still screen (measured).** Cua sends a key frame about every 3 s when nothing changes, and a key frame request answers in about
-  8 ms. If a request brings none within 2 s, the daemon reopens the stream (new epoch, about 40 ms). These refresh frames never
+  12 to 14 ms. If a request brings none within 2 s, the daemon reopens the stream (new epoch, about 40 ms). These refresh frames never
   count as activity for the idle pause.
 - **Stop (measured, B0 fact 4).** Cua's `Spaces::stop` only pauses a container and frees no memory. Our `stop` must do a real Docker
   stop of the container, after checking `ai.cua.home` is ours and `ai.cua.kind` is `sandbox`. Files stay, apps close, start takes about 1 s.
 - **Tools (measured, B0 fact 5).** `set_window_frame` uses `WindowsService.SetWindowBounds`, because the driver tool does nothing here.
   `get_accessibility_tree` is the driver's `get_window_state`. Browser input needs `delivery_mode: "foreground"`.
-- **Held input (measured, B0 fact 7).** Cua keeps a key and a mouse button down after the connection drops. The daemon's own release
-  is therefore required for both keys and buttons, and on daemon restart too.
-- **Viewer ticket (measured, B0 fact 8).** Cutting our proxy stops input at once, but the ticket still works on the Space's own port.
-  So the ticket stays inside the daemon and never reaches the browser, and hand back also revokes the Space's tickets.
-- **Ownership.** Match `ai.cua.home` and `ai.cua.kind=sandbox`; the helper container carries the same home label.
+- **Held input (measured, B0 fact 7).** Cua keeps a key and a mouse button down after the connection drops, for at least 10 s. The
+  daemon must release both keys and buttons itself, on daemon restart too, whether the press came from it or from the external viewer.
+- **Viewer ticket.** Measured (B0 fact 8): view-only input is refused, cutting our proxy stops input on the open socket, and the ticket
+  still works directly on the Space's own port. So the daemon keeps the viewer ticket, gives it a short life, and adds it to
+  proxied requests as `x-cua-env-authorization`; the page is opened without one. The page does receive a media ticket from
+  `OpenMedia`, so on hand back the daemon also calls `CloseMedia` for every session opened through the proxy. It does not rotate the
+  Space's root token, which would cut the daemon's own access. **Not proven, and B4's first checks:** the page runs in a real browser
+  under the prefix without a ticket of its own, and `CloseMedia` makes the media ticket useless on the Space's own port. In the proxy,
+  subscribe to the cut signal before connecting upstream, then check it again.
+- **Ownership.** Match `ai.cua.home`, `ai.cua.kind=sandbox` and the exact name. The helper and sidecar containers can carry our home label.
 - **Creating a Space contacts `ghcr.io`** even when the image is already here. No telemetry address was seen.
-- **Network protection (Simon, 30 Dec: firewall on).** Use Cua's default firewall and its `cua-runsc-helper`. The daemon removes the
-  helper only when no Space of ours exists, stopped ones included, and only after matching our home label and `ai.cua.kind=helper`.
-  Agents reach a site on this Mac only through a port the person opens. Measured in B0 fact 10b: programs
-  on this Mac and other Spaces are blocked, also after a stop and start; the internet works; the helper used under 3 MiB and came back
-  for the next Space. One port opens without a new Space through `Spaces::set_network` with preset `localhost` and `localhost_ports`.
+- **Network protection (Simon, 30 Dec: firewall on).** Use Cua's default firewall and its `cua-runsc-helper`. Docker has one
+  helper, shared by every Cua home, and its label only names the home that made it. So the daemon finds it by the name
+  `cua-runsc-helper` with `ai.cua.kind=helper`, and removes it only when no other container labelled `ai.cua.managed=true` exists,
+  from any home, running or stopped. If Docker cannot be read, it is left alone. Cua recreates it when needed.
+  Agents reach a site on this Mac only through a port the person opens. Measured (B0 fact 10b): TCP to `host.docker.internal` and to
+  one Space on another Docker network was blocked, also after a stop and start; the internet works; the helper used under 3 MiB. One port
+  opens without a new Space through `Spaces::set_network` with preset `localhost` and `localhost_ports`. Not tested: the Mac's own
+  network address, and whether Docker or Cua blocked the other Space.
 - **Workspace removed:** the Space is kept and becomes standalone (`workspace: null`), and `removedWorkspace` holds the last known
   name until the person picks Keep (`space.run` op `keep`, safe to repeat) or Delete. Never deleted automatically. The removal
   event has no name, so the daemon saves it while the workspace exists. On start, a missing workspace counts as removed only
