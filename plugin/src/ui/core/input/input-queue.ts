@@ -236,7 +236,8 @@ export function createInputQueue({
       // What waits behind those moves is still queued, unless the failure ends the lease or viewer.
       const kept = onlyMoves && failure.code !== 'stale_lease' && failure.code !== 'viewer_gone'
       const nothingLost = kept || ((releasesOnly || onlyMoves) && queue.every((item) => payment(item.event)))
-      const movesOnly = [...events, ...queue.map((item) => item.event)].every((event) => event.kind === 'move')
+      // What is held is let go as well, which cuts a drag short: then more than movement is lost.
+      const movesOnly = onSpace.size === 0 && [...events, ...queue.map((item) => item.event)].every((event) => event.kind === 'move')
       if (failure.code === 'stale_lease' || failure.code === 'viewer_gone') forget()
       else if (!onlyMoves) recover(releasesOnly)
       // A stale lease means someone else has control now: the next Snapshot says so.

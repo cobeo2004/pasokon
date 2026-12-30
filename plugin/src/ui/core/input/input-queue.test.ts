@@ -705,3 +705,28 @@ test('after pause the releases get their five tries again', async () => {
     await r.answer(broken)
   }
 })
+
+// A move that fails mid drag lets the button go as well, which cuts the drag short.
+test('a lost move counts as movement only while nothing is held', async () => {
+  for (const [name, held, movesOnly] of [
+    ['nothing held', [], true],
+    ['the left button held', [press(true, 0.2)], false],
+    ['Shift held', [key('ShiftLeft', true)], false]
+  ] as const) {
+    const clock = fakeClock(1000)
+    const space = fakeSpace(clock)
+    const told: boolean[] = []
+    const queue = createInputQueue({
+      send: space.send,
+      now: clock.now,
+      setTimer: clock.setTimer,
+      onError: (_failure, only) => told.push(only)
+    })
+    for (const event of held) queue.push(event)
+    await clock.advance(500)
+    space.drop(100)
+    queue.push(move(0.4))
+    await clock.advance(2000)
+    assert.deepEqual(told, [movesOnly], name)
+  }
+})
