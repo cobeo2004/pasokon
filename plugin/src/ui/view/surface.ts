@@ -18,9 +18,12 @@ export type Surface = ReturnType<typeof createSurface>
 
 /**
  * Where the default 30 s is too long. Input that takes this long is as good as lost, and nothing
- * more goes until it is answered. The worker gives up on an open after 8 s.
+ * more goes until it is answered. The worker gives up on an open after 8 s. A heartbeat or a
+ * `state.get` that takes this long is how a worker that stopped answering is noticed.
  */
 const TIMEOUTS: Partial<Record<string, { timeoutMs: number }>> = {
+  'state.get': { timeoutMs: 5_000 },
+  'viewer.heartbeat': { timeoutMs: 5_000 },
   'viewer.input': { timeoutMs: 5_000 },
   'viewer.open': { timeoutMs: 10_000 }
 }
@@ -77,6 +80,7 @@ export function createSurface({
   let file: string | null | undefined
   let boundLease = ''
   let boundInput = ''
+  let wasLost = false
   let keys = createKeys('linux')
   let disposed = false
 
@@ -141,6 +145,9 @@ export function createSurface({
     if (disposed) return
     follow()
     bind()
+    const back = wasLost && !store.lost
+    wasLost = store.lost
+    if (back) client.contactBack()
     changed()
   }
 
@@ -192,7 +199,11 @@ export function createSurface({
       bind()
       changed()
     },
-    onRev: (rev, sentAt) => store.noteRev(rev, sentAt)
+    onRev: (rev, sentAt) => store.noteRev(rev, sentAt),
+    // Only a failed `state.get` says contact is lost, and once it is, the store's retries keep time.
+    onUnanswered: () => {
+      if (!store.lost) void store.refresh()
+    }
   })
 
   const queue = createInputQueue({

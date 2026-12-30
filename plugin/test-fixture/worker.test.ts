@@ -269,7 +269,8 @@ async function surfaces() {
       codecs: async () => ['h264', 'jpeg'],
       onFrame() {},
       onState() {},
-      onRev() {}
+      onRev() {},
+      onUnanswered() {}
     })
     clients.push(client)
     return {
@@ -356,15 +357,25 @@ test('fixture.act stalls the picture of this viewer and any later one, until res
   assert.ok(f.frames().length > count, 'a new scenario starts clean')
 })
 
-test('fixture.act goes offline: a heartbeat makes the surface ask, and state.get fails until online', async () => {
+test('fixture.act goes offline: every request fails, heartbeats included, and nothing is posted until online', async () => {
   const f = await start()
-  const before = (await f.state()).rev // the number: the test host hands over the worker's own object
+  const viewerId = await f.open()
+  await f.watch(viewerId, 500)
   assert.ok((await f.w.request('fixture.act', { do: 'offline' })).ok)
-  const beat = await f.w.request('viewer.heartbeat', { viewerId: null, lastSeq: 0, needKey: false })
-  assert.ok(beat.rev > before)
-  await assert.rejects(f.state(), (error) => String(error).includes('offline'))
+  const posted = f.w.posts.length
+  await f.w.request('fixture.clear')
+  for (const request of [
+    () => f.state(),
+    () => f.w.request('viewer.heartbeat', { viewerId, lastSeq: 0, needKey: false }),
+    () => f.w.request('viewer.open', { spaceId: 'app', profile: 'panel', codecs: ['jpeg'], takeOver: true }),
+    () => f.w.request('lease.take', { spaceId: 'app' })
+  ])
+    await assert.rejects(request(), (error) => String(error).includes('offline'))
+  await f.clock.advance(20_000)
+  assert.equal(f.w.posts.length, posted, 'neither pictures nor the end of one')
+  assert.equal((await f.w.request('fixture.calls')).length, 4, 'what the UI tried is still listed')
   await f.w.request('fixture.act', { do: 'online' })
-  assert.equal((await f.state()).rev, beat.rev)
+  assert.ok((await f.state()).rev)
 })
 
 test('a jpeg viewer gets a still every 2 s', async () => {

@@ -25,7 +25,7 @@ export type Act =
   | { do: 'skip_seq' | 'new_epoch' }
   /** No pictures, for the viewer there is and any later one, until `resume`. */
   | { do: 'stall' | 'resume' }
-  /** `state.get` fails until `online`, and the `rev` moves once so that a surface asks. */
+  /** Every request fails, heartbeats included, and nothing is posted, until `online`. */
   | { do: 'offline' | 'online' }
   | { do: 'end'; why: ViewerEnd }
   | { do: 'rate_limited'; times?: number; retryAfterMs?: number }
@@ -167,8 +167,10 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
 
   function send(): void {
     if (!viewer) return
-    if (time.now() - viewer.heardAt > LIMITS.viewerSilenceMs) return end('timed_out')
     const stream = streamFor(viewer)
+    // A worker that has stopped answering posts nothing, not even that the viewer ended.
+    if (offline) return schedule(stream.ms)
+    if (time.now() - viewer.heardAt > LIMITS.viewerSilenceMs) return end('timed_out')
     if (stalled) return schedule(stream.ms)
     const picture = stream.pictures[viewer.next]!
     viewer.seq++
@@ -196,14 +198,12 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
     orca.panels.handle(name, (input: PluginRequestInput<K>, context: PanelRequestContext) => {
       calls.push({ name, input: input ?? null })
       if (calls.length > KEPT_CALLS) calls.shift()
+      if (offline) throw new Error('The fixture is offline.')
       return handler(input, context)
     })
   }
 
-  answer('state.get', () => {
-    if (offline) throw new Error('The fixture is offline.')
-    return state
-  })
+  answer('state.get', () => state)
   answer('setup.recheck', () => done(null))
   answer('setup.run', () => done(null))
   answer('setup.copyCommand', () => done(null))
@@ -391,7 +391,6 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
       if (!stalled && viewer) rewind(viewer, true)
     } else if (act.do === 'offline' || act.do === 'online') {
       offline = act.do === 'offline'
-      if (offline) state.rev++ // not posted: the next heartbeat tells
     } else if (act.do === 'rate_limited') {
       rateLimits = act.times ?? 1
       retryAfterMs = act.retryAfterMs ?? 2000

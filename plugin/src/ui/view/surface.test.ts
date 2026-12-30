@@ -7,7 +7,7 @@ import { frame } from '../testing/frames.ts'
 import { agentLease, humanLease, snapshot, space } from '../testing/snapshots.ts'
 import { createSurface, type Choose } from './surface.ts'
 
-type Call = { name: string; input: any; options: unknown }
+type Call = { name: string; input: any; options: unknown; at: number }
 
 /** A surface on a fake browser and a worker that does what a test tells it. */
 function rig({ kind = 'panel' as 'panel' | 'tab', choose = selectSpace as Choose, spaces = [space('app'), space('web')] } = {}) {
@@ -70,6 +70,8 @@ function rig({ kind = 'panel' as 'panel' | 'tab', choose = selectSpace as Choose
     }
   }
   const external: string[] = []
+  /** `down` refuses everything at once; `silent` answers nothing, so only a timeout ends a request. */
+  let worker: 'up' | 'down' | 'silent' = 'up'
   let document_: ((doc: unknown) => void) | undefined
   let settings: unknown = undefined
   let settingsChanged: (() => void) | undefined
@@ -77,7 +79,15 @@ function rig({ kind = 'panel' as 'panel' | 'tab', choose = selectSpace as Choose
     locale: 'en-AU',
     plugin: {
       request(name: string, input?: unknown, options?: unknown) {
-        calls.push({ name, input, options })
+        calls.push({ name, input, options, at: clock.now() - 1000 })
+        if (worker === 'down') return Promise.reject(Object.assign(new Error('gone'), { code: 'action_failed' }))
+        if (worker === 'silent') {
+          // As Orca's own bridge does: 30 s unless the call asks for less.
+          const wait = (options as { timeoutMs?: number } | undefined)?.timeoutMs ?? 30_000
+          return new Promise((_, reject) =>
+            clock.setTimer(() => reject(Object.assign(new Error('late'), { code: 'timeout' })), wait)
+          )
+        }
         return Promise.resolve().then(() => answers[name]!(input))
       },
       on(event: string, handler: (payload: any) => void) {
@@ -122,6 +132,11 @@ function rig({ kind = 'panel' as 'panel' | 'tab', choose = selectSpace as Choose
     listeners,
     changes: () => changes,
     focused: () => focused,
+    worker(next: typeof worker) {
+      worker = next
+    },
+    /** When each `name` was asked, in ms since the surface opened. */
+    times: (name: string) => calls.filter((call) => call.name === name).map((call) => call.at),
     opens: () => sent('viewer.open').map((input) => [input.spaceId, input.takeOver]),
     /** The events of every `viewer.input`, flattened to short names. */
     typed: () =>
@@ -359,6 +374,90 @@ test('lost contact stops input and forgets what is held; the lease stays as last
   r.surface.releaseAll()
   await r.clock.advance(100)
   assert.deepEqual(r.typed(), ['ShiftLeft+'])
+})
+
+test('a worker that rejects everything is noticed at the second heartbeat', async () => {
+  const r = rig()
+  await settle()
+  await r.picture()
+  r.worker('down')
+  await r.clock.advance(3900)
+  assert.equal(r.surface.store.lost, false)
+  await r.clock.advance(200)
+  assert.equal(r.surface.store.lost, true)
+})
+
+test('a worker that never answers is noticed: heartbeats and state.get are given 5 s', async () => {
+  const r = rig()
+  await settle()
+  r.worker('silent')
+  await r.clock.advance(13_900) // heartbeats at 2 and 4 s, the second given up at 9 s, state.get at 14 s
+  assert.equal(r.surface.store.lost, false)
+  await r.clock.advance(200)
+  assert.equal(r.surface.store.lost, true)
+  for (const name of ['viewer.heartbeat', 'state.get'])
+    assert.deepEqual(r.calls.filter((call) => call.name === name).at(-1)!.options, { timeoutMs: 5000 }, name)
+})
+
+test('one failed heartbeat alone does nothing', async () => {
+  const r = rig()
+  await settle()
+  let beats = 0
+  r.answers['viewer.heartbeat'] = () => {
+    if (++beats === 2) throw new Error('one')
+    return { rev: 1, viewer: 'live' }
+  }
+  await r.clock.advance(12_000)
+  assert.deepEqual(r.times('state.get'), [0])
+  assert.equal(r.surface.store.lost, false)
+})
+
+test('rate limited heartbeats never show lost contact', async () => {
+  const r = rig()
+  await settle()
+  r.answers['viewer.heartbeat'] = () => rateLimited()
+  await r.clock.advance(60_000)
+  assert.deepEqual(r.times('state.get'), [0])
+  assert.equal(r.surface.store.lost, false)
+})
+
+test('while contact is lost, heartbeats that go on failing do not cut the retries short', async () => {
+  const r = rig()
+  await settle()
+  r.worker('down')
+  await r.clock.advance(28_000)
+  // At the second heartbeat, then after 1, 2, 4, 8 and 8 s.
+  assert.deepEqual(r.times('state.get'), [0, 4000, 5000, 7000, 11_000, 19_000, 27_000])
+})
+
+test('contact comes back and the picture given up on is opened again, without taking over', async () => {
+  const r = rig()
+  await settle()
+  await r.picture()
+  r.worker('down')
+  await r.clock.advance(15_000)
+  assert.equal(r.surface.viewer.kind, 'failed', 'nothing to watch, and the reopen was refused')
+  r.worker('up')
+  await r.clock.advance(8000)
+  assert.equal(r.surface.store.lost, false)
+  assert.deepEqual(r.opens().at(-1), ['app', false])
+  await r.picture()
+  assert.equal(r.surface.viewer.kind, 'live')
+})
+
+test('an open still unanswered when contact comes back gets one more try', async () => {
+  const r = rig()
+  await settle()
+  await r.picture()
+  r.worker('silent')
+  await r.clock.advance(14_200) // lost; the reopen sent at 10 s is still unanswered
+  r.worker('up')
+  await r.clock.advance(7000)
+  assert.equal(r.surface.store.lost, false)
+  assert.equal(r.surface.viewer.kind, 'connecting')
+  assert.deepEqual(r.opens().at(-1), ['app', false])
+  await r.picture()
+  assert.equal(r.surface.viewer.kind, 'live')
 })
 
 test('hand back sends the releases before lease.handBack, with the note and the epoch', async () => {

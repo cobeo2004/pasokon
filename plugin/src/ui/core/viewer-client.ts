@@ -68,7 +68,8 @@ export function createViewerClient({
   codecs,
   onFrame,
   onState,
-  onRev
+  onRev,
+  onUnanswered
 }: {
   request: Request
   now: () => number
@@ -80,11 +81,15 @@ export function createViewerClient({
   onState: (state: ViewerState) => void
   /** For `store.noteRev`. */
   onRev: (rev: number, sentAt: number) => void
+  /** Two heartbeats in a row got no answer, or more: the worker may have stopped. */
+  onUnanswered: () => void
 }) {
   let state: ViewerState = { kind: 'closed' }
   let spaceId = ''
   let viewer: Viewer | null = null
   let failures = 0
+  /** Heartbeats in a row that failed or timed out. */
+  let unanswered = 0
   let goneReopenAt = -Infinity
   /** A reopen that waits: to be visible, or for a Snapshot other than `rev` with the Space running. */
   let waitingFor: 'visible' | 'gone' | { rev: number | undefined; refused?: boolean } | null = null
@@ -306,10 +311,13 @@ export function createViewerClient({
     try {
       const answer = await request('viewer.heartbeat', { viewerId, lastSeq, needKey })
       if (disposed) return
+      unanswered = 0
       onRev(answer.rev, sentAt)
       if (answer.viewer === 'gone' && viewerId && viewer?.id === viewerId) gone()
-    } catch {
-      // The next heartbeat is 2 s away.
+    } catch (error) {
+      // A rate limit says nothing about the worker, so it neither counts nor starts the count again.
+      if (disposed || (error as { code?: string }).code === 'rate_limited') return
+      if (++unanswered >= 2) onUnanswered()
     }
   }
 
@@ -405,6 +413,15 @@ export function createViewerClient({
     activity(): void {
       usedAt = now()
       syncProfile()
+    },
+    /**
+     * The worker answers again after contact was lost: the failures counted meanwhile are forgotten,
+     * and a picture given up on is opened again. A refused one still waits for the Snapshot.
+     */
+    contactBack(): void {
+      failures = 0
+      goneReopenAt = -Infinity
+      if (state.kind === 'failed' && waitingFor === null) void connect(false)
     },
     /** The player lost its place. */
     needKey(): void {
