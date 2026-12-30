@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
-import type { HealthCheck, Snapshot } from '../../../protocol.ts'
-import { snapshot, space } from '../../testing/snapshots.ts'
+import type { HealthCheck, Snapshot, Space } from '../../../protocol.ts'
+import { agentLease, askingLease, humanLease, snapshot, space } from '../../testing/snapshots.ts'
 import { LOST } from '../../view/words.ts'
 import { shownModel } from './shown-space-model.ts'
 
@@ -55,11 +55,24 @@ test('while health is not ok the Space is hidden, with the first failed check', 
   assert.deepEqual(shownModel({ snapshot: blocked, lost: false, space: found }), {
     kind: 'text',
     text: "pasokon isn't ready yet",
-    check: { title: 'Docker', detail: 'Docker is not running.' }
+    check: { title: 'Docker', detail: 'Docker is not running.' },
+    holding: null
   })
 })
 
 test('while health is being checked it says so', () => {
   const model = nothing({ focused: app, health: { state: 'checking', checks: [check('checking', 'Docker')] } })
-  assert.deepEqual(model, { kind: 'text', text: 'Checking…', check: null })
+  assert.deepEqual(model, { kind: 'text', text: 'Checking…', check: null, holding: null })
+})
+
+test("while health is not ok, a Space that is not the agent's keeps its name, to be handed back", () => {
+  const holding = (lease: Space['lease']) => {
+    const found = space('app', { name: 'App', lease })
+    const blocked = snapshot(1, { spaces: [found], health: { state: 'blocked', checks: [] } })
+    const model = shownModel({ snapshot: blocked, lost: false, space: found })
+    return model.kind === 'text' ? model.holding : 'the whole Space'
+  }
+  assert.equal(holding(humanLease()), 'App')
+  assert.equal(holding(askingLease()), 'App')
+  assert.equal(holding(agentLease()), null)
 })

@@ -38,23 +38,27 @@ export function createShownSpace(surface: Surface) {
       heading.focus({ preventScroll: true })
     },
     update(model: ShownModel, space: Space | null): void {
-      const shown = model.kind === 'space'
-      if (!shown && section.contains(surface.document.activeElement)) {
+      const whole = model.kind === 'space'
+      const name = whole ? model.name : (model.holding ?? '')
+      // Without the whole Space only its name and lease strip stay, if even those.
+      const going = !name ? [section] : whole ? [] : [screen.element, actions.element]
+      if (going.some((part) => part.contains(surface.document.activeElement))) {
         // Hiding does not always blur, and the canvas lets go of held keys when it loses focus.
         ;(surface.document.activeElement as HTMLElement).blur()
       }
-      section.hidden = !shown
-      empty.hidden = shown
-      setText(heading, shown ? model.name : '')
-      heading.title = shown ? model.name : ''
-      setText(meta, shown ? model.meta : '')
+      section.hidden = !name
+      meta.hidden = screen.element.hidden = actions.element.hidden = !whole
+      empty.hidden = whole
+      setText(heading, name)
+      heading.title = name
+      setText(meta, whole ? model.meta : '')
       setText(text, model.kind === 'text' ? model.text : '')
       const check = model.kind === 'text' ? model.check : null
       checkTitle.hidden = !check
       setText(checkTitle, check?.title ?? '')
       checkDetail.hidden = !check?.detail
       setText(checkDetail, check?.detail ?? '')
-      actions.update(shown ? space : null)
+      actions.update(whole ? space : null)
     }
   }
 }

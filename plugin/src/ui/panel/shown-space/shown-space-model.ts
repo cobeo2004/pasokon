@@ -7,7 +7,13 @@ import { backendWord, statusWord } from '../../view/space/status-words.ts'
 
 export type ShownModel =
   | { kind: 'space'; name: string; meta: string }
-  | { kind: 'text'; text: string; check: { title: string; detail: string } | null }
+  | {
+      kind: 'text'
+      text: string
+      check: { title: string; detail: string } | null
+      /** The Space's name, when its lease strip stays above the text so it can be handed back. */
+      holding: string | null
+    }
 
 const LOADING = 'Loading…'
 const CHECKING = 'Checking…'
@@ -29,18 +35,19 @@ export function shownModel({
   lost: boolean
   space: Space | null
 }): ShownModel {
-  const say = (text: string, check: { title: string; detail: string } | null = null): ShownModel => ({
-    kind: 'text',
-    text,
-    check
-  })
+  const say = (
+    text: string,
+    check: { title: string; detail: string } | null = null,
+    holding: string | null = null
+  ): ShownModel => ({ kind: 'text', text, check, holding })
   if (!snapshot) return say(lost ? LOST : LOADING)
   const { health } = snapshot
   if (health.state !== 'ok') {
     const failed = health.checks.find((check) => check.status === 'failed')
     return say(
       health.state === 'checking' ? CHECKING : NOT_READY,
-      failed ? { title: failed.title, detail: failed.detail } : null
+      failed ? { title: failed.title, detail: failed.detail } : null,
+      space && space.lease.owner !== 'agent' ? space.name : null
     )
   }
   if (!space) return say(emptyText(snapshot))

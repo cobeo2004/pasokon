@@ -169,6 +169,7 @@ export const SCENARIOS = {
   'not-local': snapshot([], { focused: { id: 'ws-remote', name: 'server', local: false } }),
   'no-workspace': snapshot([], { focused: null }),
   'not-ready': snapshot([appAtWork, docs, bot], { health: { state: 'blocked', checks: blocked } }),
+  'not-ready-in-control': snapshot([space({ lease: human }), docs, bot], { health: { state: 'blocked', checks: blocked } }),
   checking: snapshot([appAtWork, docs], {
     health: { state: 'checking', checks: [check('docker', 'Docker', { status: 'checking' })] }
   }),

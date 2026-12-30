@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, LIVE, textOf, shown, reads, focused } from './harness.mjs'
+import { check, LIVE, textOf, shown, reads, focused, count } from './harness.mjs'
 
 const scenario = (name) => ({ fixture: { name: 'fixture.set', input: { name } } })
 const row = (name) => `.pk-computer[data-id="${name}"]`
@@ -103,6 +103,19 @@ check('the first failed check is named, and the Space comes back when health doe
   await page.waitFor(LIVE, { ms: 10_000 })
   assert.equal(await shown(page, '.pk-shown'), true)
   assert.equal(await shown(page, '.pk-empty'), false)
+})
+
+check('not ready while the person has control: the name and the strip stay, to hand back', { scenario: 'not-ready-in-control' }, async (page) => {
+  await reads(page, '.pk-empty-text', "pasokon isn't ready yet")
+  await reads(page, '.pk-heading', 'app')
+  for (const gone of ['.pk-screen', '.pk-open-tab', '.pk-menu', '.pk-meta']) assert.equal(await shown(page, gone), false, gone)
+  const tops = await page.evaluate(`['.pk-heading', '.pk-strip', '.pk-empty-text'].map((s) => document.querySelector(s).getBoundingClientRect().top)`)
+  assert.deepEqual(tops, [...tops].sort((a, b) => a - b))
+  await page.act({ click: '.pk-hand-back' })
+  await page.act({ click: '.pk-send' })
+  // It is the agent's again, so there is nothing left to hand.
+  await page.waitFor(`document.querySelector('.pk-shown').hidden`)
+  assert.equal(count(await page.calls(), 'lease.handBack'), 1)
 })
 
 for (const [name, text] of [
