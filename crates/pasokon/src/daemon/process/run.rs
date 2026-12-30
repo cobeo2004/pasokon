@@ -37,11 +37,6 @@ pub fn run_daemon(args: Vec<OsString>) -> ExitCode {
 fn start(parsed: args::DaemonArgs) -> Result<(), CoreError> {
     let data_dir = folder::resolve_data_dir(parsed.data_dir)?;
     environment::ensure(&data_dir)?;
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .map_err(|_| runtime_error())?;
-    let mut signals = runtime.block_on(async { shutdown::Signals::new() })?;
     let user_home = folder::user_home()?;
     let cua_home = CuaHome::check(&data_dir.join("cua"), &user_home, |name| {
         std::env::var_os(name)
@@ -51,6 +46,12 @@ fn start(parsed: args::DaemonArgs) -> Result<(), CoreError> {
     let _lock = lock::acquire(&data_dir.join("daemon.lock"))?;
     auth::remove(&data_dir);
     let limits = parent::read_startup()?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| runtime_error())?;
+    // Only now: until here SIGTERM keeps its default action and ends the waits above at once.
+    let mut signals = runtime.block_on(async { shutdown::Signals::new() })?;
     signals.watch_stdin();
     run_runtime(runtime, serve(data_dir, limits, cua_home, signals))
 }
