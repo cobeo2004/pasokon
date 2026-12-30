@@ -7,6 +7,7 @@ import type { Request } from './store.ts'
 
 const ASK_KEY_MS = 5_000
 const SILENT_MS = 10_000
+const LASTED_MS = 10_000
 const GONE_AGAIN_MS = 30_000
 const HIDDEN_MS = 2_000
 const LEFT_ALONE_MS = 5 * 60_000
@@ -33,6 +34,8 @@ type Viewer = {
   /** When a frame last came, or the silence clock was restarted. */
   heardAt: number
   askedKey: boolean
+  /** When the first picture was drawn. */
+  liveAt: number | null
   /** A refused profile change is not asked again before this. */
   profileAt: number
   /** `viewer.ended` posts that came before the id was known. */
@@ -164,6 +167,7 @@ export function createViewerClient({
       lastSeq: 0,
       heardAt: 0,
       askedKey: false,
+      liveAt: null,
       profileAt: 0,
       early: []
     }
@@ -284,7 +288,9 @@ export function createViewerClient({
       const { draw, needKey } = mine.gate.accept(next)
       if (needKey) void beat(true)
       if (!draw) return
-      failures = 0
+      mine.liveAt ??= now()
+      // Only a picture that lasted starts the count again, or one that dies at once reopens for ever.
+      if (now() - mine.liveAt >= LASTED_MS) failures = 0
       if (state.kind !== 'live') setState({ kind: 'live', spaceId })
       onFrame(next)
     },

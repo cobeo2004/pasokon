@@ -321,15 +321,41 @@ test('5 s of silence asks for a key frame, 10 s reopens, and the second failure 
   assert.equal(r.opens(), 4, 'and the count starts afresh')
 })
 
-test('a picture resets the count of failures', async () => {
+test('a picture that has lasted 10 s resets the count of failures', async () => {
   const r = rig()
   await r.open()
-  await r.clock.advance(10_000)
+  await r.clock.advance(10_000) // one failure
   await r.picture(1)
-  assert.equal(r.state().kind, 'live')
-  await r.clock.advance(10_000)
+  await r.clock.advance(5000)
+  await r.picture(2)
+  await r.clock.advance(5000)
+  await r.picture(3)
+  await r.ended('stream_failed')
   assert.equal(r.opens(), 3)
   assert.equal(r.state().kind, 'connecting')
+})
+
+test('a stream that fails as soon as it shows a picture stops after 2 opens', async () => {
+  const r = rig()
+  await r.open()
+  for (let i = 0; i < 20 && r.client.viewerId; i++) {
+    await r.picture(1)
+    await r.ended('stream_failed')
+    await r.clock.advance(50)
+  }
+  assert.equal(r.opens(), 2)
+  assert.equal(r.state().kind, 'failed')
+})
+
+test('one picture and then silence is not a picture that lasted', async () => {
+  const r = rig()
+  await r.open()
+  await r.picture(1)
+  await r.clock.advance(10_000)
+  await r.picture(1)
+  await r.clock.advance(10_000)
+  assert.equal(r.opens(), 2)
+  assert.equal(r.state().kind, 'failed')
 })
 
 test('a JPEG viewer waits 10 s and asks for nothing', async () => {
