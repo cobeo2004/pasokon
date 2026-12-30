@@ -37,6 +37,11 @@ pub fn run_daemon(args: Vec<OsString>) -> ExitCode {
 fn start(parsed: args::DaemonArgs) -> Result<(), CoreError> {
     let data_dir = folder::resolve_data_dir(parsed.data_dir)?;
     environment::ensure(&data_dir)?;
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .build()
+        .map_err(|_| runtime_error())?;
+    let mut signals = runtime.block_on(async { shutdown::Signals::new() })?;
     let user_home = folder::user_home()?;
     let cua_home = CuaHome::check(&data_dir.join("cua"), &user_home, |name| {
         std::env::var_os(name)
@@ -46,11 +51,8 @@ fn start(parsed: args::DaemonArgs) -> Result<(), CoreError> {
     let _lock = lock::acquire(&data_dir.join("daemon.lock"))?;
     auth::remove(&data_dir);
     let limits = parent::read_startup()?;
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .enable_all()
-        .build()
-        .map_err(|_| runtime_error())?;
-    run_runtime(runtime, serve(data_dir, limits, cua_home))
+    signals.watch_stdin();
+    run_runtime(runtime, serve(data_dir, limits, cua_home, signals))
 }
 
 fn run_runtime<F>(runtime: tokio::runtime::Runtime, future: F) -> F::Output
@@ -63,9 +65,13 @@ where
     output
 }
 
-async fn serve(data_dir: PathBuf, limits: Limits, cua_home: CuaHome) -> Result<(), CoreError> {
+async fn serve(
+    data_dir: PathBuf,
+    limits: Limits,
+    cua_home: CuaHome,
+    mut signals: shutdown::Signals,
+) -> Result<(), CoreError> {
     let pid = std::process::id();
-    let mut signals = shutdown::Signals::new()?;
     let backend = DockerBackend::open(cua_home)?;
     let store = Store::new(data_dir.join("state.json"));
     let opening = Hub::open(
