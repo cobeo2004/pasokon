@@ -1,0 +1,87 @@
+import { assert, test } from 'orca/testing'
+import type { SpaceStatus } from '../../../protocol.ts'
+import type { ViewerState } from '../../core/viewer/viewer-client.ts'
+import { agentLease, humanLease, space } from '../../testing/snapshots.ts'
+import { canTake, pictureModel, scrollDelta } from './screen-model.ts'
+
+const at = { spaceId: 'app' }
+const live: ViewerState = { kind: 'live', ...at }
+
+function model(over: Partial<Parameters<typeof pictureModel>[0]> = {}, status?: SpaceStatus) {
+  const shown = pictureModel({
+    space: space('app', status ? { status } : {}),
+    viewer: live,
+    lost: false,
+    kind: 'panel',
+    idleMinutes: 30,
+    pending: null,
+    hasLogs: true,
+    ...over
+  })
+  return { ...shown, buttons: shown.actions.map((action) => action.label) }
+}
+
+test('a live picture says nothing', () => {
+  assert.deepEqual(model(), { text: null, detail: null, actions: [], buttons: [] })
+})
+
+test('each Space that is not running, with its buttons, whatever the viewer says', () => {
+  const viewer: ViewerState = { kind: 'ended', why: 'space_stopped', message: 'gone', ...at }
+  const of = (status: SpaceStatus) => model({ viewer }, status)
+  assert.match(of({ kind: 'suspended', why: 'idle' }).text!, /^Paused after 30 minutes without use\./)
+  assert.deepEqual(of({ kind: 'suspended', why: 'idle' }).buttons, ['Resume', 'Stop'])
+  assert.match(of({ kind: 'suspended', why: 'person' }).text!, /^Suspended\./)
+  assert.deepEqual(of({ kind: 'suspended', why: 'person' }).buttons, ['Resume', 'Stop'])
+  assert.equal(of({ kind: 'stopped' }).text, 'This computer is off. Its files are kept.')
+  assert.deepEqual(of({ kind: 'stopped' }).buttons, ['Start'])
+  assert.deepEqual([of({ kind: 'busy', op: 'resetting' }).text, of({ kind: 'busy', op: 'resetting' }).buttons], ['Resetting…', []])
+  const failed = { kind: 'failed', message: 'The desktop stopped.' } as const
+  assert.deepEqual([of(failed).text, of(failed).buttons], ['The desktop stopped.', ['Restart', 'Logs']])
+  assert.deepEqual(model({ hasLogs: false }, failed).buttons, ['Restart'])
+})
+
+test('a pressed button shows its busy text and takes no other press', () => {
+  const shown = model({ pending: 'resume' }, { kind: 'suspended', why: 'person' })
+  assert.deepEqual(shown.actions, [
+    { id: 'resume', label: 'Resuming…', disabled: true },
+    { id: 'stop', label: 'Stop', disabled: true }
+  ])
+})
+
+test('a running Space whose picture is elsewhere, failed or coming', () => {
+  const displaced: ViewerState = { kind: 'ended', why: 'displaced', message: 'x', ...at }
+  assert.deepEqual([model({ viewer: displaced }).text, model({ viewer: displaced }).buttons], ['Live in the full tab', ['Show here']])
+  assert.equal(model({ viewer: displaced, kind: 'tab' }).text, 'Live in another view')
+  const failed: ViewerState = { kind: 'failed', message: 'The stream did not start.', ...at }
+  const shown = model({ viewer: failed })
+  assert.deepEqual([shown.text, shown.detail, shown.buttons], ["Can't show the desktop right now.", 'The stream did not start.', ['Try again']])
+  assert.deepEqual(model({ viewer: { kind: 'connecting', stalled: false, ...at } }).text, 'Connecting to the desktop…')
+})
+
+test('lost contact covers everything, with no buttons', () => {
+  const shown = model({ lost: true }, { kind: 'stopped' })
+  assert.deepEqual([shown.text, shown.buttons], ['Lost contact with pasokon. Trying again…', []])
+})
+
+test('with no Space there is nothing to say', () => {
+  assert.equal(model({ space: null }).text, null)
+})
+
+test('a press takes control only of a live picture someone else holds', () => {
+  const of = (over: Partial<Parameters<typeof canTake>[0]> = {}) =>
+    canTake({ space: space('app', { lease: agentLease() }), viewer: live, lost: false, busy: null, ...over })
+  assert.equal(of(), true)
+  assert.equal(of({ space: space('app', { lease: humanLease() }) }), false)
+  assert.equal(of({ viewer: { kind: 'connecting', stalled: false, ...at } }), false)
+  assert.equal(of({ viewer: { kind: 'ended', why: 'displaced', message: '', ...at } }), false)
+  assert.equal(of({ lost: true }), false)
+  assert.equal(of({ busy: 'taking' }), false)
+  assert.equal(of({ space: space('app', { status: { kind: 'stopped' } }) }), false)
+  assert.equal(of({ space: null }), false)
+})
+
+test('a wheel movement is sent in CSS pixels, down and right positive', () => {
+  assert.deepEqual(scrollDelta({ deltaX: 3, deltaY: -40, deltaMode: 0 }), { dx: 3, dy: -40 })
+  assert.deepEqual(scrollDelta({ deltaX: 0, deltaY: 3, deltaMode: 1 }), { dx: 0, dy: 48 })
+  assert.deepEqual(scrollDelta({ deltaX: 0, deltaY: 1, deltaMode: 2 }), { dx: 0, dy: 800 })
+})

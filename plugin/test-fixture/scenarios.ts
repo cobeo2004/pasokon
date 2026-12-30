@@ -116,6 +116,14 @@ export const SCENARIOS = {
   /** A `.pasokon` file that names `app` finds no such Space here. */
   'unknown-space': snapshot([bot]),
 
+  /** A name, an agent and a reason written as markup: all of it must show as text. */
+  'markup-in-text': snapshot([
+    space({
+      name: '<i>app</i>',
+      lease: { ...asks, agent: { label: '<b>Claude</b>' }, reason: '<img src=x onerror="window.injected=true">' }
+    })
+  ]),
+
   // each SpaceStatus
   'status-running': withStatus({ kind: 'running' }),
   'status-suspended-idle': withStatus({ kind: 'suspended', why: 'idle' }),

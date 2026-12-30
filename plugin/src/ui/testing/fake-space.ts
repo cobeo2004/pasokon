@@ -33,9 +33,9 @@ export function fakeSpace(
     down,
     /** Every event that got there, in order. */
     arrived,
-    /** Sends fail for this long from now. */
+    /** Sends fail for at least this long from now. */
     drop(ms: number): void {
-      droppedUntil = clock.now() + ms
+      droppedUntil = Math.max(droppedUntil, clock.now() + ms)
     },
     send(events: InputEvent[]): Promise<Result> {
       const dropped = clock.now() < droppedUntil

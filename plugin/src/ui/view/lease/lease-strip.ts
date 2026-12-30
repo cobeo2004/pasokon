@@ -1,0 +1,133 @@
+// Who has control, with Take Control, Hand Back and its note (ui-plan section 5).
+
+import { LIMITS } from '../../../protocol.ts'
+import { el, setText } from '../elements/el.ts'
+import type { Surface } from '../surface.ts'
+import { CANCEL, EXTERNAL_CLOSES, HAND_BACK_TO_AGENT, HANDING_BACK, NOTE_LABEL } from '../words.ts'
+import { announcement, stripModel, type StripButton } from './lease-model.ts'
+
+let made = 0
+
+export function createLeaseStrip(surface: Surface) {
+  const id = `pk-note-${++made}`
+  const polite = el('div', { class: 'pk-sr', 'aria-live': 'polite' })
+  const urgent = el('div', { class: 'pk-sr', 'aria-live': 'assertive' })
+  const text = el('p', { class: 'pk-strip-text' })
+  const reason = el('p', { class: 'pk-strip-reason' })
+  const waits = el('p', { class: 'pk-strip-waits' })
+  const take = el('button', { type: 'button', class: 'pk-button pk-take' })
+  const handBack = el('button', { type: 'button', class: 'pk-button pk-hand-back', 'aria-expanded': 'false' })
+  const strip = el(
+    'div',
+    { class: 'pk-strip' },
+    el('div', { class: 'pk-strip-words' }, text, reason, waits),
+    el('div', { class: 'pk-actions' }, take, handBack)
+  )
+  const note = el('textarea', { id, rows: 3, maxLength: LIMITS.maxNoteChars })
+  const external = el('p', { class: 'pk-note-external' }, EXTERNAL_CLOSES)
+  const noteFailure = el('p', { class: 'pk-error', role: 'alert' })
+  const cancel = el('button', { type: 'button', class: 'pk-button' }, CANCEL)
+  const send = el('button', { type: 'button', class: 'pk-button pk-button--primary pk-send' })
+  const box = el(
+    'div',
+    { class: 'pk-note', hidden: true },
+    el('label', { htmlFor: id }, NOTE_LABEL),
+    note,
+    external,
+    noteFailure,
+    el('div', { class: 'pk-actions' }, cancel, send)
+  )
+  const failure = el('p', { class: 'pk-error', role: 'alert' })
+  // The live regions stay in the page while the strip is hidden, or a change would go unheard.
+  const element = el('div', { class: 'pk-lease' }, polite, urgent, strip, box, failure)
+
+  const heard = new Map<string, number>()
+  /** The lease the note is being written under. */
+  let writing: { spaceId: string; epoch: number } | null = null
+
+  function closeNote(): void {
+    writing = null
+    box.hidden = true
+    note.value = ''
+  }
+
+  function show(button: HTMLButtonElement, model: StripButton | null): void {
+    button.hidden = !model
+    setText(button, model?.label ?? '')
+    button.setAttribute('aria-disabled', String(model?.disabled ?? false))
+  }
+
+  function render(): void {
+    const space = surface.space
+    const news = announcement(heard, space)
+    // Always a new text node, or the same words asked a second time are not spoken.
+    if (news) (news.urgent ? urgent : polite).replaceChildren(news.text)
+    const { busy, locale, store } = surface
+    const model = stripModel({ space, busy, locale, noteOpen: writing !== null, lost: store.lost })
+    const moved = writing && (writing.spaceId !== space?.id || writing.epoch !== space.lease.epoch || !model?.handBack)
+    const focusLeaves = moved && box.contains(element.ownerDocument.activeElement)
+    if (moved) closeNote()
+
+    strip.hidden = !model
+    strip.dataset.tone = model?.tone ?? 'muted'
+    setText(text, model?.text ?? '')
+    reason.hidden = !model?.reason
+    setText(reason, model?.reason ?? '')
+    waits.hidden = !model?.waits
+    setText(waits, model?.waits ?? '')
+    show(take, model?.take ?? null)
+    take.classList.toggle('pk-button--primary', model?.tone === 'warning') // what a request for help asks for
+    show(handBack, model?.handBack ?? null)
+    handBack.setAttribute('aria-expanded', String(writing !== null))
+
+    const handing = surface.busy === 'handing'
+    setText(send, handing ? HANDING_BACK : HAND_BACK_TO_AGENT)
+    send.setAttribute('aria-disabled', String(busy !== null || store.lost))
+    external.hidden = !surface.externalOpened
+    const why = surface.leaseError ?? ''
+    noteFailure.hidden = !writing || !why
+    setText(noteFailure, writing ? why : '')
+    failure.hidden = Boolean(writing) || !why
+    setText(failure, writing ? '' : why)
+    if (focusLeaves) take.focus()
+  }
+
+  /** A press that cannot work, or would have to wait for another. */
+  const blocked = () => surface.busy !== null || surface.store.lost
+
+  async function submit(): Promise<void> {
+    if (!writing || blocked()) return
+    const result = await surface.handBack(note.value)
+    // A failure keeps the note. A stale lease is silent: the next Snapshot says who has control.
+    if (result.ok || result.error.code === 'stale_lease') closeNote()
+    render()
+  }
+
+  take.addEventListener('click', () => {
+    if (!blocked()) void surface.takeControl()
+  })
+  handBack.addEventListener('click', () => {
+    const space = surface.space
+    if (!space || blocked()) return
+    writing = { spaceId: space.id, epoch: space.lease.epoch }
+    box.hidden = false
+    render()
+    note.focus()
+  })
+  cancel.addEventListener('click', () => {
+    closeNote()
+    render()
+    handBack.focus()
+  })
+  send.addEventListener('click', () => void submit())
+  note.addEventListener('keydown', (event) => {
+    if (!event.metaKey || event.key !== 'Enter') return
+    event.preventDefault()
+    void submit()
+  })
+
+  const unsubscribe = surface.onChange(render)
+  render()
+
+  return { element, dispose: unsubscribe }
+}
