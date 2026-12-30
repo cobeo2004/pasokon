@@ -1,8 +1,8 @@
 // Decodes one viewer's frames and draws the newest (ui-plan section 4). Everything it needs from
 // the browser is passed in.
 
-import type { Frame, FrameCodec } from '../../protocol.ts'
-import { codecString } from '../core/avc.ts'
+import type { Frame, FrameCodec } from '../../../protocol.ts'
+import { codecString } from '../../core/viewer/avc.ts'
 
 export type PlayerDeps = {
   canvas: {

@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
-import { fakeClock } from '../testing/fake-clock.ts'
-import { frame } from '../testing/frames.ts'
+import { fakeClock } from '../../testing/fake-clock.ts'
+import { frame } from '../../testing/frames.ts'
 import { createFrameGate } from './frame-gate.ts'
 
 const drawn = { draw: true, needKey: false }

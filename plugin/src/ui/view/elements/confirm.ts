@@ -1,7 +1,7 @@
 // A confirmation asked in place (ui-plan section 8): focus starts on Cancel, and Escape cancels.
 
 import { el } from './el.ts'
-import { CANCEL } from './words.ts'
+import { CANCEL } from '../words.ts'
 
 let made = 0
 

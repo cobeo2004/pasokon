@@ -1,8 +1,8 @@
 // Who has control, with Take Control, Hand Back and its note (ui-plan section 5).
 
-import { LIMITS, type Space } from '../../protocol.ts'
-import { el, setText } from './el.ts'
-import type { Surface } from './surface.ts'
+import { LIMITS, type Space } from '../../../protocol.ts'
+import { el, setText } from '../elements/el.ts'
+import type { Surface } from '../surface.ts'
 import {
   CANCEL,
   EXTERNAL_CLOSES,
@@ -15,7 +15,7 @@ import {
   TAKE_CONTROL,
   TAKING,
   waitsUntil
-} from './words.ts'
+} from '../words.ts'
 
 export type StripButton = { label: string; disabled: boolean }
 export type Strip = {

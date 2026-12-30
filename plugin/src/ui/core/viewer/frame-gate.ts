@@ -1,7 +1,7 @@
 // Which frames may be drawn. An H.264 delta depends on the ones before it, so after a gap, a new
 // epoch or a lost decoder nothing is drawn until a key frame. JPEG frames stand alone.
 
-import type { Frame } from '../../protocol.ts'
+import type { Frame } from '../../../protocol.ts'
 
 const KEY_REQUEST_GAP_MS = 1000
 

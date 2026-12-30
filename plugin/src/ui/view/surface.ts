@@ -4,12 +4,12 @@
 
 import type { OrcaFrameApi, SaveAsOptions } from 'orca/frame'
 import type { InputEvent, Lease, Result, Snapshot, Space } from '../../protocol.ts'
-import { createInputQueue } from '../core/input-queue.ts'
-import { createKeys, type KeyPress } from '../core/keys.ts'
+import { createInputQueue } from '../core/input/input-queue.ts'
+import { createKeys, type KeyPress } from '../core/input/keys.ts'
 import { errorText, fail } from '../core/result.ts'
-import { createStore, NO_SELECTION, pickSpace, type Request, type Selection } from '../core/store.ts'
-import { createViewerClient } from '../core/viewer-client.ts'
-import { createPlayer } from './player.ts'
+import { createStore, NO_SELECTION, pickSpace, type Request, type Selection } from '../core/state/store.ts'
+import { createViewerClient } from '../core/viewer/viewer-client.ts'
+import { createPlayer } from './screen/player.ts'
 
 /** Which Space to show. `file` is the full tab's document: undefined until it arrives. */
 export type Choose = (snapshot: Snapshot, selection: Selection, file: string | null | undefined) => Selection

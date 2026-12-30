@@ -1,9 +1,9 @@
 // Input waiting to reach the Space (ui-plan section 5). One `viewer.input` is in flight at a time
 // and events gather meanwhile. Button and key events are never merged, dropped or reordered.
 
-import { LIMITS, type Failure, type InputEvent, type Result } from '../../protocol.ts'
-import { PACING, TokenBucket } from './pacing.ts'
-import { errorText } from './result.ts'
+import { LIMITS, type Failure, type InputEvent, type Result } from '../../../protocol.ts'
+import { PACING, TokenBucket } from '../pacing.ts'
+import { errorText } from '../result.ts'
 
 const DRAG_POINTS = 8
 const DRAIN_MS = 2000

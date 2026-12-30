@@ -9,9 +9,9 @@ import {
   type Profile,
   type Snapshot,
   type ViewerEnd
-} from '../../protocol.ts'
+} from '../../../protocol.ts'
 import { createFrameGate } from './frame-gate.ts'
-import type { Request } from './store.ts'
+import type { Request } from '../state/store.ts'
 
 const ASK_KEY_MS = 5_000
 const SILENT_MS = 10_000

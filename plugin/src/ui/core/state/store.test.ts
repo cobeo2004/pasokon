@@ -1,7 +1,7 @@
 import { assert, test } from 'orca/testing'
-import type { Snapshot } from '../../protocol.ts'
-import { fakeClock, settle } from '../testing/fake-clock.ts'
-import { askingLease, humanLease, snapshot, space } from '../testing/snapshots.ts'
+import type { Snapshot } from '../../../protocol.ts'
+import { fakeClock, settle } from '../../testing/fake-clock.ts'
+import { askingLease, humanLease, snapshot, space } from '../../testing/snapshots.ts'
 import { createStore, NO_SELECTION, pickSpace, selectSpace, type Request } from './store.ts'
 
 /** A state.get that a test answers by hand. */

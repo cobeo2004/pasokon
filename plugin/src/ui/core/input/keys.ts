@@ -1,6 +1,6 @@
 // What a key pressed on this computer becomes on the Space (ui-plan section 5, Keys).
 
-import type { InputEvent, Modifier, Space } from '../../protocol.ts'
+import type { InputEvent, Modifier, Space } from '../../../protocol.ts'
 
 type Flags = { shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean }
 export type KeyPress = Flags & { key: string; code: string; repeat: boolean }

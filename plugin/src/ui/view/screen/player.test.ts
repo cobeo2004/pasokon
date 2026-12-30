@@ -1,7 +1,7 @@
 import { assert, test } from 'orca/testing'
-import { fakeClock, settle } from '../testing/fake-clock.ts'
-import { frame } from '../testing/frames.ts'
-import { fakeWebCodecs } from '../testing/webcodecs.ts'
+import { fakeClock, settle } from '../../testing/fake-clock.ts'
+import { frame } from '../../testing/frames.ts'
+import { fakeWebCodecs } from '../../testing/webcodecs.ts'
 import { createPlayer, type PlayerDeps } from './player.ts'
 
 const base64 = (...values: number[]) => btoa(String.fromCharCode(...values))

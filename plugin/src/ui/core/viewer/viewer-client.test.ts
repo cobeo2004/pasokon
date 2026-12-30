@@ -1,10 +1,10 @@
 import { assert, test } from 'orca/testing'
-import type { FrameCodec, Lease, Result, Snapshot, ViewerEnd } from '../../protocol.ts'
-import { fakeClock, settle } from '../testing/fake-clock.ts'
-import { frame } from '../testing/frames.ts'
-import { agentLease, humanLease, snapshot, space } from '../testing/snapshots.ts'
-import { done, fail } from './result.ts'
-import type { Request } from './store.ts'
+import type { FrameCodec, Lease, Result, Snapshot, ViewerEnd } from '../../../protocol.ts'
+import { fakeClock, settle } from '../../testing/fake-clock.ts'
+import { frame } from '../../testing/frames.ts'
+import { agentLease, humanLease, snapshot, space } from '../../testing/snapshots.ts'
+import { done, fail } from '../result.ts'
+import type { Request } from '../state/store.ts'
 import { createViewerClient, type ViewerState } from './viewer-client.ts'
 
 type Beat = { viewerId: string | null; lastSeq: number; needKey: boolean }

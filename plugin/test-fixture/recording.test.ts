@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { LIMITS } from '../src/protocol.ts'
-import { codecString } from '../src/ui/core/avc.ts'
+import { codecString } from '../src/ui/core/viewer/avc.ts'
 import { accessUnits, readRecording } from './recording.ts'
 
 /** The NAL unit types in these bytes, in order. */

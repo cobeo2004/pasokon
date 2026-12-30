@@ -1,13 +1,13 @@
 // The canvas with everything on it (ui-plan sections 4 and 5): the picture states and their
 // buttons, taking control by a press, and keys and the pointer while in control.
 
-import type { Space, SpaceStatus } from '../../protocol.ts'
-import { drawnRect, inside, toPoint } from '../core/geometry.ts'
-import { errorText } from '../core/result.ts'
-import type { ViewerState } from '../core/viewer-client.ts'
-import { createConfirm } from './confirm.ts'
-import { el, setChildren, setText } from './el.ts'
-import type { Surface } from './surface.ts'
+import type { Space, SpaceStatus } from '../../../protocol.ts'
+import { drawnRect, inside, toPoint } from '../../core/input/geometry.ts'
+import { errorText } from '../../core/result.ts'
+import type { ViewerState } from '../../core/viewer/viewer-client.ts'
+import { createConfirm } from '../elements/confirm.ts'
+import { el, setChildren, setText } from '../elements/el.ts'
+import type { Surface } from '../surface.ts'
 import {
   busyText,
   confirmText,
@@ -27,7 +27,7 @@ import {
   TAKE_HINT,
   TRY_AGAIN,
   viewerText
-} from './words.ts'
+} from '../words.ts'
 
 type Run = 'resume' | 'stop' | 'start' | 'restart'
 export type ActionId = Run | 'showHere' | 'tryAgain' | 'logs'

@@ -1,5 +1,5 @@
 import type { PluginRequestInput, PluginRequestOutput, PluginRequests } from 'orca'
-import type { Snapshot } from '../../protocol.ts'
+import type { Snapshot } from '../../../protocol.ts'
 
 export type Request = <K extends keyof PluginRequests>(
   name: K,

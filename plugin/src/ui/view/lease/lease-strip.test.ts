@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
-import type { Lease, Space } from '../../protocol.ts'
-import { agentLease, askingLease, humanLease, space } from '../testing/snapshots.ts'
+import type { Lease, Space } from '../../../protocol.ts'
+import { agentLease, askingLease, humanLease, space } from '../../testing/snapshots.ts'
 import { announcement, stripModel } from './lease-strip.ts'
 
 const strip = (lease: Lease, over: Partial<Space> = {}, busy: 'taking' | 'handing' | null = null) =>

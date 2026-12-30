@@ -3,10 +3,10 @@
 // this one looks for timings.
 
 import { assert, test } from 'orca/testing'
-import type { InputEvent } from '../../protocol.ts'
-import { fakeClock } from '../testing/fake-clock.ts'
-import { fakeSpace } from '../testing/fake-space.ts'
-import { key, move, press } from '../testing/input.ts'
+import type { InputEvent } from '../../../protocol.ts'
+import { fakeClock } from '../../testing/fake-clock.ts'
+import { fakeSpace } from '../../testing/fake-space.ts'
+import { key, move, press } from '../../testing/input.ts'
 import { createInputQueue } from './input-queue.ts'
 
 const SEEDS = Array.from({ length: 60 }, (_, i) => i + 1)

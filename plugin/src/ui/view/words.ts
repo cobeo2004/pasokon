@@ -1,7 +1,7 @@
 // Every sentence both surfaces share (ui-plan sections 4, 5, 7 and 8). Pure.
 
 import type { Lease, Space, SpaceOp, SpaceStatus } from '../../protocol.ts'
-import type { ViewerState } from '../core/viewer-client.ts'
+import type { ViewerState } from '../core/viewer/viewer-client.ts'
 
 type Surface = 'panel' | 'tab'
 

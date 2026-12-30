@@ -1,10 +1,10 @@
 import { assert, test } from 'orca/testing'
-import type { Failure, InputEvent, Result } from '../../protocol.ts'
-import { fakeClock, settle } from '../testing/fake-clock.ts'
-import { fakeSpace } from '../testing/fake-space.ts'
-import { click, key, move, press, scroll } from '../testing/input.ts'
+import type { Failure, InputEvent, Result } from '../../../protocol.ts'
+import { fakeClock, settle } from '../../testing/fake-clock.ts'
+import { fakeSpace } from '../../testing/fake-space.ts'
+import { click, key, move, press, scroll } from '../../testing/input.ts'
 import { createInputQueue } from './input-queue.ts'
-import { done, fail } from './result.ts'
+import { done, fail } from '../result.ts'
 
 const rateLimited = (retryAfterMs: number) => Object.assign(new Error('slow down'), { code: 'rate_limited', retryAfterMs })
 

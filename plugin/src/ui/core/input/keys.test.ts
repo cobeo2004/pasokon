@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import type { InputEvent, Modifier } from '../../protocol.ts'
+import type { InputEvent, Modifier } from '../../../protocol.ts'
 import { createKeys, SEND_KEYS, type KeyPress } from './keys.ts'
 
 /** A KeyboardEvent's fields, with the flags a browser would set for the keys named in `held`. */
