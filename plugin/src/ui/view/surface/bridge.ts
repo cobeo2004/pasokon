@@ -1,0 +1,67 @@
+// The only file of a surface that touches `orca`: requests with their time limits, what Orca posts
+// and the tab's document, the settings, and the person's two asks of Orca itself.
+
+import type { OrcaFrameApi, SaveAsOptions } from 'orca/frame'
+import type { Frame, Result, Snapshot, ViewerEnd } from '../../../protocol.ts'
+import { errorText, fail } from '../../core/result.ts'
+import type { Request } from '../../core/state/store.ts'
+
+/**
+ * Where the default 30 s is too long. Input that takes this long is as good as lost, and nothing
+ * more goes until it is answered. The worker gives up on an open after 8 s. A heartbeat or a
+ * `state.get` that takes this long is how a worker that stopped answering is noticed.
+ */
+const TIMEOUTS: Partial<Record<string, { timeoutMs: number }>> = {
+  'state.get': { timeoutMs: 5_000 },
+  'viewer.heartbeat': { timeoutMs: 5_000 },
+  'viewer.input': { timeoutMs: 5_000 },
+  'viewer.open': { timeoutMs: 10_000 }
+}
+
+/** A request that answers a failure instead of throwing. */
+export const ask = <T>(answer: Promise<Result<T>>): Promise<Result<T>> =>
+  answer.catch(() => fail<T>('backend_failed', errorText('backend_failed')))
+
+export type Bridge = ReturnType<typeof createBridge>
+
+export function createBridge(orca: OrcaFrameApi) {
+  const plugin = orca.plugin as unknown as {
+    request(name: string, input?: unknown, options?: { timeoutMs: number }): Promise<unknown>
+  }
+  const request = ((name: string, input?: unknown) => plugin.request(name, input, TIMEOUTS[name])) as Request
+
+  return {
+    request,
+    /** Orca's UI language. */
+    get locale() {
+      return orca.locale
+    },
+    /** What the worker posts. */
+    onPosts(handlers: {
+      state: (snapshot: Snapshot) => void
+      frame: (frame: Frame) => void
+      ended: (event: { viewerId: string; why: ViewerEnd; message: string }) => void
+    }): { dispose(): void }[] {
+      return [
+        orca.plugin.on('state.changed', handlers.state),
+        orca.plugin.on('viewer.frame', handlers.frame),
+        orca.plugin.on('viewer.ended', handlers.ended)
+      ]
+    },
+    /** The tab's document, now and as it changes. Null where Orca gives the frame none. */
+    onFile(changed: (file: string | null) => void): { dispose(): void } | null {
+      if (!orca.document) return null
+      return orca.document.onDidChange((next) => changed(next.content.kind === 'text' ? next.content.text : null))
+    },
+    setting: (key: string) => orca.settings.get(key),
+    onSettings: (changed: () => void) => orca.settings.onDidChange(changed),
+
+    /** Nothing is awaited first: Orca refuses a call that no longer comes from the person's press. */
+    openExternal(url: string) {
+      return orca.shell ? orca.shell.openExternal(url) : Promise.reject(new Error('not_supported'))
+    },
+    saveFile(options: SaveAsOptions) {
+      return orca.files ? orca.files.saveAs(options) : Promise.reject(new Error('not_supported'))
+    }
+  }
+}

@@ -4,7 +4,7 @@ import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import type { Space } from '../../../protocol.ts'
 import { useFakeDocument, type FakeElement } from '../../testing/fake-dom.ts'
 import { agentLease, askingLease, humanLease, space } from '../../testing/snapshots.ts'
-import type { Surface } from '../surface.ts'
+import type { Surface } from '../surface/surface.ts'
 import { createLeaseStrip } from './lease-strip.ts'
 
 let fake: ReturnType<typeof useFakeDocument>

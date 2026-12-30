@@ -4,15 +4,15 @@
 // already found; this one looks for timings.
 
 import { assert, test } from 'orca/testing'
-import type { InputEvent } from '../../protocol.ts'
-import { selectSpace } from '../core/state/store.ts'
-import { fakeClock, settle } from '../testing/fake-clock.ts'
-import { fakeHost } from '../testing/fake-host.ts'
-import { short } from '../testing/fake-space.ts'
-import { random } from '../testing/random.ts'
-import { agentLease, askingLease } from '../testing/snapshots.ts'
-import { createScreenInput } from './screen/screen-input.ts'
-import { canTake } from './screen/screen-model.ts'
+import type { InputEvent } from '../../../protocol.ts'
+import { selectSpace } from '../../core/state/store.ts'
+import { fakeClock, settle } from '../../testing/fake-clock.ts'
+import { fakeHost } from '../../testing/fake-host.ts'
+import { short } from '../../testing/fake-space.ts'
+import { random } from '../../testing/random.ts'
+import { agentLease, askingLease } from '../../testing/snapshots.ts'
+import { createScreenInput } from '../screen/screen-input.ts'
+import { canTake } from '../screen/screen-model.ts'
 import { createSurface } from './surface.ts'
 
 // 209 is the one that has contact come back while a hand back is unanswered, with releases owed.

@@ -2,7 +2,7 @@
 // picked another since asking for it, or too long has passed. While they control the one on show it is only said: the
 // panel never leaves that by itself.
 
-import type { Surface } from '../../view/surface.ts'
+import type { Surface } from '../../view/surface/surface.ts'
 
 const HOLDS_MS = 10_000
 

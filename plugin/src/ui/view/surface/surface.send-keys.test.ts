@@ -1,11 +1,11 @@
 // Chords sent from a menu: what arrives at the Space, and when nothing may.
 
 import { assert, test } from 'orca/testing'
-import type { InputEvent, Space } from '../../protocol.ts'
-import { sendKeysFor } from '../core/input/send-keys.ts'
-import { selectSpace } from '../core/state/store.ts'
-import { fakeClock, settle } from '../testing/fake-clock.ts'
-import { fakeHost } from '../testing/fake-host.ts'
+import type { InputEvent, Space } from '../../../protocol.ts'
+import { sendKeysFor } from '../../core/input/send-keys.ts'
+import { selectSpace } from '../../core/state/store.ts'
+import { fakeClock, settle } from '../../testing/fake-clock.ts'
+import { fakeHost } from '../../testing/fake-host.ts'
 import { createSurface } from './surface.ts'
 
 const press = (key: string, code: string, shiftKey: boolean) => ({

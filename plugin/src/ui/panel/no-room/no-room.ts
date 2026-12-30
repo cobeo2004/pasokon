@@ -3,7 +3,7 @@
 import type { Failure } from '../../../protocol.ts'
 import { createConfirm } from '../../view/elements/confirm.ts'
 import { el, setChildren, setText } from '../../view/elements/el.ts'
-import type { Surface } from '../../view/surface.ts'
+import type { Surface } from '../../view/surface/surface.ts'
 import { confirmText } from '../../view/words.ts'
 import { answered } from '../controls/answered.ts'
 import { keepingFocus, onShow, typing } from '../controls/focus.ts'

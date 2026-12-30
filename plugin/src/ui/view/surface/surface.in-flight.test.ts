@@ -2,8 +2,8 @@
 // and by what then became of it.
 
 import { assert, test } from 'orca/testing'
-import { a, at, holding, key, rig, SAID } from '../testing/control-rig.ts'
-import { agentLease } from '../testing/snapshots.ts'
+import { a, at, holding, key, rig, SAID } from '../../testing/control-rig.ts'
+import { agentLease } from '../../testing/snapshots.ts'
 
 type Rig = Awaited<ReturnType<typeof rig>>
 

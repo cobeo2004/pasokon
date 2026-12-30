@@ -3,11 +3,11 @@
 // after: nothing may be left down, with no further key or click from the person.
 
 import { assert, test } from 'orca/testing'
-import type { InputEvent } from '../../protocol.ts'
-import { selectSpace } from '../core/state/store.ts'
-import { fakeClock, settle } from '../testing/fake-clock.ts'
-import { fakeHost } from '../testing/fake-host.ts'
-import { random } from '../testing/random.ts'
+import type { InputEvent } from '../../../protocol.ts'
+import { selectSpace } from '../../core/state/store.ts'
+import { fakeClock, settle } from '../../testing/fake-clock.ts'
+import { fakeHost } from '../../testing/fake-host.ts'
+import { random } from '../../testing/random.ts'
 import { createSurface } from './surface.ts'
 
 const SEEDS = 200

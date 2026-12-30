@@ -4,7 +4,7 @@ import type { Space } from '../../../protocol.ts'
 import { el, setText } from '../../view/elements/el.ts'
 import { createLeaseStrip } from '../../view/lease/lease-strip.ts'
 import { createScreen, type Refused } from '../../view/screen/screen.ts'
-import type { Surface } from '../../view/surface.ts'
+import type { Surface } from '../../view/surface/surface.ts'
 import { createActions } from './actions.ts'
 import type { ShownModel } from './shown-space-model.ts'
 

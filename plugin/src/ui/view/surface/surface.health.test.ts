@@ -2,8 +2,8 @@
 // is ready again.
 
 import { assert, test } from 'orca/testing'
-import { sendKeysFor } from '../core/input/send-keys.ts'
-import { a, at, button, holding, key, rig, SAID, shift } from '../testing/control-rig.ts'
+import { sendKeysFor } from '../../core/input/send-keys.ts'
+import { a, at, button, holding, key, rig, SAID, shift } from '../../testing/control-rig.ts'
 
 /** Whatever is sent once pasokon is not ready may only let go. */
 const releasesOnly = (sent: string[]) => assert.deepEqual(sent.filter((event) => !event.endsWith('-')), [])

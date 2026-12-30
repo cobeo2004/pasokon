@@ -3,7 +3,7 @@
 import type { Failure, Result } from '../../../protocol.ts'
 import { errorText, fail } from '../../core/result.ts'
 import { el, setText } from '../../view/elements/el.ts'
-import type { Surface } from '../../view/surface.ts'
+import type { Surface } from '../../view/surface/surface.ts'
 import { answered } from '../controls/answered.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { startOneModel, type StartOne } from './start-one-model.ts'

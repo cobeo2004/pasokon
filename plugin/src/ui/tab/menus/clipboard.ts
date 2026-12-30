@@ -3,7 +3,7 @@
 import type { Result, Space } from '../../../protocol.ts'
 import { errorText, fail } from '../../core/result.ts'
 import { createMenu, type MenuItem } from '../../view/elements/menu.ts'
-import type { Surface } from '../../view/surface.ts'
+import type { Surface } from '../../view/surface/surface.ts'
 import { clipboardItems, clipboardOutcome, type ClipboardOp } from './clipboard-model.ts'
 
 export function createClipboard(

@@ -3,7 +3,7 @@
 
 import type { CheckId } from '../../../protocol.ts'
 import { el, setText } from '../../view/elements/el.ts'
-import type { Surface } from '../../view/surface.ts'
+import type { Surface } from '../../view/surface/surface.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { fixesModel, fixesText, toFix } from './fixes-model.ts'
 import { createSetup } from './setup.ts'

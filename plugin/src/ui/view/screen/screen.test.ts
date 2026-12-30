@@ -4,7 +4,7 @@ import { done, fail } from '../../core/result.ts'
 import { useFakeDocument, type FakeElement } from '../../testing/fake-dom.ts'
 import { settle } from '../../testing/fake-clock.ts'
 import { space } from '../../testing/snapshots.ts'
-import type { Surface } from '../surface.ts'
+import type { Surface } from '../surface/surface.ts'
 import { createScreen } from './screen.ts'
 
 let fake: ReturnType<typeof useFakeDocument>

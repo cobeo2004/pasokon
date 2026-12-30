@@ -3,7 +3,7 @@
 import { assert } from 'orca/testing'
 import type { Result, Space } from '../../protocol.ts'
 import { createSpaceMenu } from '../view/space/space-menu.ts'
-import type { Surface } from '../view/surface.ts'
+import type { Surface } from '../view/surface/surface.ts'
 import { settle } from './fake-clock.ts'
 import type { FakeElement, fakeDocument } from './fake-dom.ts'
 import { space } from './snapshots.ts'

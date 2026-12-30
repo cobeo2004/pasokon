@@ -2,7 +2,7 @@
 // by hand, and a clock it moves.
 
 import type { Snapshot } from '../../protocol.ts'
-import type { Surface } from '../view/surface.ts'
+import type { Surface } from '../view/surface/surface.ts'
 import { fakeClock, settle } from './fake-clock.ts'
 import type { FakeElement, fakeDocument } from './fake-dom.ts'
 import { snapshot } from './snapshots.ts'

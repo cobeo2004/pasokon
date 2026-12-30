@@ -14,7 +14,7 @@ import { frame } from './testing/frames.ts'
 import { space } from './testing/snapshots.ts'
 import { fakeWebCodecs } from './testing/webcodecs.ts'
 import { createPlayer, type PlayerDeps } from './view/screen/player.ts'
-import type { Surface } from './view/surface.ts'
+import type { Surface } from './view/surface/surface.ts'
 
 const TYPED = 'Tr0ub4dor&3'
 const TOKEN = 'sk-9f2c7e1a44b0'
