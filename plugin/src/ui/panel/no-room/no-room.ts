@@ -6,7 +6,7 @@ import { el, setChildren, setText } from '../../view/elements/el.ts'
 import type { Surface } from '../../view/surface.ts'
 import { confirmText } from '../../view/words.ts'
 import { answered } from '../controls/answered.ts'
-import { keepingFocus, onShow } from '../controls/focus.ts'
+import { keepingFocus, onShow, typing } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { isRoomError, noRoomModel, offeredOp, overtaken, type Asked, type Refusal } from './no-room-model.ts'
 import { createRoomRow } from './room-row.ts'
@@ -211,9 +211,10 @@ export function createNoRoom(
     update,
     /**
      * Lists what could make room, if that is why this was refused, and says whether it did. With
-     * `focus: false` the focus stays where it is, and the list is announced instead.
+     * `focus: false`, or while the person types, the focus stays where it is and the list is
+     * announced instead. `form` is the one refused, whose fields are where its answer is awaited.
      */
-    offer(what: Asked, error: Failure, { focus = true }: { focus?: boolean } = {}): boolean {
+    offer(what: Asked, error: Failure, { focus = true, form }: { focus?: boolean; form?: Element } = {}): boolean {
       if (!isRoomError(error.code)) return false
       const active = surface.document.activeElement as HTMLElement | null
       if (!refusal || !element.contains(active)) opener = active
@@ -222,7 +223,7 @@ export function createNoRoom(
       refusal = { ...what, error }
       update()
       if (!refusal) return true
-      if (focus) heading.focus()
+      if (focus && !typing(active, form)) heading.focus()
       else say(heading.textContent!)
       return true
     },

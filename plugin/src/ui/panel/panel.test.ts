@@ -6,7 +6,7 @@ import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import type { Orphan, Space } from '../../protocol.ts'
 import { done, fail } from '../core/result.ts'
 import { useFakeDocument } from '../testing/fake-dom.ts'
-import { press } from '../testing/fake-surface.ts'
+import { press, withClass } from '../testing/fake-surface.ts'
 import { panelPage } from '../testing/panel-page.ts'
 import { snapshot, space } from '../testing/snapshots.ts'
 
@@ -102,4 +102,17 @@ test('a Start one that works leaves a list about another workspace as it is', as
   await page.answer(fail('not_enough_memory', 'Short.'), 1) // the one for docs
   await page.answer(done({ spaceId: 'new' })) // the one for app
   assert.ok(page.button('Start docs', page.part('pk-room')))
+})
+
+test('the New computer form sent from its field has its refusal for room take the focus', async () => {
+  const running = { count: 2, max: 2 }
+  const page = await panelPage(fake.document, snapshot(1, { spaces: [space('web'), space('bot')], running }))
+  press(page.button('New computer'))
+  const name = page.field('pk-new-name')
+  name.value = 'Scratch'
+  name.focus()
+  name.dispatch('keydown', { key: 'Enter' })
+  await page.answer(fail('space_limit_reached', 'Two are running.'))
+  // Compared as booleans: a failed comparison of two fake elements takes a minute to print.
+  assert.ok(fake.document.activeElement === withClass(page.part('pk-room'), 'pk-part-heading')[0])
 })

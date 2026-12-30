@@ -68,3 +68,29 @@ test('the question goes with its computer, and without contact', () => {
   assert.equal(r.question(), null)
   assert.deepEqual(r.calls, [])
 })
+
+for (const tag of ['canvas', 'textarea', 'input']) {
+  test(`a refusal that arrives with the focus in a ${tag} takes none, and is announced`, () => {
+    const r = setUp()
+    const typing = fake.document.createElement(tag)
+    fake.document.body.append(typing)
+    typing.focus()
+    assert.equal(r.refuseStart(), true)
+    assert.equal(fake.document.activeElement, typing)
+    assert.equal(seen(r.element), true)
+    assert.deepEqual(r.said, ['2 computers are already running.'])
+  })
+}
+
+test('the form’s own refusal takes the focus from a field of the form, not from any other field', () => {
+  for (const inside of [true, false]) {
+    const r = setUp()
+    const form = fake.document.createElement('form')
+    const field = fake.document.createElement('input')
+    if (inside) form.append(field)
+    fake.document.body.append(form, ...(inside ? [] : [field]))
+    field.focus()
+    r.made.offer({ kind: 'form' }, short, { form: form as unknown as Element })
+    assert.equal(fake.document.activeElement, inside ? r.heading() : field)
+  }
+})

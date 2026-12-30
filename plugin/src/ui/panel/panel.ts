@@ -56,7 +56,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
   const newComputer = createNewComputer(surface, {
     onStarted: () => noRoom.made('form'),
     onAsk: wish.ask,
-    onRefused: (error) => noRoom.offer({ kind: 'form' }, error),
+    onRefused: (error) => noRoom.offer({ kind: 'form' }, error, { form: newComputer.element }),
     say: news.say
   })
   const setup = createSetup(surface, { say: news.say })
