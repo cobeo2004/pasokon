@@ -13,11 +13,7 @@ use super::engine;
 use super::errors::{from_cua, from_docker, is_not_found};
 use super::list;
 use super::owned::{self, FullId};
-
-#[path = "ready.rs"]
-mod ready;
-
-use self::ready::Decision;
+use super::ready::{self, Decision};
 
 pub(crate) const WAIT_READY_SECS: u64 = 120;
 const STOP_LIMIT_SECS: i32 = 10;
