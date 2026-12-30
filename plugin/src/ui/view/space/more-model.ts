@@ -11,6 +11,7 @@ export type External = { kind: 'preparing' } | { kind: 'ready' } | { kind: 'fail
 
 const NOT_RUNNING = 'It is not running'
 const PREPARING = 'Preparing…'
+const LOST_CONTACT = 'Lost contact'
 const EXTERNAL_DETAIL = 'Closes when you hand back. Open it again to watch.'
 
 /** The statuses each can run in, as the buttons over the picture have it. A busy Space runs none. */
@@ -24,8 +25,11 @@ const RUNS_IN: Record<MoreId, readonly SpaceStatus['kind'][]> = {
   delete: ['running', 'suspended', 'stopped', 'failed']
 }
 
-/** `remove: false` leaves Delete out, for a surface that offers it somewhere else. */
-export function moreItems(space: Space, external: External, { remove = true } = {}): MoreItem[] {
+/**
+ * `remove: false` leaves Delete out, for a surface that offers it somewhere else. While contact with
+ * pasokon is `lost`, a press cannot work, so no item can run.
+ */
+export function moreItems(space: Space, external: External, { remove = true, lost = false } = {}): MoreItem[] {
   const { status, can } = space
   const refusal = (id: MoreId) =>
     status.kind === 'busy' ? busyText(status.op) : RUNS_IN[id].includes(status.kind) ? null : NOT_RUNNING
@@ -47,5 +51,5 @@ export function moreItems(space: Space, external: External, { remove = true } = 
   items.push(item('stop', `${STOP}…`))
   if (can.reset) items.push(item('reset', 'Reset…'))
   if (remove) items.push(item('delete', space.backend === 'remote' ? 'Remove…' : 'Delete…'))
-  return items
+  return lost ? items.map((found) => ({ ...found, disabled: LOST_CONTACT })) : items
 }

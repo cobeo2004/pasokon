@@ -20,13 +20,14 @@ export function createActions(surface: Surface) {
   let space: Space | null = null
 
   openTab.addEventListener('click', () => {
-    if (space) void more.press(space.id, surface.request('tab.open', { spaceId: space.id }))
+    if (space && !surface.store.lost) void more.press(space.id, surface.request('tab.open', { spaceId: space.id }))
   })
 
   return {
     element,
     update(next: Space | null): void {
       space = next
+      openTab.setAttribute('aria-disabled', String(surface.store.lost))
       more.update(next)
     }
   }

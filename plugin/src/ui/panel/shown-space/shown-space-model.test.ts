@@ -76,3 +76,8 @@ test("while health is not ok, a Space that is not the agent's keeps its name, to
   assert.equal(holding(askingLease()), 'App')
   assert.equal(holding(agentLease()), null)
 })
+
+test('with none chosen, lost contact says so in place of why there is none', () => {
+  const stale = snapshot(1, { focused: app })
+  assert.equal(text(shownModel({ snapshot: stale, lost: true, space: null })), LOST)
+})

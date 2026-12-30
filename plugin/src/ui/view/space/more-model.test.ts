@@ -100,3 +100,8 @@ test('a surface can leave Delete out', () => {
   assert.equal(moreItems(space('app'), ready, { remove: false }).at(-1)!.id, 'reset')
   assert.equal(moreItems(space('app'), ready).at(-1)!.id, 'delete')
 })
+
+test('while contact is lost every item says so, whatever else would stop it', () => {
+  const lost = moreItems(space('app', { status: { kind: 'stopped' } }), { kind: 'preparing' }, { lost: true })
+  assert.deepEqual([...new Set(lost.map((item) => item.disabled))], ['Lost contact'])
+})

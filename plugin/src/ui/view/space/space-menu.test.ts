@@ -121,6 +121,25 @@ test('a question replacing another is still withdrawn with its Space', () => {
   assert.equal(menu.asked(), null)
 })
 
+test('while contact is lost every item is off, and an open question is withdrawn', () => {
+  const menu = setUp()
+  menu.choose('Delete…')
+  menu.surface.store.lost = true
+  menu.made.update(space('app'))
+  assert.equal(menu.asked(), null)
+  assert.deepEqual([...new Set(menu.items().map((item) => `${item.off} ${item.note}`))], ['true Lost contact'])
+  menu.choose('Suspend')
+  assert.deepEqual(menu.ran(), [])
+})
+
+test('opening the menu without contact asks for no address', () => {
+  const menu = setUp({ on: null })
+  menu.surface.store.lost = true
+  menu.made.update(space('app'))
+  menu.button.click()
+  assert.equal(menu.calls.length, 0)
+})
+
 test('another button reports through the same press: the latest one says what failed', async () => {
   const menu = setUp()
   let first: (value: Result<null>) => void = () => {}

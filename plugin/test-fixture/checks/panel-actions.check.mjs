@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { check, LIVE, textOf, shown, reads, focused, count, until } from './harness.mjs'
 
+const LOST = 'Lost contact with pasokon. Trying again…'
 const scenario = (name) => ({ fixture: { name: 'fixture.set', input: { name } } })
 const row = (id) => `.pk-computer[data-id="${id}"]`
 const ran = (calls) => calls.filter((call) => call.name === 'space.run').map((call) => call.input)
@@ -141,4 +142,46 @@ check('Open Full Tab asks for the tab, and a refusal shows under it until the ne
   await reads(page, '.pk-failure', 'Docker is not running.')
   await page.act({ click: row('docs') })
   await reads(page, '.pk-failure', '')
+})
+
+const act = (what) => ({ fixture: { name: 'fixture.act', input: { do: what } } })
+const items = (page) =>
+  page.evaluate(`[...document.querySelectorAll('.pk-menu-item')].map((n) =>
+    [n.getAttribute('aria-disabled'), n.querySelector('small').textContent])`)
+
+check('lost contact turns off Open Full Tab and every item, and withdraws a question', {}, async (page) => {
+  await page.waitFor(LIVE)
+  await choose(page, 'Delete…')
+  await page.act(act('offline'))
+  await reads(page, '.pk-overlay-text', LOST)
+  assert.equal(await shown(page, '.pk-shown .pk-actions-box .pk-confirm'), false)
+  assert.equal(await page.evaluate(`document.querySelector('.pk-open-tab').getAttribute('aria-disabled')`), 'true')
+  await page.clearCalls()
+  await page.act({ click: '.pk-open-tab' })
+  await page.act(openMenu)
+  assert.deepEqual([...new Set((await items(page)).map(String))], ['true,Lost contact'])
+  const calls = await page.calls()
+  assert.equal(count(calls, 'tab.open') + count(calls, 'external.prepare'), 0)
+  // Rows only switch the view, so they still work.
+  await page.act({ key: 'Escape' }) // the open menu lies over them
+  await page.act({ click: row('docs') })
+  await reads(page, '.pk-heading', 'docs')
+  await page.act(act('online'))
+  await page.waitFor(`document.querySelector('.pk-open-tab').getAttribute('aria-disabled') === 'false'`, { ms: 10_000 })
+})
+
+check('lost contact with no computer chosen says so, until it is back', { scenario: 'empty' }, async (page) => {
+  await reads(page, '.pk-empty-text', 'app has no computer yet.')
+  await page.act(act('offline'))
+  await reads(page, '.pk-empty-text', LOST)
+  await page.act(act('online'))
+  await page.waitFor(`document.querySelector('.pk-empty-text').textContent === 'app has no computer yet.'`, { ms: 10_000 })
+})
+
+check('Show still works while contact is lost', { scenario: 'another-asks' }, async (page) => {
+  await page.waitFor(LIVE)
+  await page.act(act('offline'))
+  await reads(page, '.pk-overlay-text', LOST)
+  await page.act({ click: '.pk-needs button' })
+  await reads(page, '.pk-heading', 'docs')
 })
