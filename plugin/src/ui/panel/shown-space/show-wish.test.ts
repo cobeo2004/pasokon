@@ -13,7 +13,7 @@ function setUp(spaces = [space('app')]) {
   const host = fakeSurface(fake.document, snapshot(1, { spaces }))
   const shown: string[] = []
   const surface = Object.assign(host.surface as object, { show: (id: string) => void shown.push(id) }) as unknown as Surface
-  const wish = createShowWish(surface)
+  const wish = createShowWish(surface, { say: () => {} })
   return {
     ...host,
     shown,

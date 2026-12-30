@@ -1,11 +1,12 @@
 // A computer just made or re-attached is shown as soon as a Snapshot holds it, unless the person has
-// shown another first or too long has passed.
+// shown another first or too long has passed. While they control the one on show it is only said: the
+// panel never leaves that by itself.
 
 import type { Surface } from '../../view/surface.ts'
 
 const HOLDS_MS = 10_000
 
-export function createShowWish(surface: Surface) {
+export function createShowWish(surface: Surface, { say }: { say: (text: string) => void }) {
   const view = surface.document.defaultView!
   let wanted: string | null = null
   let timer = 0
@@ -15,12 +16,19 @@ export function createShowWish(surface: Surface) {
     view.clearTimeout(timer)
   }
 
-  /** Shows it if it is here now, and says whether it did. */
+  /** Shows it if it is here now, or says that it is, and says whether it showed it. */
   function check(): boolean {
     const id = wanted
-    if (id === null || !surface.store.snapshot?.spaces.some((space) => space.id === id)) return false
+    const found = id === null ? undefined : surface.store.snapshot?.spaces.find((space) => space.id === id)
+    // A Take Control on its way has not said yet whose the one on show is.
+    if (!found || surface.busy === 'taking') return false
     drop()
-    surface.show(id)
+    const on = surface.space
+    if (on && on.id !== found.id && on.lease.owner === 'human') {
+      say(`${found.name} is ready to show.`)
+      return false
+    }
+    surface.show(found.id)
     return true
   }
 

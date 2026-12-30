@@ -34,7 +34,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     onStartRefused: (spaceId, error) => noRoom.offer({ kind: 'run', spaceId, op: 'resume' }, error, { focus: false })
   })
   const news = createAnnouncer()
-  const wish = createShowWish(surface)
+  const wish = createShowWish(surface, { say: news.say })
   /** The person picked a computer, which ends the wait to show another. */
   const show = (spaceId: string) => {
     wish.drop()
