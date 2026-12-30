@@ -169,6 +169,10 @@ export const SCENARIOS = {
   'not-local': snapshot([], { focused: { id: 'ws-remote', name: 'server', local: false } }),
   'no-workspace': snapshot([], { focused: null }),
   'not-ready': snapshot([appAtWork, docs, bot], { health: { state: 'blocked', checks: blocked } }),
+  /** The same request as `lease-asks`, under a later lease. */
+  'lease-asks-again': withLease({ ...asks, epoch: asks.epoch + 2 }),
+  /** Another computer of the focused workspace, paused as `status-suspended-idle` is. */
+  'bot-suspended': snapshot([space({ id: 'bot', name: 'Research bot', status: { kind: 'suspended', why: 'idle' } })]),
   'not-ready-in-control': snapshot([space({ lease: human }), docs, bot], { health: { state: 'blocked', checks: blocked } }),
   checking: snapshot([appAtWork, docs], {
     health: { state: 'checking', checks: [check('docker', 'Docker', { status: 'checking' })] }

@@ -175,7 +175,38 @@ test('the external viewer is asked for as the menu opens, and opened by the pres
   await menu.answer(done({ url: 'http://127.0.0.1:9/x/one/', expiresAt: Date.now() + 60_000 }))
   menu.items()[0]!.node.click()
   assert.deepEqual(menu.opened, ['http://127.0.0.1:9/x/one/']) // before anything was awaited
+  await settle()
   assert.equal(menu.surface.externalOpened, true)
+})
+
+const address = () => done({ url: 'http://127.0.0.1:9/x/one/', expiresAt: Date.now() + 60_000 })
+
+test('a browser that Orca did not open is said, and nothing counts as opened', async () => {
+  for (const openExternal of [() => Promise.resolve({ opened: false }), () => Promise.reject(new Error('refused'))]) {
+    const menu = setUp()
+    menu.surface.openExternal = openExternal
+    menu.button.click()
+    await menu.answer(address())
+    menu.items()[0]!.node.click()
+    await settle()
+    assert.equal(menu.failure.textContent, "Couldn't open the browser.")
+    assert.equal(menu.surface.externalOpened, false)
+  }
+})
+
+test('an address is forgotten when its Space stops running, or another is shown', async () => {
+  const running = space('app')
+  for (const away of [space('app', { status: { kind: 'busy', op: 'restarting' } }), space('docs')]) {
+    const menu = setUp()
+    menu.button.click()
+    await menu.answer(address())
+    menu.button.click() // closed again
+    menu.made.update(away)
+    menu.made.update(running)
+    menu.button.click()
+    assert.equal(menu.calls.filter(([name]) => name === 'external.prepare').length, 2)
+    assert.equal(menu.items()[0]!.note, 'Preparing…')
+  }
 })
 
 test('a menu open for one Space closes when another is shown', () => {

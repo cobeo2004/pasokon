@@ -35,6 +35,8 @@ export function createExternalViewer({
   const usable = (key: string) => asked?.key === key && asked.kind === 'ready' && now() < asked.expiresAt
 
   return {
+    forget,
+
     /** Asks, unless an address for `key` is here or on its way. */
     prepare(spaceId: string, key: string): void {
       if (usable(key) || (asked?.key === key && asked.kind === 'preparing')) return

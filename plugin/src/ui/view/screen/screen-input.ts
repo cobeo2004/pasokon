@@ -24,8 +24,11 @@ export function createScreenInput(
 ) {
   const canvas = surface.canvas
   const down = new Set<(typeof BUTTONS)[number][0]>()
-  /** The press now on the canvas began where and when it could take control, so its click may. */
-  let pressTakes = false
+  /**
+   * The Space the press now on the canvas could take control of, so that its click may, while that
+   * Space is still the one shown.
+   */
+  let pressTakes: string | null = null
 
   const rect = () => drawnRect(canvas.getBoundingClientRect(), canvas)
   const over = (event: MouseEvent) => inside(event.clientX, event.clientY, rect())
@@ -59,10 +62,11 @@ export function createScreenInput(
 
   on('click', (event) => {
     // A screen reader clicks with no press, and so no place to judge: `detail` is then 0.
-    if (event.detail === 0 ? taking() : pressTakes && takes(event)) void surface.takeControl()
+    const same = pressTakes !== null && pressTakes === surface.space?.id
+    if (event.detail === 0 ? taking() : same && takes(event)) void surface.takeControl()
   })
   on('pointerdown', (event) => {
-    pressTakes = takes(event)
+    pressTakes = takes(event) ? (surface.space?.id ?? null) : null
     if (!surface.controlling || (down.size === 0 && !over(event))) return
     event.preventDefault() // no text selection or autoscroll; this also stops the focus, so:
     canvas.focus({ preventScroll: true })

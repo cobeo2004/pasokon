@@ -1,6 +1,7 @@
 // The row above everything: another Space's agent is waiting for the person.
 
 import { el, setText } from '../../view/elements/el.ts'
+import { onPress } from '../../view/elements/press.ts'
 import { closeUp } from './close-up.ts'
 import { needsYouNews, type NeedsYou } from './needs-you-model.ts'
 
@@ -19,9 +20,7 @@ export function createNeedsYou(onShow: (spaceId: string) => void) {
   // The room for the name is the row's, which changes with the panel's width.
   new ResizeObserver(() => closeUp(name)).observe(element)
 
-  show.addEventListener('click', () => {
-    if (spaceId !== null) onShow(spaceId)
-  })
+  onPress(show, () => spaceId, onShow)
 
   return {
     element,

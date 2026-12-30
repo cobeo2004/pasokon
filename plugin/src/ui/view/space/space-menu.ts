@@ -11,6 +11,8 @@ import { confirmText } from '../words.ts'
 import { createExternalViewer } from './external-viewer.ts'
 import { moreItems, type MoreId } from './more-model.ts'
 
+const NO_BROWSER = "Couldn't open the browser."
+
 export function createSpaceMenu(
   surface: Surface,
   {
@@ -70,8 +72,14 @@ export function createSpaceMenu(
     const url = external.take(keyOf(on))
     // Nothing is awaited before this: Orca refuses a link that does not come from the press.
     const opening = url === null ? null : surface.openExternal(url)
-    if (opening) surface.externalOpened = true
-    void press(on.id, opening && opening.then(() => done(null)))
+    const refused = () => fail('backend_failed', NO_BROWSER)
+    const answer = opening?.then((result) => {
+      if (!result.opened) return refused()
+      // The Space may have been left while Orca was asking.
+      if (space?.id === on.id) surface.externalOpened = true
+      return done(null)
+    }, refused)
+    void press(on.id, answer ?? null)
   }
 
   function run(id: MoreId): void {
@@ -125,6 +133,8 @@ export function createSpaceMenu(
     failure,
     press,
     update(next: Space | null): void {
+      // The address leads to the desktop that was running: one that stops comes back somewhere else.
+      if (next?.id !== space?.id || next?.status.kind !== 'running') external.forget()
       // A menu left open would act on a Space other than the one it was opened for.
       if (next?.id !== space?.id && menuOpen()) {
         const had = menu.element.contains(surface.document.activeElement)

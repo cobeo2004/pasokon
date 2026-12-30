@@ -24,7 +24,8 @@ const STATES = [
   ['14-not-ready', 'not-ready'],
   ['15-not-ready-in-control', 'not-ready-in-control'],
   ['16-lost-contact-menu', 'agent-working', [...loseContact, ...openMenu]],
-  ['17-lost-contact-no-computer', 'empty', loseContact]
+  ['17-lost-contact-no-computer', 'empty', loseContact],
+  ['18-not-ready-lost-contact', 'not-ready-in-control', loseContact]
 ]
 
 /** Under load the first picture can take more than a second to be drawn. */

@@ -147,7 +147,10 @@ export function createSurface({
   function follow(): void {
     const snapshot = store.snapshot
     if (!snapshot) return
-    selection = choose(snapshot, selection, file)
+    // A lease answer counts here too, or a Snapshot made before it could leave the Space just taken.
+    const known = shownSpace()
+    const spaces = snapshot.spaces.map((space) => (known && space.id === known.id ? known : space))
+    selection = choose({ ...snapshot, spaces }, selection, file)
     if (followed !== null && selection.shownId !== followed) {
       followed = null
       client.close()
@@ -240,8 +243,8 @@ export function createSurface({
       // `bind` empties the queue when either moves, so these are what the events were made under.
       if (!viewerId || lease?.owner !== 'human') return fail('stale_lease', errorText('stale_lease'))
       const result = await request('viewer.input', { viewerId, epoch: lease.epoch, events })
-      // A release getting through, which may be one we owed, says nothing of what was lost before it.
-      if (result.ok && inputError !== null && events.some((event) => !('down' in event) || event.down)) {
+      // A move, or a release getting through that we may have owed, says nothing of what was lost before.
+      if (result.ok && inputError !== null && events.some((e) => e.kind !== 'move' && (!('down' in e) || e.down))) {
         inputError = null
         changed()
       }

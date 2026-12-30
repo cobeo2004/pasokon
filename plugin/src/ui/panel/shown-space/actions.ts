@@ -2,6 +2,7 @@
 
 import type { Space } from '../../../protocol.ts'
 import { el } from '../../view/elements/el.ts'
+import { onPress } from '../../view/elements/press.ts'
 import { createSpaceMenu } from '../../view/space/space-menu.ts'
 import type { Surface } from '../../view/surface.ts'
 
@@ -19,9 +20,13 @@ export function createActions(surface: Surface) {
   /** The Space on show, or null while none is. */
   let space: Space | null = null
 
-  openTab.addEventListener('click', () => {
-    if (space && !surface.store.lost) void more.press(space.id, surface.request('tab.open', { spaceId: space.id }))
-  })
+  onPress(
+    openTab,
+    () => space?.id ?? null,
+    (spaceId) => {
+      if (!surface.store.lost) void more.press(spaceId, surface.request('tab.open', { spaceId }))
+    }
+  )
 
   return {
     element,

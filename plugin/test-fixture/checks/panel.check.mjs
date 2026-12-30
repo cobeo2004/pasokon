@@ -47,6 +47,28 @@ check('the row is read out politely when it appears or changes Space, each time 
   assert.equal((await heard()).at(-1), 'Research bot needs you')
 })
 
+for (const [name, asked, said] of [
+  ['the shown computer', 'agent-asks', /^Claude needs you\. Sign in/],
+  ['another computer', 'another-asks', /^docs needs you$/]
+]) {
+  check(`a request already waiting on ${name} is read out: its region is on show before the words`, { scenario: asked, hold: ['state.get'] }, async (page) => {
+    // Every live region there is before the first Snapshot, and whether a screen reader can see it.
+    await page.evaluate(`(() => {
+      window.heard = []
+      for (const region of document.querySelectorAll('[aria-live]')) {
+        if (region.closest('[hidden]')) continue
+        new MutationObserver(() => region.textContent && window.heard.push(region.textContent))
+          .observe(region, { childList: true, characterData: true, subtree: true })
+      }
+    })()`)
+    await page.act({ release: 'state.get' })
+    await page.waitFor(`document.querySelector('.pk-computer') !== null`)
+    await sleep(200)
+    const heard = await page.evaluate('window.heard')
+    assert.ok(heard.some((text) => said.test(text)), JSON.stringify(heard))
+  })
+}
+
 check('with two asking, the row names the one that asked first, then the next', { scenario: 'two-ask' }, async (page) => {
   await page.waitFor(LIVE)
   assert.equal(await textOf(page, '.pk-needs-text'), 'docs needs you')
