@@ -108,6 +108,10 @@ body {
 .pk-tab-question:has(> .pk-confirm:not([hidden])) {
   pointer-events: auto;
 }
+/* One box at a time: the picture's own, with any question in it, waits while More asks. */
+.pk-tab-stage:has(> .pk-tab-question > .pk-confirm:not([hidden])) .pk-overlay-box {
+  visibility: hidden;
+}
 .pk-tab-question .pk-confirm {
   max-width: min(420px, 100%);
   margin: auto;

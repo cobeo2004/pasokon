@@ -17,6 +17,8 @@ async function beside(page) {
   return off
 }
 
+/** Whether the picture's own message box can be seen. */
+const boxSeen = (page) => page.evaluate(`getComputedStyle(document.querySelector('.pk-overlay-box')).visibility === 'visible'`)
 const hint = (page) => page.evaluate(`getComputedStyle(document.querySelector('.pk-hint')).opacity`)
 const under = (page, [x, y]) => page.evaluate(`document.elementFromPoint(${x}, ${y}).className`)
 /** Whether the focus is on the picture or on anything that lies over it. */
@@ -79,12 +81,14 @@ for (const width of WIDTHS) {
     await until('input again', async () => sent(await page.calls()).some((e) => e.kind === 'button'))
   })
 
-  check(`More's question covers the picture's own Stop question (${width})`, { ...tab, scenario: 'status-suspended-idle' }, async (page) => {
+  check(`More's question hides and covers the picture's box, its own Stop question included (${width})`, { ...tab, scenario: 'status-suspended-idle' }, async (page) => {
     const stop = `[...document.querySelectorAll('.pk-overlay button')].find((n) => n.textContent === 'Stop')`
     await page.waitFor(`Boolean(${stop})`)
     await press(page, stop)
     assert.equal(await shown(page, '.pk-overlay .pk-confirm'), true)
+    assert.equal(await boxSeen(page), true)
     await choose(page, 'More', 'Reset…')
+    assert.equal(await boxSeen(page), false, 'one box shows')
     const buttons = await page.evaluate(`[...document.querySelectorAll('.pk-overlay .pk-confirm button')].map((n) => {
       const box = n.getBoundingClientRect()
       const point = [box.x + box.width / 2, box.y + box.height / 2]
@@ -96,6 +100,7 @@ for (const width of WIDTHS) {
     await tabRound(page)
     await page.act({ key: 'Escape' })
     await until('More to be done', async () => !(await questionShown(page)))
+    assert.equal(await boxSeen(page), true, 'the box is back')
     assert.equal(await shown(page, '.pk-overlay .pk-confirm'), true, 'the other question is still there')
     assert.equal(count(await page.calls(), 'space.run'), 0)
     await press(page, `document.querySelector('.pk-overlay .pk-confirm button')`)
