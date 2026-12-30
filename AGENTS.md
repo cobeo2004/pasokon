@@ -12,8 +12,10 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
   - `src/limits/` settings, start gate, file size check and idle rule
   - `src/registry/` space ids, saved state, workspaces, resolution and reconciliation
   - `tests/{shared,lease,limits,registry}/` tests grouped by the same topics
-- `crates/pasokon/` the `pasokon` binary (`src/backend/`, `src/daemon/`, `src/cli/`, `src/mcp/`, `tests/`)
-- `crates/b0-spike/` throwaway proofs of the Cua assumptions on a real desktop
+- `crates/pasokon/` the `pasokon` binary:
+  - `src/backend/{cua,fake}/` the Docker Space backend through Cua, behind one trait, plus its in-memory fake for tests
+  - `src/daemon/`, `src/cli/`, `src/mcp/` future commands
+  - `tests/{backend,live_docker,fixtures}/` backend tests, ignored live Docker tests and fixtures
 - `plugin/` Orca plugin manifest, worker, UI and shared protocol
 
 ## Checks (all must exit 0)
@@ -22,6 +24,12 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
+```
+
+Needs Docker; run when `src/backend` changes:
+
+```sh
+H=$(mktemp -d) && env CUA_HOME="$H" DO_NOT_TRACK=1 CUA_TELEMETRY=0 cargo test -p pasokon --test live_docker --locked -- --ignored --test-threads=1
 ```
 
 ## Rules
