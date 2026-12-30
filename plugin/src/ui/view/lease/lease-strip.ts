@@ -47,6 +47,8 @@ export function createLeaseStrip(surface: Surface) {
   let saidOf: string | null = null
   /** The lease the note is being written under. */
   let writing: { spaceId: string; epoch: number } | null = null
+  /** The Enter that opened the note may still be down: it has not been let go. */
+  let heldOver = false
 
   function closeNote(): void {
     writing = null
@@ -128,6 +130,7 @@ export function createLeaseStrip(surface: Surface) {
     const space = surface.space
     if (!space || blocked()) return
     writing = { spaceId: space.id, epoch: space.lease.epoch }
+    heldOver = true
     box.hidden = false
     render()
     note.focus()
@@ -138,10 +141,17 @@ export function createLeaseStrip(surface: Surface) {
     handBack.focus()
   })
   onPress(send, () => writing && leaseOf(writing), () => void submit())
+  // Held on, the Enter that opened the note would fill it with blank lines, or with Command send it.
   note.addEventListener('keydown', (event) => {
-    if (!event.metaKey || event.key !== 'Enter') return
+    if (event.key !== 'Enter') return
+    if (event.repeat && heldOver) return event.preventDefault()
+    heldOver = false
+    if (!event.metaKey) return
     event.preventDefault()
     void submit()
+  })
+  note.addEventListener('keyup', (event) => {
+    if (event.key === 'Enter') heldOver = false
   })
 
   const unsubscribe = surface.onChange(render)

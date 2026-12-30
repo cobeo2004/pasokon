@@ -13,6 +13,7 @@ afterEach(() => fake.restore())
 
 function setUp(first: Space) {
   let changed = () => {}
+  const handedBack: string[] = []
   const surface = {
     space: first as Space | null,
     busy: null,
@@ -20,11 +21,19 @@ function setUp(first: Space) {
     store: { lost: false },
     externalOpened: false,
     leaseError: null,
-    onChange: (run: () => void) => ((changed = run), () => {})
+    onChange: (run: () => void) => ((changed = run), () => {}),
+    handBack: (note: string) => (handedBack.push(note), new Promise(() => {}))
   }
   const strip = createLeaseStrip(surface as unknown as Surface)
   const [polite, urgent] = strip.announcers as unknown as [FakeElement, FakeElement]
+  const element = strip.element as unknown as FakeElement
+  const [handBack] = element.all((node) => node.className.includes('pk-hand-back'))
+  const [note] = element.all((node) => node.tagName === 'textarea')
   return {
+    handedBack,
+    note: note!,
+    /** Hand Back pressed with a key: its click has `detail` 0. */
+    openNote: () => void handBack!.dispatch('click', { detail: 0 }),
     words: () => [polite.textContent, urgent.textContent],
     show(next: Space | null) {
       surface.space = next
@@ -65,4 +74,46 @@ test('a new announcement leaves only itself to be read, in whichever region it g
   strip.show(space('app', { lease: askingLease(4) }))
   assert.equal(strip.words()[0], '', 'nor what was said of the control')
   assert.match(strip.words()[1]!, /^Claude needs you/)
+})
+
+/** A repeated or fresh Enter in the note, and whether it was kept from typing. */
+const enter = (note: FakeElement, repeat: boolean, metaKey = false) =>
+  note.dispatch('keydown', { key: 'Enter', repeat, metaKey }).defaultPrevented
+
+// Enter clicks Hand Back as it goes down, and what is then held goes to the note that opened.
+test('an Enter still held from Hand Back types nothing into the note, and Command sends nothing', () => {
+  const strip = setUp(space('app', { lease: humanLease(2) }))
+  strip.openNote()
+  assert.equal(enter(strip.note, true), true)
+  assert.equal(enter(strip.note, true, true), true)
+  assert.deepEqual(strip.handedBack, [])
+})
+
+test('once that Enter is let go, a held Enter types its blank lines', () => {
+  for (const letGo of [
+    (note: FakeElement) => void note.dispatch('keyup', { key: 'Enter' }),
+    (note: FakeElement) => void enter(note, false) // the keyup went elsewhere: a fresh press says as much
+  ]) {
+    const strip = setUp(space('app', { lease: humanLease(2) }))
+    strip.openNote()
+    letGo(strip.note)
+    assert.equal(enter(strip.note, false), false)
+    assert.equal(enter(strip.note, true), false)
+  }
+})
+
+test('the note opened again waits for the Enter again', () => {
+  const strip = setUp(space('app', { lease: humanLease(2) }))
+  strip.openNote()
+  enter(strip.note, false)
+  strip.openNote()
+  assert.equal(enter(strip.note, true), true)
+})
+
+test('a fresh Command+Enter still hands back', () => {
+  const strip = setUp(space('app', { lease: humanLease(2) }))
+  strip.openNote()
+  strip.note.value = 'done'
+  assert.equal(enter(strip.note, false, true), true)
+  assert.deepEqual(strip.handedBack, ['done'])
 })
