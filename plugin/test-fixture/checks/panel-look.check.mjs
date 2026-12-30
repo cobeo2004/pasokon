@@ -20,7 +20,7 @@ check('one column: the row that needs you, the shown Space, then the computers',
 })
 
 /** What reaches past either side of the page. */
-const wide = (page) =>
+export const wide = (page) =>
   page.evaluate(`(() => {
     const width = document.documentElement.clientWidth
     const past = [...document.querySelectorAll('.pk-panel *')].filter((node) => {
@@ -107,7 +107,7 @@ for (const width of [280, 340, 480]) {
 }
 
 /** The lowest WCAG contrast among the pieces of text on show, and whose it is. */
-const faintest = (page) =>
+export const faintest = (page) =>
   page.evaluate(`(() => {
     const light = (css) => {
       const [r, g, b] = css.match(/[\\d.]+/g).slice(0, 3).map((v) => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4))
