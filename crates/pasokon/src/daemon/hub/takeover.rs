@@ -58,10 +58,6 @@ impl Hub {
         agent_id: &str,
         wait_ms: u64,
     ) -> Result<TakeoverState, CoreError> {
-        {
-            let inner = self.lock();
-            ensure_open(&inner)?;
-        }
         let wait = Duration::from_millis(wait_ms.min(MAX_STATUS_WAIT_MS));
         let deadline = tokio::time::Instant::now() + wait;
         let mut receiver = self.changes.subscribe();
@@ -121,6 +117,7 @@ impl Hub {
         now: u64,
     ) -> Result<(Evaluation, u64), CoreError> {
         let mut inner = self.lock();
+        ensure_open(&inner)?;
         let (owner, epoch) = match inner.state.spaces.get(&id) {
             Some(record) => (record.lease.owner(), record.lease.epoch()),
             None => return Err(space_not_found_error()),

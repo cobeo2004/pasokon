@@ -32,6 +32,7 @@ impl Hub {
                 .map(|(id, _)| *id)
                 .collect()
         };
+        self.bump();
         for id in creates {
             let hub = Arc::clone(self);
             tokio::spawn(async move {
