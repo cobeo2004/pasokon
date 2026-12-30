@@ -28,19 +28,97 @@ const STATES = [
   ['18-not-ready-lost-contact', 'not-ready-in-control', loseContact]
 ]
 
+const act = (input) => ({ fixture: { name: 'fixture.act', input } })
+const press = (selector) => [{ click: selector }, { wait: 300 }]
+const newComputer = press('.pk-new > button')
+const remote = [...newComputer, { type: 'Build box' }, ...press('#pk-where-remote')]
+const create = press('.pk-form .pk-button--primary')
+const startOverPicture = press('.pk-overlay .pk-actions .pk-button')
+const noMemory = act({ do: 'refuse', code: 'not_enough_memory', message: 'Not enough memory to start another computer.' })
+const openLogs = [...openMenu, ...press('.pk-menu-item:nth-child(2)')]
+const orphanButton = (n) => press(`.pk-orphan .pk-actions button:nth-child(${n})`)
+
+/** The sidebar's own parts, after the states above. */
+const PARTS = [
+  ['19-setup-blocked', 'blocked-setup'],
+  ['20-setup-checking', 'checking'],
+  ['21-setup-downloading', 'downloading'],
+  ['22-setup-long-command', 'long-setup'],
+  ['23-form-docker', 'status-running', [...newComputer, { type: 'Scratch' }]],
+  [
+    '24-form-remote',
+    'status-running',
+    [...remote, ...press('#pk-new-address'), { type: 'https://box.example' }, ...press('#pk-new-token'), { type: 'secret' }]
+  ],
+  ['25-form-errors', 'status-running', [...newComputer, ...press('#pk-where-remote'), ...create]],
+  [
+    '26-form-refused',
+    'status-running',
+    [
+      ...remote,
+      ...press('#pk-new-address'),
+      { type: 'https://box.example' },
+      ...press('#pk-new-token'),
+      { type: 'secret' },
+      act({ do: 'refuse', code: 'invalid_input', message: 'That address did not answer.' }),
+      ...create
+    ]
+  ],
+  ['27-no-room-limit', 'limit-reached', startOverPicture],
+  ['28-no-room-memory', 'limit-reached', [noMemory, ...startOverPicture]],
+  ['29-no-room-stop-question', 'limit-reached', [noMemory, ...startOverPicture, ...press('.pk-room-row button')]],
+  ['30-left-over', 'orphans'],
+  ['31-left-over-stop-question', 'orphans', orphanButton(2)],
+  ['32-left-over-delete-question', 'orphans', orphanButton(3)],
+  ['33-removed-workspace', 'removed-workspace'],
+  ['34-removed-delete-question', 'removed-workspace', press('.pk-removed .pk-actions button:nth-child(2)')],
+  ['35-logs', 'agent-working', openLogs],
+  ['36-logs-empty', 'agent-working', [act({ do: 'logs', lines: [] }), ...openLogs]],
+  [
+    '37-logs-truncated',
+    'agent-working',
+    [
+      act({
+        do: 'logs',
+        lines: Array.from({ length: 40 }, (_, i) => `2026-12-30T10:00:${String(i).padStart(2, '0')}Z desktop: line ${i} of the log`),
+        truncated: true
+      }),
+      ...openLogs
+    ]
+  ],
+  ['38-setup-lost-contact', 'blocked-setup', loseContact],
+  ['39-take-control-start-refused', 'paused-while-full', press('.pk-take')],
+  ['40-long-names', 'long-names'],
+  [
+    '41-no-room-reset-question',
+    'agent-working',
+    [
+      noMemory,
+      ...openMenu,
+      // The sixth item of a running computer's menu is Reset.
+      ...press('.pk-menu-item:nth-child(6)'),
+      ...press('.pk-shown .pk-actions-box .pk-button--danger'),
+      ...press('.pk-room .pk-actions button:nth-child(1)')
+    ]
+  ]
+]
+
 /** Under load the first picture can take more than a second to be drawn. */
 const SETTLE_MS = 1800
 
-export default ['light', 'dark'].flatMap((theme) =>
-  [280, 340, 480].flatMap((width) =>
-    STATES.map(([state, scenario, steps = []]) => ({
-      name: `sidebar-${theme}-${width}-${state}`,
-      page: 'panel',
-      width,
-      theme,
-      scenario,
-      act: steps,
-      wait: SETTLE_MS
-    }))
+const shots = (widths, states) =>
+  ['light', 'dark'].flatMap((theme) =>
+    widths.flatMap((width) =>
+      states.map(([state, scenario, steps = []]) => ({
+        name: `sidebar-${theme}-${width}-${state}`,
+        page: 'panel',
+        width,
+        theme,
+        scenario,
+        act: steps,
+        wait: SETTLE_MS
+      }))
+    )
   )
-)
+
+export default [...shots([280, 340, 480], STATES), ...shots([280, 340], PARTS)]
