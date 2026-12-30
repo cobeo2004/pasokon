@@ -117,8 +117,11 @@ impl StartGate {
                 let reserved_memory = self
                     .reserved
                     .iter()
-                    .filter(|(reserved_id, _)| !active.contains_key(reserved_id))
-                    .fold(0u64, |sum, (_, memory)| sum.saturating_add(*memory));
+                    .map(|(reserved_id, memory)| {
+                        // A reset may come back larger than what still runs.
+                        memory.saturating_sub(active.get(reserved_id).copied().unwrap_or(0))
+                    })
+                    .fold(0u64, u64::saturating_add);
                 let free = docker
                     .total_mb
                     .saturating_sub(docker.used_by_others_mb)

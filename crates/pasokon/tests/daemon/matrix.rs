@@ -93,7 +93,7 @@ async fn every_status_against_every_operation() {
                 }
                 ("failed_running", OpKind::Start) => {
                     result.unwrap();
-                    assert!(matches!(status(&hub, id), SpaceStatus::Failed { .. }));
+                    assert_eq!(status(&hub, id), SpaceStatus::Running);
                 }
                 (_, OpKind::Delete) => {
                     result.unwrap();

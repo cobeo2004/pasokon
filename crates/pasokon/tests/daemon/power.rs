@@ -218,3 +218,36 @@ async fn second_operation_is_space_busy_and_failure_is_cleared_later() {
     hub.start(id).await.unwrap().wait().await.unwrap();
     assert_eq!(status(&hub, id), SpaceStatus::Running);
 }
+
+#[tokio::test]
+async fn start_clears_a_failure_on_a_running_desktop_without_calling_the_backend() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let hub = open(fake.clone(), &dir, limits(3), clock).await;
+    let id = create_desk(&hub, "Desk").await;
+    fake.fail_next(
+        Op::Stop,
+        CoreError::new(ErrorCode::BackendFailed, "stop failed"),
+    );
+    let _ = hub.stop(id).await.unwrap().wait().await;
+    assert_eq!(
+        status(&hub, id),
+        SpaceStatus::Failed {
+            message: "stop failed".to_string(),
+        }
+    );
+    let before = fake
+        .calls()
+        .iter()
+        .filter(|call| matches!(call, (op, _) if *op == Op::Start))
+        .count();
+    hub.start(id).await.unwrap().wait().await.unwrap();
+    assert_eq!(status(&hub, id), SpaceStatus::Running);
+    let after = fake
+        .calls()
+        .iter()
+        .filter(|call| matches!(call, (op, _) if *op == Op::Start))
+        .count();
+    assert_eq!(before, after);
+}

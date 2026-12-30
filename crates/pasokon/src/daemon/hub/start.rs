@@ -25,6 +25,7 @@ impl Hub {
             let power = inner.runtime.get(&id).map(|runtime| runtime.runtime.power);
             if power == Some(Power::Running) {
                 let now = self.now();
+                inner.failures.remove(&id);
                 if let Some(record) = inner.state.spaces.get_mut(&id) {
                     record.last_active_at = now;
                     inner.dirty = true;

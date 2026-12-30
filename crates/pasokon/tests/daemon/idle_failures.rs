@@ -1,11 +1,13 @@
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use pasokon::backend::fake::{FakeBackend, Op};
 use pasokon::daemon::{Operation, SpaceStatus};
-use pasokon_core::{CoreError, ErrorCode, Limits};
+use pasokon_core::{CallKind, CoreError, ErrorCode, Limits};
 
 use crate::support::{
-    ManualClock, TestBackend, create_desk, limits, open, open_with_backend, status, view,
+    ManualClock, TestBackend, agent, create_desk, limits, open, open_with_backend, saved_state,
+    status, view,
 };
 
 fn idle_limits() -> Limits {
@@ -105,4 +107,62 @@ async fn snapshot_running_counts_failed_and_busy_desktops_by_real_power() {
     stop.wait().await.unwrap();
     assert_eq!(status(&hub, id), SpaceStatus::Stopped);
     assert_eq!(hub.snapshot().running, 0);
+}
+
+#[tokio::test]
+async fn failed_person_pause_restores_flag_and_later_idle_pause_is_not_by_person() {
+    for panics in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let clock = Arc::new(ManualClock::new(60_000));
+        let fake = FakeBackend::new(8_192, 0);
+        let backend = Arc::new(TestBackend::new(fake.clone()));
+        let hub = open_with_backend(backend.clone(), &dir, idle_limits(), clock.clone()).await;
+        let id = create_desk(&hub, "Desk").await;
+        if panics {
+            backend.panic_next(Op::Pause);
+        } else {
+            fake.fail_next(
+                Op::Pause,
+                CoreError::new(ErrorCode::BackendFailed, "pause failed"),
+            );
+        }
+        let pause = hub.pause(id, true).await.unwrap();
+        assert!(pause.wait().await.is_err(), "panics={panics}");
+        assert!(
+            !saved_state(&dir)
+                .unwrap()
+                .spaces
+                .get(&id)
+                .unwrap()
+                .paused_by_person,
+            "panics={panics}"
+        );
+
+        clock.set(180_000);
+        hub.tick(180_000).await;
+        for _ in 0..500 {
+            if status(&hub, id) == (SpaceStatus::Paused { by_person: false }) {
+                break;
+            }
+            tokio::task::yield_now().await;
+        }
+        assert_eq!(
+            status(&hub, id),
+            SpaceStatus::Paused { by_person: false },
+            "panics={panics}"
+        );
+        let ran = Arc::new(AtomicBool::new(false));
+        let ran_in_work = Arc::clone(&ran);
+        hub.run_call(id, agent("A"), CallKind::Read, move |_ctx| {
+            let ran_in_work = Arc::clone(&ran_in_work);
+            async move {
+                ran_in_work.store(true, Ordering::SeqCst);
+                Ok(())
+            }
+        })
+        .await
+        .unwrap();
+        assert!(ran.load(Ordering::SeqCst), "panics={panics}");
+        assert_eq!(status(&hub, id), SpaceStatus::Running);
+    }
 }

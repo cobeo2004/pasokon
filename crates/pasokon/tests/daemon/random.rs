@@ -8,12 +8,33 @@ use std::time::Duration;
 use pasokon::backend::SpaceBackend;
 use pasokon::backend::fake::FakeBackend;
 use pasokon::daemon::{Clock, Hub, SpaceStatus};
-use pasokon_core::{AgentRef, CallKind, Guest, Limits, Owner, Power, Private, SpaceId};
+use pasokon_core::{CallKind, Guest, Limits, Owner, Power, Private, SpaceId};
 
 use crate::support::chaos::{Chaos, Log, Rng, TestClock};
-use crate::support::store;
+use crate::support::{agent, store};
 
 const SEEDS: [u32; 3] = [1, 7_920, 15_839];
+
+type Changing = Arc<Mutex<BTreeMap<SpaceId, BTreeMap<String, u32>>>>;
+
+struct Count(Changing, SpaceId, &'static str);
+
+impl Drop for Count {
+    fn drop(&mut self) {
+        bump(&self.0, self.1, self.2, false);
+    }
+}
+
+fn bump(changing: &Changing, id: SpaceId, name: &str, up: bool) {
+    let mut map = changing.lock().unwrap();
+    let agents = map.entry(id).or_default();
+    let count = agents.entry(name.to_string()).or_insert(0);
+    *count = if up {
+        *count + 1
+    } else {
+        (*count).saturating_sub(1)
+    };
+}
 
 async fn session(seed: u32, log: Arc<Log>, worked: Arc<AtomicU32>) {
     let dir = tempfile::tempdir().unwrap();
@@ -38,7 +59,7 @@ async fn session(seed: u32, log: Arc<Log>, worked: Arc<AtomicU32>) {
         .unwrap();
     chaos.on.store(true, SeqCst);
     let end = tokio::time::Instant::now() + Duration::from_secs(90);
-    let changing: Arc<Mutex<BTreeMap<SpaceId, BTreeMap<String, u32>>>> = Arc::default();
+    let changing: Changing = Arc::default();
     let mut tasks = Vec::new();
     {
         let (hub, clock) = (hub.clone(), clock.clone());
@@ -66,33 +87,15 @@ async fn session(seed: u32, log: Arc<Log>, worked: Arc<AtomicU32>) {
                                 let _ = handle.wait().await;
                             }
                         }
-                        (2, Some(view)) => {
-                            let _ = hub.cancel_create(view.id).await;
-                        }
-                        (3, Some(view)) => {
-                            let _ = hub.start(view.id).await;
-                        }
-                        (4, Some(view)) => {
-                            let _ = hub.pause(view.id, true).await;
-                        }
-                        (5, Some(view)) => {
-                            let _ = hub.stop(view.id).await;
-                        }
-                        (6, Some(view)) => {
-                            let _ = hub.restart(view.id).await;
-                        }
-                        (7, Some(view)) => {
-                            let _ = hub.reset(view.id).await;
-                        }
-                        (8, Some(view)) => {
-                            let _ = hub.delete(view.id).await;
-                        }
-                        (9, Some(view)) => {
-                            let _ = hub.take(view.id).await;
-                        }
-                        (_, Some(view)) => {
-                            let _ = hub.hand_back(view.id, view.lease.epoch, None);
-                        }
+                        (2, Some(view)) => drop(hub.cancel_create(view.id).await),
+                        (3, Some(view)) => drop(hub.start(view.id).await),
+                        (4, Some(view)) => drop(hub.pause(view.id, true).await),
+                        (5, Some(view)) => drop(hub.stop(view.id).await),
+                        (6, Some(view)) => drop(hub.restart(view.id).await),
+                        (7, Some(view)) => drop(hub.reset(view.id).await),
+                        (8, Some(view)) => drop(hub.delete(view.id).await),
+                        (9, Some(view)) => drop(hub.take(view.id).await),
+                        (_, Some(view)) => drop(hub.hand_back(view.id, view.lease.epoch, None)),
                         _ => {}
                     }
                 };
@@ -123,58 +126,28 @@ async fn session(seed: u32, log: Arc<Log>, worked: Arc<AtomicU32>) {
                 }
                 let view = snapshot.spaces[rng.next(snapshot.spaces.len() as u32) as usize].clone();
                 let id = view.id;
-                let who = AgentRef {
-                    id: name.into(),
-                    label: name.into(),
-                };
+                let who = agent(name);
                 if rng.next(8) == 0 {
                     let _ = hub.request_human(id, who, Private::new("r"), 3_000);
                     let _ = hub.takeover_status(id, name, 2_000).await;
                     continue;
                 }
                 let steps = rng.next(20);
-                let (hub_work, log_work, changing_work, worked_work) =
-                    (hub.clone(), log.clone(), changing.clone(), worked.clone());
+                let (h, l, c, w) = (hub.clone(), log.clone(), changing.clone(), worked.clone());
                 let work = hub.run_call(id, who, CallKind::Change, move |ctx| async move {
-                    struct Guard(
-                        Arc<Mutex<BTreeMap<SpaceId, BTreeMap<String, u32>>>>,
-                        SpaceId,
-                        &'static str,
-                    );
-                    impl Drop for Guard {
-                        fn drop(&mut self) {
-                            let mut map = self.0.lock().unwrap();
-                            if let Some(count) = map
-                                .get_mut(&self.1)
-                                .and_then(|agents| agents.get_mut(self.2))
-                            {
-                                *count -= 1;
-                            }
-                        }
-                    }
-                    *changing_work
-                        .lock()
-                        .unwrap()
-                        .entry(id)
-                        .or_default()
-                        .entry(name.to_string())
-                        .or_insert(0) += 1;
-                    let _guard = Guard(changing_work.clone(), id, name);
-                    worked_work.fetch_add(1, SeqCst);
+                    bump(&c, id, name, true);
+                    let _guard = Count(c.clone(), id, name);
+                    w.fetch_add(1, SeqCst);
                     for _ in 0..=steps {
-                        if let Some(now) =
-                            hub_work.snapshot().spaces.iter().find(|view| view.id == id)
-                            && (now.lease.owner != Owner::Agent || now.lease.epoch != ctx.epoch)
-                        {
-                            log_work.bad("agent work ran while it did not have control");
+                        let now = h.snapshot().spaces.into_iter().find(|v| v.id == id);
+                        let lost = now.is_some_and(|v| {
+                            v.lease.owner != Owner::Agent || v.lease.epoch != ctx.epoch
+                        });
+                        if lost {
+                            l.bad("agent work ran while it did not have control");
                         }
-                        if changing_work.lock().unwrap()[&id]
-                            .values()
-                            .filter(|count| **count > 0)
-                            .count()
-                            > 1
-                        {
-                            log_work.bad("two agents changed one Space at once");
+                        if c.lock().unwrap()[&id].values().filter(|n| **n > 0).count() > 1 {
+                            l.bad("two agents changed one Space at once");
                         }
                         tokio::time::sleep(Duration::from_millis(100)).await;
                     }
@@ -207,17 +180,15 @@ async fn session(seed: u32, log: Arc<Log>, worked: Arc<AtomicU32>) {
             .find(|runtime| runtime.runtime.name == view.id.container_name())
             .map(|runtime| runtime.runtime.power);
         match &view.status {
-            SpaceStatus::Busy { op, .. } => {
-                log.bad(&format!("busy for ever: {op:?}"));
-            }
+            SpaceStatus::Busy { op, .. } => log.bad(&format!("busy for ever: {op:?}")),
             SpaceStatus::Failed { message } if message.contains("missing") && power.is_some() => {
                 log.bad("shown missing but it exists");
             }
             SpaceStatus::Running if power != Some(Power::Running) => {
-                log.bad("shown running but it is not");
+                log.bad("shown running but it is not")
             }
             SpaceStatus::Stopped if power != Some(Power::Stopped) => {
-                log.bad("shown stopped but it is not");
+                log.bad("shown stopped but it is not")
             }
             _ => {}
         }
@@ -226,7 +197,7 @@ async fn session(seed: u32, log: Arc<Log>, worked: Arc<AtomicU32>) {
         if !snapshot
             .spaces
             .iter()
-            .any(|view| view.id.container_name() == runtime.runtime.name)
+            .any(|v| v.id.container_name() == runtime.runtime.name)
         {
             log.bad("a desktop is left without a record");
         }
@@ -246,9 +217,7 @@ async fn session(seed: u32, log: Arc<Log>, worked: Arc<AtomicU32>) {
     }
     for _ in 0..2 {
         match hub.create("Z", Guest::Linux, None).await {
-            Ok((_, handle)) => {
-                let _ = handle.wait().await;
-            }
+            Ok((_, handle)) => drop(handle.wait().await),
             Err(error) => log.bad(&format!("a gate place is lost: {}", error.message)),
         }
     }
@@ -271,8 +240,9 @@ fn random_sessions_keep_the_hub_consistent() {
             .start_paused(true)
             .build()
             .unwrap();
-        runtime.block_on(session(seed, log.clone(), worked));
+        runtime.block_on(session(seed, log.clone(), worked.clone()));
         let problems = log.take();
         assert!(problems.is_empty(), "seed {seed}: {problems:?}");
+        assert!(worked.load(SeqCst) > 0, "seed {seed}: agent work never ran");
     }
 }
