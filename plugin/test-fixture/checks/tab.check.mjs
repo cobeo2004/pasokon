@@ -1,11 +1,12 @@
-// The full tab's layout at 1280 and 700 px: the toolbar, a picture that never moves, and no scrolling.
-// What its menus do is in tab-menus.check.mjs.
+// The full tab's layout at each width: the toolbar, a picture that never moves, and nothing past the
+// frame. What its menus do is in tab-menus.check.mjs.
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { at, check, control, count, focused, HELD, LIVE, picture, reads, sent, shown, until } from './harness.mjs'
-import { button, choose, CHORDS, COPY, EXTERNAL, groupsAt, labels, noScroll, open, openList, press, questionShown, SEND, WIDTHS } from './tab-page.mjs'
+import { at, check, control, count, HELD, LIVE, picture, reads, sent, shown, until } from './harness.mjs'
+import { button, choose, CHORDS, COPY, EXTERNAL, GROUPS, labels, listInFrame, nothingSticksOut, noScroll, open, openList, press, questionShown, SEND, WIDTHS } from './tab-page.mjs'
 
+const BUTTONS = `[...document.querySelectorAll('.pk-tab-bar .pk-menu > button')].filter((n) => n.getClientRects().length)`
 const canvasBox = (page) =>
   page.evaluate(`(() => { const b = document.querySelector('.pk-canvas').getBoundingClientRect(); return [b.x, b.y, b.width, b.height] })()`)
 
@@ -18,27 +19,41 @@ const answerWith = (page, name, value) =>
     bridge.request = (n, input, options) => (n in bridge.faked ? Promise.resolve(bridge.faked[n]) : real(n, input, options))
   })()`)
 
+/** Where the name row and the buttons are, and whether anything but the name had to give way. */
+const toolbar = (page) =>
+  page.evaluate(`(() => {
+    const box = (s) => document.querySelector(s).getBoundingClientRect()
+    const whole = (n) => n.scrollWidth <= n.clientWidth && n.getBoundingClientRect().height < 32
+    const name = document.querySelector('.pk-tab-name')
+    return {
+      height: box('.pk-tab-bar').height,
+      rows: box('.pk-tab-menus').top >= box('.pk-tab-title').bottom ? 2 : 1,
+      buttons: ${BUTTONS}.map((n) => n.textContent),
+      whole: [...${BUTTONS}, document.querySelector('.pk-tab-status')].every(whole),
+      nameCut: name.scrollWidth > name.clientWidth,
+      ellipsis: getComputedStyle(name).textOverflow
+    }
+  })()`)
+
+const keys = CHORDS['agent-working'].map(([label]) => label)
+const HOLDS = { Clipboard: [SEND, COPY], 'Send keys': keys, More: [EXTERNAL, 'Restart', 'Suspend', 'Stop…', 'Reset…'] }
+
 for (const width of WIDTHS) {
   const tab = { page: 'tab', width }
-  const groups = groupsAt(width)
+  const narrow = width < 480
 
-  check(`the toolbar holds what its width has room for (${width})`, tab, async (page) => {
+  check(`all three buttons are there, each with its own items inside the frame (${width})`, tab, async (page) => {
     await control(page)
     await reads(page, '.pk-tab-name', 'app')
     await reads(page, '.pk-tab-status', 'Running')
-    assert.equal(await page.evaluate(`document.querySelector('.pk-tab-bar').getBoundingClientRect().height`), 40)
-    assert.deepEqual(
-      await page.evaluate(`[...document.querySelectorAll('.pk-tab-bar .pk-menu > button')].filter((n) => n.getClientRects().length).map((n) => n.textContent)`),
-      groups
-    )
-    const keys = CHORDS['agent-working'].map(([label]) => label)
-    const own = [EXTERNAL, 'Restart', 'Suspend', 'Stop…', 'Reset…']
-    const holds = width < 720 ? { More: [SEND, COPY, ...keys, ...own] } : { Clipboard: [SEND, COPY], 'Send keys': keys, More: own }
-    for (const [group, expected] of Object.entries(holds)) {
-      await open(page, width, group)
-      assert.deepEqual(await labels(page), expected, group)
-      const bottom = await page.evaluate(`document.querySelector('.pk-menu-list:not([hidden])').getBoundingClientRect().bottom`)
-      assert.ok(bottom <= 800, `${group} ends at ${bottom}`)
+    const bar = await toolbar(page)
+    assert.deepEqual([bar.buttons, bar.rows, bar.whole, bar.nameCut], [GROUPS, narrow ? 2 : 1, true, false])
+    if (!narrow) assert.equal(bar.height, 40)
+    await nothingSticksOut(page, 'at rest')
+    for (const group of GROUPS) {
+      await open(page, group)
+      assert.deepEqual(await labels(page), HOLDS[group], group)
+      await listInFrame(page, group)
       await noScroll(page)
       await page.act({ key: 'Escape' })
     }
@@ -48,8 +63,8 @@ for (const width of WIDTHS) {
     await control(page)
     const before = await canvasBox(page)
     const same = async (when) => assert.deepEqual(await canvasBox(page), before, when)
-    for (const group of groups) {
-      await open(page, width, group)
+    for (const group of GROUPS) {
+      await open(page, group)
       assert.equal(await openList(page), true)
       await same(`${group} open`)
       await page.act({ key: 'Escape' })
@@ -66,20 +81,21 @@ for (const width of WIDTHS) {
     ]
     for (const [label, name, value, words] of results) {
       await answerWith(page, name, value)
-      await choose(page, width, 'Clipboard', label)
+      await choose(page, 'Clipboard', label)
       await reads(page, '.pk-tab-message', words)
       assert.equal(await shown(page, '.pk-tab-message'), true)
       await same(words)
+      await nothingSticksOut(page, words)
     }
     await answerWith(page, 'space.run', refused('space_limit_reached', '3 computers are already running.'))
-    await choose(page, width, 'More', 'Restart')
+    await choose(page, 'More', 'Restart')
     await reads(page, '.pk-failure', '3 computers are already running.')
     await same('a refusal from More')
     for (const label of ['Stop…', 'Reset…']) {
-      await choose(page, width, 'More', label)
+      await choose(page, 'More', label)
       assert.equal(await questionShown(page), true)
       await same(`asked about ${label}`)
-      await noScroll(page)
+      await nothingSticksOut(page, `asked about ${label}`)
       await page.act({ key: 'Escape' })
     }
   })
@@ -97,34 +113,46 @@ for (const width of WIDTHS) {
     calls = await page.calls()
     const buttons = sent(calls).filter((e) => e.kind === 'button')
     assert.deepEqual(buttons.map((e) => [e.button, e.down]), [['left', true], ['left', false]])
-    for (const e of buttons) assert.ok(Math.abs(e.x - 0.5) < 0.005 && Math.abs(e.y - 0.75) < 0.005, `sent ${e.x}, ${e.y}`)
+    // Within a pixel and a half of the picture, however small it is drawn.
+    const { width: across, height: down } = await picture(page)
+    for (const e of buttons) assert.ok(Math.abs(e.x - 0.5) * across < 1.5 && Math.abs(e.y - 0.75) * down < 1.5, `sent ${e.x}, ${e.y}`)
     assert.equal(count(calls, 'lease.take'), 1)
   })
 }
 
-check('a menu that moves into More as the frame narrows closes, and More takes the focus', { page: 'tab' }, async (page) => {
+// 479 and 480 are either side of where the toolbar takes its second row, and gives the name all of one.
+for (const [width, rows, cut] of [[320, 2, true], [479, 2, false], [480, 1, true]]) {
+  check(`a long name is cut before anything else gives way (${width})`, { page: 'tab', width, scenario: 'long-name' }, async (page) => {
+    await page.waitFor(LIVE)
+    const bar = await toolbar(page)
+    assert.deepEqual([bar.buttons, bar.rows, bar.whole, bar.nameCut, bar.ellipsis], [GROUPS, rows, true, cut, 'ellipsis'])
+    await nothingSticksOut(page, 'at rest')
+  })
+}
+
+check('an open menu stays inside a narrow frame that is short too', { page: 'tab', width: 320, height: 300 }, async (page) => {
   await control(page)
-  await press(page, button('Send keys'))
-  await page.act({ resize: [700, 800] })
-  await page.waitFor(`innerWidth === 700`)
-  await sleep(200)
-  assert.equal(await openList(page), false)
-  assert.equal(await focused(page), 'More')
+  for (const group of GROUPS) {
+    await open(page, group)
+    await listInFrame(page, group)
+    await page.act({ key: 'Escape' })
+  }
+})
+
+check('nothing sticks out of a 320 px frame while the agent asks, or while a note is written', { page: 'tab', width: 320, scenario: 'agent-asks' }, async (page) => {
+  await page.waitFor(LIVE)
+  await nothingSticksOut(page, 'the agent asks')
+  await control(page)
+  await press(page, `document.querySelector('.pk-hand-back')`)
+  await page.waitFor(`document.querySelector('.pk-note textarea')?.getClientRects().length > 0`)
+  await nothingSticksOut(page, 'a note is open')
 })
 
 check('what the computer cannot do is not offered', { page: 'tab', scenario: 'no-extras' }, async (page) => {
   await page.waitFor(LIVE)
-  assert.equal(await page.evaluate(`Boolean(${button('Clipboard')})`), false)
+  assert.deepEqual((await toolbar(page)).buttons, ['Send keys', 'More'])
   await press(page, button('More'))
   assert.deepEqual(await labels(page), ['Restart', 'Stop…'])
-})
-
-check('a long name is cut, and the buttons stay', { page: 'tab', width: 420, scenario: 'long-name' }, async (page) => {
-  await page.waitFor(LIVE)
-  const name = `document.querySelector('.pk-tab-name')`
-  assert.ok(await page.evaluate(`${name}.scrollWidth > ${name}.clientWidth`), 'the name is cut')
-  assert.ok(await page.evaluate(`${button('More')}.getBoundingClientRect().right <= innerWidth`))
-  await noScroll(page)
 })
 
 for (const [file, words] of [

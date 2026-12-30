@@ -3,7 +3,6 @@
 
 import type { OrcaFrameApi } from 'orca/frame'
 import { el, setText } from '../view/elements/el.ts'
-import type { MenuItem } from '../view/elements/menu.ts'
 import { createLeaseStrip } from '../view/lease/lease-strip.ts'
 import { createScreen } from '../view/screen/screen.ts'
 import { createSpaceMenu } from '../view/space/space-menu.ts'
@@ -11,7 +10,6 @@ import { createSurface } from '../view/surface.ts'
 import { createClipboard } from './menus/clipboard.ts'
 import { createSendKeys } from './menus/send-keys.ts'
 import { nothingText, spaceIn } from './space-file.ts'
-import { arrange, NARROW } from './toolbar/layout.ts'
 import { createMessage } from './toolbar/message.ts'
 import { createToolbar } from './toolbar/toolbar.ts'
 
@@ -26,10 +24,7 @@ export function startTab({ orca, document }: { orca: OrcaFrameApi; document: Doc
   })
   const strip = createLeaseStrip(surface)
   const screen = createScreen(surface)
-  const narrow = view.matchMedia(NARROW)
-  /** What More shows above its own items while the frame is narrow. */
-  let lead: MenuItem[] = []
-  const more = createSpaceMenu(surface, { remove: false, lead: () => lead })
+  const more = createSpaceMenu(surface, { remove: false })
   const message = createMessage((run, ms) => {
     const timer = view.setTimeout(run, ms)
     return () => view.clearTimeout(timer)
@@ -60,9 +55,7 @@ export function startTab({ orca, document }: { orca: OrcaFrameApi; document: Doc
 
   function render(): void {
     const space = surface.space
-    const arranged = arrange(narrow.matches, { clipboard: clipboard.items(space), sendKeys: sendKeys.items(space) })
-    lead = arranged.lead
-    toolbar.update(space, arranged)
+    toolbar.update(space, { clipboard: clipboard.items(space), sendKeys: sendKeys.items(space) })
     more.update(space)
     message.about(space?.id ?? null)
     // Hiding does not always blur, and the canvas lets go of held keys when it loses focus.
@@ -73,7 +66,6 @@ export function startTab({ orca, document }: { orca: OrcaFrameApi; document: Doc
     setText(nothing, space ? '' : nothingText({ file: surface.file, known: snapshot !== null, lost }))
   }
 
-  narrow.addEventListener('change', render)
   document.body.append(toolbar.element, strip.element, stage, nothing)
   surface.onChange(render)
   render()

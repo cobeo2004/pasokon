@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict'
 import { shown } from './harness.mjs'
 
-export const WIDTHS = [1280, 700]
+export const WIDTHS = [1280, 700, 400, 320]
+export const GROUPS = ['Clipboard', 'Send keys', 'More']
 export const SEND = 'Send my clipboard to this computer'
 export const COPY = "Copy this computer's clipboard to my Mac"
 export const EXTERNAL = 'Open External Viewer'
@@ -11,9 +12,6 @@ export const LOST = 'Lost contact with pasokon. Trying again…'
 const CTRL = ['ControlLeft', 'Control', 'control']
 const ALT = ['AltLeft', 'Alt', 'alt']
 const COMMAND = ['MetaLeft', 'Meta', 'meta']
-
-/** The menu buttons on show at this width. */
-export const groupsAt = (width) => (width < 720 ? ['More'] : ['Clipboard', 'Send keys', 'More'])
 
 export const line = (e) => `${e.code}${e.down ? '+' : '-'} ${e.key} [${e.mods}]`
 /** The modifier down, the key down and up, the modifier up: what a chord is to arrive as. */
@@ -56,11 +54,31 @@ export async function press(page, expression) {
   await page.act({ click: middle })
 }
 
-/** Opens the menu that has this group's items: its own when wide, More when narrow. */
-export const open = (page, width, group) => press(page, button(width < 720 ? 'More' : group))
-export async function choose(page, width, group, label) {
-  await open(page, width, group)
+/** Opens the menu of this name. */
+export const open = (page, group) => press(page, button(group))
+export async function choose(page, group, label) {
+  await open(page, group)
   await press(page, row(label))
+}
+
+/** The open menu lies wholly inside the frame. */
+export async function listInFrame(page, what) {
+  const [left, top, right, bottom, width, height] = await page.evaluate(`(() => {
+    const box = document.querySelector('.pk-tab-bar .pk-menu-list:not([hidden])').getBoundingClientRect()
+    return [box.left, box.top, box.right, box.bottom, innerWidth, innerHeight]
+  })()`)
+  assert.ok(left >= 0 && top >= 0 && right <= width && bottom <= height, `${what}: ${[left, top, right, bottom]} in ${[width, height]}`)
+}
+
+/** Nothing on show reaches past a side of the frame. */
+export async function nothingSticksOut(page, when) {
+  const out = await page.evaluate(`[...document.querySelectorAll('body *')].filter((n) => {
+    if (!n.getClientRects().length) return false
+    const box = n.getBoundingClientRect()
+    return box.left < -0.5 || box.right > innerWidth + 0.5
+  }).map((n) => n.className || n.tagName)`)
+  assert.deepEqual(out, [], when)
+  await noScroll(page)
 }
 
 export const noScroll = async (page) =>

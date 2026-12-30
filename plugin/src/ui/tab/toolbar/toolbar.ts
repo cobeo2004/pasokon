@@ -1,9 +1,8 @@
-// The tab's top line: the Space's name and status on the left, the menus on the right.
+// The tab's top: the Space's name and status, and the three menus.
 
 import type { Space } from '../../../protocol.ts'
 import { el, setText } from '../../view/elements/el.ts'
 import type { createMenu, MenuItem } from '../../view/elements/menu.ts'
-import type { Arranged } from './layout.ts'
 import { titleModel } from './toolbar-model.ts'
 
 type Menu = ReturnType<typeof createMenu>
@@ -15,26 +14,26 @@ export function createToolbar({ clipboard, sendKeys, more }: { clipboard: Menu; 
   const element = el(
     'header',
     { class: 'pk-tab-bar', hidden: true },
-    name,
-    status,
+    el('div', { class: 'pk-tab-title' }, name, status),
     el('div', { class: 'pk-tab-menus' }, clipboard.element, sendKeys.element, more)
   )
   let shownId: string | null = null
 
-  function place(menu: Menu, items: MenuItem[] | null, sameSpace: boolean): void {
-    // A menu for another computer, or one whose items have moved into More, does not stay open.
-    if (menu.button.getAttribute('aria-expanded') === 'true' && (!items || !sameSpace)) {
+  /** A menu with no items has no button. */
+  function place(menu: Menu, items: MenuItem[], sameSpace: boolean): void {
+    // Nor does a menu opened for another computer stay open.
+    if (menu.button.getAttribute('aria-expanded') === 'true' && (!items.length || !sameSpace)) {
       const had = menu.element.contains(element.ownerDocument.activeElement)
       menu.close()
-      if (had) (items ? menu.button : (more.children[0] as HTMLElement)).focus()
+      if (had) (items.length ? menu.button : (more.children[0] as HTMLElement)).focus()
     }
-    menu.element.hidden = !items
-    menu.update(items ?? [])
+    menu.element.hidden = !items.length
+    menu.update(items)
   }
 
   return {
     element,
-    update(space: Space | null, arranged: Arranged): void {
+    update(space: Space | null, items: { clipboard: MenuItem[]; sendKeys: MenuItem[] }): void {
       const sameSpace = (space?.id ?? null) === shownId
       shownId = space?.id ?? null
       element.hidden = !space
@@ -43,8 +42,8 @@ export function createToolbar({ clipboard, sendKeys, more }: { clipboard: Menu; 
       name.title = title?.name ?? ''
       setText(status, title?.status ?? '')
       status.dataset.tone = title?.tone ?? ''
-      place(clipboard, space ? arranged.clipboard : null, sameSpace)
-      place(sendKeys, space ? arranged.sendKeys : null, sameSpace)
+      place(clipboard, items.clipboard, sameSpace)
+      place(sendKeys, items.sendKeys, sameSpace)
     }
   }
 }

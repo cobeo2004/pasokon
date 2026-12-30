@@ -23,6 +23,12 @@ body {
   height: 40px;
   padding: 0 8px;
 }
+.pk-tab-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
 .pk-tab-name,
 .pk-tab-status {
   margin: 0;
@@ -55,6 +61,30 @@ body {
 .pk-tab-bar .pk-menu-list {
   max-height: calc(100vh - 44px);
   overflow-y: auto;
+}
+/* Narrow: the name and status, then a row of the three buttons. */
+@media (width < 480px) {
+  .pk-tab-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    height: auto;
+    padding: 6px 8px;
+  }
+  .pk-tab-menus {
+    margin-left: 0;
+  }
+  .pk-tab-menus > .pk-menu:last-child {
+    margin-left: auto;
+  }
+  /* A list opens from its button towards the middle, so that it stays inside the frame. */
+  .pk-tab-menus > .pk-menu:not(:last-child) .pk-menu-list {
+    right: auto;
+    left: 0;
+  }
+  .pk-tab-bar .pk-menu-list {
+    max-height: calc(100vh - 80px);
+  }
 }
 
 /* The picture, and what lies over it */
