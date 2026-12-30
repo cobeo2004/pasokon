@@ -173,6 +173,8 @@ export const SCENARIOS = {
   'lease-asks-again': withLease({ ...asks, epoch: asks.epoch + 2 }),
   /** Another computer of the focused workspace, paused as `status-suspended-idle` is. */
   'bot-suspended': snapshot([space({ id: 'bot', name: 'Research bot', status: { kind: 'suspended', why: 'idle' } })]),
+  /** A paused computer while pasokon cannot run computers. */
+  'not-ready-suspended': snapshot([space({ status: { kind: 'suspended', why: 'idle' } })], { health: { state: 'blocked', checks: blocked } }),
   'not-ready-in-control': snapshot([space({ lease: human }), docs, bot], { health: { state: 'blocked', checks: blocked } }),
   checking: snapshot([appAtWork, docs], {
     health: { state: 'checking', checks: [check('docker', 'Docker', { status: 'checking' })] }
