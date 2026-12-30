@@ -81,3 +81,15 @@ test('with none chosen, lost contact says so in place of why there is none', () 
   const stale = snapshot(1, { focused: app })
   assert.equal(text(shownModel({ snapshot: stale, lost: true, space: null })), LOST)
 })
+
+test('not ready and without contact says that contact is lost, and keeps the held Space', () => {
+  const found = space('app', { name: 'App', lease: humanLease() })
+  const checks = [check('failed', 'Docker', 'Docker is not running.')]
+  const blocked = snapshot(1, { spaces: [found], health: { state: 'blocked', checks } })
+  assert.deepEqual(shownModel({ snapshot: blocked, lost: true, space: found }), {
+    kind: 'text',
+    text: LOST,
+    check: null,
+    holding: 'App'
+  })
+})

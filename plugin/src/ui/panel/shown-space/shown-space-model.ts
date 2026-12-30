@@ -43,11 +43,14 @@ export function shownModel({
   if (!snapshot) return say(lost ? LOST : LOADING)
   const { health } = snapshot
   if (health.state !== 'ok') {
+    const holding = space && space.lease.owner !== 'agent' ? space.name : null
+    // What was wrong is from a Snapshot that may no longer be true.
+    if (lost) return say(LOST, null, holding)
     const failed = health.checks.find((check) => check.status === 'failed')
     return say(
       health.state === 'checking' ? CHECKING : NOT_READY,
       failed ? { title: failed.title, detail: failed.detail } : null,
-      space && space.lease.owner !== 'agent' ? space.name : null
+      holding
     )
   }
   // Why there is none comes from a Snapshot that may no longer be true.
