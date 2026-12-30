@@ -4,10 +4,12 @@
 // already found; this one looks for timings.
 
 import { assert, test } from 'orca/testing'
+import type { InputEvent } from '../../protocol.ts'
 import { selectSpace } from '../core/state/store.ts'
 import { fakeClock, settle } from '../testing/fake-clock.ts'
 import { fakeHost } from '../testing/fake-host.ts'
 import { short } from '../testing/fake-space.ts'
+import { random } from '../testing/random.ts'
 import { agentLease, askingLease } from '../testing/snapshots.ts'
 import { createScreenInput } from './screen/screen-input.ts'
 import { canTake } from './screen/screen-model.ts'
@@ -20,25 +22,20 @@ const KEYS = ['KeyA', 'KeyB', 'ShiftLeft', 'Enter']
 const ON_PICTURE = 400
 const BESIDE = 50
 
-/** A small seeded generator (mulberry32): a failure can be run again from its seed. */
-function random(seed: number) {
-  let state = seed
-  return (below: number): number => {
-    state = (state + 0x6d2b79f5) | 0
-    let t = Math.imul(state ^ (state >>> 15), 1 | state)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) % below
-  }
-}
+const lets = (event: InputEvent) => (event.kind === 'key' || event.kind === 'button') && !event.down
 
-/** What went wrong in one session, and how much it did. */
-async function session(seed: number) {
+/**
+ * What went wrong in one session, and how much it did. With `health`, pasokon stops being ready and
+ * is ready again at random too, more often while a hand back is draining.
+ */
+async function session(seed: number, { health = false } = {}) {
   const chance = random(seed)
   const clock = fakeClock(1000)
   const host = fakeHost(clock, chance)
   const { canvas, fire, wait } = host
   const wrong: string[] = []
-  const counts = { inputs: 0, takes: 0, handBacks: 0 }
+  const counts = { inputs: 0, takes: 0, handBacks: 0, freed: 0, said: 0, drains: 0 }
+  let ready = true
   /** True while an event that may take control is being handled. */
   let pressing = false
 
@@ -58,8 +55,11 @@ async function session(seed: number) {
           ? 'to a Space that is not running'
           : surface.store.lost
             ? 'while contact was lost'
-            : null
+            : !ready && !asked.events.every(lets)
+              ? 'that is not a release while pasokon was not ready'
+              : null
     if (why) wrong.push(`input sent ${why}: ${asked.events.map(short).join(' ')}`)
+    if (!ready) counts.freed++
   })
 
   const surface = createSurface({
@@ -104,6 +104,15 @@ async function session(seed: number) {
     fire('pointerup', at(y, 0))
     fire('click', { ...at(y, 0), detail: 1 })
     pressing = false
+  }
+
+  /** pasokon stops being ready, or is ready again. */
+  function turn(): void {
+    ready = !ready
+    const quiet = surface.inputError === null
+    if (!ready && surface.busy === 'handing' && !host.handing) counts.drains++
+    host.setHealth(ready ? 'ok' : chance(2) ? 'blocked' : 'checking')
+    if (quiet && surface.inputError !== null) counts.said++
   }
 
   const moves: (() => void)[] = [
@@ -158,7 +167,8 @@ async function session(seed: number) {
     },
     () => {
       if (chance(2) === 0) host.busy(chance(2000))
-    }
+    },
+    ...(health ? [turn, turn, turn] : [])
   ]
 
   await wait(10)
@@ -171,6 +181,7 @@ async function session(seed: number) {
       canvas.focus()
       canvas.blur()
     }
+    if (health && surface.busy === 'handing' && chance(3) === 0) turn()
     await settle()
     await wait(chance(400))
   }
@@ -178,6 +189,15 @@ async function session(seed: number) {
   // Everything gets well, and the person lets go of all they hold. One more key press and release is
   // what a release given up on waits for; after that nothing may be down.
   host.heal()
+  if (health) {
+    // Not ready is enough to let everything go, whatever the person still holds and with no press.
+    if (!ready) turn()
+    await wait(1000)
+    turn()
+    for (let i = 0; i < 10; i++) await wait(1000)
+    if (host.onSpace.size) wrong.push(`left down while pasokon was not ready: ${[...host.onSpace].join(' ')}`)
+    turn()
+  }
   for (let i = 0; i < 15; i++) await wait(1000)
   for (const code of [...keys]) keyUp(code)
   if (button) pointerUp(ON_PICTURE)
@@ -206,4 +226,23 @@ test('seeded sessions: nothing stays down, nothing is sent out of turn, and only
   assert.ok(total.inputs > 3 * SEEDS.length, `inputs ${total.inputs}`)
   assert.ok(total.takes > SEEDS.length, `takes ${total.takes}`)
   assert.ok(total.handBacks > SEEDS.length / 4, `hand backs ${total.handBacks}`)
+})
+
+test('seeded sessions with pasokon going and coming: while not ready only releases go, and nothing stays down', async () => {
+  const bad: string[] = []
+  const total = { freed: 0, said: 0, drains: 0, handBacks: 0 }
+  for (let seed = 1; seed <= 300; seed++) {
+    const { wrong, freed, said, drains, handBacks } = await session(seed, { health: true })
+    if (wrong.length) bad.push(`seed ${seed}: ${wrong[0]}`)
+    total.freed += freed
+    total.said += said
+    total.drains += drains
+    total.handBacks += handBacks
+  }
+  assert.deepEqual(bad, [])
+  // Releases sent while not ready, typing lost and said, hand backs cut across: all have to happen.
+  assert.ok(total.freed > 100, `releases sent while not ready ${total.freed}`)
+  assert.ok(total.said > 15, `typing said to be lost ${total.said}`)
+  assert.ok(total.drains > 30, `drains cut across ${total.drains}`)
+  assert.ok(total.handBacks > 75, `hand backs ${total.handBacks}`)
 })
