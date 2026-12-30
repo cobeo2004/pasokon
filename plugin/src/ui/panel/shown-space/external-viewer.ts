@@ -62,6 +62,11 @@ export function createExternalViewer({
       )
     },
 
+    /** True when nothing has been asked for `key`, or what came has expired. */
+    unasked(key: string): boolean {
+      return asked?.key !== key
+    },
+
     state(key: string): External {
       if (usable(key)) return { kind: 'ready' }
       return asked?.key === key && asked.kind === 'failed'

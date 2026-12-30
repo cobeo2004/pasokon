@@ -95,3 +95,17 @@ test('a late answer for a Space that was left is dropped', async () => {
   await answer(url(61_000, 'http://127.0.0.1:9/x/docs/'))
   assert.equal(viewer.take('docs:1'), 'http://127.0.0.1:9/x/docs/')
 })
+
+test('an open menu can tell what has not been asked for, so it never asks again after a refusal', async () => {
+  const { clock, viewer, answer } = setUp()
+  assert.equal(viewer.unasked('app:1'), true)
+  viewer.prepare('app', 'app:1')
+  assert.equal(viewer.unasked('app:1'), false)
+  await answer(fail('not_supported', 'No viewer here.'))
+  assert.equal(viewer.unasked('app:1'), false)
+  viewer.prepare('app', 'app:1')
+  await answer(url(61_000))
+  assert.equal(viewer.unasked('app:2'), true, 'the lease moved')
+  await clock.advance(60_000)
+  assert.equal(viewer.unasked('app:1'), true, 'it expired')
+})
