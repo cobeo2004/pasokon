@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict'
 import { check, control, LIVE } from './harness.mjs'
-import { choose, noScroll } from './tab-page.mjs'
+import { choose, noScroll, press } from './tab-page.mjs'
 
 const LEAST = 130
 
@@ -96,4 +96,45 @@ for (const scenario of ['long-reason', 'agent-asks']) {
     assert.deepEqual(await unseen(page, '.pk-note button'), [])
     await noScroll(page)
   })
+}
+
+// The note is taller than what a small tab leaves the strip, so the strip scrolls: the note's own
+// buttons stay at the foot of what is seen, clear of what is typed, and the picture keeps its height.
+for (const height of [400, 440, 500]) {
+  const name = `with the longest request the note's buttons and text are in view, and the picture keeps its height (400x${height})`
+  check(name, { page: 'tab', width: 400, height, scenario: 'long-reason' }, async (page) => {
+    await control(page)
+    await page.act({ click: '.pk-hand-back' })
+    await page.waitFor(`document.querySelector('.pk-note').hidden === false`)
+    await page.act({ type: 'done' })
+    assert.deepEqual(await unseen(page, '.pk-note button'), [])
+    const covered = `document.querySelector('.pk-note textarea').getBoundingClientRect().bottom - document.querySelector('.pk-note .pk-actions').getBoundingClientRect().top`
+    assert.ok((await page.evaluate(covered)) <= 0.5, 'the buttons lie over the text box')
+    assert.deepEqual(await unseen(page, '.pk-note textarea'), [], 'the text box')
+    assert.ok((await pictureHeight(page)) >= LEAST, `the picture is ${await pictureHeight(page)} px`)
+    await noScroll(page)
+  })
+}
+
+/** The words and buttons of More's question of which the top or the bottom line cannot be seen. */
+const unread = (page) =>
+  page.evaluate(`[...document.querySelectorAll('.pk-tab-question .pk-confirm :is(p, button)')]
+    .filter((n) => {
+      const box = n.getBoundingClientRect()
+      return ![box.top + 2, box.bottom - 2].every((y) => n.contains(document.elementFromPoint(box.x + box.width / 2, y)))
+    })
+    .map((n) => n.textContent)`)
+
+for (const scenario of ['long-reason', 'agent-asks']) {
+  for (const state of ['', ', in control', ', with the note open']) {
+    const name = `More's Reset question is read whole on a tab of 320x260 (${scenario}${state})`
+    check(name, { page: 'tab', width: 320, height: 260, scenario }, async (page) => {
+      await page.waitFor(LIVE)
+      if (state) await control(page)
+      if (state === ', with the note open') await press(page, `document.querySelector('.pk-hand-back')`)
+      await choose(page, 'More', 'Reset…')
+      assert.deepEqual(await unread(page), [])
+      await noScroll(page)
+    })
+  }
 }
