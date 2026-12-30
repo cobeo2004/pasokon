@@ -138,6 +138,11 @@ export type HealthCheck = {
 export type Snapshot = {
   protocol: number
   rev: number
+  /**
+   * `checking` only before the first result and while rechecking after `blocked`, never for a routine
+   * recheck: anything but `ok` stops the person's input. Once `ok`, `blocked` means no desktop can be
+   * used; any other failed check shows on its own line.
+   */
   health: { state: 'ok' | 'checking' | 'blocked'; checks: HealthCheck[] }
   spaces: Space[]
   orphans: Orphan[]
