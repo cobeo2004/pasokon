@@ -10,13 +10,16 @@ pasokon-core = { path = "../pasokon-core" }
 async-trait = "0.1"
 bollard = "=0.21.1"
 futures-util = "0.3"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "time", "sync", "fs"] }
+tokio-util = "0.7"
+getrandom = "0.4"
 cua-sdk = { version = "=0.36.21", default-features = false, features = ["local", "spaces", "media"] }
 cua-spacesd-client = "=0.36.21"
 cua-vmm = { version = "=0.36.21", default-features = false, features = ["container"] }
 
 [dev-dependencies]
 pasokon = { path = ".", features = ["testing"] }
+tempfile = "3"
 
 [features]
 testing = []

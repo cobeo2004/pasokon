@@ -34,6 +34,7 @@ fn record(space: SpaceId, name: &str) -> SpaceRecord {
         name: name.to_string(),
         backend: Backend::Docker,
         guest: Guest::Linux,
+        paused_by_person: false,
         binding: None,
         removed_workspace: None,
         lease: Lease::new(0),
