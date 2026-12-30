@@ -13,10 +13,17 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
   - `src/registry/` space ids, saved state, workspaces, resolution and reconciliation
   - `tests/{shared,lease,limits,registry}/` tests grouped by the same topics
 - `crates/pasokon/` the `pasokon` binary:
+  - `src/main.rs` picks the command
   - `src/backend/{cua,fake}/` the Docker Space backend through Cua, behind one trait, plus its in-memory fake for tests
-  - `src/daemon/` the hub: saved state, Space operations, control, agent calls and timers (no server yet)
+  - `src/daemon/` the local service:
+    - `hub/` saved state, Space operations, control, agent calls, snapshots and close
+    - `gate/` agent call cancellation; `store/` state file; `timers/` periodic work
+    - `auth/` random tokens and the 0600 `daemon.json` info file
+    - `server/` loopback HTTP API: per-role guard, safe extractors, operator and agent routes, and wire JSON shapes
+    - `process/` daemon startup: environment re-exec, private folders, lock, stdin settings line, signals and ordered shutdown
+    - `log.rs` one-line stderr events with no user text
   - `src/cli/`, `src/mcp/` future commands
-  - `tests/{backend,daemon,live_docker,fixtures}/` backend and daemon tests, ignored live Docker tests and fixtures
+  - `tests/{backend,daemon,server,process,live_docker,fixtures}/` backend, hub, in-process server and real-binary process tests, ignored live Docker tests and fixtures
 - `plugin/` Orca plugin manifest, worker, UI and shared protocol
 
 ## Checks (all must exit 0)
