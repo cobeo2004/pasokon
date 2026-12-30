@@ -1,0 +1,49 @@
+import type { Lease, Snapshot, Space } from '../../protocol.ts'
+
+export function space(id: string, over: Partial<Space> = {}): Space {
+  return {
+    id,
+    name: id,
+    backend: 'docker',
+    guest: 'linux',
+    workspace: null,
+    removedWorkspace: null,
+    status: { kind: 'running' },
+    lease: agentLease(),
+    lastActiveAt: 0,
+    can: { teleport: false, clipboard: true, externalViewer: true, reset: true, suspend: true },
+    ...over
+  }
+}
+
+export function agentLease(epoch = 1): Lease {
+  return { owner: 'agent', epoch, agent: null }
+}
+
+export function humanLease(epoch = 2): Lease {
+  return { owner: 'human', epoch, since: 0, request: null }
+}
+
+export function askingLease(epoch = 2): Lease {
+  return {
+    owner: 'agent_requested_human',
+    epoch,
+    agent: { label: 'Claude' },
+    reason: 'Sign in',
+    requestedAt: 0,
+    expiresAt: 900_000
+  }
+}
+
+export function snapshot(rev: number, over: Partial<Snapshot> = {}): Snapshot {
+  return {
+    protocol: 1,
+    rev,
+    health: { state: 'ok', checks: [] },
+    spaces: [],
+    orphans: [],
+    focused: null,
+    running: { count: 0, max: 3 },
+    ...over
+  }
+}

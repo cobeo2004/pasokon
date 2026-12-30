@@ -108,6 +108,7 @@ State: `{ owner, epoch, request?, writer? }`, saved on every change. A restart k
 | agent | agent asks | agent_requested_human, epoch+1 |
 | agent_requested_human | take | human, epoch+1, request kept |
 | agent_requested_human | time runs out | human, epoch+1, request marked not waiting; the agent gets `takeover_timeout` |
+| human, request still waiting | time runs out | human, same epoch, request marked not waiting; the agent gets `takeover_timeout` |
 | agent_requested_human, human | hand back | agent, epoch+1, note delivered once |
 
 - **Taking control:** change the owner first, so no new agent call passes. Then cancel the running one, wait at most 500 ms,
@@ -118,7 +119,7 @@ State: `{ owner, epoch, request?, writer? }`, saved on every change. A restart k
   Reading is open to all. The writer is the MCP process, or `PASOKON_AGENT_ID` for the CLI.
 - **Held input.** The daemon tracks what is down and sends the releases itself when the lease moves, a viewer closes, or a
   viewer is silent for 7 s.
-- **Privacy.** Input events, clipboard text, notes, reasons, screenshots and tokens use types with no `Debug` or `Display`, so
+- **Privacy.** Input events, clipboard text, notes, reasons, screenshots and tokens use a type whose `Debug` prints `[private]` and that has no `Display`, so
   they cannot be logged by mistake. A test captures all logs through a takeover and searches for typed text.
 
 ## 7. Agent tools
@@ -139,7 +140,7 @@ The same operations back the CLI and MCP. CLI: `pasokon <command> [--space id] [
 paths only inside the calling workspace, after resolving symlinks.
 
 Error codes: `human_in_control`, `takeover_timeout`, `space_busy`, `space_not_found`, `space_not_running`, `space_limit_reached`,
-`not_enough_memory`, `file_too_large`, `path_not_allowed`, `daemon_not_running`, `version_mismatch`, `backend_failed`.
+`not_enough_memory`, `invalid_input`, `stale_lease`, `file_too_large`, `path_not_allowed`, `daemon_not_running`, `version_mismatch`, `backend_failed`.
 
 ## 8. Viewer, clipboard, worker
 
@@ -194,8 +195,10 @@ Error codes: `human_in_control`, `takeover_timeout`, `space_busy`, `space_not_fo
   stop of the container, after checking `ai.cua.home` is ours and `ai.cua.kind` is `sandbox`. Files stay, apps close, start takes about 1 s.
 - **Tools (measured, B0 fact 5).** `set_window_frame` uses `WindowsService.SetWindowBounds`, because the driver tool does nothing here.
   `get_accessibility_tree` is the driver's `get_window_state`. Browser input needs `delivery_mode: "foreground"`.
-- **Held input (measured, B0 fact 7).** Cua keeps a key and a mouse button down after the connection drops, for at least 10 s. The
-  daemon must release both keys and buttons itself, on daemon restart too, whether the press came from it or from the external viewer.
+- **Held input (measured, B0 fact 7).** A key or button pressed through `ComputerService` stays down after the connection drops, for
+  at least 10 s, and an Up from a new connection releases it. So the daemon tracks its own presses and releases them, on restart too.
+  Input sent through a media socket, as the external viewer does, was released by Cua when that socket closed. The daemon still
+  sends its own Ups after it cuts the viewer. B4 tests this through our proxy.
 - **Viewer ticket.** Measured (B0 fact 8): view-only input is refused, cutting our proxy stops input on the open socket, and the ticket
   still works directly on the Space's own port. So the daemon keeps the viewer ticket, gives it a short life, and adds it to
   proxied requests as `x-cua-env-authorization`; the page is opened without one. The page does receive a media ticket from
@@ -206,9 +209,8 @@ Error codes: `human_in_control`, `takeover_timeout`, `space_busy`, `space_not_fo
 - **Ownership.** Match `ai.cua.home`, `ai.cua.kind=sandbox` and the exact name. The helper and sidecar containers can carry our home label.
 - **Creating a Space contacts `ghcr.io`** even when the image is already here. No telemetry address was seen.
 - **Network protection (Simon, 30 Dec: firewall on).** Use Cua's default firewall and its `cua-runsc-helper`. Docker has one
-  helper, shared by every Cua home, and its label only names the home that made it. So the daemon finds it by the name
-  `cua-runsc-helper` with `ai.cua.kind=helper`, and removes it only when no other container labelled `ai.cua.managed=true` exists,
-  from any home, running or stopped. If Docker cannot be read, it is left alone. Cua recreates it when needed.
+  helper, shared by every Cua home. The daemon never stops or removes it (Simon, 30 Dec, replacing his earlier choice): removing it could
+  interrupt another Cua desktop that is starting, and it used under 3 MiB.
   Agents reach a site on this Mac only through a port the person opens. Measured (B0 fact 10b): TCP to `host.docker.internal` and to
   one Space on another Docker network was blocked, also after a stop and start; the internet works; the helper used under 3 MiB. One port
   opens without a new Space through `Spaces::set_network` with preset `localhost` and `localhost_ports`. Not tested: the Mac's own

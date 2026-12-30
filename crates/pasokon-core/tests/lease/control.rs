@@ -1,4 +1,4 @@
-use super::{T0, agent, human_lease, human_requested_lease, note, reason, requested_lease};
+use super::{T0, agent, human_lease, human_requested_lease, note, reason, requested_lease, texts};
 use pasokon_core::{
     AgentRef, CallKind, ErrorCode, Lease, MAX_REASON_CHARS, MAX_TAKEOVER_MS, MIN_TAKEOVER_MS,
     Owner, Private,
@@ -12,13 +12,13 @@ fn lease_new_starts_with_agent_owner_and_epoch_one() {
     assert_eq!(lease.since(), T0);
     assert_eq!(lease.request(), None);
     assert_eq!(lease.last_agent(), None);
-    assert_eq!(lease.writer(), None);
-    assert_eq!(lease.note(), None);
+    assert_eq!(lease.pen_holder(T0), None);
+    assert!(lease.notes().is_empty());
     assert_eq!(lease.running_changes(), 0);
 }
 
 #[test]
-fn take_from_agent_sets_human_bumps_epoch_and_clears_pending_note() {
+fn take_from_agent_sets_human_bumps_epoch_and_keeps_pending_note() {
     let mut lease = Lease::new(T0);
     lease.check_call(agent("A"), CallKind::Change, T0).unwrap();
     let epoch = lease.epoch();
@@ -34,7 +34,8 @@ fn take_from_agent_sets_human_bumps_epoch_and_clears_pending_note() {
         .check_call(agent("A"), CallKind::Read, T0 + 200)
         .unwrap();
     let last_agent = lease.last_agent().cloned();
-    assert!(lease.note().is_some());
+    let notes_before = lease.notes().to_vec();
+    assert!(!notes_before.is_empty());
     let before_take = lease.clone();
     assert!(lease.take(T0 + 1_000));
     assert_eq!(lease.owner(), Owner::Human);
@@ -42,11 +43,11 @@ fn take_from_agent_sets_human_bumps_epoch_and_clears_pending_note() {
     assert_eq!(lease.since(), T0 + 1_000);
     assert_eq!(lease.request(), None);
     assert_eq!(lease.last_agent(), last_agent.as_ref());
-    assert_eq!(lease.writer(), None);
+    assert_eq!(lease.pen_holder(T0 + 1_000), None);
     assert_eq!(lease.running_changes(), 0);
-    assert_eq!(lease.note(), None);
+    assert_eq!(lease.notes(), notes_before.as_slice());
     assert_eq!(lease.owner(), Owner::Human);
-    assert_ne!(before_take.note(), None);
+    assert_eq!(before_take.notes(), notes_before.as_slice());
 }
 
 #[test]
@@ -61,8 +62,8 @@ fn take_from_requested_human_sets_human_and_keeps_request_as_is() {
     assert_eq!(lease.since(), T0 + 5_000);
     assert_eq!(lease.request(), request.as_ref());
     assert_eq!(lease.last_agent(), before.last_agent());
-    assert_eq!(lease.note(), before.note());
-    assert_eq!(lease.writer(), None);
+    assert_eq!(lease.notes(), before.notes());
+    assert_eq!(lease.pen_holder(T0 + 5_000), None);
     assert_eq!(lease.running_changes(), 0);
 }
 
@@ -87,7 +88,7 @@ fn request_human_from_agent_moves_to_requested_human_with_waiting_request() {
     assert_eq!(lease.owner(), Owner::AgentRequestedHuman);
     assert_eq!(lease.epoch(), epoch + 1);
     assert_eq!(lease.since(), T0 + 500);
-    assert_eq!(lease.writer(), None);
+    assert_eq!(lease.pen_holder(T0 + 500), None);
     assert_eq!(lease.running_changes(), 0);
     let request = lease.request().unwrap();
     assert_eq!(request.agent, agent("A"));
@@ -226,7 +227,7 @@ fn expire_requested_human_moves_to_human_and_marks_request_not_waiting() {
     assert_eq!(request.requested_at, before.request().unwrap().requested_at);
     assert_eq!(request.expires_at, before.request().unwrap().expires_at);
     assert_eq!(lease.last_agent(), before.last_agent());
-    assert_eq!(lease.writer(), None);
+    assert_eq!(lease.pen_holder(expires_at), None);
     assert_eq!(lease.running_changes(), 0);
     assert_eq!(lease.expire(expires_at + 1), None);
 }
@@ -291,16 +292,16 @@ fn hand_back_from_requested_human_returns_request_and_stores_note() {
     assert_eq!(lease.since(), T0 + 5_000);
     assert_eq!(lease.request(), None);
     assert_eq!(lease.last_agent(), last_agent.as_ref());
-    assert_eq!(lease.writer(), None);
+    assert_eq!(lease.pen_holder(T0 + 5_000), None);
     assert_eq!(lease.running_changes(), 0);
-    let stored = lease.note().unwrap();
+    let stored = lease.notes().first().unwrap();
     assert_eq!(stored.for_agent, Some("A".to_string()));
     assert_eq!(stored.text.expose(), "done, thanks");
     assert_eq!(
-        lease.take_note("A").map(|text| text.expose().to_string()),
-        Some("done, thanks".to_string())
+        texts(lease.take_notes("A")),
+        vec!["done, thanks".to_string()]
     );
-    assert_eq!(lease.note(), None);
+    assert!(lease.notes().is_empty());
 }
 
 #[test]

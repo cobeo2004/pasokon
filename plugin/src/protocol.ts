@@ -1,0 +1,263 @@
+// The pasokon worker <-> UI contract. FROZEN 30 Dec 2026, agreed by both leads. Changes need both.
+// Shared by src/worker/** and src/ui/**. Types and constants only: no Node, no DOM, no side effects.
+//
+// Rules both sides rely on
+// 1. A handler never throws a pasokon code. Orca passes only its own host codes through and turns
+//    any other into `action_failed`, so every refusal comes back as `{ ok: false, error }`.
+// 2. Posts can be dropped. State is a whole Snapshot with a rising `rev`; every heartbeat answers
+//    the current `rev`, and the UI refetches when it is behind.
+// 3. Nothing here is logged: input events, notes, clipboard results, frames, tokens.
+
+export const PROTOCOL_VERSION = 1
+
+/** Orca allows 200 posts per 10 s and 256 KiB of JSON per post, for the whole plugin. */
+export const LIMITS = {
+  /** 15 fps x 10 s = 150 posts, which leaves 50 for state. */
+  maxFps: 15,
+  /** Raw bytes of one frame. Base64 makes it 245,760 characters, under 262,144 with its envelope. */
+  maxFrameBytes: 184_320,
+  /** Snapshot posts are coalesced to one per this many ms, except a lease change (sent at once). */
+  snapshotMinGapMs: 500,
+  heartbeatMs: 2_000,
+  /** The worker closes a viewer it has not heard from for this long. */
+  viewerSilenceMs: 7_000,
+  maxInputEvents: 64,
+  maxNoteChars: 2_000,
+  maxReasonChars: 500,
+  maxLogLines: 200
+} as const
+
+export const PROFILES = {
+  /** Sidebar preview. */
+  panel: { maxDimension: 960, maxFps: 12 },
+  /** Full tab. */
+  tab: { maxDimension: 1600, maxFps: 15 },
+  /** Sidebar left alone for five minutes: one still image every two seconds. */
+  idle: { maxDimension: 960, maxFps: 0.5 }
+} as const
+export type Profile = keyof typeof PROFILES
+
+// ---------------------------------------------------------------- results
+
+export type ErrorCode =
+  | 'not_ready' // the sidecar is missing, stopped or the wrong version: show Setup
+  | 'space_not_found'
+  | 'space_not_running'
+  | 'space_busy' // another operation is running on this Space
+  | 'space_limit_reached'
+  | 'not_enough_memory' // the message names the shortfall; only Stop frees memory, Suspend does not
+  | 'stale_lease' // the lease moved on: drop the input and use the next Snapshot
+  | 'viewer_gone' // displaced or timed out: open a new viewer to go on
+  | 'viewer_elsewhere' // another viewer is live and `takeOver` was false: wait for the person
+  | 'no_local_workspace' // a full tab needs a workspace on this computer
+  | 'not_supported'
+  | 'invalid_input'
+  | 'too_large'
+  | 'backend_failed'
+
+export type Failure = {
+  code: ErrorCode
+  /** One plain sentence for the person. No stack trace, path to a secret, or token. */
+  message: string
+}
+export type Result<T = null> = { ok: true; value: T } | { ok: false; error: Failure }
+
+// ---------------------------------------------------------------- state
+
+/** Rises by one each time the owner changes. Input that names an older epoch is refused. */
+export type Lease =
+  | { owner: 'agent'; epoch: number; agent: { label: string; lastActionAt: number } | null }
+  | {
+      owner: 'agent_requested_human'
+      epoch: number
+      agent: { label: string }
+      /** Written by an agent: show as plain text only. */
+      reason: string
+      requestedAt: number
+      expiresAt: number
+    }
+  | {
+      owner: 'human'
+      epoch: number
+      since: number
+      /** Set when this began as an agent's request. `waiting` turns false once it times out. */
+      request: { agentLabel: string; reason: string; waiting: boolean } | null
+    }
+
+export type SpaceOp =
+  | 'creating' | 'starting' | 'restarting' | 'suspending' | 'resuming' | 'stopping' | 'resetting' | 'deleting'
+
+export type SpaceStatus =
+  | { kind: 'running' }
+  | { kind: 'suspended'; why: 'idle' | 'person' }
+  | { kind: 'stopped' }
+  | { kind: 'busy'; op: SpaceOp; detail?: string }
+  | { kind: 'failed'; message: string }
+
+export type Backend = 'docker' | 'remote' | 'lume'
+
+export type Space = {
+  id: string
+  name: string
+  backend: Backend
+  guest: 'linux' | 'macos' | 'windows'
+  /** `workspace.list` id of the bound workspace; null for a standalone Space. */
+  workspace: { id: string; name: string } | null
+  /** Name of the workspace this Space lost, until the person answers with `keep` or `delete`. */
+  removedWorkspace: string | null
+  status: SpaceStatus
+  lease: Lease
+  lastActiveAt: number
+  can: { teleport: boolean; clipboard: boolean; externalViewer: boolean; reset: boolean; suspend: boolean }
+}
+
+/** A labelled runtime that no stored Space owns. */
+export type Orphan = {
+  runtimeId: string
+  backend: Backend
+  label: string
+  createdAt: number | null
+  running: boolean
+  /** Name of the workspace its label points at, when that workspace still exists. */
+  workspaceName: string | null
+}
+
+export type CheckId = 'orca' | 'sidecar' | 'path' | 'docker' | 'memory' | 'image' | 'lume' | 'secrets'
+export type HealthCheck = {
+  id: CheckId
+  title: string
+  status: 'ok' | 'checking' | 'failed' | 'optional_missing'
+  /** What is wrong, in one sentence. Empty when ok. */
+  detail: string
+  /** `command` is copied by the person; `action` is run by the worker through `setup.run`. */
+  fix: { kind: 'command'; command: string } | { kind: 'action'; label: string } | null
+  /** Set while an `action` runs, such as pulling the desktop image. 0 to 1, or null if unknown. */
+  progress: number | null
+}
+
+export type Snapshot = {
+  protocol: number
+  rev: number
+  health: { state: 'ok' | 'checking' | 'blocked'; checks: HealthCheck[] }
+  spaces: Space[]
+  orphans: Orphan[]
+  /** The focused workspace, and whether it can have a Space (local ones only). */
+  focused: { id: string; name: string; local: boolean } | null
+  running: { count: number; max: number }
+}
+
+// ---------------------------------------------------------------- viewer
+
+export type FrameCodec = 'h264' | 'jpeg'
+
+export type Frame = {
+  viewerId: string
+  /** Rises when the encoder restarts or the size changes; its first frame is a key frame. */
+  epoch: number
+  /** Rises by one per frame posted, so a gap means a dropped post. */
+  seq: number
+  codec: FrameCodec
+  /** h264: one Annex B access unit; a key frame carries its SPS and PPS. Always true otherwise. */
+  key: boolean
+  width: number
+  height: number
+  timestampUs: number
+  /** Base64. */
+  data: string
+}
+
+export type ViewerEnd = 'displaced' | 'space_stopped' | 'timed_out' | 'stream_failed' | 'sidecar_lost'
+
+export type Modifier = 'shift' | 'control' | 'alt' | 'meta'
+export type InputEvent =
+  /** x and y are 0 to 1 across the frame, so they do not depend on size, zoom or pixel ratio. */
+  | { kind: 'move'; x: number; y: number; mods: Modifier[] }
+  | { kind: 'button'; button: 'left' | 'middle' | 'right'; down: boolean; x: number; y: number; mods: Modifier[] }
+  | { kind: 'scroll'; x: number; y: number; dx: number; dy: number; mods: Modifier[] }
+  /** `key` and `code` as KeyboardEvent gives them, after Command is mapped to Control. */
+  | { kind: 'key'; key: string; code: string; down: boolean; repeat: boolean; mods: Modifier[] }
+
+export type TeleportApp = { id: string; name: string }
+export type TeleportPlan = {
+  planId: string
+  items: { id: string; label: string; bytes: number; sensitive: boolean }[]
+}
+
+declare module 'orca' {
+  interface PluginRequests {
+    'state.get': { output: Snapshot }
+
+    'setup.recheck': { output: Result }
+    /** Runs a check's `action`. Progress arrives on the check itself. */
+    'setup.run': { input: { check: CheckId }; output: Result }
+    /** The worker copies its own command text, so the UI never supplies a string to copy. */
+    'setup.copyCommand': { input: { check: CheckId }; output: Result }
+
+    /** The token goes straight to `orca.secrets` and is never echoed or logged. */
+    'space.create': {
+      input: {
+        name: string
+        workspaceId: string | null
+        source: { kind: 'docker' } | { kind: 'remote'; url: string; token: string }
+      }
+      output: Result<{ spaceId: string }>
+    }
+    /** `stop` keeps files, closes apps and frees memory. `suspend` keeps apps open and frees none.
+     *  `keep` clears `removedWorkspace` and leaves the Space standalone; safe to call twice. */
+    'space.run': {
+      input: { spaceId: string; op: 'start' | 'restart' | 'suspend' | 'resume' | 'stop' | 'reset' | 'delete' | 'keep' }
+      output: Result
+    }
+    'space.logs': { input: { spaceId: string }; output: Result<{ lines: string[]; truncated: boolean }> }
+    'orphan.run': {
+      input: { runtimeId: string; op: 'reattach' | 'stop' | 'delete' }
+      output: Result<{ spaceId: string | null }>
+    }
+
+    /** Answers once the backend holds the lease for the person. Safe to call twice. */
+    'lease.take': { input: { spaceId: string }; output: Result<{ lease: Lease }> }
+    /** Also releases every held key and button first. Allowed from `agent_requested_human` too. */
+    'lease.handBack': { input: { spaceId: string; epoch: number; note: string }; output: Result<{ lease: Lease }> }
+
+    /** One viewer streams at a time in the whole plugin. With `takeOver` (a person asked) opening one ends the
+     *  other as `displaced`; without it (the UI reconnecting) a live viewer elsewhere refuses this one. An open always replaces
+     *  a viewer from its own surface (`context.panel.id`), whatever `takeOver` says. */
+    'viewer.open': {
+      input: { spaceId: string; profile: Profile; codecs: FrameCodec[]; takeOver: boolean }
+      output: Result<{ viewerId: string }>
+    }
+    'viewer.setProfile': { input: { viewerId: string; profile: Profile }; output: Result }
+    'viewer.heartbeat': {
+      input: { viewerId: string | null; lastSeq: number; needKey: boolean }
+      output: { rev: number; viewer: 'live' | 'gone' }
+    }
+    /** Frees the slot as soon as it arrives. Closing a viewer that is already gone is ok. */
+    'viewer.close': { input: { viewerId: string }; output: Result }
+    /** In order, one request in flight per viewer. Refused whole when `epoch` is stale. */
+    'viewer.input': {
+      input: { viewerId: string; epoch: number; events: InputEvent[] }
+      output: Result
+    }
+
+    /** Opens the Space's full tab through `editor.open`. */
+    'tab.open': { input: { spaceId: string }; output: Result }
+    /** A single-use loopback http URL. View only unless the person holds the lease. Hand back cuts it off. */
+    'external.prepare': { input: { spaceId: string }; output: Result<{ url: string; expiresAt: number }> }
+
+    /** The contents stay in the worker and the Space; the UI only learns the size. */
+    'clipboard.send': { input: { spaceId: string }; output: Result<{ bytes: number }> }
+    'clipboard.fetch': { input: { spaceId: string }; output: Result<{ bytes: number }> }
+
+    'teleport.apps': { input: { spaceId: string }; output: Result<{ apps: TeleportApp[] }> }
+    'teleport.plan': { input: { spaceId: string; appId: string }; output: Result<TeleportPlan> }
+    /** `include` names exactly the items the person ticked. */
+    'teleport.run': { input: { spaceId: string; planId: string; include: string[] }; output: Result }
+  }
+
+  interface PluginPanelEvents {
+    'state.changed': Snapshot
+    /** Posted only to the viewer's own frame (`{ panel }`). */
+    'viewer.frame': Frame
+    'viewer.ended': { viewerId: string; why: ViewerEnd; message: string }
+  }
+}
