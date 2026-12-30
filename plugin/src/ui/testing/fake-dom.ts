@@ -46,6 +46,17 @@ export class FakeElement {
     this.parent?.children.splice(this.parent.children.indexOf(this), 1)
     this.parent = null
   }
+  replaceChildren(...nodes: (FakeElement | string)[]): void {
+    this.textContent = ''
+    this.append(...nodes)
+  }
+  readonly classList = {
+    toggle: (name: string, on: boolean) => {
+      const names = new Set(this.className.split(' ').filter(Boolean))
+      names[on ? 'add' : 'delete'](name)
+      this.className = [...names].join(' ')
+    }
+  }
   get lastElementChild(): FakeElement | null {
     return this.children.at(-1) ?? null
   }

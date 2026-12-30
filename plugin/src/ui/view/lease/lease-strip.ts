@@ -43,6 +43,8 @@ export function createLeaseStrip(surface: Surface) {
   const element = el('div', { class: 'pk-lease' }, polite, urgent, strip, box, failure)
 
   const heard = new Map<string, number>()
+  /** The Space whose words the live regions hold. */
+  let saidOf: string | null = null
   /** The lease the note is being written under. */
   let writing: { spaceId: string; epoch: number } | null = null
 
@@ -60,6 +62,12 @@ export function createLeaseStrip(surface: Surface) {
 
   function render(): void {
     const space = surface.space
+    // Words about one Space must not be left to be found under another, or under none.
+    if (saidOf !== (space?.id ?? null)) {
+      saidOf = space?.id ?? null
+      polite.replaceChildren()
+      urgent.replaceChildren()
+    }
     const news = announcement(heard, space)
     // Always a new text node, or the same words asked a second time are not spoken.
     if (news) (news.urgent ? urgent : polite).replaceChildren(news.text)

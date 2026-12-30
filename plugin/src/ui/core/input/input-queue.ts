@@ -50,7 +50,8 @@ export function createInputQueue({
   send: (events: InputEvent[]) => Promise<Result>
   now: () => number
   setTimer: (run: () => void, ms: number) => () => void
-  onError: (failure: Failure) => void
+  /** `movesOnly` when pointer movement is all that was lost with it. */
+  onError: (failure: Failure, movesOnly: boolean) => void
 }) {
   const bucket = new TokenBucket(now)
   const queue: Queued[] = []
@@ -235,10 +236,11 @@ export function createInputQueue({
       // What waits behind those moves is still queued, unless the failure ends the lease or viewer.
       const kept = onlyMoves && failure.code !== 'stale_lease' && failure.code !== 'viewer_gone'
       const nothingLost = kept || ((releasesOnly || onlyMoves) && queue.every((item) => payment(item.event)))
+      const movesOnly = [...events, ...queue.map((item) => item.event)].every((event) => event.kind === 'move')
       if (failure.code === 'stale_lease' || failure.code === 'viewer_gone') forget()
       else if (!onlyMoves) recover(releasesOnly)
       // A stale lease means someone else has control now: the next Snapshot says so.
-      if (failure.code !== 'stale_lease' && !nothingLost) onError(failure)
+      if (failure.code !== 'stale_lease' && !nothingLost) onError(failure, movesOnly)
     } else if (!resend) {
       for (const event of events) {
         const changed = change(event)

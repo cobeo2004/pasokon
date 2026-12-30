@@ -9,6 +9,7 @@ import { createKeys, type KeyPress } from '../core/input/keys.ts'
 import { errorText, fail } from '../core/result.ts'
 import { createStore, NO_SELECTION, pickSpace, type Request, type Selection } from '../core/state/store.ts'
 import { createViewerClient } from '../core/viewer/viewer-client.ts'
+import { stopHeldEnter } from './elements/held-enter.ts'
 import { createPlayer } from './screen/player.ts'
 
 /** Which Space to show. `file` is the full tab's document: undefined until it arrives. */
@@ -78,6 +79,8 @@ export function createSurface({
   let busy: 'taking' | 'handing' | null = null
   let externalOpened = false
   let inputError: string | null = null
+  /** True while pointer movement is all that `inputError` is about. */
+  let onlyMovesLost = false
   let leaseError: string | null = null
   let idleMinutes: number | null = null
   let file: string | null | undefined
@@ -243,14 +246,17 @@ export function createSurface({
       // `bind` empties the queue when either moves, so these are what the events were made under.
       if (!viewerId || lease?.owner !== 'human') return fail('stale_lease', errorText('stale_lease'))
       const result = await request('viewer.input', { viewerId, epoch: lease.epoch, events })
-      // A move, or a release getting through that we may have owed, says nothing of what was lost before.
-      if (result.ok && inputError !== null && events.some((e) => e.kind !== 'move' && (!('down' in e) || e.down))) {
+      // Lost movement is made good by any input. After more than that, a move, or a release getting
+      // through that we may have owed, says nothing of what was lost.
+      const news = () => events.some((e) => e.kind !== 'move' && (!('down' in e) || e.down))
+      if (result.ok && inputError !== null && (onlyMovesLost || news())) {
         inputError = null
         changed()
       }
       return result
     },
-    onError: (failure) => {
+    onError: (failure, movesOnly) => {
+      onlyMovesLost = movesOnly && (inputError === null || onlyMovesLost)
       inputError = failure.message
       changed()
     }
@@ -276,12 +282,15 @@ export function createSurface({
   const seen = () => client.setVisible(document.visibilityState !== 'hidden')
   const used = () => client.activity()
 
+  const allowHeldEnter = stopHeldEnter(document)
+
   function dispose(): void {
     if (disposed) return
     disposed = true
     listeners.clear()
     for (const subscription of subscriptions) subscription.dispose()
     document.removeEventListener('visibilitychange', seen)
+    allowHeldEnter()
     for (const type of USE_EVENTS) view.removeEventListener(type, used)
     view.removeEventListener('pagehide', dispose)
     queue.clear()
@@ -411,7 +420,10 @@ export function createSurface({
       else {
         if (result.error.code === 'stale_lease') void store.refresh()
         // What was typed and never got there is said, as any other lost input is.
-        else if (dropped && selection.shownId === space.id) inputError = errorText('backend_failed')
+        else if (dropped && selection.shownId === space.id) {
+          inputError = errorText('backend_failed')
+          onlyMovesLost = false
+        }
         refused(space.id, result)
         update()
         // The person still has the Space, unless the lease moved, so what is owed goes now.
