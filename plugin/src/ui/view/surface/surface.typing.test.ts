@@ -17,6 +17,8 @@ test('typing lost because a hand back failed after a long rate limit is said, an
   await r.clock.advance(2000)
   assert.equal((await back).ok, false)
   await r.clock.advance(1000)
+  assert.deepEqual(keysSent(r), ['KeyA+'], 'nothing goes inside the wait')
+  await r.clock.advance(2000)
   assert.deepEqual(keysSent(r).slice(-1), ['KeyA-'], 'what is owed went')
   assert.equal(r.surface.inputError, 'Something went wrong with this computer.', 'and a release getting through says nothing')
   r.surface.keyDown(press('KeyB'))
@@ -74,6 +76,7 @@ test('a hand back that fails having dropped typing says so through a move, thoug
   assert.equal((await back).ok, false)
   await r.clock.advance(1000)
   r.surface.pointer(move)
-  await r.clock.advance(500)
+  await r.clock.advance(2000) // past the wait
+  assert.equal(keysSent(r).at(-1), 'move', 'the move got there')
   assert.equal(r.surface.inputError, 'Something went wrong with this computer.')
 })

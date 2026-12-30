@@ -27,8 +27,10 @@ export function createInputQueue({
   const held = createHeld({ setTimer, add, pump })
   let inFlight = false
   /** A refused batch waiting to be sent again as it was. */
-  let resend: { events: InputEvent[]; at: number } | null = null
+  let resend: InputEvent[] | null = null
   let sentAt = -Infinity
+  /** Nothing goes before this: a send was refused for the rate limit. Neither `pause` nor `clear` ends it. */
+  let heldUntil = -Infinity
   let generation = 0
   /** Counts `clear`: the lease or viewer of what left before one has gone, and its news with it. */
   let cleared = 0
@@ -60,7 +62,7 @@ export function createInputQueue({
 
   /** How long the next send must wait. Only pure movement is made to wait for spare tokens. */
   function waitMs(): number {
-    const urgent = queue.some((item) => item.event.kind !== 'move') || resend?.events.some((e) => e.kind !== 'move')
+    const urgent = queue.some((item) => item.event.kind !== 'move') || resend?.some((e) => e.kind !== 'move')
     if (urgent) return bucket.msUntil(1)
     return Math.max(bucket.msUntil(PACING.movesOnlyTokens), sentAt + PACING.movesOnlyGapMs - now())
   }
@@ -74,14 +76,14 @@ export function createInputQueue({
       drains.clear()
       return
     }
-    const wait = Math.max(waitMs(), resend ? resend.at - now() : 0)
+    const wait = Math.max(waitMs(), heldUntil - now())
     if (wait > 0) {
       cancelTimer = setTimer(pump, wait)
       return
     }
     bucket.take()
     sentAt = now()
-    const events = resend ? resend.events : thin(queue.splice(0, batchLength(queue)))
+    const events = resend ?? thin(queue.splice(0, batchLength(queue)))
     resend = null
     void deliver(events)
   }
@@ -97,8 +99,10 @@ export function createInputQueue({
       if (!result.ok) failure = result.error
     } catch (error) {
       const { code, retryAfterMs } = error as { code?: string; retryAfterMs?: number }
+      const limited = code === 'rate_limited'
+      if (limited) heldUntil = now() + (retryAfterMs ?? RETRY_MS)
       // Behind a `pause` nothing is sent again, so what is refused for the rate limit is lost too.
-      if (code === 'rate_limited' && mine === generation) resend = { events, at: now() + (retryAfterMs ?? RETRY_MS) }
+      if (limited && mine === generation) resend = events
       else failure = { code: 'backend_failed', message: errorText('backend_failed') }
     }
     inFlight = false
@@ -157,7 +161,7 @@ export function createInputQueue({
      * tries to spend afresh. Answers true when a press or a scroll still waiting is dropped with it.
      */
     pause(): boolean {
-      const waiting = [...(resend?.events ?? []), ...queue.map((item) => item.event)]
+      const waiting = [...(resend ?? []), ...queue.map((item) => item.event)]
       const dropped = waiting.some(misses)
       generation++ // what is in flight has left: of it, only a loss is still said
       queue.length = 0
