@@ -220,7 +220,8 @@ declare module 'orca' {
     'lease.handBack': { input: { spaceId: string; epoch: number; note: string }; output: Result<{ lease: Lease }> }
 
     /** One viewer streams at a time in the whole plugin. With `takeOver` (a person asked) opening one ends the
-     *  other as `displaced`; without it (the UI reconnecting) a live viewer elsewhere refuses this one. */
+     *  other as `displaced`; without it (the UI reconnecting) a live viewer elsewhere refuses this one. An open always replaces
+     *  a viewer from its own surface (`context.panel.id`), whatever `takeOver` says. */
     'viewer.open': {
       input: { spaceId: string; profile: Profile; codecs: FrameCodec[]; takeOver: boolean }
       output: Result<{ viewerId: string }>

@@ -77,8 +77,6 @@ export function createViewerClient({
   let state: ViewerState = { kind: 'closed' }
   let spaceId = ''
   let viewer: Viewer | null = null
-  /** Settles when our latest `viewer.open` has been answered and, if nobody wants it, closed. */
-  let opening: Promise<unknown> = Promise.resolve()
   let failures = 0
   let goneReopenAt = -Infinity
   /** A reopen that waits: to be visible, or for a Snapshot other than `rev` with the Space running. */
@@ -190,21 +188,12 @@ export function createViewerClient({
     setState({ kind: 'connecting', spaceId, stalled })
     try {
       const offered = await codecs()
-      // Our own unanswered open holds the slot: asking over it without taking over would be refused.
-      if (!takeOver) await opening
       if (viewer !== mine) return
       mine.video = offered.includes('h264')
       mine.profile = profile()
       // A Snapshot that lands while this is in flight is news about a refusal.
       const sentRev = snapshot?.rev
-      let answered!: () => void
-      opening = new Promise<void>((resolve) => (answered = resolve))
-      let answer
-      try {
-        answer = await request('viewer.open', { spaceId, profile: mine.profile, codecs: offered, takeOver })
-      } finally {
-        answered() // whoever waits runs after the lines below, so an unwanted viewer is closed first
-      }
+      const answer = await request('viewer.open', { spaceId, profile: mine.profile, codecs: offered, takeOver })
       // Closed or replaced while it was opening.
       if (viewer !== mine) return answer.ok ? closeOnWorker(answer.value.viewerId) : undefined
       if (!answer.ok) {

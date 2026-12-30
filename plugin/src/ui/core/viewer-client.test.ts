@@ -736,35 +736,25 @@ test('viewer_elsewhere is a displacement: no retry, and not a second failure', a
   assert.equal(r.opens(), 2)
 })
 
-test('an open that does not take over waits for our own unanswered one, so we do not refuse ourselves', async () => {
-  const r = rig()
-  // The worker's slot: claimed as the open arrives, freed as the close does.
-  let live: string | null = null
-  let claimed = 0
-  r.answers['viewer.open'] = ({ takeOver }) => {
-    if (live && !takeOver) return fail('viewer_elsewhere', 'Showing elsewhere.')
-    live = `s${++claimed}`
-    return done({ viewerId: live })
+test('a second open while the first hangs goes live at once, and a late answer to the first is closed and ignored', async () => {
+  for (const late of [done({ viewerId: 'v1' }), fail<{ viewerId: string }>('viewer_gone', 'Replaced.')]) {
+    const r = rig()
+    const slow = deferred<Result<{ viewerId: string }>>()
+    r.answers['viewer.open'] = () => slow.promise
+    await r.open('app', false)
+    r.answers['viewer.open'] = () => done({ viewerId: 'v2' })
+    await r.open('app', false)
+    assert.equal(r.opens(), 2)
+    await r.picture(1)
+    assert.equal(r.state().kind, 'live')
+    const changes = r.states.length
+    slow.resolve(late)
+    await settle()
+    assert.deepEqual(r.sent('viewer.close'), late.ok ? [{ viewerId: 'v1' }] : [])
+    assert.equal(r.client.viewerId, 'v2')
+    assert.equal(r.states.length, changes)
+    assert.equal(r.opens(), 2)
   }
-  r.answers['viewer.close'] = ({ viewerId }) => {
-    if (viewerId === live) live = null
-    return done(null)
-  }
-  const claim = r.answers['viewer.open']!
-  const slow = deferred<null>()
-  r.answers['viewer.open'] = (input) => {
-    const answer = claim(input)
-    r.answers['viewer.open'] = claim
-    return slow.promise.then(() => answer)
-  }
-  await r.open('app', false)
-  await r.open('web', false) // the panel followed focus before the first answer
-  assert.equal(r.opens(), 1)
-  slow.resolve(null)
-  await settle()
-  assert.equal(r.opens(), 2)
-  assert.equal(r.client.viewerId, 's2')
-  assert.equal(r.state().kind, 'connecting')
 })
 
 test('dispose closes the viewer and stops the heartbeats', async () => {
