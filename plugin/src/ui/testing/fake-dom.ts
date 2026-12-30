@@ -1,0 +1,126 @@
+// Just enough of a document to drive the views in Node: a tree, focus, listeners and a click. It has
+// no layout and no styles; what only a browser can show is covered by the page checks.
+
+type Listener = (event: FakeEvent) => void
+export type FakeEvent = { type: string; target: FakeElement; key?: string; preventDefault(): void; stopPropagation(): void }
+
+export class FakeElement {
+  [property: string]: unknown
+  readonly tagName: string
+  readonly ownerDocument: ReturnType<typeof fakeDocument>
+  parent: FakeElement | null = null
+  children: FakeElement[] = []
+  className = ''
+  hidden = false
+  dataset: Record<string, string> = {}
+  private own = ''
+  private attributes = new Map<string, string>()
+  private listeners = new Map<string, Set<Listener>>()
+
+  constructor(tagName: string, ownerDocument: ReturnType<typeof fakeDocument>) {
+    this.tagName = tagName
+    this.ownerDocument = ownerDocument
+  }
+
+  get textContent(): string {
+    return this.own + this.children.map((child) => child.textContent).join('')
+  }
+  set textContent(text: string) {
+    for (const child of this.children) child.parent = null
+    this.children = []
+    this.own = text
+  }
+
+  append(...nodes: (FakeElement | string)[]): void {
+    for (const node of nodes) {
+      if (typeof node === 'string') this.own += node
+      else this.insertBefore(node, null)
+    }
+  }
+  insertBefore(node: FakeElement, before: FakeElement | null): void {
+    node.remove()
+    node.parent = this
+    this.children.splice(before ? this.children.indexOf(before) : this.children.length, 0, node)
+  }
+  remove(): void {
+    this.parent?.children.splice(this.parent.children.indexOf(this), 1)
+    this.parent = null
+  }
+  get lastElementChild(): FakeElement | null {
+    return this.children.at(-1) ?? null
+  }
+  contains(node: FakeElement | null): boolean {
+    for (; node; node = node.parent) if (node === this) return true
+    return false
+  }
+  get isConnected(): boolean {
+    return this.ownerDocument.body.contains(this)
+  }
+
+  setAttribute(name: string, value: string): void {
+    this.attributes.set(name, value)
+  }
+  getAttribute(name: string): string | null {
+    return this.attributes.get(name) ?? null
+  }
+  removeAttribute(name: string): void {
+    this.attributes.delete(name)
+  }
+
+  addEventListener(type: string, listener: Listener): void {
+    this.listeners.set(type, (this.listeners.get(type) ?? new Set()).add(listener))
+  }
+  removeEventListener(type: string, listener: Listener): void {
+    this.listeners.get(type)?.delete(listener)
+  }
+  /** Runs the listeners here and then on each parent, as a click or a key does. */
+  dispatch(type: string, init: { key?: string } = {}): void {
+    let stopped = false
+    const event = { ...init, type, target: this, preventDefault() {}, stopPropagation: () => void (stopped = true) }
+    for (let node: FakeElement | null = this; node && !stopped; node = node.parent) {
+      for (const listener of node.listeners.get(type) ?? []) listener(event)
+    }
+  }
+  click(): void {
+    this.focus()
+    this.dispatch('click')
+  }
+  focus(): void {
+    this.ownerDocument.activeElement = this
+  }
+
+  /** Every element under this one that passes. */
+  all(test: (node: FakeElement) => boolean): FakeElement[] {
+    return this.children.flatMap((child) => [...(test(child) ? [child] : []), ...child.all(test)])
+  }
+}
+
+export function fakeDocument() {
+  const document = {
+    activeElement: null as FakeElement | null,
+    body: null as unknown as FakeElement,
+    createElement: (tag: string): FakeElement => new FakeElement(tag, document),
+    addEventListener() {},
+    removeEventListener() {},
+    defaultView: {
+      setTimeout: (run: () => void, ms: number) => setTimeout(run, ms),
+      clearTimeout: (timer: number) => clearTimeout(timer)
+    }
+  }
+  document.body = new FakeElement('body', document)
+  return document
+}
+
+/** Makes `document` the fake for as long as a test needs it, and answers how to put it back. */
+export function useFakeDocument(): { document: ReturnType<typeof fakeDocument>; restore(): void } {
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  const document = fakeDocument()
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: document })
+  return {
+    document,
+    restore() {
+      if (before) Object.defineProperty(globalThis, 'document', before)
+      else Reflect.deleteProperty(globalThis, 'document')
+    }
+  }
+}

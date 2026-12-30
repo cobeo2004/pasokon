@@ -95,3 +95,8 @@ test('the external viewer waits for its address, and says what closes it', () =>
   assert.equal(external({ kind: 'preparing' }).disabled, 'Preparing…')
   assert.equal(external({ kind: 'failed', message: 'No viewer.' }).disabled, 'No viewer.')
 })
+
+test('a surface can leave Delete out', () => {
+  assert.equal(moreItems(space('app'), ready, { remove: false }).at(-1)!.id, 'reset')
+  assert.equal(moreItems(space('app'), ready).at(-1)!.id, 'delete')
+})

@@ -24,7 +24,8 @@ const RUNS_IN: Record<MoreId, readonly SpaceStatus['kind'][]> = {
   delete: ['running', 'suspended', 'stopped', 'failed']
 }
 
-export function moreItems(space: Space, external: External): MoreItem[] {
+/** `remove: false` leaves Delete out, for a surface that offers it somewhere else. */
+export function moreItems(space: Space, external: External, { remove = true } = {}): MoreItem[] {
   const { status, can } = space
   const refusal = (id: MoreId) =>
     status.kind === 'busy' ? busyText(status.op) : RUNS_IN[id].includes(status.kind) ? null : NOT_RUNNING
@@ -45,6 +46,6 @@ export function moreItems(space: Space, external: External): MoreItem[] {
   else if (can.suspend) items.push(item('suspend', 'Suspend'))
   items.push(item('stop', `${STOP}…`))
   if (can.reset) items.push(item('reset', 'Reset…'))
-  items.push(item('delete', space.backend === 'remote' ? 'Remove…' : 'Delete…'))
+  if (remove) items.push(item('delete', space.backend === 'remote' ? 'Remove…' : 'Delete…'))
   return items
 }
