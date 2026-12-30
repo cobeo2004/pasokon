@@ -2,6 +2,7 @@
 
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import type { Space } from '../../../protocol.ts'
+import { done, fail } from '../../core/result.ts'
 import { useFakeDocument, type FakeElement } from '../../testing/fake-dom.ts'
 import { settle } from '../../testing/fake-clock.ts'
 import { agentLease, askingLease, humanLease, space } from '../../testing/snapshots.ts'
@@ -16,6 +17,7 @@ function setUp(first: Space) {
   let changed = () => {}
   const handedBack: string[] = []
   let takes = 0
+  let answer = (): Promise<unknown> => new Promise(() => {})
   const surface = {
     ready: true,
     takeControl: async () => void takes++,
@@ -27,7 +29,7 @@ function setUp(first: Space) {
     leaseError: null as string | null,
     inputError: null as string | null,
     onChange: (run: () => void) => ((changed = run), () => {}),
-    handBack: (note: string) => (handedBack.push(note), new Promise(() => {}))
+    handBack: (note: string) => (handedBack.push(note), answer())
   }
   const strip = createLeaseStrip(surface as unknown as Surface)
   const [polite, urgent] = strip.announcers as unknown as [FakeElement, FakeElement]
@@ -36,6 +38,7 @@ function setUp(first: Space) {
   const [note] = element.all((node) => node.tagName === 'textarea')
   const [take] = element.all((node) => node.className.includes('pk-take'))
   const [inNote, inStrip] = element.all((node) => node.className === 'pk-error')
+  const [text] = element.all((node) => node.className === 'pk-strip-text')
   /** Which reason was brought into view, each time. */
   const scrolled: string[] = []
   inNote!.scrollIntoView = () => void scrolled.push('note')
@@ -49,6 +52,9 @@ function setUp(first: Space) {
       await settle()
     },
     handedBack,
+    /** What a hand back does from now, and answers. */
+    answerHandBack: (run: typeof answer) => void (answer = run),
+    text: text!,
     note: note!,
     /** Hand Back pressed with a key: its click has `detail` 0. */
     openNote: () => void handBack!.dispatch('click', { detail: 0 }),
@@ -198,3 +204,44 @@ for (const where of ['note', 'strip'] as const) {
     assert.deepEqual(strip.scrolled, [])
   })
 }
+
+const movedOn = space('app', { lease: agentLease(3) })
+
+/** The note, with the person in it, and then Command+Enter if a hand back is to answer as `run` does. */
+async function noteWithFocus(run?: (show: () => void) => Promise<unknown>) {
+  const strip = setUp(space('app', { lease: humanLease(2) }))
+  strip.openNote()
+  assert.equal(fake.document.activeElement, strip.note)
+  if (run) {
+    strip.answerHandBack(() => run(() => strip.show(movedOn)))
+    enter(strip.note, false, true)
+    await settle()
+  }
+  return strip
+}
+
+// A space or Enter typed on a button presses it, and Take Control would send what follows to the computer.
+test('a note closed by a lease that moved elsewhere leaves the focus on the words, not on a button', async () => {
+  for (const before of [undefined, async () => fail('backend_failed', 'The computer did not answer.')]) {
+    const strip = await noteWithFocus(before)
+    strip.show(movedOn)
+    assert.equal(fake.document.activeElement, strip.text)
+    assert.equal(strip.text.tabIndex, -1)
+  }
+})
+
+test("a note closed by the person's own hand back leaves the focus on Take Control", async () => {
+  const strip = await noteWithFocus(async (show) => (show(), done({ lease: agentLease(3) })))
+  assert.equal(fake.document.activeElement, strip.take)
+})
+
+test('a note closed by another while its own hand back is on the way leaves the focus on the words', async () => {
+  const strip = await noteWithFocus(async (show) => (show(), fail('stale_lease', 'moved on')))
+  assert.equal(fake.document.activeElement, strip.text)
+})
+
+test('with the strip hidden as the note closes, the focus is left alone', async () => {
+  const strip = await noteWithFocus()
+  strip.show(space('app', { status: { kind: 'stopped' }, lease: agentLease(3) }))
+  assert.equal(fake.document.activeElement, strip.note)
+})

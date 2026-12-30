@@ -13,7 +13,8 @@ export function createLeaseStrip(surface: Surface) {
   const id = `pk-note-${++made}`
   const polite = el('div', { class: 'pk-sr', 'aria-live': 'polite' })
   const urgent = el('div', { class: 'pk-sr', 'aria-live': 'assertive' })
-  const text = el('p', { class: 'pk-strip-text' })
+  // Takes the focus of a note that closed by itself: a space or Enter on it presses nothing.
+  const text = el('p', { class: 'pk-strip-text', tabIndex: -1 })
   const reason = el('p', { class: 'pk-strip-reason' })
   const waits = el('p', { class: 'pk-strip-waits' })
   const take = el('button', { type: 'button', class: 'pk-button pk-take' })
@@ -51,6 +52,8 @@ export function createLeaseStrip(surface: Surface) {
   let heldOver = false
   /** Whether the line about lost typing was up at the last render. */
   let saidLost = false
+  /** True while the person's own hand back is being asked for. */
+  let sending = false
 
   function closeNote(): void {
     writing = null
@@ -122,7 +125,8 @@ export function createLeaseStrip(surface: Surface) {
     saidLost = typingLost
     sayWhy(noteFailure, writing ? why : '', covered)
     sayWhy(failure, writing ? '' : why, covered)
-    if (focusLeaves) take.focus()
+    // Only the person's own hand back leads on to Take Control. With the strip hidden, nothing moves.
+    if (focusLeaves && !strip.hidden) (sending ? take : text).focus()
   }
 
   /** A press that cannot work, or would have to wait for another. */
@@ -130,7 +134,11 @@ export function createLeaseStrip(surface: Surface) {
 
   async function submit(): Promise<void> {
     if (!writing || blocked()) return
+    sending = true
     const result = await surface.handBack(note.value)
+    sending = false
+    // Another's move closed the note on the way, and this one did not work after all.
+    if (!result.ok && element.ownerDocument.activeElement === take) text.focus()
     // A failure keeps the note. A stale lease is silent: the next Snapshot says who has control.
     if (result.ok || result.error.code === 'stale_lease') closeNote()
     render()

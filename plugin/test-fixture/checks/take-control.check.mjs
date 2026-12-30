@@ -204,3 +204,20 @@ check('Take Control answered with the person still there gives the picture the k
   await sleep(600)
   assert.deepEqual(await keys(page), ['KeyA+', 'KeyA-'])
 })
+
+// Another view hands back while the note is being written here. What is typed next is still meant
+// for the note, and a space must not press Take Control.
+check('a note closed by another view leaves a space and letters pressing nothing', {}, async (page) => {
+  await control(page)
+  await page.act({ click: '.pk-hand-back' })
+  await page.act({ type: 'hi' })
+  await page.act({ fixture: { name: 'lease.handBack', input: { spaceId: 'app', epoch: 2, note: '' } } })
+  await page.waitFor(`document.querySelector('.pk-note').hidden`, { what: 'the note to close' })
+  await page.clearCalls()
+  await page.act({ type: ' ab' })
+  await page.act({ key: 'Enter' })
+  await sleep(600)
+  assert.equal(count(await page.calls(), 'lease.take'), 0)
+  assert.deepEqual(await keys(page), [])
+  assert.equal(await page.evaluate(`document.activeElement.className`), 'pk-strip-text')
+})
