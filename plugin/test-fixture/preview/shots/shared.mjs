@@ -5,7 +5,8 @@ const end = (why) => act({ do: 'end', why })
 const stall = act({ do: 'stall' })
 const take = { click: '.pk-take' }
 const handBack = { click: '.pk-hand-back' }
-const menu = [{ click: '.pk-menu > button' }, { wait: 150 }]
+// The sidebar's More, or the full tab's: the last of its three menus.
+const menu = [{ click: '.pk-bar .pk-menu > button, .pk-tab-menus .pk-menu:last-child > button' }, { wait: 150 }]
 
 /** [name, scenario, what is done first] */
 const STATES = [

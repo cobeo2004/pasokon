@@ -105,3 +105,10 @@ test('while contact is lost every item says so, whatever else would stop it', ()
   const lost = moreItems(space('app', { status: { kind: 'stopped' } }), { kind: 'preparing' }, { lost: true })
   assert.deepEqual([...new Set(lost.map((item) => item.disabled))], ['Lost contact'])
 })
+
+test('while pasokon is not ready every item says so, and lost contact is said before that', () => {
+  const stopped = space('app', { status: { kind: 'stopped' } })
+  const reasons = (flags: { ready?: boolean; lost?: boolean }) => [...new Set(moreItems(stopped, { kind: 'preparing' }, flags).map((item) => item.disabled))]
+  assert.deepEqual(reasons({ ready: false }), ["pasokon isn't ready"])
+  assert.deepEqual(reasons({ ready: false, lost: true }), ['Lost contact'])
+})

@@ -19,7 +19,8 @@ export function stripModel({
   busy,
   locale,
   noteOpen = false,
-  lost = false
+  lost = false,
+  ready = true
 }: {
   space: Space | null
   busy: 'taking' | 'handing' | null
@@ -28,12 +29,14 @@ export function stripModel({
   noteOpen?: boolean
   /** Contact with pasokon is lost: the strip may be out of date, and a press cannot work. */
   lost?: boolean
+  /** False while pasokon is not ready: control cannot be taken, though it can be handed back. */
+  ready?: boolean
 }): Strip | null {
   if (!space || (space.status.kind !== 'running' && space.lease.owner === 'agent')) return null
   const { lease } = space
-  const button = (label: string, waiting: string, mine: typeof busy): StripButton => ({
+  const button = (label: string, waiting: string, mine: typeof busy, cannot = false): StripButton => ({
     label: busy === mine ? waiting : label,
-    disabled: busy !== null || lost
+    disabled: busy !== null || lost || cannot
   })
   const asking = lease.owner === 'agent_requested_human' ? lease : null
   return {
@@ -41,7 +44,7 @@ export function stripModel({
     text: leaseText(lease),
     reason: asking?.reason ?? null,
     waits: asking ? waitsUntil(asking.expiresAt, locale) : null,
-    take: lease.owner === 'human' ? null : button(TAKE_CONTROL, TAKING, 'taking'),
+    take: lease.owner === 'human' ? null : button(TAKE_CONTROL, TAKING, 'taking', !ready),
     handBack: lease.owner === 'agent' ? null : button(HAND_BACK, noteOpen ? HAND_BACK : HANDING_BACK, 'handing')
   }
 }

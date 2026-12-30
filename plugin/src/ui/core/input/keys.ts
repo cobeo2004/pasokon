@@ -5,7 +5,6 @@ import type { InputEvent, Modifier, Space } from '../../../protocol.ts'
 type Flags = { shiftKey: boolean; ctrlKey: boolean; altKey: boolean; metaKey: boolean }
 export type KeyPress = Flags & { key: string; code: string; repeat: boolean }
 type Sent = { key: string; code: string }
-type Part = [key: string, code: string, modifier?: Modifier]
 
 const MODIFIER_CODE = /^(Shift|Control|Alt|Meta)(Left|Right)$/
 const COMMAND_CODE = /^Meta(Left|Right)$/
@@ -13,7 +12,7 @@ const LEAVE_CODE = /^(Control|Alt)(Left|Right)$/
 
 const isModifier = (code: string, key: string) => MODIFIER_CODE.test(code) || key === 'AltGraph'
 
-const keyEvent = ({ key, code }: Sent, down: boolean, mods: Modifier[], repeat = false): InputEvent => ({
+export const keyEvent = ({ key, code }: Sent, down: boolean, mods: Modifier[], repeat = false): InputEvent => ({
   kind: 'key',
   key,
   code,
@@ -21,33 +20,6 @@ const keyEvent = ({ key, code }: Sent, down: boolean, mods: Modifier[], repeat =
   repeat,
   mods
 })
-
-/** A shortcut as a person types it: pressed in order, released in reverse. */
-function stroke(...parts: Part[]): InputEvent[] {
-  const mods: Modifier[] = []
-  const downs = parts.map(([key, code, modifier]) => {
-    if (modifier) mods.push(modifier)
-    return keyEvent({ key, code }, true, [...mods])
-  })
-  const ups = [...parts].reverse().map(([key, code, modifier]) => {
-    if (modifier) mods.splice(mods.indexOf(modifier), 1)
-    return keyEvent({ key, code }, false, [...mods])
-  })
-  return [...downs, ...ups]
-}
-
-const CTRL: Part = ['Control', 'ControlLeft', 'control']
-
-/** The keys this computer or Orca would take for itself, offered as a menu. */
-export const SEND_KEYS: readonly { label: string; events: InputEvent[] }[] = [
-  { label: 'Ctrl+W', events: stroke(CTRL, ['w', 'KeyW']) },
-  { label: 'Ctrl+T', events: stroke(CTRL, ['t', 'KeyT']) },
-  { label: 'Ctrl+N', events: stroke(CTRL, ['n', 'KeyN']) },
-  { label: 'Ctrl+Q', events: stroke(CTRL, ['q', 'KeyQ']) },
-  { label: 'Alt+Tab', events: stroke(['Alt', 'AltLeft', 'alt'], ['Tab', 'Tab']) },
-  { label: 'Super', events: stroke(['Meta', 'MetaLeft', 'meta']) },
-  { label: 'Print Screen', events: stroke(['PrintScreen', 'PrintScreen']) }
-]
 
 export function createKeys(guest: Space['guest']) {
   /** What is down, by physical code, with what its release must send. */

@@ -8,7 +8,7 @@
 //
 // Act steps, in page pixels: {"click": [x,y] | "selector"}, {"hover": …}, {"drag": [x1,y1,x2,y2]},
 // {"type": "text"}, {"key": "Enter" | "Meta+v" | "Control+Alt"}, {"down": "Shift"}, {"up": "Shift"},
-// {"rightclick": …}, {"wheel": [x,y,dx,dy]}, {"wait": ms},
+// {"rightclick": …}, {"wheel": [x,y,dx,dy]}, {"wait": ms}, {"resize": [width,height]},
 // {"fixture": {"name": "fixture.act", "input": {…}}}, and {"hold": "lease.take"} / {"release": …},
 // which keep an answer back.
 
