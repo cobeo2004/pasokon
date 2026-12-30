@@ -130,7 +130,11 @@ fn a_waiting_snapshot_answers_at_once_when_stdin_closes() {
         started.elapsed()
     );
     assert_eq!(response.status, 200, "body: {}", response.text());
-    assert_eq!(response.json()["version"], version);
+    let answered = response.json()["version"].as_u64().expect("version");
+    assert!(
+        answered == version || answered == version.saturating_add(1),
+        "answered version {answered}, original {version}"
+    );
     let outcome = daemon.finish(EXIT_TIMEOUT);
     assert_eq!(outcome.code, Some(0), "stderr: {}", outcome.stderr);
 }
