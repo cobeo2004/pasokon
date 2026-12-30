@@ -196,7 +196,9 @@ Error codes: `human_in_control`, `takeover_timeout`, `space_busy`, `space_not_fo
 - **Creating a Space contacts `ghcr.io`** even when the image is already here. No telemetry address was seen.
 - **Network protection (Simon, 30 Dec: firewall on).** Use Cua's default firewall and its `cua-runsc-helper`. The daemon removes the
   helper only when no Space of ours exists, stopped ones included, and only after matching our home label and `ai.cua.kind=helper`.
-  Agents reach a site on this Mac only through a port the person opens. B0 fact 10b tests all of this before we rely on it.
+  Agents reach a site on this Mac only through a port the person opens. Measured in B0 fact 10b: programs
+  on this Mac and other Spaces are blocked, also after a stop and start; the internet works; the helper used under 3 MiB and came back
+  for the next Space. One port opens without a new Space through `Spaces::set_network` with preset `localhost` and `localhost_ports`.
 - **Workspace removed:** the Space is kept and becomes standalone (`workspace: null`), and `removedWorkspace` holds the last known
   name until the person picks Keep (`space.run` op `keep`, safe to repeat) or Delete. Never deleted automatically. The removal
   event has no name, so the daemon saves it while the workspace exists. On start, a missing workspace counts as removed only
