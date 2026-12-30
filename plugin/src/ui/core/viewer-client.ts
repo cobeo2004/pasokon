@@ -1,7 +1,15 @@
 // One surface's viewer: opening, heartbeats, and getting a lost picture back (ui-plan section 4).
 // The surface feeds in what the worker posts and what the person does.
 
-import { LIMITS, type Frame, type FrameCodec, type Profile, type Snapshot, type ViewerEnd } from '../../protocol.ts'
+import {
+  LIMITS,
+  type ErrorCode,
+  type Frame,
+  type FrameCodec,
+  type Profile,
+  type Snapshot,
+  type ViewerEnd
+} from '../../protocol.ts'
 import { createFrameGate } from './frame-gate.ts'
 import type { Request } from './store.ts'
 
@@ -12,6 +20,9 @@ const GONE_AGAIN_MS = 30_000
 const HIDDEN_MS = 2_000
 const LEFT_ALONE_MS = 5 * 60_000
 const PROFILE_AGAIN_MS = 2_000
+const REFUSED_AGAIN_MS = 2_000
+/** Answers to `viewer.open` that only a change to the Space can mend. */
+const NOT_UP: readonly ErrorCode[] = ['space_not_running', 'space_busy', 'not_ready']
 const RETRY_MS = 1_000 // used when a rate_limited error names no wait
 
 export type ViewerState =
@@ -68,8 +79,9 @@ export function createViewerClient({
   let viewer: Viewer | null = null
   let failures = 0
   let goneReopenAt = -Infinity
-  /** A reopen that waits: to be visible, or for the Space to run again. */
-  let waitingFor: 'visible' | 'gone' | { rev: number | undefined } | null = null
+  /** A reopen that waits: to be visible, or for a Snapshot other than `rev` with the Space running. */
+  let waitingFor: 'visible' | 'gone' | { rev: number | undefined; refused?: boolean } | null = null
+  let refusedReopenAt = -Infinity
   let hiddenAt: number | null = null
   let usedAt = now()
   let snapshot: Snapshot | null = null
@@ -178,10 +190,18 @@ export function createViewerClient({
       if (viewer !== mine) return
       mine.video = offered.includes('h264')
       mine.profile = profile()
+      // A Snapshot that lands while this is in flight is news about a refusal.
+      const sentRev = snapshot?.rev
       const answer = await request('viewer.open', { spaceId, profile: mine.profile, codecs: offered })
       // Closed or replaced while it was opening.
       if (viewer !== mine) return answer.ok ? closeOnWorker(answer.value.viewerId) : undefined
-      if (!answer.ok) return failure(answer.error.message)
+      if (!answer.ok) {
+        if (!NOT_UP.includes(answer.error.code)) return failure(answer.error.message)
+        drop(false)
+        waitingFor = { rev: sentRev, refused: true }
+        setState({ kind: 'failed', spaceId, message: answer.error.message })
+        return rerun()
+      }
       const { viewerId } = answer.value
       mine.id = viewerId
       mine.gate = createFrameGate({ viewerId, now })
@@ -212,6 +232,24 @@ export function createViewerClient({
     }
     if (event.why === 'space_stopped' || event.why === 'sidecar_lost') waitingFor = { rev: snapshot?.rev }
     // `displaced` waits for the person.
+  }
+
+  /** Reopens if the Snapshot held is news and says the Space can be watched. */
+  function rerun(): void {
+    if (typeof waitingFor !== 'object' || waitingFor === null || !snapshot) return
+    const up = snapshot.health.state === 'ok' && viewed()?.status.kind === 'running'
+    if (!up || snapshot.rev === waitingFor.rev) return
+    if (waitingFor.refused) {
+      // A rev that rises fast must not turn into a loop of opens.
+      const wait = refusedReopenAt + REFUSED_AGAIN_MS - now()
+      cancelRetry?.()
+      if (wait > 0) {
+        cancelRetry = setTimer(rerun, wait)
+        return
+      }
+      refusedReopenAt = now()
+    }
+    void connect()
   }
 
   function reopenAfterGone(): void {
@@ -304,13 +342,7 @@ export function createViewerClient({
         usedAt = now()
       }
       syncProfile()
-      const rerun =
-        typeof waitingFor === 'object' &&
-        waitingFor !== null &&
-        next.rev !== waitingFor.rev &&
-        next.health.state === 'ok' &&
-        viewed()?.status.kind === 'running'
-      if (rerun) void connect()
+      rerun()
     },
     setVisible(visible: boolean): void {
       if (visible === (hiddenAt === null)) return

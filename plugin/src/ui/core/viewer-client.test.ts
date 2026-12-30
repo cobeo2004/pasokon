@@ -587,6 +587,56 @@ test('close forgets a reopen that was waiting', async () => {
   assert.equal(r.opens(), 2)
 })
 
+for (const code of ['space_not_running', 'space_busy', 'not_ready'] as const) {
+  test(`an open answered ${code} waits for a newer Snapshot with the Space running and health ok`, async () => {
+    const r = rig()
+    await r.see(shown(1))
+    r.answers['viewer.open'] = () => fail(code, 'Not yet.')
+    await r.open()
+    assert.equal(r.opens(), 1)
+    assert.deepEqual(r.state(), { kind: 'failed', spaceId: 'app', message: 'Not yet.' })
+    await r.see(shown(1))
+    await r.clock.advance(60_000)
+    await r.see(shown(2, 'stopped'))
+    await r.see(shown(3, 'running', 'blocked'))
+    assert.equal(r.opens(), 1)
+    r.answers['viewer.open'] = () => done({ viewerId: 'v2' })
+    await r.see(shown(4))
+    assert.equal(r.opens(), 2)
+    assert.equal(r.client.viewerId, 'v2')
+  })
+}
+
+test('a running Snapshot that lands while the open is in flight causes the reopen', async () => {
+  const r = rig()
+  await r.see(shown(1))
+  const slow = deferred<Result<{ viewerId: string }>>()
+  r.answers['viewer.open'] = () => slow.promise
+  await r.open()
+  await r.see(shown(2))
+  r.answers['viewer.open'] = () => done({ viewerId: 'v2' })
+  slow.resolve(fail('space_not_running', 'Not yet.'))
+  await settle()
+  assert.equal(r.opens(), 2)
+  assert.equal(r.client.viewerId, 'v2')
+})
+
+test('a fast rising rev reopens a refused viewer at most once every 2 s', async () => {
+  const r = rig()
+  await r.see(shown(1))
+  r.answers['viewer.open'] = () => fail('not_ready', 'Not yet.')
+  await r.open()
+  for (let rev = 2; rev <= 100; rev++) {
+    await r.see(shown(rev))
+    await r.clock.advance(100) // 9.9 s in all
+  }
+  assert.equal(r.opens(), 1 + 5, 'the first, then at 0, 2, 4, 6 and 8 s')
+  await r.clock.advance(100)
+  assert.equal(r.opens(), 7, 'the last newer Snapshot is not forgotten')
+  await r.clock.advance(60_000)
+  assert.equal(r.opens(), 7, 'and nothing newer came, so nothing more')
+})
+
 test('dispose closes the viewer and stops the heartbeats', async () => {
   const r = rig()
   await r.open()
