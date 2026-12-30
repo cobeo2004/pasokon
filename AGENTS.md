@@ -1,0 +1,27 @@
+# pasokon
+
+An Orca plugin that gives each workspace its own isolated desktop computer,
+driven by agents through a CLI and MCP and taken over by a person at any time.
+
+## Layout
+
+- `Cargo.toml`, `rust-toolchain.toml` (Rust 1.97.1), `Cargo.lock`
+- `crates/pasokon-core/` types, lease, limits, idle, registry, errors (no network, no Cua)
+- `crates/pasokon/` the `pasokon` binary (`src/backend/`, `src/daemon/`, `src/cli/`, `src/mcp/`, `tests/`)
+- `crates/b0-spike/` throwaway proofs of the Cua assumptions on a real desktop
+- `plugin/` Orca plugin manifest, worker, UI and shared protocol
+
+## Checks (all must exit 0)
+
+```sh
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+```
+
+## Rules
+
+- `pasokon-core` never depends on Cua, the network or the file system.
+- Pin Cua versions with `=` and commit `Cargo.lock`.
+- Never log input, clipboard, notes, reasons, screenshots or tokens.
+- Tests never touch `~/.cua` or containers they did not create.
