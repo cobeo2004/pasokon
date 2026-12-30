@@ -43,12 +43,22 @@ export function startTab({ orca, document }: { orca: OrcaFrameApi; document: Doc
   const sendKeys = createSendKeys(surface)
   const toolbar = createToolbar({ clipboard: clipboard.menu, sendKeys: sendKeys.menu, more: more.menu })
 
+  // While More asks, this layer takes the pointer. A press beside the question goes nowhere, and takes
+  // no focus from it.
+  const layer = el('div', { class: 'pk-tab-question' }, more.question)
+  layer.addEventListener('pointerdown', (event) => {
+    if (event.target === layer) event.preventDefault()
+  })
+  // Nor can the keyboard reach what it covers, so the picture's own question cannot be answered too.
+  const covered = new view.MutationObserver(() => (screen.element.inert = !more.question.hidden))
+  covered.observe(more.question, { attributeFilter: ['hidden'] })
+
   // Both lie over the picture, so that neither a question nor a result moves or resizes it.
   const stage = el(
     'main',
     { class: 'pk-tab-stage' },
     screen.element,
-    el('div', { class: 'pk-tab-question' }, more.question),
+    layer,
     el('div', { class: 'pk-tab-said' }, message.element, more.failure)
   )
   const nothing = el('p', { class: 'pk-tab-nothing' })
