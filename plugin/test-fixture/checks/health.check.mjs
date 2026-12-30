@@ -14,19 +14,19 @@ const went = async (page) => sent(await page.calls()).map(short)
 const inDocument = (selector) => `document.querySelector('${selector}')`
 const off = (page, selector) => page.evaluate(`${inDocument(selector)}.getAttribute('aria-disabled')`)
 
-/** In control with Shift down, which has arrived; then pasokon stops being ready. */
+/** In control with C held, which has arrived; then pasokon stops being ready. */
 async function blockedWhileHolding(page) {
   await control(page)
-  await page.act({ down: 'Shift' })
-  await until('the press to go', async () => (await went(page)).includes('ShiftLeft+'))
+  await page.act({ down: 'c' })
+  await until('the press to go', async () => (await went(page)).includes('KeyC+'))
   await page.clearCalls()
   await health(page, 'not-ready')
   await reads(page, '.pk-overlay-text', BLOCKED)
   await until('the release', async () => (await went(page)).length > 0)
   await sleep(200)
-  assert.deepEqual(await went(page), ['ShiftLeft-'])
+  assert.deepEqual(await went(page), ['KeyC-'])
   await page.clearCalls()
-  await page.act({ up: 'Shift' })
+  await page.act({ up: 'c' })
 }
 
 check('pasokon stops being ready with a key held: it is let go, nothing more goes, and Hand Back works', { page: 'tab' }, async (page) => {

@@ -20,6 +20,7 @@ const key = (name: string, code: string) => ({
 })
 const shift = { ...key('Shift', 'ShiftLeft'), shiftKey: true }
 const a = key('a', 'KeyA')
+const c = { ...key('C', 'KeyC'), shiftKey: true }
 const at = { x: 0.5, y: 0.5, mods: [] }
 const button = (down: boolean): InputEvent => ({ kind: 'button', button: 'left', down, ...at })
 
@@ -50,12 +51,13 @@ async function rig() {
   return { host, surface, sent, takes: () => takes }
 }
 
-/** Shift and the left button held, both of them arrived. */
+/** Shift, C and the left button held, all of them arrived. */
 async function holding(it: Awaited<ReturnType<typeof rig>>) {
   it.surface.keyDown(shift)
+  it.surface.keyDown(c)
   it.surface.pointer(button(true))
   await it.host.wait(1000)
-  assert.deepEqual([...it.host.onSpace], ['ShiftLeft', 'left'])
+  assert.deepEqual([...it.host.onSpace], ['ShiftLeft', 'KeyC', 'left'])
   it.sent.length = 0
 }
 
@@ -76,7 +78,7 @@ for (const state of ['blocked', 'checking'] as const) {
     await holding(it)
     it.host.setHealth(state)
     await it.host.wait(1000)
-    assert.deepEqual(it.sent, ['left-', 'ShiftLeft-'])
+    assert.deepEqual(it.sent, ['left-', 'KeyC-', 'ShiftLeft-'])
     assert.deepEqual([...it.host.onSpace], [])
     assert.equal(it.surface.controlling, false)
     assert.equal(it.surface.ready, false)
