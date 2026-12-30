@@ -799,6 +799,35 @@ test('a refused profile change goes back to the last profile the worker accepted
   )
 })
 
+test('a slow accepted idle after a refused tab does not leave a visible tab on stills', async () => {
+  for (const late of [0, 3000]) {
+    const r = rig({ surface: 'tab' })
+    await r.open()
+    await r.picture(1)
+    const idle = deferred<Result>()
+    r.answers['viewer.setProfile'] = ({ profile }) => (profile === 'idle' ? idle.promise : fail('backend_failed', 'no'))
+    r.client.setVisible(false)
+    await r.clock.advance(2000)
+    r.client.setVisible(true) // asks for the tab profile again, and is refused
+    await r.clock.advance(late)
+    r.answers['viewer.setProfile'] = () => done(null)
+    idle.resolve(done(null)) // the worker is on idle after all
+    await r.clock.advance(4000)
+    assert.deepEqual(r.sent('viewer.setProfile').map((input) => input.profile), ['idle', 'tab', 'tab'], `${late} ms later`)
+  }
+})
+
+test('an open answered viewer_gone is retried without taking over: another surface may have it now', async () => {
+  const r = rig()
+  const open = r.answers['viewer.open']!
+  r.answers['viewer.open'] = () => {
+    r.answers['viewer.open'] = open
+    return fail('viewer_gone', 'Replaced.')
+  }
+  await r.open('app', true)
+  assert.deepEqual(tookOver(r), [true, false])
+})
+
 test('dispose closes the viewer and stops the heartbeats', async () => {
   const r = rig()
   await r.open()

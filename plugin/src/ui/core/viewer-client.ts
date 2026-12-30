@@ -42,6 +42,8 @@ type Viewer = {
   profile: Profile
   /** The profile the worker is known to hold. */
   accepted: Profile
+  /** Profile changes not yet answered. */
+  asking: number
   /** H.264 was offered, so a key frame can be asked for. */
   video: boolean
   lastSeq: number
@@ -131,14 +133,19 @@ export function createViewerClient({
     const want = profile()
     if (want === mine.profile || now() < mine.profileAt) return
     mine.profile = want
+    mine.asking++
     const refused = () => {
+      mine.asking--
       if (mine.profile !== want) return
       mine.profile = mine.accepted // so a later tick tries again
       mine.profileAt = now() + PROFILE_AGAIN_MS
     }
     request('viewer.setProfile', { viewerId: mine.id, profile: want }).then((answer) => {
       if (!answer.ok) return refused()
+      mine.asking--
       mine.accepted = want
+      // With nothing else on its way the worker holds this, whatever was asked since and refused.
+      if (mine.asking === 0) mine.profile = want
       if (viewer !== mine) return
       // The encoder restarts at another size, so the picture gets its full time again. A refusal
       // must not do this, or refusals would hide a dead picture for ever.
@@ -183,6 +190,7 @@ export function createViewerClient({
       gate: null,
       profile: surface,
       accepted: surface,
+      asking: 0,
       video: false,
       lastSeq: 0,
       heardAt: 0,
@@ -209,7 +217,9 @@ export function createViewerClient({
           drop(false)
           return setState({ kind: 'ended', spaceId, why: 'displaced', message: answer.error.message })
         }
-        if (!NOT_UP.includes(answer.error.code)) return failure(answer.error.message, takeOver)
+        // Replaced, so another surface may have the picture by now: that retry does not take over.
+        const asAsked = takeOver && answer.error.code !== 'viewer_gone'
+        if (!NOT_UP.includes(answer.error.code)) return failure(answer.error.message, asAsked)
         drop(false)
         waitingFor = { rev: sentRev, refused: true }
         setState({ kind: 'failed', spaceId, message: answer.error.message })
