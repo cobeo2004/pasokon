@@ -3,17 +3,17 @@
 import type { Space } from '../../../protocol.ts'
 import { el, setText } from '../../view/elements/el.ts'
 import { createLeaseStrip } from '../../view/lease/lease-strip.ts'
-import { createScreen } from '../../view/screen/screen.ts'
+import { createScreen, type Refused } from '../../view/screen/screen.ts'
 import type { Surface } from '../../view/surface.ts'
 import { createActions } from './actions.ts'
 import type { ShownModel } from './shown-space-model.ts'
 
-export function createShownSpace(surface: Surface, { under }: { under: HTMLElement }) {
+export function createShownSpace(surface: Surface, { under, onRefused }: { under: HTMLElement; onRefused: Refused }) {
   const heading = el('h2', { class: 'pk-heading pk-cut', tabIndex: -1 })
   const meta = el('p', { class: 'pk-meta' })
   const strip = createLeaseStrip(surface)
-  const screen = createScreen(surface)
-  const actions = createActions(surface)
+  const screen = createScreen(surface, { onRefused })
+  const actions = createActions(surface, { onRefused })
   const section = el(
     'section',
     { class: 'pk-shown', hidden: true },

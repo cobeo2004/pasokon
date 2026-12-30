@@ -4,6 +4,7 @@
 import type { OrcaFrameApi } from 'orca/frame'
 import { selectSpace } from '../core/state/store.ts'
 import { el } from '../view/elements/el.ts'
+import type { Refused } from '../view/screen/screen.ts'
 import { createSurface } from '../view/surface.ts'
 import { computersModel } from './computers/computers-model.ts'
 import { createAnnouncer } from './controls/announcer.ts'
@@ -12,6 +13,7 @@ import { needsYouModel } from './needs-you/needs-you-model.ts'
 import { createNeedsYou } from './needs-you/needs-you.ts'
 import { createNewComputer } from './new-computer/new-computer.ts'
 import { createStartOne } from './new-computer/start-one.ts'
+import { createNoRoom } from './no-room/no-room.ts'
 import { createSetup } from './setup/setup.ts'
 import { shownModel } from './shown-space/shown-space-model.ts'
 import { createShowWish } from './shown-space/show-wish.ts'
@@ -26,11 +28,32 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     wish.drop()
     surface.show(spaceId)
   }
-  const making = { onStarted: wish.want, onRefused: () => false, say: news.say }
-  const startOne = createStartOne(surface, making)
-  const newComputer = createNewComputer(surface, making)
+  const noRoom = createNoRoom(surface, {
+    say: news.say,
+    onClosed: () => (surface.space ? shown.focus() : computers.focus())
+  })
+  /** Only starting and resuming are refused for room. */
+  const onRefused: Refused = (spaceId, op, error) =>
+    (op === 'start' || op === 'resume') && noRoom.offer({ kind: 'run', spaceId, op }, error)
+  const startOne = createStartOne(surface, {
+    onStarted: (spaceId) => {
+      noRoom.made('start-one')
+      wish.want(spaceId)
+    },
+    onRefused: (workspace, error) =>
+      noRoom.offer({ kind: 'start-one', workspace, again: () => startOne.start(workspace) }, error),
+    say: news.say
+  })
+  const newComputer = createNewComputer(surface, {
+    onStarted: (spaceId) => {
+      noRoom.made('form')
+      wish.want(spaceId)
+    },
+    onRefused: (error) => noRoom.offer({ kind: 'form' }, error),
+    say: news.say
+  })
   const setup = createSetup(surface, { say: news.say })
-  const shown = createShownSpace(surface, { under: startOne.element })
+  const shown = createShownSpace(surface, { under: startOne.element, onRefused })
   const needsYou = createNeedsYou((spaceId) => {
     show(spaceId)
     // The row has gone, and its button with it: the focus goes to what was asked for.
@@ -48,6 +71,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     setup.update()
     startOne.update()
     newComputer.update()
+    noRoom.update()
     computers.update(snapshot ? computersModel(snapshot, space) : null)
   }
 
@@ -62,6 +86,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
       needsYou.element,
       shown.element,
       setup.element,
+      noRoom.element,
       computers.element,
       newComputer.element,
       needsYou.live
