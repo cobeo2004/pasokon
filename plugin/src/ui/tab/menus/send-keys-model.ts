@@ -2,12 +2,12 @@
 
 import type { InputEvent, Space } from '../../../protocol.ts'
 import { sendKeysFor } from '../../core/input/send-keys.ts'
-import { whyNot } from './reason.ts'
+import { whyNot, type Reach } from './reason.ts'
 
 export type SendKeyItem = { id: string; label: string; disabled: string | null; events: InputEvent[] }
 
-export function sendKeyItems(space: Space | null, flags: { controlling: boolean; lost: boolean }): SendKeyItem[] {
+export function sendKeyItems(space: Space | null, reach: Reach): SendKeyItem[] {
   if (!space) return []
-  const disabled = whyNot(flags)
+  const disabled = whyNot(reach)
   return sendKeysFor(space.guest).map(({ label, events }) => ({ id: `send-keys-${label}`, label, disabled, events }))
 }

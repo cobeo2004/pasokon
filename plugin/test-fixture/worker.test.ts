@@ -378,6 +378,20 @@ test('fixture.act goes offline: every request fails, heartbeats included, and no
   assert.ok((await f.state()).rev)
 })
 
+test("fixture.act changes only pasokon's health, and posts it", async () => {
+  const f = await start()
+  await f.w.request('lease.take', { spaceId: 'app' })
+  // A copy: the answer is the worker's own object.
+  const before = structuredClone(await f.state())
+  assert.ok((await f.w.request('fixture.act', { do: 'health', like: 'not-ready' })).ok, 'no viewer is needed')
+  const after = await f.state()
+  assert.equal(after.health.state, 'blocked')
+  assert.deepEqual(after.spaces, before.spaces)
+  assert.ok(after.rev > before.rev)
+  await f.w.request('fixture.act', { do: 'health', like: 'agent-working' })
+  assert.equal((await f.state()).health.state, 'ok')
+})
+
 test('a jpeg viewer gets a still every 2 s', async () => {
   const f = await start()
   const viewerId = await f.open(['jpeg'])

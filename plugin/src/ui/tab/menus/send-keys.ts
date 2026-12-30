@@ -11,7 +11,7 @@ export function createSendKeys(surface: Surface) {
   return {
     menu,
     items(space: Space | null): MenuItem[] {
-      const flags = { controlling: surface.controlling, lost: surface.store.lost }
+      const flags = { controlling: surface.controlling, lost: surface.store.lost, ready: surface.ready }
       return sendKeyItems(space, flags).map(({ events, ...item }) => ({
         ...item,
         run: () => {

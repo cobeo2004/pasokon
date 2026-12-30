@@ -22,6 +22,7 @@ function setUp() {
   const surface = {
     space: app,
     controlling: true,
+    ready: true,
     store: { lost: false },
     canvas: { focus: () => void focused++ },
     request: (name: string, input: unknown) => {

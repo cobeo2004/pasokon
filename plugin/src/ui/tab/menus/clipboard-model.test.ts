@@ -3,7 +3,7 @@ import { done, fail } from '../../core/result.ts'
 import { askingLease, agentLease, humanLease, space } from '../../testing/snapshots.ts'
 import { clipboardItems, clipboardOutcome } from './clipboard-model.ts'
 
-const flags = { controlling: true, lost: false, working: false }
+const flags = { controlling: true, lost: false, ready: true, working: false }
 const read = (over: Partial<typeof flags> = {}, on = space('app', { lease: humanLease() })) =>
   clipboardItems(on, { ...flags, ...over }).map((item) => [item.op, item.label, item.disabled])
 

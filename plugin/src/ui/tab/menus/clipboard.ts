@@ -41,6 +41,7 @@ export function createClipboard(
       const flags = {
         controlling: surface.controlling,
         lost: surface.store.lost,
+        ready: surface.ready,
         working: space !== null && working.has(space.id)
       }
       return clipboardItems(space, flags).map(({ op, ...item }) => ({ ...item, run: () => void run(op) }))

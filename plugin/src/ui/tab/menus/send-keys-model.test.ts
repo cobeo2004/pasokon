@@ -4,7 +4,7 @@ import { humanLease, space } from '../../testing/snapshots.ts'
 import { sendKeyItems } from './send-keys-model.ts'
 
 const on = (guest: 'linux' | 'windows' | 'macos') => space('app', { guest, lease: humanLease() })
-const flags = { controlling: true, lost: false }
+const flags = { controlling: true, lost: false, ready: true }
 
 test('each computer gets its own chords, which can be chosen in control', () => {
   const read = (guest: 'linux' | 'windows' | 'macos') => sendKeyItems(on(guest), flags).map((item) => [item.label, item.disabled, item.events])
@@ -27,7 +27,14 @@ test('without control each says to take it first, and without contact says that'
   assert.deepEqual(reasons({ controlling: false }), ['Take control first'])
   assert.deepEqual(reasons({ controlling: false, lost: true }), ['Lost contact'])
   const off = space('app', { status: { kind: 'stopped' } })
-  assert.equal(sendKeyItems(off, { controlling: false, lost: false })[0]!.disabled, 'Take control first')
+  assert.equal(sendKeyItems(off, { controlling: false, lost: false, ready: true })[0]!.disabled, 'Take control first')
+})
+
+test('while pasokon is not ready each says so, in control or not, and lost contact is said first', () => {
+  const reasons = (over: Partial<typeof flags>) => [...new Set(sendKeyItems(on('linux'), { ...flags, ...over }).map((i) => i.disabled))]
+  assert.deepEqual(reasons({ controlling: false, ready: false }), ["pasokon isn't ready"])
+  assert.deepEqual(reasons({ controlling: true, ready: false }), ["pasokon isn't ready"])
+  assert.deepEqual(reasons({ controlling: false, ready: false, lost: true }), ['Lost contact'])
 })
 
 test('with no computer there is nothing to send', () => {

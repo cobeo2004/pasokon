@@ -90,6 +90,7 @@ export function createSurface({
   /** True while what is held is owed to the Space, until it can be sent. */
   let paused = false
   let wasLost = false
+  let wasReady = false
   let keys = createKeys('linux')
   let disposed = false
 
@@ -103,6 +104,9 @@ export function createSurface({
     const newer = answered?.spaceId === found.id && answered.lease.epoch > found.lease.epoch
     return newer ? { ...found, lease: answered!.lease } : found
   }
+
+  /** False while pasokon is not ready: what is held may still be let go, and nothing new may go. */
+  const ready = () => store.snapshot?.health.state === 'ok'
 
   /** False while contact is lost or the Space is not running: nothing may be sent to it. */
   const reachable = () => !store.lost && shownSpace()?.status.kind === 'running'
@@ -130,6 +134,8 @@ export function createSurface({
     }
     const input = `${lease}:${client.viewerId}`
     const cut = !reachable()
+    const stopped = wasReady && !ready()
+    wasReady = ready()
     if (input !== boundInput) {
       boundInput = input
       paused = cut
@@ -140,11 +146,14 @@ export function createSurface({
       keys.reset()
       if (cut) queue.pause()
       else if (busy !== 'handing') queue.releaseAll()
+    } else if (stopped && !cut && busy !== 'handing') {
+      queue.releaseAll() // once: asked again, it would stop the retries of releases that failed
+      keys.reset()
     }
   }
 
   const controlling = () =>
-    reachable() && busy !== 'handing' && client.state.kind === 'live' && shownSpace()?.lease.owner === 'human'
+    ready() && reachable() && busy !== 'handing' && client.state.kind === 'live' && shownSpace()?.lease.owner === 'human'
 
   /** Watches the chosen Space. The client itself reopens one that stops and starts again. */
   function follow(): void {
@@ -341,6 +350,10 @@ export function createSurface({
     },
     get busy() {
       return busy
+    },
+    /** False while pasokon is not ready: no input goes, and control cannot be taken. */
+    get ready() {
+      return ready()
     },
     /** True while keys and the pointer go to the Space. */
     get controlling() {

@@ -2,7 +2,7 @@
 // ever reaches the page. Pure.
 
 import type { Result, Space } from '../../../protocol.ts'
-import { LOST_CONTACT, whyNot } from './reason.ts'
+import { LOST_CONTACT, whyNot, type Reach } from './reason.ts'
 
 export type ClipboardOp = 'send' | 'fetch'
 export type ClipboardItem = { id: string; op: ClipboardOp; label: string; disabled: string | null }
@@ -23,10 +23,10 @@ const ITEMS: Record<ClipboardOp, { label: string; done: string; empty: string }>
 
 export function clipboardItems(
   space: Space | null,
-  { controlling, lost, working }: { controlling: boolean; lost: boolean; working: boolean }
+  { working, ...reach }: Reach & { working: boolean }
 ): ClipboardItem[] {
   if (!space?.can.clipboard) return []
-  const why = whyNot({ controlling, lost })
+  const why = whyNot(reach)
   const disabled = why === LOST_CONTACT || !working ? why : WORKING
   return (['send', 'fetch'] as const).map((op) => ({ id: `clipboard-${op}`, op, label: ITEMS[op].label, disabled }))
 }
