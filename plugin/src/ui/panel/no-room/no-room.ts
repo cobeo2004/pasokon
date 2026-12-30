@@ -49,6 +49,7 @@ export function createNoRoom(
   let refusal: Refusal | null = null
   /** Counts refusals and closes, so the answer to an earlier try says nothing. */
   let turn = 0
+  let closes = 0
   let opener: HTMLElement | null = null
   let repeating = false
   let repeatRefused: string | null = null
@@ -81,6 +82,7 @@ export function createNoRoom(
     if (!refusal) return
     const inside = element.contains(surface.document.activeElement)
     refusal = null
+    closes++
     reset()
     failures.clear()
     update()
@@ -90,13 +92,15 @@ export function createNoRoom(
   }
 
   async function act(spaceId: string, op: 'suspend' | 'stop'): Promise<void> {
+    const since = closes
     pending.add(spaceId)
     failures.delete(spaceId)
     update()
     const result = await answered(surface.request('space.run', { spaceId, op }))
     pending.delete(spaceId)
     if (!result.ok) {
-      failures.set(spaceId, result.error.message)
+      // A list closed since had the row it was about, and the next one starts without it.
+      if (since === closes) failures.set(spaceId, result.error.message)
       say(result.error.message)
     }
     update()

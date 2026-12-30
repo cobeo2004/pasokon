@@ -103,3 +103,26 @@ test('a withdrawn Stop question gives the focus back to its button', () => {
   r.made.update()
   assert.equal(fake.document.activeElement, buttons(r.element, 'Stop…')[0])
 })
+
+test('a Suspend refused after the list was closed is heard, and is not in the next list', async () => {
+  for (const reopenedFirst of [false, true]) {
+    const r = setUp()
+    r.refuseStart()
+    press(buttons(r.element, 'Suspend')[0]!)
+    press(r.button('Close'))
+    if (reopenedFirst) r.refuseStart()
+    await r.answer(fail('space_busy', 'It is busy.'))
+    if (!reopenedFirst) r.refuseStart()
+    assert.deepEqual(read(r.element, 'pk-refused'), [])
+    assert.ok(r.said.includes('It is busy.'))
+  }
+})
+
+test('a Suspend refused after a newer refusal took the open list still shows on its row', async () => {
+  const r = setUp()
+  r.refuseStart()
+  press(buttons(r.element, 'Suspend')[0]!)
+  r.refuseStart(short)
+  await r.answer(fail('space_busy', 'It is busy.'))
+  assert.deepEqual(read(r.element, 'pk-refused'), ['It is busy.'])
+})
