@@ -40,7 +40,7 @@ export function createSpaceMenu(surface: Surface, { remove }: { remove: boolean 
   const keyOf = ({ id, lease }: Space) => `${id}:${lease.epoch}`
   const menuOpen = () => menu.button.getAttribute('aria-expanded') === 'true'
   const itemsOf = (of: Space, state = external.state(keyOf(of))) =>
-    moreItems(of, state, { remove, lost: surface.store.lost })
+    moreItems(of, state, { remove, lost: surface.store.lost, ready: surface.ready })
   const wantsAddress = (of: Space) => itemsOf(of, { kind: 'ready' }).some((i) => i.id === 'external' && !i.disabled)
 
   /**

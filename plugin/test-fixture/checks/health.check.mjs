@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { at, check, control, count, focusIsCanvas, HELD, picture, reads, sent, short, until, YOURS } from './harness.mjs'
-import { listed, open, press, row } from './tab-page.mjs'
+import { choose, listed, open, press, questionShown, row } from './tab-page.mjs'
 
 const BLOCKED = "pasokon isn't ready yet"
 const NOT_READY = "pasokon isn't ready"
@@ -49,6 +49,16 @@ check('pasokon stops being ready with a key held: it is let go, nothing more goe
   await press(page, inDocument('.pk-send'))
   await page.waitFor(`${inDocument('.pk-strip-text')}.textContent !== ${JSON.stringify(YOURS)}`)
   assert.equal(count(await page.calls(), 'lease.handBack'), 1)
+})
+
+check('pasokon stops being ready while More asks: the question goes, and every item is off', { page: 'tab' }, async (page) => {
+  await control(page)
+  await choose(page, 'More', 'Reset…')
+  await health(page, 'not-ready')
+  await until('the withdrawal', async () => !(await questionShown(page)))
+  await open(page, 'More')
+  assert.deepEqual([...new Set((await listed(page)).map(([, why, disabled]) => `${why}, ${disabled}`))], [`${NOT_READY}, true`])
+  assert.equal(count(await page.calls(), 'space.run'), 0)
 })
 
 check('pasokon is ready again: typing goes on without control being taken again', { page: 'tab' }, async (page) => {

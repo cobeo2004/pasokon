@@ -18,6 +18,7 @@ function setUp({ remove = true, on = space('app') as Space | null } = {}) {
   const opened: string[] = []
   const surface = {
     document: fake.document,
+    ready: true,
     store: { lost: false },
     externalOpened: false,
     request: (name: string, input: unknown) => {
