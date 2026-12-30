@@ -170,6 +170,16 @@ both('New computer: what is wrong shows under its field, the first gets the focu
   assert.deepEqual(await asked(page), [])
 })
 
+both('New computer: a name over 60 characters goes in whole, is refused by its field and not sent', ROOM, async (page) => {
+  await openForm(page)
+  await page.act({ type: 'n'.repeat(61) })
+  await page.clearCalls()
+  await click(page, '.pk-form', 'Create')
+  assert.deepEqual(await onShow(page, '.pk-field-error'), ['Use at most 60 characters.'])
+  assert.equal((await value(page, 'pk-new-name')).length, 61)
+  assert.deepEqual(await asked(page), [])
+})
+
 both('New computer: Escape and Cancel close it, send nothing and keep nothing', ROOM, async (page) => {
   for (const leave of [{ key: 'Escape' }, 'Cancel']) {
     await openForm(page)
