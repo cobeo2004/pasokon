@@ -159,7 +159,9 @@ impl Hub {
             if inner.ops.get(&id).is_some_and(|op| op.serial == serial) {
                 removed = true;
                 inner.ops.remove(&id);
-                inner.cancelled_creates.remove(&id);
+                if inner.cancelled_creates.remove(&id) {
+                    inner.cancel_errors.insert(id, error.clone());
+                }
                 inner.failures.insert(id, error.message.clone());
                 touch_op_version(&mut inner, id);
                 let _ = self.persist(&mut inner);
