@@ -5,13 +5,23 @@ import type { Result, Space } from '../../../protocol.ts'
 import { done, errorText, fail } from '../../core/result.ts'
 import { createConfirm } from '../elements/confirm.ts'
 import { el, setText } from '../elements/el.ts'
-import { createMenu } from '../elements/menu.ts'
+import { createMenu, type MenuItem } from '../elements/menu.ts'
 import type { Surface } from '../surface.ts'
 import { confirmText } from '../words.ts'
 import { createExternalViewer } from './external-viewer.ts'
 import { moreItems, type MoreId } from './more-model.ts'
 
-export function createSpaceMenu(surface: Surface, { remove }: { remove: boolean }) {
+export function createSpaceMenu(
+  surface: Surface,
+  {
+    remove,
+    lead
+  }: {
+    remove: boolean
+    /** A surface's own items, above these. Their ids must differ from these items' and each other. */
+    lead?: () => MenuItem[]
+  }
+) {
   const view = surface.document.defaultView!
   const menu = createMenu({ label: 'More' })
   const confirm = createConfirm()
@@ -91,7 +101,10 @@ export function createSpaceMenu(surface: Surface, { remove }: { remove: boolean 
     if (asking && (asking.spaceId !== space?.id || items.find((i) => i.id === asking!.id)?.disabled !== null)) {
       confirm.cancel()
     }
-    menu.update(items.map((item) => ({ ...item, run: () => run(item.id) })))
+    const held = surface.document.activeElement as HTMLElement | null
+    menu.update([...(lead?.() ?? []), ...items.map((item) => ({ ...item, run: () => run(item.id) }))])
+    // An item that changed place was moved, which drops its focus and hands it to a neighbour.
+    if (held && menu.element.contains(held) && surface.document.activeElement !== held) held.focus()
     if (failed && failed.spaceId !== space?.id) failed = null
     setText(failure, failed?.message ?? '')
   }
