@@ -1,6 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use pasokon::backend::SpaceBackend;
 use pasokon::backend::fake::{FakeBackend, Op};
 use pasokon::daemon::{Hub, SpaceStatus};
 use pasokon_core::{CoreError, ErrorCode, Guest};
@@ -121,4 +122,38 @@ async fn cancel_cleanup_runs_after_the_cancel_caller_goes_away() {
             .iter()
             .any(|call| matches!(call, (op, space) if *op == Op::Delete && *space == Some(id)))
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn cancel_create_retries_when_the_first_cancel_is_ignored() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let backend = Arc::new(TestBackend::new(fake.clone()));
+    let hub = open_with_backend(backend.clone(), &dir, limits(3), clock).await;
+    let guard = fake.hold_create();
+    let (id, handle) = hub.create("Desk", Guest::Linux, None).await.unwrap();
+    for _ in 0..200 {
+        if fake
+            .list()
+            .await
+            .unwrap()
+            .iter()
+            .any(|space| space.runtime.name == id.container_name())
+        {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    backend.ignore_next_cancels(1);
+    tokio::time::timeout(Duration::from_secs(2), hub.cancel_create(id))
+        .await
+        .expect("cancel returns")
+        .unwrap();
+    assert!(backend.cancel_attempts() >= 2);
+    assert!(hub.snapshot().spaces.is_empty());
+    assert!(!saved_state(&dir).unwrap().spaces.contains_key(&id));
+    let error = handle.wait().await.unwrap_err();
+    assert_eq!(error.message, "The create was cancelled.");
+    drop(guard);
 }

@@ -250,3 +250,36 @@ async fn dropping_the_caller_does_not_drop_the_backend_create_future() {
             .all(|(op, _)| !matches!(op, Op::Delete | Op::CancelCreate))
     );
 }
+
+#[tokio::test]
+async fn refused_create_removes_a_record_written_by_a_concurrent_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let backend = Arc::new(TestBackend::new(fake));
+    let hub = open_with_backend(backend.clone(), &dir, limits(1), clock.clone()).await;
+    let existing = create_desk(&hub, "Existing").await;
+    let list_hold = backend.hold_next(Op::List);
+    let create = {
+        let hub = Arc::clone(&hub);
+        tokio::spawn(async move { hub.create("Refused", Guest::Linux, None).await })
+    };
+    list_hold.entered().await;
+    let _ = hub.take(existing).await.unwrap();
+    assert_eq!(saved_state(&dir).unwrap().spaces.len(), 2);
+    list_hold.release();
+    match create.await.unwrap() {
+        Err(error) => assert_eq!(error.code, ErrorCode::SpaceLimitReached),
+        Ok(_) => panic!("create must be refused"),
+    }
+    assert_eq!(saved_state(&dir).unwrap().spaces.len(), 1);
+    let reopened = Hub::open(
+        Arc::new(FakeBackend::new(8_192, 0)),
+        store(&dir),
+        limits(3),
+        clock,
+    )
+    .await
+    .unwrap();
+    assert_eq!(reopened.snapshot().spaces.len(), 1);
+}

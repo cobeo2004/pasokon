@@ -1,9 +1,12 @@
 //! Attaching, stopping and deleting orphan container runtimes.
 
+use std::sync::Arc;
+
 use pasokon_core::{CoreError, ErrorCode, Guest, Lease, Power, SpaceId, SpaceRecord};
+use tokio::sync::oneshot;
 
 use super::state::Hub;
-use super::types::{space_busy_error, space_not_found_error};
+use super::types::{operation_panicked, space_busy_error, space_not_found_error};
 
 impl Hub {
     /// Attaches an orphan runtime to a new saved Space record.
@@ -55,46 +58,78 @@ impl Hub {
     }
 
     /// Stops an orphan container and keeps it as an orphan.
-    pub async fn stop_orphan(&self, runtime_id: &str) -> Result<(), CoreError> {
+    pub async fn stop_orphan(self: &Arc<Self>, runtime_id: &str) -> Result<(), CoreError> {
         let id = self.begin_orphan_op(runtime_id)?;
-        let result = self.backend.stop(id).await;
-        {
-            let mut inner = self.lock();
-            inner.orphan_ops.remove(runtime_id);
-            if result.is_ok()
-                && let Some(orphan) = inner
-                    .orphans
-                    .iter_mut()
-                    .find(|orphan| orphan.runtime.runtime_id == runtime_id)
+        let runtime_id = runtime_id.to_string();
+        let (sender, receiver) = oneshot::channel();
+        let hub = Arc::clone(self);
+        let runner = Arc::clone(self);
+        let joined = tokio::spawn(async move { runner.backend.stop(id).await });
+        tokio::spawn(async move {
+            let result = match joined.await {
+                Ok(result) => result,
+                Err(_) => Err(operation_panicked()),
+            };
+            let succeeded = result.is_ok();
             {
-                orphan.runtime.power = Power::Stopped;
+                let mut inner = hub.lock();
+                inner.orphan_ops.remove(&runtime_id);
+                if succeeded
+                    && let Some(orphan) = inner
+                        .orphans
+                        .iter_mut()
+                        .find(|orphan| orphan.runtime.runtime_id == runtime_id)
+                {
+                    orphan.runtime.power = Power::Stopped;
+                }
+                drop(inner);
+                hub.bump();
             }
-            drop(inner);
-            self.bump();
+            if succeeded {
+                hub.refresh().await;
+            }
+            let _ = sender.send(result);
+        });
+        match receiver.await {
+            Ok(result) => result,
+            Err(_) => Err(operation_panicked()),
         }
-        result?;
-        self.refresh().await;
-        Ok(())
     }
 
     /// Deletes an orphan container after an explicit request.
-    pub async fn delete_orphan(&self, runtime_id: &str) -> Result<(), CoreError> {
+    pub async fn delete_orphan(self: &Arc<Self>, runtime_id: &str) -> Result<(), CoreError> {
         let id = self.begin_orphan_op(runtime_id)?;
-        let result = self.backend.delete(id).await;
-        {
-            let mut inner = self.lock();
-            inner.orphan_ops.remove(runtime_id);
-            if result.is_ok() {
-                inner
-                    .orphans
-                    .retain(|orphan| orphan.runtime.runtime_id != runtime_id);
+        let runtime_id = runtime_id.to_string();
+        let (sender, receiver) = oneshot::channel();
+        let hub = Arc::clone(self);
+        let runner = Arc::clone(self);
+        let joined = tokio::spawn(async move { runner.backend.delete(id).await });
+        tokio::spawn(async move {
+            let result = match joined.await {
+                Ok(result) => result,
+                Err(_) => Err(operation_panicked()),
+            };
+            let succeeded = result.is_ok();
+            {
+                let mut inner = hub.lock();
+                inner.orphan_ops.remove(&runtime_id);
+                if succeeded {
+                    inner
+                        .orphans
+                        .retain(|orphan| orphan.runtime.runtime_id != runtime_id);
+                }
+                drop(inner);
+                hub.bump();
             }
-            drop(inner);
-            self.bump();
+            if succeeded {
+                hub.refresh().await;
+            }
+            let _ = sender.send(result);
+        });
+        match receiver.await {
+            Ok(result) => result,
+            Err(_) => Err(operation_panicked()),
         }
-        result?;
-        self.refresh().await;
-        Ok(())
     }
 
     fn begin_orphan_op(&self, runtime_id: &str) -> Result<SpaceId, CoreError> {

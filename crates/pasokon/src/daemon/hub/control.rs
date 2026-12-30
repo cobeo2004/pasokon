@@ -4,13 +4,15 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pasokon_core::{CoreError, Power, Private, Request, SpaceId};
+use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
 use crate::daemon::gate::cancel_calls_locked;
 
 use super::state::Hub;
 use super::types::{
-    Operation, TakeOutcome, human_in_control_error, space_not_found_error, space_not_running_error,
+    Operation, TakeOutcome, human_in_control_error, operation_panicked, space_not_found_error,
+    space_not_running_error,
 };
 
 impl Hub {
@@ -62,23 +64,37 @@ impl Hub {
             self.bump();
             (epoch, saved, noted, needs_start, wait_pause)
         };
-        self.wait_noted(&noted, Duration::from_millis(500)).await;
-        if wait_pause {
-            self.wait_op_clear(id).await;
-            let paused = {
-                let inner = self.lock();
-                inner
-                    .runtime
-                    .get(&id)
-                    .is_some_and(|runtime| runtime.runtime.power == Power::Paused)
-            };
-            if paused {
-                self.start_and_wait(id).await;
+        let (sender, receiver) = oneshot::channel();
+        let hub = Arc::clone(self);
+        tokio::spawn(async move {
+            hub.wait_noted(&noted, Duration::from_millis(500)).await;
+            let mut should_start = needs_start;
+            if wait_pause {
+                hub.wait_op_clear(id).await;
+                let paused = {
+                    let inner = hub.lock();
+                    inner
+                        .runtime
+                        .get(&id)
+                        .is_some_and(|runtime| runtime.runtime.power == Power::Paused)
+                };
+                should_start = paused;
             }
-        } else if needs_start {
-            self.start_and_wait(id).await;
-        }
-        Ok(TakeOutcome { epoch, saved })
+            let mut start_error = None;
+            if should_start && let Err(error) = hub.start(id).await {
+                start_error = Some(error);
+            }
+            let _ = sender.send(start_error);
+        });
+        let start_error = match receiver.await {
+            Ok(error) => error,
+            Err(_) => Some(operation_panicked()),
+        };
+        Ok(TakeOutcome {
+            epoch,
+            saved,
+            start_error,
+        })
     }
 
     /// Hands control back to agents when the epoch matches, storing an optional note.
@@ -106,12 +122,6 @@ impl Hub {
         drop(inner);
         self.bump();
         Ok(returned)
-    }
-
-    async fn start_and_wait(self: &Arc<Self>, id: SpaceId) {
-        if let Ok(handle) = self.start(id).await {
-            let _ = handle.wait().await;
-        }
     }
 
     async fn wait_op_clear(&self, id: SpaceId) {

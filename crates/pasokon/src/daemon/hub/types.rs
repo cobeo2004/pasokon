@@ -88,12 +88,14 @@ pub enum TakeoverState {
 }
 
 /// The result of a person taking control.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TakeOutcome {
     /// The lease epoch after taking control.
     pub epoch: u64,
     /// Whether the new control state was saved to disk.
     pub saved: bool,
+    /// Why starting a paused desktop was refused, if it was.
+    pub start_error: Option<CoreError>,
 }
 
 /// A handle for awaiting a Space operation that runs in the background.

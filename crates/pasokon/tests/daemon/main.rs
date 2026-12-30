@@ -17,5 +17,6 @@ mod restart;
 mod store;
 mod stress;
 mod support;
+mod take_paused;
 mod takeover;
 mod workspaces;

@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, VecDeque};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -95,6 +96,11 @@ pub struct TestBackend {
     half_made: Mutex<Vec<SpaceRuntime>>,
     holds: Mutex<BTreeMap<Op, VecDeque<HoldState>>>,
     panic_on: Mutex<Option<Op>>,
+    refuse_start: Mutex<Option<CoreError>>,
+    ignore_cancels: Mutex<usize>,
+    start_attempts: AtomicUsize,
+    cancel_attempts: AtomicUsize,
+    after_stop: Mutex<VecDeque<Arc<Notify>>>,
 }
 
 impl TestBackend {
@@ -104,6 +110,11 @@ impl TestBackend {
             half_made: Mutex::new(Vec::new()),
             holds: Mutex::new(BTreeMap::new()),
             panic_on: Mutex::new(None),
+            refuse_start: Mutex::new(None),
+            ignore_cancels: Mutex::new(0),
+            start_attempts: AtomicUsize::new(0),
+            cancel_attempts: AtomicUsize::new(0),
+            after_stop: Mutex::new(VecDeque::new()),
         }
     }
 
@@ -133,6 +144,29 @@ impl TestBackend {
 
     pub fn panic_next(&self, op: Op) {
         *self.panic_on.lock().unwrap() = Some(op);
+    }
+
+    pub fn refuse_starts(&self, error: CoreError) {
+        *self.refuse_start.lock().unwrap() = Some(error);
+    }
+
+    pub fn start_attempts(&self) -> usize {
+        self.start_attempts.load(Ordering::SeqCst)
+    }
+
+    pub fn ignore_next_cancels(&self, count: usize) {
+        *self.ignore_cancels.lock().unwrap() = count;
+    }
+
+    pub fn cancel_attempts(&self) -> usize {
+        self.cancel_attempts.load(Ordering::SeqCst)
+    }
+
+    pub fn release_after_next_stop(&self, hold: &Hold) {
+        self.after_stop
+            .lock()
+            .unwrap()
+            .push_back(Arc::clone(&hold.release));
     }
 
     fn maybe_panic(&self, op: Op) {
@@ -196,14 +230,31 @@ impl SpaceBackend for TestBackend {
     }
 
     async fn cancel_create(&self, id: SpaceId) -> Result<(), CoreError> {
+        self.cancel_attempts.fetch_add(1, Ordering::SeqCst);
         self.maybe_panic(Op::CancelCreate);
         self.wait_hold(Op::CancelCreate).await;
+        let ignore = {
+            let mut count = self.ignore_cancels.lock().unwrap();
+            if *count > 0 {
+                *count -= 1;
+                true
+            } else {
+                false
+            }
+        };
+        if ignore {
+            return Ok(());
+        }
         self.inner.cancel_create(id).await
     }
 
     async fn start(&self, id: SpaceId) -> Result<(), CoreError> {
+        self.start_attempts.fetch_add(1, Ordering::SeqCst);
         self.maybe_panic(Op::Start);
         self.wait_hold(Op::Start).await;
+        if let Some(error) = self.refuse_start.lock().unwrap().clone() {
+            return Err(error);
+        }
         self.inner.start(id).await
     }
 
@@ -216,7 +267,12 @@ impl SpaceBackend for TestBackend {
     async fn stop(&self, id: SpaceId) -> Result<(), CoreError> {
         self.maybe_panic(Op::Stop);
         self.wait_hold(Op::Stop).await;
-        self.inner.stop(id).await
+        let result = self.inner.stop(id).await;
+        let releases: Vec<_> = self.after_stop.lock().unwrap().drain(..).collect();
+        for notify in releases {
+            notify.notify_one();
+        }
+        result
     }
 
     async fn delete(&self, id: SpaceId) -> Result<(), CoreError> {

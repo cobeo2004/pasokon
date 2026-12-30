@@ -152,3 +152,55 @@ async fn orphan_operations_are_one_at_a_time() {
     delete.await.unwrap().unwrap();
     assert!(hub.attach(&runtime_id, "Desk").is_err());
 }
+
+#[tokio::test]
+async fn dropped_caller_during_orphan_stop_still_clears_busy() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let space = id(13);
+    record_runtime(&fake, space, Power::Running);
+    let backend = Arc::new(TestBackend::new(fake));
+    let hub = open_with_backend(backend.clone(), &dir, limits(3), clock).await;
+    let runtime_id = hub.snapshot().orphans[0].runtime_id.clone();
+    let stop_hold = backend.hold_next(Op::Stop);
+    let caller = {
+        let hub = Arc::clone(&hub);
+        let runtime_id = runtime_id.clone();
+        tokio::spawn(async move { hub.stop_orphan(&runtime_id).await })
+    };
+    stop_hold.entered().await;
+    caller.abort();
+    assert!(caller.await.unwrap_err().is_cancelled());
+    stop_hold.release();
+    for _ in 0..200 {
+        if hub
+            .snapshot()
+            .orphans
+            .iter()
+            .any(|orphan| orphan.power == Power::Stopped)
+        {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(hub.snapshot().orphans[0].power, Power::Stopped);
+    assert_eq!(hub.attach(&runtime_id, "Recovered").unwrap(), space);
+}
+
+#[tokio::test]
+async fn a_panicking_orphan_stop_returns_error_and_clears_busy() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let space = id(14);
+    record_runtime(&fake, space, Power::Running);
+    let backend = Arc::new(TestBackend::new(fake));
+    let hub = open_with_backend(backend.clone(), &dir, limits(3), clock).await;
+    let runtime_id = hub.snapshot().orphans[0].runtime_id.clone();
+    backend.panic_next(Op::Stop);
+    let error = hub.stop_orphan(&runtime_id).await.unwrap_err();
+    assert_eq!(error.message, "The operation stopped unexpectedly.");
+    assert_eq!(hub.snapshot().orphans.len(), 1);
+    assert_eq!(hub.attach(&runtime_id, "Recovered").unwrap(), space);
+}

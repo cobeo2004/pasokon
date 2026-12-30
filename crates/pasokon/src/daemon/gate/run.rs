@@ -41,6 +41,7 @@ impl Hub {
         let busy_limit = Duration::from_secs(30);
         let mut human_deadline: Option<tokio::time::Instant> = None;
         let mut busy_deadline: Option<tokio::time::Instant> = None;
+        let mut attempted_start = false;
         loop {
             let _ = *receiver.borrow_and_update();
             let action = {
@@ -101,6 +102,9 @@ impl Hub {
                                 if by_person {
                                     return Err(person_paused_error());
                                 }
+                                if attempted_start {
+                                    return Err(space_not_running_error());
+                                }
                                 Action::StartIdle
                             }
                             Some(Power::Running) => {
@@ -143,10 +147,76 @@ impl Hub {
                 }
                 Action::StartIdle => match self.start(id).await {
                     Ok(handle) => {
-                        drop(handle);
+                        attempted_start = true;
+                        let deadline = match busy_deadline {
+                            Some(deadline) => deadline,
+                            None => {
+                                let deadline = tokio::time::Instant::now() + busy_limit;
+                                busy_deadline = Some(deadline);
+                                deadline
+                            }
+                        };
+                        let wait = handle.wait();
+                        tokio::pin!(wait);
+                        let mut start_result = None;
+                        let mut owner_changed = false;
+                        loop {
+                            let _ = *receiver.borrow_and_update();
+                            let owner = {
+                                let inner = self.lock();
+                                inner
+                                    .state
+                                    .spaces
+                                    .get(&id)
+                                    .map(|record| record.lease.owner())
+                            };
+                            if owner != Some(Owner::Agent) {
+                                owner_changed = true;
+                                break;
+                            }
+                            if tokio::time::Instant::now() >= deadline {
+                                return Err(space_busy_error());
+                            }
+                            tokio::select! {
+                                result = &mut wait => {
+                                    start_result = Some(result);
+                                    break;
+                                }
+                                changed = receiver.changed() => {
+                                    if changed.is_err() {
+                                        return Err(CoreError::new(
+                                            ErrorCode::BackendFailed,
+                                            "The hub stopped.",
+                                        ));
+                                    }
+                                }
+                                _ = tokio::time::sleep_until(deadline) => {}
+                            }
+                        }
+                        if owner_changed {
+                            continue;
+                        }
+                        match start_result {
+                            Some(Ok(())) => {
+                                busy_deadline = None;
+                                continue;
+                            }
+                            Some(Err(error)) => {
+                                if owner_is_agent(self, id) {
+                                    return Err(error);
+                                }
+                                continue;
+                            }
+                            None => return Err(space_busy_error()),
+                        }
                     }
                     Err(error) if error.code == ErrorCode::SpaceBusy => {}
-                    Err(error) => return Err(error),
+                    Err(error) => {
+                        if owner_is_agent(self, id) {
+                            return Err(error);
+                        }
+                        continue;
+                    }
                 },
                 Action::Proceed {
                     epoch,
@@ -191,4 +261,13 @@ impl Hub {
             None => cancel_fallback(),
         }
     }
+}
+
+fn owner_is_agent(hub: &Hub, id: SpaceId) -> bool {
+    let inner = hub.lock();
+    inner
+        .state
+        .spaces
+        .get(&id)
+        .is_some_and(|record| record.lease.owner() == Owner::Agent)
 }

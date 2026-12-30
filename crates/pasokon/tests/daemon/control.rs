@@ -146,6 +146,13 @@ async fn call_arriving_during_a_take_waits_then_runs_after_hand_back() {
     tokio::task::yield_now().await;
     assert!(!ran.load(Ordering::SeqCst));
     let outcome = take_task.await.unwrap().unwrap();
+    assert!(outcome.start_error.is_none());
+    for _ in 0..200 {
+        if view(&hub, id).status == SpaceStatus::Running {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
     assert_eq!(view(&hub, id).status, SpaceStatus::Running);
     tokio::task::yield_now().await;
     assert!(!ran.load(Ordering::SeqCst));

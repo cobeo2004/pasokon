@@ -178,6 +178,7 @@ impl Hub {
                 if let Some(runtime) = inner.runtime.get_mut(&id) {
                     runtime.runtime.power = Power::Paused;
                 }
+                touch_op_version(&mut inner, id);
                 drop(inner);
                 Ok(())
             }
@@ -203,6 +204,7 @@ impl Hub {
         if let Some(runtime) = inner.runtime.get_mut(&id) {
             runtime.runtime.power = Power::Stopped;
         }
+        touch_op_version(&mut inner, id);
         drop(inner);
         Ok(())
     }
@@ -219,6 +221,7 @@ impl Hub {
         if let Some(runtime) = inner.runtime.get_mut(&id) {
             runtime.runtime.power = Power::Running;
         }
+        touch_op_version(&mut inner, id);
         drop(inner);
         Ok(())
     }

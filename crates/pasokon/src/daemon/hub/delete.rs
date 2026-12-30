@@ -87,6 +87,7 @@ impl Hub {
         inner
             .orphans
             .retain(|orphan| SpaceId::from_container_name(&orphan.runtime.name) != Some(id));
+        touch_op_version(&mut inner, id);
         drop(inner);
         self.bump();
         Ok(())
@@ -125,6 +126,7 @@ impl Hub {
         {
             let mut inner = self.lock();
             inner.runtime.insert(id, created);
+            touch_op_version(&mut inner, id);
         }
         Ok(())
     }

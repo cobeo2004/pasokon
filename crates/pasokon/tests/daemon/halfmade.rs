@@ -3,7 +3,7 @@ use std::sync::Arc;
 use pasokon::backend::fake::{FakeBackend, Op};
 use pasokon::backend::{CreatePhase, SpaceBackend, SpaceRuntime};
 use pasokon::daemon::{Operation, SpaceStatus};
-use pasokon_core::{Guest, Limits, Power, Runtime, SpaceId};
+use pasokon_core::{CoreError, ErrorCode, Guest, Limits, Power, Runtime, SpaceId};
 
 use crate::support::{
     ManualClock, TestBackend, create_desk, limits, open, open_with_backend, status,
@@ -218,4 +218,33 @@ async fn refreshing_in_the_middle_of_a_fake_create_keeps_busy_no_orphan_and_coun
     assert_eq!(final_snapshot.running, 2);
     assert_eq!(final_snapshot.max_running, 2);
     assert!(final_snapshot.orphans.is_empty());
+}
+
+#[tokio::test]
+async fn a_held_list_from_before_stop_cannot_undo_stopped_power_when_next_list_fails() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let backend = Arc::new(TestBackend::new(fake.clone()));
+    let hub = open_with_backend(backend.clone(), &dir, limits(3), clock).await;
+    let id = create_desk(&hub, "Desk").await;
+    let stop_hold = backend.hold_next(Op::Stop);
+    let stop = hub.stop(id).await.unwrap();
+    stop_hold.entered().await;
+    let list_hold = backend.hold_next(Op::List);
+    let refresh = {
+        let hub = Arc::clone(&hub);
+        tokio::spawn(async move { hub.refresh().await })
+    };
+    list_hold.entered().await;
+    backend.release_after_next_stop(&list_hold);
+    fake.fail_next(
+        Op::List,
+        CoreError::new(ErrorCode::BackendFailed, "list failed"),
+    );
+    stop_hold.release();
+    stop.wait().await.unwrap();
+    refresh.await.unwrap();
+    assert_eq!(status(&hub, id), SpaceStatus::Stopped);
+    assert_eq!(hub.snapshot().backend_error.as_deref(), Some("list failed"));
 }

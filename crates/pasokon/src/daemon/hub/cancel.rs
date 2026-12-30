@@ -1,6 +1,7 @@
 //! Cancelling creates and their clean-up.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use pasokon_core::{CoreError, ErrorCode, SpaceId};
 use tokio::sync::oneshot;
@@ -29,7 +30,6 @@ impl Hub {
             }
             inner.cancelled_creates.insert(id);
         }
-        self.backend.cancel_create(id).await?;
         let mut receiver = self.changes.subscribe();
         loop {
             let _ = *receiver.borrow_and_update();
@@ -43,8 +43,31 @@ impl Hub {
             if !still_creating {
                 break;
             }
-            if receiver.changed().await.is_err() {
-                break;
+            let _ = self.backend.cancel_create(id).await;
+            let retry_at = tokio::time::Instant::now() + Duration::from_millis(250);
+            loop {
+                let _ = *receiver.borrow_and_update();
+                let still_creating = {
+                    let inner = self.lock();
+                    inner
+                        .ops
+                        .get(&id)
+                        .is_some_and(|op| op.kind == Operation::Create)
+                };
+                if !still_creating {
+                    return Ok(());
+                }
+                if tokio::time::Instant::now() >= retry_at {
+                    break;
+                }
+                tokio::select! {
+                    changed = receiver.changed() => {
+                        if changed.is_err() {
+                            break;
+                        }
+                    }
+                    _ = tokio::time::sleep_until(retry_at) => {}
+                }
             }
         }
         Ok(())
@@ -104,6 +127,8 @@ impl Hub {
         inner.cancelled_creates.remove(&id);
         inner.runtime.remove(&id);
         touch_op_version(&mut inner, id);
+        inner.dirty = true;
+        let _ = self.persist(&mut inner);
         drop(inner);
         self.bump();
     }

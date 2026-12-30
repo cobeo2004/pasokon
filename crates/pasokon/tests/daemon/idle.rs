@@ -1,11 +1,14 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use pasokon::backend::fake::FakeBackend;
 use pasokon::daemon::{Clock, Operation, SpaceStatus};
 use pasokon_core::{CallKind, CoreError, ErrorCode, Limits, Owner, Private};
 
-use crate::support::{ManualClock, agent, create_desk, open, status, view};
+use crate::support::{
+    ManualClock, TestBackend, agent, create_desk, limits, open, open_with_backend, status, view,
+};
 
 fn idle_limits() -> Limits {
     Limits {
@@ -155,6 +158,45 @@ async fn take_while_pausing_ends_running() {
     hub.tick(clock.now()).await;
     let taken = hub.take(id).await.unwrap();
     assert_eq!(taken.epoch, 2);
+    assert!(taken.start_error.is_none());
+    for _ in 0..200 {
+        if status(&hub, id) == SpaceStatus::Running {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
     assert_eq!(status(&hub, id), SpaceStatus::Running);
     assert_eq!(view(&hub, id).lease.owner, Owner::Human);
+}
+
+#[tokio::test]
+async fn a_refused_idle_start_returns_its_error_and_is_tried_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let backend = Arc::new(TestBackend::new(fake));
+    let hub = open_with_backend(backend.clone(), &dir, limits(3), clock).await;
+    let id = create_desk(&hub, "Desk").await;
+    hub.pause(id, false).await.unwrap().wait().await.unwrap();
+    assert_eq!(status(&hub, id), SpaceStatus::Paused { by_person: false });
+    backend.refuse_starts(CoreError::new(ErrorCode::BackendFailed, "start refused"));
+    let ran = Arc::new(AtomicBool::new(false));
+    let ran_in_work = Arc::clone(&ran);
+    let outcome = tokio::time::timeout(
+        Duration::from_secs(2),
+        hub.run_call(id, agent("A"), CallKind::Read, move |_ctx| {
+            let ran_in_work = Arc::clone(&ran_in_work);
+            async move {
+                ran_in_work.store(true, Ordering::SeqCst);
+                Ok(())
+            }
+        }),
+    )
+    .await
+    .expect("call returns after the failed start");
+    let error = outcome.unwrap_err();
+    assert_eq!(error.code, ErrorCode::BackendFailed);
+    assert_eq!(error.message, "start refused");
+    assert!(!ran.load(Ordering::SeqCst));
+    assert_eq!(backend.start_attempts(), 1);
 }
