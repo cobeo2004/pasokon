@@ -108,8 +108,10 @@ check('Enter on the focused canvas takes control and is not sent', {}, async (pa
 check('Taking control… shows until the answer comes', {}, async (page) => {
   await page.waitFor(LIVE)
   await page.act({ hold: 'lease.take' })
+  const before = await picture(page)
   await page.act({ click: '.pk-take' })
   assert.equal(await textOf(page, '.pk-take'), 'Taking control…')
+  assert.equal((await picture(page)).top, before.top, 'the picture does not move under the pointer')
   assert.equal(await page.evaluate(`document.querySelector('.pk-take').getAttribute('aria-disabled')`), 'true')
   await page.act({ click: '.pk-take' }) // a second press does nothing
   await page.act({ release: 'lease.take' })
@@ -175,8 +177,11 @@ check('hand back waits for the releases, then sends lease.handBack with the note
   await page.act({ down: 'Shift' })
   await page.act({ click: '.pk-hand-back' })
   await page.act({ type: 'done' })
+  const before = await picture(page)
   await page.act({ click: '.pk-send' })
   assert.equal(await textOf(page, '.pk-send'), 'Handing back…')
+  assert.equal(await textOf(page, '.pk-hand-back'), 'Hand Back', 'one button says it, not two')
+  assert.equal((await picture(page)).top, before.top, 'the picture does not move while handing back')
   await sleep(300)
   assert.equal(count(await page.calls(), 'lease.handBack'), 0, 'not while the releases are on their way')
   await page.act({ release: 'viewer.input' })

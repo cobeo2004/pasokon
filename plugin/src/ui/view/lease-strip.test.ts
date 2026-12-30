@@ -39,6 +39,11 @@ test('a pressed button shows its busy text, and neither can be pressed meanwhile
   assert.deepEqual(handing.take, { label: 'Take Control', disabled: true })
 })
 
+test('with the note box open, only the button that sends the note says it is handing back', () => {
+  const model = stripModel({ space: space('app', { lease: humanLease() }), busy: 'handing', locale: 'en', noteOpen: true })!
+  assert.deepEqual(model.handBack, { label: 'Hand Back', disabled: true })
+})
+
 test('hidden while the Space is down and only agents are involved', () => {
   const down = { status: { kind: 'stopped' } } as const
   assert.equal(stripModel({ space: space('app', down), busy: null, locale: 'en' }), null)

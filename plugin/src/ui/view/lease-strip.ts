@@ -30,11 +30,14 @@ export type Strip = {
 export function stripModel({
   space,
   busy,
-  locale
+  locale,
+  noteOpen = false
 }: {
   space: Space | null
   busy: 'taking' | 'handing' | null
   locale: string
+  /** The note box is open, so its own button is the one that says it is handing back. */
+  noteOpen?: boolean
 }): Strip | null {
   if (!space || (space.status.kind !== 'running' && space.lease.owner === 'agent')) return null
   const { lease } = space
@@ -49,7 +52,7 @@ export function stripModel({
     reason: asking?.reason ?? null,
     waits: asking ? waitsUntil(asking.expiresAt, locale) : null,
     take: lease.owner === 'human' ? null : button(TAKE_CONTROL, TAKING, 'taking'),
-    handBack: lease.owner === 'agent' ? null : button(HAND_BACK, HANDING_BACK, 'handing')
+    handBack: lease.owner === 'agent' ? null : button(HAND_BACK, noteOpen ? HAND_BACK : HANDING_BACK, 'handing')
   }
 }
 
@@ -122,7 +125,7 @@ export function createLeaseStrip(surface: Surface) {
     const space = surface.space
     const news = announcement(heard, space)
     if (news) setText(news.urgent ? urgent : polite, news.text)
-    const model = stripModel({ space, busy: surface.busy, locale: surface.locale })
+    const model = stripModel({ space, busy: surface.busy, locale: surface.locale, noteOpen: writing !== null })
     const moved = writing && (writing.spaceId !== space?.id || writing.epoch !== space.lease.epoch || !model?.handBack)
     const focusLeaves = moved && box.contains(element.ownerDocument.activeElement)
     if (moved) closeNote()

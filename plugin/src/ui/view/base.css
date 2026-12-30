@@ -202,7 +202,7 @@ body {
   color: var(--orca-primary-foreground);
 }
 .pk-strip-words {
-  flex: 1 1 150px;
+  flex: 1 1 110px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -211,6 +211,10 @@ body {
 }
 .pk-strip .pk-actions {
   margin-left: auto;
+}
+/* Room for "Taking control…", so the picture below does not move when the label changes. */
+.pk-strip .pk-take {
+  min-width: 10em;
 }
 .pk-note {
   display: flex;
