@@ -61,9 +61,11 @@
 .pk-bar .pk-menu {
   margin-left: auto;
 }
+/* Centred, as the question over the picture is. */
 .pk-actions-box .pk-confirm {
   overflow-wrap: anywhere;
   padding: 0 8px 8px;
+  text-align: center;
 }
 .pk-failure {
   overflow-wrap: anywhere;
@@ -82,10 +84,14 @@
 .pk-empty p {
   margin: 0;
 }
-.pk-check-title {
-  margin-top: 8px !important;
+/* With a failed check under it, the first line is a title. */
+.pk-empty:has(.pk-check-title:not([hidden])) .pk-empty-text {
   color: var(--orca-foreground);
   font-weight: 600;
+}
+.pk-empty .pk-check-title {
+  margin-top: 8px;
+  color: var(--orca-foreground);
 }
 
 /* Computers */
