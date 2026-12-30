@@ -50,7 +50,8 @@ export function createInputQueue({
   send: (events: InputEvent[]) => Promise<Result>
   now: () => number
   setTimer: (run: () => void, ms: number) => () => void
-  onError: (failure: Failure) => void
+  /** `movesOnly` when pointer movement is all that was lost with it. */
+  onError: (failure: Failure, movesOnly: boolean) => void
 }) {
   const bucket = new TokenBucket(now)
   const queue: Queued[] = []
@@ -235,10 +236,11 @@ export function createInputQueue({
       // What waits behind those moves is still queued, unless the failure ends the lease or viewer.
       const kept = onlyMoves && failure.code !== 'stale_lease' && failure.code !== 'viewer_gone'
       const nothingLost = kept || ((releasesOnly || onlyMoves) && queue.every((item) => payment(item.event)))
+      const movesOnly = [...events, ...queue.map((item) => item.event)].every((event) => event.kind === 'move')
       if (failure.code === 'stale_lease' || failure.code === 'viewer_gone') forget()
       else if (!onlyMoves) recover(releasesOnly)
       // A stale lease means someone else has control now: the next Snapshot says so.
-      if (failure.code !== 'stale_lease' && !nothingLost) onError(failure)
+      if (failure.code !== 'stale_lease' && !nothingLost) onError(failure, movesOnly)
     } else if (!resend) {
       for (const event of events) {
         const changed = change(event)
@@ -289,14 +291,18 @@ export function createInputQueue({
 
     /**
      * Nothing more may go for now, though the Space may still hold keys. Drops what waits, stops
-     * trying again, and owes a release of all it may have down: `releaseAll` sends those.
+     * trying again, and owes a release of all it may have down: `releaseAll` sends those, with their
+     * tries to spend afresh. Answers true when a press or a scroll still waiting is dropped with it.
      */
-    pause(): void {
+    pause(): boolean {
+      const waiting = [...(resend?.events ?? []), ...queue.map((item) => item.event)]
+      const dropped = waiting.some((event) => event.kind === 'scroll' || Boolean(change(event)?.release))
       generation++ // what is in flight has left; what becomes of it no longer matters
       queue.length = 0
       resend = null
       stopWaiting()
       lapsed = false
+      tries = 0
       held.clear()
       buttons = 0
       for (const [id, release] of onSpace) {
@@ -304,6 +310,7 @@ export function createInputQueue({
         owed.add(id)
       }
       pump()
+      return dropped
     },
 
     /** Resolves when nothing is queued or in flight; rejects after 2 s. */

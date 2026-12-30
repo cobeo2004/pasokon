@@ -2,6 +2,7 @@
 
 import { LIMITS } from '../../../protocol.ts'
 import { el, setText } from '../elements/el.ts'
+import { onPress } from '../elements/press.ts'
 import type { Surface } from '../surface.ts'
 import { CANCEL, EXTERNAL_CLOSES, HAND_BACK_TO_AGENT, HANDING_BACK, NOTE_LABEL } from '../words.ts'
 import { announcement, stripModel, type StripButton } from './lease-model.ts'
@@ -42,6 +43,8 @@ export function createLeaseStrip(surface: Surface) {
   const element = el('div', { class: 'pk-lease' }, polite, urgent, strip, box, failure)
 
   const heard = new Map<string, number>()
+  /** The Space whose words the live regions hold. */
+  let saidOf: string | null = null
   /** The lease the note is being written under. */
   let writing: { spaceId: string; epoch: number } | null = null
 
@@ -59,6 +62,12 @@ export function createLeaseStrip(surface: Surface) {
 
   function render(): void {
     const space = surface.space
+    // Words about one Space must not be left to be found under another, or under none.
+    if (saidOf !== (space?.id ?? null)) {
+      saidOf = space?.id ?? null
+      polite.replaceChildren()
+      urgent.replaceChildren()
+    }
     const news = announcement(heard, space)
     // Always a new text node, or the same words asked a second time are not spoken.
     if (news) (news.urgent ? urgent : polite).replaceChildren(news.text)
@@ -103,10 +112,15 @@ export function createLeaseStrip(surface: Surface) {
     render()
   }
 
-  take.addEventListener('click', () => {
+  const shown = () => surface.space?.id ?? null
+  /** A hand back is of one lease, so a press held while it moves does nothing. */
+  const leaseOf = (of: { spaceId: string; epoch: number }) => `${of.spaceId}:${of.epoch}`
+
+  onPress(take, shown, () => {
     if (!blocked()) void surface.takeControl()
   })
-  handBack.addEventListener('click', () => {
+  const lease = () => surface.space && leaseOf({ spaceId: surface.space.id, epoch: surface.space.lease.epoch })
+  onPress(handBack, lease, () => {
     const space = surface.space
     if (!space || blocked()) return
     writing = { spaceId: space.id, epoch: space.lease.epoch }
@@ -119,7 +133,7 @@ export function createLeaseStrip(surface: Surface) {
     render()
     handBack.focus()
   })
-  send.addEventListener('click', () => void submit())
+  onPress(send, () => writing && leaseOf(writing), () => void submit())
   note.addEventListener('keydown', (event) => {
     if (!event.metaKey || event.key !== 'Enter') return
     event.preventDefault()
@@ -129,5 +143,6 @@ export function createLeaseStrip(surface: Surface) {
   const unsubscribe = surface.onChange(render)
   render()
 
-  return { element, dispose: unsubscribe }
+  // A surface that hides what is around the strip places `announcers` outside it, where they can be heard.
+  return { element, announcers: [polite, urgent], dispose: unsubscribe }
 }

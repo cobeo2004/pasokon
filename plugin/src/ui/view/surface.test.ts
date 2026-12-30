@@ -757,3 +757,53 @@ test('why a take or hand back failed is not shown on another Space', async () =>
   assert.equal(r.surface.space!.id, 'web')
   assert.equal(r.surface.leaseError, null)
 })
+
+test('the external viewer note goes when a request is handed back without taking control', async () => {
+  const r = rig()
+  await settle()
+  r.change('app', { lease: askingLease(2) })
+  r.post()
+  r.surface.externalOpened = true // opened to look at what is asked
+  await r.surface.handBack('')
+  await settle()
+  assert.equal(r.surface.space!.lease.owner, 'agent')
+  assert.equal(r.surface.externalOpened, false)
+})
+
+test('the external viewer note goes when the shown Space changes, whoever holds it', async () => {
+  const r = rig()
+  await settle()
+  r.surface.externalOpened = true
+  r.surface.show('web')
+  assert.equal(r.surface.externalOpened, false)
+})
+
+test('typing lost because a hand back failed after a long rate limit is said, and stays said', async () => {
+  const r = rig()
+  await r.control()
+  r.answers['viewer.input'] = rateLimit(5000)
+  r.surface.keyDown(press('KeyA'))
+  await r.clock.advance(100)
+  r.answers['lease.handBack'] = () => fail('backend_failed', 'The computer did not answer.')
+  const back = r.surface.handBack('')
+  r.answers['viewer.input'] = () => done(null)
+  await r.clock.advance(2000)
+  assert.equal((await back).ok, false)
+  await r.clock.advance(1000)
+  assert.deepEqual(keysSent(r).slice(-1), ['KeyA-'], 'what is owed went')
+  assert.equal(r.surface.inputError, 'Something went wrong with this computer.', 'and a release getting through says nothing')
+  r.surface.keyDown(press('KeyB'))
+  await r.clock.advance(500)
+  assert.equal(r.surface.inputError, null, 'until something the person does gets there')
+})
+
+test('a failed hand back that lost no typing says nothing of input', async () => {
+  const r = rig()
+  await r.control()
+  r.surface.keyDown(press('ShiftLeft'))
+  await r.clock.advance(500)
+  r.answers['lease.handBack'] = () => fail('backend_failed', 'The computer did not answer.')
+  await r.surface.handBack('')
+  await r.clock.advance(500)
+  assert.equal(r.surface.inputError, null)
+})

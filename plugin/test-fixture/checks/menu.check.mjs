@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict'
 import { check, LIVE, textOf, shown, reads, focused, count, until } from './harness.mjs'
 
-check('the menu and its confirmation work from the keyboard', {}, async (page) => {
+check('the menu and its confirmation work from the keyboard', { page: 'tab' }, async (page) => {
   await page.waitFor(LIVE)
   await page.evaluate(`document.querySelector('.pk-menu > button').focus()`)
   const item = async () => (await focused(page)).replace(/(Viewer|computer|…)(.*)$/, '$1')

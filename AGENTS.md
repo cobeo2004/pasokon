@@ -24,6 +24,19 @@ cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo test --workspace --locked
 ```
 
+The plugin's checks, from the repo root:
+
+```sh
+orca plugin types plugin                         # writes plugin/.orca/types, which Git ignores
+(cd plugin && npx -p typescript tsc -p .)        # type check
+orca plugin test plugin
+node plugin/test-fixture/build.mjs               # builds the fixture plugin in test-fixture/.build
+orca plugin validate plugin/test-fixture/.build
+orca plugin test plugin/test-fixture/.build
+orca plugin check plugin/test-fixture/.build
+node plugin/test-fixture/checks/run.mjs          # page checks in headless Chrome
+```
+
 ## Rules
 
 - `pasokon-core` never depends on Cua, the network or the file system.

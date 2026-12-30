@@ -9,6 +9,7 @@ import { createKeys, type KeyPress } from '../core/input/keys.ts'
 import { errorText, fail } from '../core/result.ts'
 import { createStore, NO_SELECTION, pickSpace, type Request, type Selection } from '../core/state/store.ts'
 import { createViewerClient } from '../core/viewer/viewer-client.ts'
+import { stopHeldEnter } from './elements/held-enter.ts'
 import { createPlayer } from './screen/player.ts'
 
 /** Which Space to show. `file` is the full tab's document: undefined until it arrives. */
@@ -78,6 +79,8 @@ export function createSurface({
   let busy: 'taking' | 'handing' | null = null
   let externalOpened = false
   let inputError: string | null = null
+  /** True while pointer movement is all that `inputError` is about. */
+  let onlyMovesLost = false
   let leaseError: string | null = null
   let idleMinutes: number | null = null
   let file: string | null | undefined
@@ -113,8 +116,12 @@ export function createSurface({
     const space = shownSpace()
     const lease = space ? `${space.id}:${space.lease.owner}:${space.lease.epoch}` : ''
     if (lease !== boundLease) {
-      // The external viewer closes when the person's control ends, not when it begins.
-      if (space?.id !== boundSpace?.id || boundSpace?.lease.owner === 'human') externalOpened = false
+      // The external viewer closes on a hand back: of the person's control, or of an agent's request
+      // that nobody took. Not when control comes to the person.
+      const handedBack =
+        boundSpace?.lease.owner === 'human' ||
+        (boundSpace?.lease.owner === 'agent_requested_human' && space?.lease.owner === 'agent')
+      if (space?.id !== boundSpace?.id || handedBack) externalOpened = false
       boundSpace = space
       boundLease = lease
       keys = createKeys(space?.guest ?? 'linux')
@@ -143,7 +150,10 @@ export function createSurface({
   function follow(): void {
     const snapshot = store.snapshot
     if (!snapshot) return
-    selection = choose(snapshot, selection, file)
+    // A lease answer counts here too, or a Snapshot made before it could leave the Space just taken.
+    const known = shownSpace()
+    const spaces = snapshot.spaces.map((space) => (known && space.id === known.id ? known : space))
+    selection = choose({ ...snapshot, spaces }, selection, file)
     if (followed !== null && selection.shownId !== followed) {
       followed = null
       client.close()
@@ -236,13 +246,17 @@ export function createSurface({
       // `bind` empties the queue when either moves, so these are what the events were made under.
       if (!viewerId || lease?.owner !== 'human') return fail('stale_lease', errorText('stale_lease'))
       const result = await request('viewer.input', { viewerId, epoch: lease.epoch, events })
-      if (result.ok && inputError !== null) {
+      // Lost movement is made good by any input. After more than that, a move, or a release getting
+      // through that we may have owed, says nothing of what was lost.
+      const news = () => events.some((e) => e.kind !== 'move' && (!('down' in e) || e.down))
+      if (result.ok && inputError !== null && (onlyMovesLost || news())) {
         inputError = null
         changed()
       }
       return result
     },
-    onError: (failure) => {
+    onError: (failure, movesOnly) => {
+      onlyMovesLost = movesOnly && (inputError === null || onlyMovesLost)
       inputError = failure.message
       changed()
     }
@@ -268,12 +282,15 @@ export function createSurface({
   const seen = () => client.setVisible(document.visibilityState !== 'hidden')
   const used = () => client.activity()
 
+  const allowHeldEnter = stopHeldEnter(document)
+
   function dispose(): void {
     if (disposed) return
     disposed = true
     listeners.clear()
     for (const subscription of subscriptions) subscription.dispose()
     document.removeEventListener('visibilitychange', seen)
+    allowHeldEnter()
     for (const type of USE_EVENTS) view.removeEventListener(type, used)
     view.removeEventListener('pagehide', dispose)
     queue.clear()
@@ -395,12 +412,18 @@ export function createSurface({
       keys.reset()
       // Hand back even if this does not drain: the backend releases what is held when the lease moves.
       await queue.drain().catch(() => {})
-      queue.pause() // nothing more may leave once it is asked for, a release being tried again included
+      // Nothing more may leave once it is asked for, a release being tried again included.
+      const dropped = queue.pause()
       const result = await ask(request('lease.handBack', { spaceId: space.id, epoch: space.lease.epoch, note }))
       busy = null
       if (result.ok) accept(space.id, result.value.lease)
       else {
         if (result.error.code === 'stale_lease') void store.refresh()
+        // What was typed and never got there is said, as any other lost input is.
+        else if (dropped && selection.shownId === space.id) {
+          inputError = errorText('backend_failed')
+          onlyMovesLost = false
+        }
         refused(space.id, result)
         update()
         // The person still has the Space, unless the lease moved, so what is owed goes now.

@@ -1,4 +1,6 @@
-import { selectSpace } from '../../src/ui/core/state/store.ts'
-import { startPage } from './page.ts'
+import { startPanel } from '../../src/ui/panel/panel.ts'
+import { el } from '../../src/ui/view/elements/el.ts'
 
-startPage('panel', selectSpace, () => 'No computer to show.')
+startPanel({ orca, document })
+// The preview waits for this mark to know that a fixture page has started.
+document.body.append(el('div', { class: 'fx-head', hidden: true }))

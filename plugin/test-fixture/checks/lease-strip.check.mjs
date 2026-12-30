@@ -40,7 +40,7 @@ for (const theme of ['light', 'dark']) {
   })
 }
 
-check('markup in a name, an agent or a reason shows as text', { scenario: 'markup-in-text' }, async (page) => {
+check('markup in a name, an agent or a reason shows as text', { scenario: 'markup-in-text', page: 'tab' }, async (page) => {
   await page.waitFor(LIVE)
   const reason = '<img src=x onerror="window.injected=true">'
   assert.equal(await textOf(page, '.pk-strip-reason'), reason)

@@ -100,6 +100,26 @@ const orphans: Orphan[] = [
   { runtimeId: 'r2', backend: 'docker', label: 'pasokon-scratch', createdAt: null, running: false, workspaceName: null }
 ]
 
+const LONG_NAME = 'Quarterly reconciliation and reporting scratch machine'
+const asking = (minutesAgo: number): Lease => ({ ...asks, requestedAt: NOW - minutesAgo * MINUTE }) as Lease
+const stopped: SpaceStatus = { kind: 'stopped' }
+const appAtWork = space({ lease: agentActive })
+const docsAsks = space({ id: 'docs', name: 'docs', workspace: DOCS, lease: asking(5) })
+
+const sixComputers = [
+  appAtWork,
+  space({ id: 'app-tests', name: 'app tests', status: stopped }),
+  space({ id: 'docs', name: 'docs', workspace: DOCS, status: { kind: 'suspended', why: 'person' } }),
+  space({ id: 'long', name: LONG_NAME, workspace: { id: 'ws-finance', name: 'finance' }, lease: asking(3) }),
+  bot,
+  space({ id: 'scraper', name: 'Scraper', workspace: null, status: { kind: 'failed', message: 'The desktop stopped unexpectedly.' } })
+]
+
+const markupNames = [
+  space({ name: '<i>app</i>' }),
+  space({ id: 'docs', name: '<b>docs</b>', workspace: DOCS, lease: asking(5) })
+]
+
 export const SCENARIOS = {
   // the shots
   'blocked-setup': snapshot([], { health: { state: 'blocked', checks: blocked } }),
@@ -138,7 +158,31 @@ export const SCENARIOS = {
   'lease-asks': withLease(asks),
   'lease-human': withLease(human),
   'lease-human-asked': withLease(humanAsked),
-  'lease-human-timed-out': withLease(humanTimedOut)
+  'lease-human-timed-out': withLease(humanTimedOut),
+
+  // the sidebar
+  'another-asks': snapshot([appAtWork, docsAsks]),
+  'two-ask': snapshot([appAtWork, space({ id: 'bot', name: 'Research bot', workspace: null, lease: asking(2) }), docsAsks]),
+  /** The person holds `app` while focus has moved to `docs`, whose agent asks. */
+  'control-while-docs-asks': snapshot([space({ lease: human }), docsAsks], { focused: { ...DOCS, local: true } }),
+  'six-computers': snapshot(sixComputers),
+  'not-local': snapshot([], { focused: { id: 'ws-remote', name: 'server', local: false } }),
+  'no-workspace': snapshot([], { focused: null }),
+  'not-ready': snapshot([appAtWork, docs, bot], { health: { state: 'blocked', checks: blocked } }),
+  /** The same request as `lease-asks`, under a later lease. */
+  'lease-asks-again': withLease({ ...asks, epoch: asks.epoch + 2 }),
+  /** Another computer of the focused workspace, paused as `status-suspended-idle` is. */
+  'bot-suspended': snapshot([space({ id: 'bot', name: 'Research bot', status: { kind: 'suspended', why: 'idle' } })]),
+  'not-ready-in-control': snapshot([space({ lease: human }), docs, bot], { health: { state: 'blocked', checks: blocked } }),
+  checking: snapshot([appAtWork, docs], {
+    health: { state: 'checking', checks: [check('docker', 'Docker', { status: 'checking' })] }
+  }),
+  'markup-in-names': snapshot(markupNames),
+  'markup-in-checks': snapshot([], {
+    focused: { id: 'ws-x', name: '<u>ws</u>', local: true },
+    health: { state: 'blocked', checks: [check('docker', '<b>Docker</b>', { status: 'failed', detail: '<img src=x>' })] }
+  }),
+  'markup-in-workspace': snapshot([], { focused: { id: 'ws-x', name: '<u>ws</u>', local: true } })
 } satisfies Record<string, Snapshot>
 
 export type ScenarioName = keyof typeof SCENARIOS

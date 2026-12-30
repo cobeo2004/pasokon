@@ -4,6 +4,7 @@
 import { errorText } from '../../core/result.ts'
 import { createConfirm } from '../elements/confirm.ts'
 import { el, setChildren, setText } from '../elements/el.ts'
+import { onPress } from '../elements/press.ts'
 import type { Surface } from '../surface.ts'
 import { confirmText, DESKTOP_HELD_LABEL, DESKTOP_LABEL, DESKTOP_TAKE_LABEL, LEAVE_HINT, pasteNotice, TAKE_HINT } from '../words.ts'
 import { createScreenInput } from './screen-input.ts'
@@ -80,7 +81,7 @@ export function createScreen(surface: Surface, { onLogs }: { onLogs?: (spaceId: 
     let node = made.get(id)
     if (!node) {
       const next = el('button', { type: 'button', class: 'pk-button' })
-      next.addEventListener('click', () => press(id, next))
+      onPress(next, () => surface.space?.id ?? null, () => press(id, next))
       made.set(id, (node = next))
     }
     setText(node, label)
@@ -93,7 +94,9 @@ export function createScreen(surface: Surface, { onLogs }: { onLogs?: (spaceId: 
 
   function render(): void {
     const space = surface.space
-    if (confirming && (space?.id !== confirming.spaceId || space.status.kind !== confirming.status)) confirm.cancel()
+    // Nor can it be answered while contact is lost: what it asks about may have changed.
+    if (confirming && (surface.store.lost || space?.id !== confirming.spaceId || space.status.kind !== confirming.status))
+      confirm.cancel()
     const model = pictureModel({
       space,
       viewer: surface.viewer,

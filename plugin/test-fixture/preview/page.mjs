@@ -12,7 +12,9 @@ export async function openPage(browser, origin, {
   theme = 'light',
   width = page === 'tab' ? 1280 : 280,
   height,
-  file = '{"version":1,"spaceId":"app"}'
+  file = '{"version":1,"spaceId":"app"}',
+  /** Requests whose answers are kept back from the start, until a `release` step. */
+  hold = []
 } = {}) {
   if (page !== 'panel' && page !== 'tab') throw new Error(`There is no page ${page}.`)
   const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', newWindow: true })
@@ -42,7 +44,7 @@ export async function openPage(browser, origin, {
   if (!set.ok) throw new Error(set.error.message)
 
   /** Requests whose answer is being kept back, by name. */
-  const held = new Map()
+  const held = new Map(hold.map((name) => [name, []]))
   async function answer({ id, name, input }) {
     if (held.has(name)) return void held.get(name).push({ id, name, input })
     try {
