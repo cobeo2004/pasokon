@@ -119,6 +119,23 @@ async fn child_body() {
     check(&response);
 
     let response = harness
+        .tool_id(
+            "focus_window",
+            id,
+            json!({"windowId": format!("1:{SECRET}")}),
+        )
+        .await;
+    assert_json(
+        &response,
+        400,
+        &error_body(
+            "invalid_input",
+            "That window is not there any more. List the windows again.",
+        ),
+    );
+    check(&response);
+
+    let response = harness
         .tool(
             "move_mouse",
             json!({"id": id_text}),

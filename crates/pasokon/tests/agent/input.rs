@@ -283,9 +283,66 @@ async fn caller_gone_during_drag_releases_and_stops() {
         Duration::from_secs(2),
     )
     .await;
+    assert!(
+        count_pointer(&harness, "Move(") < 40,
+        "the drag must stop at the caller going away: {:?}",
+        harness.observed_pointer()
+    );
     let count = harness.observed_pointer().len();
     tokio::time::sleep(Duration::from_millis(60)).await;
     assert_eq!(harness.observed_pointer().len(), count);
+}
+
+#[tokio::test]
+async fn take_during_slow_click_does_not_drop_the_step() {
+    let harness = super::support::start().await;
+    let id = harness.create_space("Desk").await;
+    let proxy = FaultProxy::start(harness.mock.addr).await;
+    let client = SpacesdClient::connect_url(&proxy.url(), None)
+        .await
+        .expect("proxy client");
+    harness.fake.set_client(id, client);
+    proxy.set(Fault::Latency(Duration::from_millis(80)));
+    let task = spawn_tool(
+        harness.port(),
+        harness.agent_headers(),
+        "click",
+        body(
+            &id.to_string(),
+            agent("agent-a", "Agent A"),
+            json!({"x": 10.0, "y": 20.0, "button": "left", "count": 1}),
+        ),
+    );
+    wait_until(
+        || async {
+            harness
+                .observed_pointer()
+                .iter()
+                .any(|item| item.contains("Click("))
+                .then_some(())
+        },
+        Duration::from_secs(3),
+    )
+    .await;
+    let take = harness
+        .op("POST", &format!("/v1/operator/spaces/{id}/take"), "{}")
+        .await;
+    assert_eq!(take.status, 200, "body: {}", take.text());
+    let pointer = harness.observed_pointer();
+    let click = pointer
+        .iter()
+        .position(|item| item.contains("Click("))
+        .expect("click arrived");
+    assert!(
+        !pointer[click + 1..].iter().any(|item| item.contains("Up(")),
+        "a finished click needs no extra release: {pointer:?}"
+    );
+    let response = task.await.expect("click task");
+    assert_json(
+        &response,
+        409,
+        &error_body("human_in_control", "Human is in control."),
+    );
 }
 
 #[tokio::test]
