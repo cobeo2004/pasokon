@@ -137,6 +137,17 @@ test('software failing too switches to JPEG for the life of the player', async (
   assert.equal(r.web.decoders.length, 2)
 })
 
+test('a later software decoder that fails before a first picture goes to JPEG too', () => {
+  const r = rig()
+  r.player.push(key(1))
+  r.decoder().fail() // hardware
+  r.player.push(key(2))
+  r.decoder().output()
+  r.player.push(key(3, 2))
+  r.decoder().fail()
+  assert.ok(r.events.includes('jpegOnly'))
+})
+
 test('a later error rebuilds from the next key frame', () => {
   const r = rig()
   r.player.push(key(1))

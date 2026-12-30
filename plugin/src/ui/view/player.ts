@@ -34,8 +34,6 @@ type Decoding = {
   decoder: VideoDecoder
   epoch: number
   hardware: boolean
-  /** The software retry after hardware failed. */
-  retry: boolean
   pictures: number
   /** Which frame each picture still to come was made from. */
   order: number[]
@@ -45,8 +43,7 @@ export function createPlayer(deps: PlayerDeps) {
   const context = deps.canvas.getContext('2d', { alpha: false })
   let active: Decoding | null = null
   let needsKey = true
-  let software = false
-  let retryNext = false
+  let software = false // hardware failed before a first picture, so it is not asked for again
   let jpegOnly = false
   let failures: number[] = []
   let pushed = 0
@@ -99,12 +96,11 @@ export function createPlayer(deps: PlayerDeps) {
   function failed(which: Decoding): void {
     if (which !== active) return
     closeDecoder()
-    if (which.pictures === 0 && which.hardware) {
+    if (which.pictures === 0) {
+      if (!which.hardware) return giveUp()
       software = true
-      retryNext = true
       return lose()
     }
-    if (which.pictures === 0 && which.retry) return giveUp()
     const time = deps.now()
     failures = [...failures.filter((at) => time - at < FAILURE_WINDOW_MS), time]
     if (failures.length >= FAILURES_BEFORE_JPEG) giveUp()
@@ -121,8 +117,7 @@ export function createPlayer(deps: PlayerDeps) {
       },
       error: () => failed(which)
     })
-    const which: Decoding = { decoder, epoch, hardware: !software, retry: retryNext, pictures: 0, order: [] }
-    retryNext = false
+    const which: Decoding = { decoder, epoch, hardware: !software, pictures: 0, order: [] }
     active = which
     decoder.configure({
       codec,
