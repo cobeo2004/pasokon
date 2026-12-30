@@ -4,7 +4,6 @@ import { done, fail } from '../../core/result.ts'
 import { useFakeDocument, type FakeElement } from '../../testing/fake-dom.ts'
 import { settle } from '../../testing/fake-clock.ts'
 import { space } from '../../testing/snapshots.ts'
-import type { MenuItem } from '../elements/menu.ts'
 import type { Surface } from '../surface.ts'
 import { createSpaceMenu } from './space-menu.ts'
 
@@ -13,7 +12,7 @@ beforeEach(() => void (fake = useFakeDocument()))
 afterEach(() => fake.restore())
 
 /** A surface whose requests a test answers by hand, and the menu placed on a page. */
-function setUp({ remove = true, on = space('app') as Space | null, lead = undefined as (() => MenuItem[]) | undefined } = {}) {
+function setUp({ remove = true, on = space('app') as Space | null } = {}) {
   const calls: [string, unknown][] = []
   const waiting: ((answer: Result<unknown>) => void)[] = []
   const opened: string[] = []
@@ -30,7 +29,7 @@ function setUp({ remove = true, on = space('app') as Space | null, lead = undefi
       return Promise.resolve({ opened: true })
     }
   }
-  const made = createSpaceMenu(surface as unknown as Surface, { remove, lead })
+  const made = createSpaceMenu(surface as unknown as Surface, { remove })
   const menu = made.menu as unknown as FakeElement
   const question = made.question as unknown as FakeElement
   const failure = made.failure as unknown as FakeElement
@@ -218,26 +217,11 @@ test('a menu open for one Space closes when another is shown', () => {
   assert.deepEqual(menu.labels(), [])
 })
 
-const leadItem = (label: string, run = () => {}): MenuItem => ({ id: label, label, run })
-
-test("a surface's own items come first, and without them the menu is as it was", () => {
-  const own = ['Open External Viewer', 'Restart', 'Suspend', 'Stop…', 'Reset…']
-  assert.deepEqual(setUp({ remove: false }).labels(), own)
-  const lead = () => [leadItem('Send my clipboard'), leadItem('Ctrl+W')]
-  assert.deepEqual(setUp({ remove: false, lead }).labels(), ['Send my clipboard', 'Ctrl+W', ...own])
-})
-
-test("a surface's own item runs its own press, and nothing goes to the Space", () => {
-  let pressed = 0
-  const menu = setUp({ lead: () => [leadItem('Ctrl+W', () => void pressed++)] })
-  menu.choose('Ctrl+W')
-  assert.equal(pressed, 1)
-  assert.deepEqual(menu.ran(), [])
-})
-
-test('items that come and go above those of an open menu leave the focus where it was', () => {
-  let lead: MenuItem[] = []
-  const menu = setUp({ lead: () => lead })
+test('an item that leaves from above the focused one leaves the focus where it was', () => {
+  // A paused computer keeps Resume though it cannot be suspended again, so running drops the item.
+  const can = { ...space('app').can, suspend: false }
+  const paused = space('app', { can, status: { kind: 'suspended', why: 'idle' } })
+  const menu = setUp({ on: paused })
   // As a browser does, where the fake does not: a node that changes place loses the focus.
   const insert = menu.list.insertBefore.bind(menu.list)
   menu.list.insertBefore = (node: FakeElement, before: FakeElement | null) => {
@@ -245,12 +229,9 @@ test('items that come and go above those of an open menu leave the focus where i
     insert(node, before)
   }
   menu.button.click()
-  const restart = menu.items()[1]!.node
-  restart.focus()
-  lead = [leadItem('Ctrl+W'), leadItem('Ctrl+T')]
-  menu.made.update(space('app'))
-  assert.equal(fake.document.activeElement, restart)
-  lead = []
-  menu.made.update(space('app'))
-  assert.equal(fake.document.activeElement, restart)
+  const stop = menu.items().find((item) => item.label === 'Stop…')!.node
+  stop.focus()
+  menu.made.update(space('app', { can }))
+  assert.equal(menu.labels().includes('Resume'), false)
+  assert.equal(fake.document.activeElement, stop)
 })
