@@ -1,0 +1,50 @@
+// The More menu's items: which there are, and why one cannot run now (ui-plan section 8). Pure.
+
+import type { Space, SpaceStatus } from '../../../protocol.ts'
+import { busyText, RESTART, RESUME, STOP } from '../../view/words.ts'
+
+export type MoreId = 'external' | 'restart' | 'suspend' | 'resume' | 'stop' | 'reset' | 'delete'
+export type MoreItem = { id: MoreId; label: string; detail: string | null; disabled: string | null }
+
+/** How far the external viewer's address has got. */
+export type External = { kind: 'preparing' } | { kind: 'ready' } | { kind: 'failed'; message: string }
+
+const NOT_RUNNING = 'It is not running'
+const PREPARING = 'Preparing…'
+const EXTERNAL_DETAIL = 'Closes when you hand back. Open it again to watch.'
+
+/** The statuses each can run in, as the buttons over the picture have it. A busy Space runs none. */
+const RUNS_IN: Record<MoreId, readonly SpaceStatus['kind'][]> = {
+  external: ['running'],
+  restart: ['running', 'failed'],
+  suspend: ['running'],
+  resume: ['suspended'],
+  stop: ['running', 'suspended'],
+  reset: ['running', 'suspended', 'stopped', 'failed'],
+  delete: ['running', 'suspended', 'stopped', 'failed']
+}
+
+export function moreItems(space: Space, external: External): MoreItem[] {
+  const { status, can } = space
+  const refusal = (id: MoreId) =>
+    status.kind === 'busy' ? busyText(status.op) : RUNS_IN[id].includes(status.kind) ? null : NOT_RUNNING
+  const item = (id: MoreId, label: string): MoreItem => ({ id, label, detail: null, disabled: refusal(id) })
+
+  const items: MoreItem[] = []
+  if (can.externalViewer) {
+    const waiting = external.kind === 'ready' ? null : external.kind === 'failed' ? external.message : PREPARING
+    items.push({
+      ...item('external', 'Open External Viewer'),
+      detail: EXTERNAL_DETAIL,
+      disabled: refusal('external') ?? waiting
+    })
+  }
+  items.push(item('restart', RESTART))
+  // A paused Space keeps Resume whatever `can.suspend` says: it has to be able to come back.
+  if (status.kind === 'suspended') items.push(item('resume', RESUME))
+  else if (can.suspend) items.push(item('suspend', 'Suspend'))
+  items.push(item('stop', `${STOP}…`))
+  if (can.reset) items.push(item('reset', 'Reset…'))
+  items.push(item('delete', space.backend === 'remote' ? 'Remove…' : 'Delete…'))
+  return items
+}

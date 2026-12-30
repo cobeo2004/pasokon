@@ -1,0 +1,97 @@
+import { assert, test } from 'orca/testing'
+import type { Space, SpaceStatus } from '../../../protocol.ts'
+import { space } from '../../testing/snapshots.ts'
+import { moreItems, type External } from './more-model.ts'
+
+const ready: External = { kind: 'ready' }
+const can = { teleport: false, clipboard: true, externalViewer: true, reset: true, suspend: true }
+const DETAIL = 'Closes when you hand back. Open it again to watch.'
+const OFF = 'It is not running'
+
+const items = (over: Partial<Space> = {}, external: External = ready) => moreItems(space('app', over), external)
+/** Each item as `label`, or `label: why it cannot run`. */
+const read = (status: SpaceStatus, over: Partial<Space> = {}) =>
+  items({ status, ...over }).map((item) => (item.disabled ? `${item.label}: ${item.disabled}` : item.label))
+
+test('running: everything, in order', () => {
+  assert.deepEqual(read({ kind: 'running' }), [
+    'Open External Viewer',
+    'Restart',
+    'Suspend',
+    'Stop…',
+    'Reset…',
+    'Delete…'
+  ])
+})
+
+test('paused: Resume in the place of Suspend, and Stop still works', () => {
+  assert.deepEqual(read({ kind: 'suspended', why: 'idle' }), [
+    `Open External Viewer: ${OFF}`,
+    `Restart: ${OFF}`,
+    'Resume',
+    'Stop…',
+    'Reset…',
+    'Delete…'
+  ])
+})
+
+test('off: only what does not need it running', () => {
+  assert.deepEqual(read({ kind: 'stopped' }), [
+    `Open External Viewer: ${OFF}`,
+    `Restart: ${OFF}`,
+    `Suspend: ${OFF}`,
+    `Stop…: ${OFF}`,
+    'Reset…',
+    'Delete…'
+  ])
+})
+
+test('failed: it can be restarted', () => {
+  assert.deepEqual(read({ kind: 'failed', message: 'It broke.' }), [
+    `Open External Viewer: ${OFF}`,
+    'Restart',
+    `Suspend: ${OFF}`,
+    `Stop…: ${OFF}`,
+    'Reset…',
+    'Delete…'
+  ])
+})
+
+test('busy: nothing runs, and each says what is happening', () => {
+  assert.deepEqual(read({ kind: 'busy', op: 'resetting' }), [
+    'Open External Viewer: Resetting…',
+    'Restart: Resetting…',
+    'Suspend: Resetting…',
+    'Stop…: Resetting…',
+    'Reset…: Resetting…',
+    'Delete…: Resetting…'
+  ])
+})
+
+test('what the computer cannot do is left out', () => {
+  const ids = (over: Partial<typeof can>, status: SpaceStatus = { kind: 'running' }) =>
+    items({ can: { ...can, ...over }, status }).map((item) => item.id)
+  assert.deepEqual(ids({ suspend: false }), ['external', 'restart', 'stop', 'reset', 'delete'])
+  assert.deepEqual(ids({ reset: false }), ['external', 'restart', 'suspend', 'stop', 'delete'])
+  assert.deepEqual(ids({ externalViewer: false }), ['restart', 'suspend', 'stop', 'reset', 'delete'])
+  // One that is paused can still be resumed, or it would have no way back from this menu.
+  assert.deepEqual(ids({ suspend: false }, { kind: 'suspended', why: 'person' }), [
+    'external',
+    'restart',
+    'resume',
+    'stop',
+    'reset',
+    'delete'
+  ])
+})
+
+test('a remote Space is removed, not deleted', () => {
+  assert.equal(items({ backend: 'remote' }).at(-1)!.label, 'Remove…')
+})
+
+test('the external viewer waits for its address, and says what closes it', () => {
+  const external = (state: External) => items({}, state)[0]!
+  assert.deepEqual(external(ready), { id: 'external', label: 'Open External Viewer', detail: DETAIL, disabled: null })
+  assert.equal(external({ kind: 'preparing' }).disabled, 'Preparing…')
+  assert.equal(external({ kind: 'failed', message: 'No viewer.' }).disabled, 'No viewer.')
+})
