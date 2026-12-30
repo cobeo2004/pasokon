@@ -2,7 +2,7 @@
 // Space, which a test can cut off, rate limit, make fail or set busy. Its Space holds what reaches it,
 // and lets go when the lease or the viewer moves on, as the backend does.
 
-import type { InputEvent, Space } from '../../protocol.ts'
+import type { InputEvent, Snapshot, Space } from '../../protocol.ts'
 import { done, fail } from '../core/result.ts'
 import type { fakeClock } from './fake-clock.ts'
 import { settle } from './fake-clock.ts'
@@ -23,6 +23,8 @@ export function fakeHost(
   const until = { offline: 0, limited: 0, failing: 0, busy: 0 }
   let offlineCode = 'timeout'
   const onSpace = new Set<string>()
+  let health: Snapshot['health']['state'] = 'ok'
+  const current = () => snapshot(rev, { spaces: [app], health: { state: health, checks: [] } })
   const posts: Record<string, (payload: any) => void> = {}
   let hear: (name: string, input: any) => void = () => {}
 
@@ -35,7 +37,7 @@ export function fakeHost(
     if (over.lease && over.lease.epoch !== app.lease.epoch) onSpace.clear()
     app = { ...app, ...over }
     rev++
-    posts['state.changed']?.(snapshot(rev, { spaces: [app] }))
+    posts['state.changed']?.(current())
   }
 
   function apply(events: InputEvent[]): void {
@@ -73,7 +75,7 @@ export function fakeHost(
   function request(name: string, asked: any): Promise<unknown> {
     hear(name, asked)
     if (clock.now() < until.offline) return refuse(name === 'state.get' ? offlineCode : 'timeout', 500)
-    if (name === 'state.get') return Promise.resolve(snapshot(rev, { spaces: [app] }))
+    if (name === 'state.get') return Promise.resolve(current())
     if (name === 'viewer.heartbeat') return Promise.resolve({ rev, viewer: 'live' })
     if (name === 'viewer.input') return input(asked)
     if (name === 'lease.handBack') return handBack(asked)
@@ -163,6 +165,11 @@ export function fakeHost(
     cutOff(ms: number, code: 'timeout' | 'rate_limited'): void {
       until.offline = clock.now() + ms
       offlineCode = code
+    },
+    /** Whether pasokon can run computers, posted as the worker posts a change. */
+    setHealth(state: typeof health): void {
+      health = state
+      change({})
     },
     rateLimit(ms: number): void {
       until.limited = clock.now() + ms

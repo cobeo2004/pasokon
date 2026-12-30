@@ -12,6 +12,7 @@ function model(over: Partial<Parameters<typeof pictureModel>[0]> = {}, status?: 
     space: space('app', status ? { status } : {}),
     viewer: live,
     lost: false,
+    health: 'ok',
     kind: 'panel',
     idleMinutes: 30,
     pending: null,
@@ -63,18 +64,35 @@ test('lost contact covers everything, with no buttons', () => {
   assert.deepEqual([shown.text, shown.buttons], ['Lost contact with pasokon. Trying again…', []])
 })
 
+test('while pasokon is not ready it says so, over any picture or status, with no buttons', () => {
+  const blocked = { text: "pasokon isn't ready yet", detail: 'Open pasokon in the sidebar to fix it.', actions: [], buttons: [] }
+  const checking = { text: 'Checking…', detail: null, actions: [], buttons: [] }
+  for (const status of [{ kind: 'running' }, { kind: 'stopped' }, { kind: 'suspended', why: 'idle' }] as SpaceStatus[]) {
+    assert.deepEqual(model({ health: 'blocked' }, status), blocked)
+    assert.deepEqual(model({ health: 'checking' }, status), checking)
+  }
+  const displaced: ViewerState = { kind: 'ended', why: 'displaced', message: 'x', ...at }
+  assert.deepEqual(model({ health: 'blocked', viewer: displaced }), blocked)
+  // Lost contact comes first: what was wrong is from a Snapshot that may no longer be true.
+  assert.equal(model({ health: 'blocked', lost: true }).text, 'Lost contact with pasokon. Trying again…')
+})
+
 test('with no Space there is nothing to say', () => {
   assert.equal(model({ space: null }).text, null)
 })
 
 test('a press takes control only of a live picture someone else holds', () => {
   const of = (over: Partial<Parameters<typeof canTake>[0]> = {}) =>
-    canTake({ space: space('app', { lease: agentLease() }), viewer: live, lost: false, busy: null, ...over })
+    canTake({ space: space('app', { lease: agentLease() }), viewer: live, lost: false, health: 'ok', busy: null, ...over })
   assert.equal(of(), true)
   assert.equal(of({ space: space('app', { lease: humanLease() }) }), false)
   assert.equal(of({ viewer: { kind: 'connecting', stalled: false, ...at } }), false)
   assert.equal(of({ viewer: { kind: 'ended', why: 'displaced', message: '', ...at } }), false)
   assert.equal(of({ lost: true }), false)
+  // The box that says so lies over the picture, so a hint to click it would be wrong.
+  assert.equal(of({ health: 'blocked' }), false)
+  assert.equal(of({ health: 'checking' }), false)
+  assert.equal(of({ health: null }), false)
   assert.equal(of({ busy: 'taking' }), false)
   assert.equal(of({ space: space('app', { status: { kind: 'stopped' } }) }), false)
   assert.equal(of({ space: null }), false)

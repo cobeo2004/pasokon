@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import type { InputEvent, Modifier } from '../../../protocol.ts'
-import { createKeys, SEND_KEYS, type KeyPress } from './keys.ts'
+import { createKeys, type KeyPress } from './keys.ts'
 
 /** A KeyboardEvent's fields, with the flags a browser would set for the keys named in `held`. */
 function on(code: string, key = code, held: ('shift' | 'control' | 'option' | 'command')[] = [], repeat = false): KeyPress {
@@ -238,19 +238,4 @@ test('modifiers are listed once each', () => {
   const keys = createKeys('linux')
   assert.deepEqual(keys.mods(on('', '', ['command', 'control', 'option', 'shift'])), ['shift', 'control', 'alt'])
   assert.deepEqual(keys.mods(on('', '')), [])
-})
-
-test('the Send keys list', () => {
-  assert.deepEqual(
-    SEND_KEYS.map((entry) => entry.label),
-    ['Ctrl+W', 'Ctrl+T', 'Ctrl+N', 'Ctrl+Q', 'Alt+Tab', 'Super', 'Print Screen']
-  )
-  for (const entry of SEND_KEYS) assert.deepEqual(stuck(entry.events), [], entry.label)
-  assert.deepEqual(SEND_KEYS[0]!.events, [
-    down('Control', 'ControlLeft', ['control']),
-    down('w', 'KeyW', ['control']),
-    up('w', 'KeyW', ['control']),
-    up('Control', 'ControlLeft')
-  ])
-  assert.deepEqual(SEND_KEYS[5]!.events, [down('Meta', 'MetaLeft', ['meta']), up('Meta', 'MetaLeft')])
 })

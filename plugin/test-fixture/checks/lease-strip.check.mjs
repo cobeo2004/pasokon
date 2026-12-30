@@ -45,7 +45,7 @@ check('markup in a name, an agent or a reason shows as text', { scenario: 'marku
   const reason = '<img src=x onerror="window.injected=true">'
   assert.equal(await textOf(page, '.pk-strip-reason'), reason)
   assert.equal(await textOf(page, '.pk-strip-text'), '<b>Claude</b> needs you')
-  assert.equal(await textOf(page, '.fx-name'), '<i>app</i>')
+  assert.equal(await textOf(page, '.pk-tab-name'), '<i>app</i>')
   assert.equal(await textOf(page, '[aria-live="assertive"]'), `<b>Claude</b> needs you. ${reason}`)
   assert.equal(await page.evaluate(`document.querySelectorAll('img, i, b').length`), 0)
   assert.equal(await page.evaluate(`window.injected === undefined`), true)

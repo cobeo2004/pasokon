@@ -1,4 +1,4 @@
-// What the strip's live regions hold as the shown Space changes.
+// What the strip's live regions hold as the shown Space changes, and what Take Control does.
 
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import type { Space } from '../../../protocol.ts'
@@ -13,7 +13,10 @@ afterEach(() => fake.restore())
 
 function setUp(first: Space) {
   let changed = () => {}
+  let takes = 0
   const surface = {
+    ready: true,
+    takeControl: async () => void takes++,
     space: first as Space | null,
     busy: null,
     locale: 'en-AU',
@@ -24,7 +27,19 @@ function setUp(first: Space) {
   }
   const strip = createLeaseStrip(surface as unknown as Surface)
   const [polite, urgent] = strip.announcers as unknown as [FakeElement, FakeElement]
+  const take = (strip.element as unknown as FakeElement).all((node) => node.className.includes('pk-take'))[0]!
   return {
+    take,
+    takes: () => takes,
+    /** A press on Take Control, as a pointer makes one. */
+    press() {
+      take.dispatch('pointerdown')
+      take.click()
+    },
+    setReady(ready: boolean) {
+      surface.ready = ready
+      changed()
+    },
     words: () => [polite.textContent, urgent.textContent],
     show(next: Space | null) {
       surface.space = next
@@ -55,4 +70,16 @@ test('another Space that is asking is still announced', () => {
   const strip = setUp(asks)
   strip.show(space('docs', { lease: askingLease() }))
   assert.match(strip.words()[1]!, /^Claude needs you/)
+})
+
+test('Take Control is disabled and takes nothing while pasokon is not ready', () => {
+  const strip = setUp(asks)
+  strip.setReady(false)
+  assert.equal(strip.take.getAttribute('aria-disabled'), 'true')
+  strip.press()
+  assert.equal(strip.takes(), 0)
+  strip.setReady(true)
+  assert.equal(strip.take.getAttribute('aria-disabled'), 'false')
+  strip.press()
+  assert.equal(strip.takes(), 1)
 })
