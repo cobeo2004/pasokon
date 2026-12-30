@@ -3,7 +3,7 @@
 // build on what it returns.
 
 import type { OrcaFrameApi, SaveAsOptions } from 'orca/frame'
-import type { InputEvent, Lease, Result, Snapshot, Space } from '../../protocol.ts'
+import type { Failure, InputEvent, Lease, Result, Snapshot, Space } from '../../protocol.ts'
 import { createInputQueue } from '../core/input/input-queue.ts'
 import { createKeys, type KeyPress } from '../core/input/keys.ts'
 import { errorText, fail } from '../core/result.ts'
@@ -37,12 +37,15 @@ export function createSurface({
   kind,
   orca,
   document,
-  choose
+  choose,
+  onStartRefused
 }: {
   kind: 'panel' | 'tab'
   orca: OrcaFrameApi
   document: Document
   choose: Choose
+  /** Offered why the start that came with taking control was refused. True: the caller shows it. */
+  onStartRefused?: (spaceId: string, error: Failure) => boolean
 }) {
   const view = document.defaultView!
   const now = () => view.performance.now()
@@ -82,6 +85,8 @@ export function createSurface({
   /** True while pointer movement is all that `inputError` is about. */
   let onlyMovesLost = false
   let leaseError: string | null = null
+  /** Why the start that came with taking control was refused. It holds only while the Space is paused. */
+  let startError: string | null = null
   let idleMinutes: number | null = null
   let file: string | null | undefined
   let boundSpace: Space | null = null
@@ -126,8 +131,9 @@ export function createSurface({
       boundLease = lease
       keys = createKeys(space?.guest ?? 'linux')
       inputError = null
-      leaseError = null
+      leaseError = startError = null
     }
+    if (space?.status.kind !== 'suspended') startError = null
     const input = `${lease}:${client.viewerId}`
     const cut = !reachable()
     if (input !== boundInput) {
@@ -352,7 +358,7 @@ export function createSurface({
     },
     /** Why the last take or hand back failed, until the next try or the lease moves. */
     get leaseError() {
-      return leaseError
+      return leaseError ?? startError
     },
     get idleMinutes() {
       return idleMinutes
@@ -384,17 +390,22 @@ export function createSurface({
       if (followed) client.open(followed, true)
     },
 
-    async takeControl(): Promise<Result<{ lease: Lease }>> {
+    async takeControl(): Promise<Result<{ lease: Lease; startError?: Failure }>> {
       const space = shownSpace()
       if (!space || busy) return fail('space_busy', errorText('space_busy'))
       busy = 'taking'
-      leaseError = null
+      leaseError = startError = null
       changed()
       const result = await ask(request('lease.take', { spaceId: space.id }))
       busy = null
       if (result.ok) {
         accept(space.id, result.value.lease)
         if (selection.shownId === space.id) canvas.focus({ preventScroll: true })
+        const why = result.value.startError
+        if (why && !onStartRefused?.(space.id, why) && selection.shownId === space.id) {
+          startError = why.message
+          changed()
+        }
       } else {
         refused(space.id, result)
         update()
@@ -406,7 +417,7 @@ export function createSurface({
       const space = shownSpace()
       if (!space || busy || space.lease.owner === 'agent') return fail('space_busy', errorText('space_busy'))
       busy = 'handing' // no more input from here on
-      leaseError = null
+      leaseError = startError = null
       changed()
       if (reachable()) queue.releaseAll()
       keys.reset()
