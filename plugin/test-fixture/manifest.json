@@ -1,0 +1,32 @@
+{
+  "manifestVersion": 2,
+  "id": "pasokon-fixture",
+  "name": "Pasokon Fixture",
+  "version": "0.1.0",
+  "description": "pasokon's UI against scripted states and recorded video. For development only.",
+  "engines": { "orca": ">=1.4.291" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "test-fixture/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "pasokon-fixture",
+        "title": "Pasokon Fixture",
+        "icon": "blocks",
+        "entry": "test-fixture/panel.html",
+        "ui": "html",
+        "whenHidden": "keep"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "pasokon-fixture-tab",
+        "title": "Pasokon Fixture",
+        "extensions": [".pasokon"],
+        "entry": "test-fixture/tab.html",
+        "frame": "isolated"
+      }
+    ]
+  }
+}
