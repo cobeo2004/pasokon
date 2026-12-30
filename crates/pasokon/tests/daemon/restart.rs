@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use pasokon::backend::fake::{Call, FakeBackend};
+use pasokon::backend::fake::{FakeBackend, Op};
 use pasokon::daemon::{Hub, SpaceStatus, run_timers};
 use pasokon_core::{Owner, Private};
 use tokio_util::sync::CancellationToken;
@@ -118,6 +118,6 @@ async fn shutdown_saves_state_and_leaves_spaces_running() {
         !fake
             .calls()
             .iter()
-            .any(|call| matches!(call, Call::Stop(_) | Call::Pause(_)))
+            .any(|call| matches!(call, (op, _) if matches!(op, Op::Stop | Op::Pause)))
     );
 }

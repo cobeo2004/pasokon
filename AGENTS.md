@@ -14,8 +14,9 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
   - `tests/{shared,lease,limits,registry}/` tests grouped by the same topics
 - `crates/pasokon/` the `pasokon` binary:
   - `src/backend/{cua,fake}/` the Docker Space backend through Cua, behind one trait, plus its in-memory fake for tests
-  - `src/daemon/`, `src/cli/`, `src/mcp/` future commands
-  - `tests/{backend,live_docker,fixtures}/` backend tests, ignored live Docker tests and fixtures
+  - `src/daemon/` the hub: saved state, Space operations, control, agent calls and timers (no server yet)
+  - `src/cli/`, `src/mcp/` future commands
+  - `tests/{backend,daemon,live_docker,fixtures}/` backend and daemon tests, ignored live Docker tests and fixtures
 - `plugin/` Orca plugin manifest, worker, UI and shared protocol
 
 ## Checks (all must exit 0)

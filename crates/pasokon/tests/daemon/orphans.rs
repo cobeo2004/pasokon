@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use pasokon::backend::SpaceRuntime;
-use pasokon::backend::fake::{Call, FakeBackend, Op};
+use pasokon::backend::fake::{FakeBackend, Op};
 use pasokon::daemon::SpaceStatus;
 use pasokon_core::{ErrorCode, Power, Runtime, SpaceId};
 
@@ -30,7 +30,7 @@ async fn opening_reports_orphans_without_deleting_them() {
         !fake
             .calls()
             .iter()
-            .any(|call| matches!(call, Call::Delete(_) | Call::Stop(_)))
+            .any(|call| matches!(call, (op, _) if matches!(op, Op::Delete | Op::Stop)))
     );
 }
 
@@ -94,11 +94,9 @@ async fn stop_and_delete_orphan_are_explicit_and_by_runtime_id() {
     assert_eq!(error.code, ErrorCode::SpaceNotFound);
     hub.delete_orphan(&runtime_id).await.unwrap();
     assert!(hub.snapshot().orphans.is_empty());
-    assert!(
-        fake.calls()
-            .iter()
-            .any(|call| matches!(call, Call::Delete(id) if *id == space))
-    );
+    assert!(fake.calls().iter().any(
+        |call| matches!(call, (op, call_space) if *op == Op::Delete && *call_space == Some(space))
+    ));
     let error = hub.delete_orphan("missing").await.unwrap_err();
     assert_eq!(error.code, ErrorCode::SpaceNotFound);
 }

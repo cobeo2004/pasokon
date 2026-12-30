@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use pasokon::backend::fake::{Call, FakeBackend, Op};
+use pasokon::backend::fake::{FakeBackend, Op};
 use pasokon::daemon::{Hub, SpaceStatus};
 use pasokon_core::{CoreError, ErrorCode, Power, SpaceId};
 
@@ -52,7 +52,7 @@ async fn open_reports_a_container_without_a_record_as_an_orphan() {
         !fake
             .calls()
             .iter()
-            .any(|call| matches!(call, Call::Delete(_)))
+            .any(|call| matches!(call, (op, _) if *op == Op::Delete))
     );
 }
 

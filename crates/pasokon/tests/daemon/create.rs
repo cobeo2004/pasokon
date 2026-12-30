@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
-use pasokon::backend::fake::{Call, FakeBackend, Op};
+use pasokon::backend::SpaceBackend;
+use pasokon::backend::fake::{FakeBackend, Op};
 use pasokon::daemon::{Hub, SpaceStatus};
 use pasokon_core::{CoreError, ErrorCode, Guest};
 
@@ -45,7 +46,7 @@ async fn create_saves_record_before_container_starts() {
     assert!(
         fake.calls()
             .iter()
-            .any(|call| matches!(call, Call::Create(space) if *space == id))
+            .any(|call| matches!(call, (op, space) if *op == Op::Create && *space == Some(id)))
     );
 }
 
@@ -94,7 +95,7 @@ async fn cancel_create_removes_record_once_the_create_ends() {
         if fake
             .calls()
             .iter()
-            .any(|call| matches!(call, Call::Create(space) if *space == id))
+            .any(|call| matches!(call, (op, space) if *op == Op::Create && *space == Some(id)))
         {
             entered = true;
             break;
@@ -143,7 +144,7 @@ async fn cancel_create_before_the_backend_registers_the_create_is_not_lost() {
     assert!(
         fake.calls()
             .iter()
-            .any(|call| matches!(call, Call::Delete(space) if *space == id))
+            .any(|call| matches!(call, (op, space) if *op == Op::Delete && *space == Some(id)))
     );
 }
 
@@ -190,7 +191,7 @@ async fn create_validates_name_and_workspace_before_saving() {
     assert_eq!(
         fake.calls()
             .iter()
-            .filter(|call| matches!(call, Call::Create(_)))
+            .filter(|call| matches!(call, (op, _) if *op == Op::Create))
             .count(),
         1
     );
@@ -209,4 +210,43 @@ async fn create_generates_a_fresh_id_and_saves_the_trimmed_name() {
     assert_eq!(view(&hub, first).name, "Desk one");
     let saved = saved_state(&dir).unwrap();
     assert_eq!(saved.spaces.get(&first).unwrap().name, "Desk one");
+}
+
+#[tokio::test]
+async fn dropping_the_caller_does_not_drop_the_backend_create_future() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let hub = open(fake.clone(), &dir, limits(3), clock).await;
+    let guard = fake.hold_create();
+    let (id, handle) = hub
+        .create("Desk", Guest::Linux, None)
+        .await
+        .expect("create starts");
+    for _ in 0..200 {
+        if fake
+            .list()
+            .await
+            .unwrap()
+            .iter()
+            .any(|space| space.runtime.name == id.container_name())
+        {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    drop(handle);
+    drop(guard);
+    for _ in 0..500 {
+        if status(&hub, id) == SpaceStatus::Running {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(status(&hub, id), SpaceStatus::Running);
+    assert!(
+        fake.calls()
+            .iter()
+            .all(|(op, _)| !matches!(op, Op::Delete | Op::CancelCreate))
+    );
 }

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use pasokon::backend::fake::{Call, FakeBackend, Op};
+use pasokon::backend::fake::{FakeBackend, Op};
 use pasokon::daemon::{Operation, SpaceStatus};
 use pasokon_core::{ErrorCode, Guest, Limits};
 
@@ -33,7 +33,7 @@ async fn refused_create_returns_the_gate_error_and_leaves_no_record() {
     assert_eq!(
         fake.calls()
             .iter()
-            .filter(|call| matches!(call, Call::Create(_)))
+            .filter(|call| matches!(call, (op, _) if *op == Op::Create))
             .count(),
         1
     );
@@ -50,7 +50,7 @@ async fn refused_create_returns_the_gate_error_and_leaves_no_record() {
     assert!(
         !low.calls()
             .iter()
-            .any(|call| matches!(call, Call::Create(_)))
+            .any(|call| matches!(call, (op, _) if *op == Op::Create))
     );
 }
 
@@ -237,7 +237,7 @@ async fn start_on_a_running_space_is_ok_and_does_nothing() {
         !fake
             .calls()
             .iter()
-            .any(|call| matches!(call, Call::Start(_)))
+            .any(|call| matches!(call, (op, _) if *op == Op::Start))
     );
 }
 

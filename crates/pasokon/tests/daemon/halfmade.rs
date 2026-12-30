@@ -1,11 +1,13 @@
 use std::sync::Arc;
 
-use pasokon::backend::SpaceRuntime;
 use pasokon::backend::fake::{FakeBackend, Op};
+use pasokon::backend::{CreatePhase, SpaceBackend, SpaceRuntime};
 use pasokon::daemon::{Operation, SpaceStatus};
 use pasokon_core::{Guest, Limits, Power, Runtime, SpaceId};
 
-use crate::support::{ManualClock, TestBackend, create_desk, limits, open_with_backend, status};
+use crate::support::{
+    ManualClock, TestBackend, create_desk, limits, open, open_with_backend, status,
+};
 
 fn half_made(id: SpaceId, power: Power, memory_mb: u64) -> SpaceRuntime {
     SpaceRuntime {
@@ -149,4 +151,71 @@ async fn stale_refresh_does_not_turn_a_deleted_space_into_an_orphan() {
     let snapshot = hub.snapshot();
     assert!(snapshot.spaces.is_empty());
     assert!(snapshot.orphans.is_empty());
+}
+
+#[tokio::test]
+async fn refreshing_in_the_middle_of_a_fake_create_keeps_busy_no_orphan_and_counts_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(5_000, 0);
+    let hub = open(fake.clone(), &dir, limits(3), clock).await;
+    let existing = create_desk(&hub, "Existing").await;
+    hub.stop(existing).await.unwrap().wait().await.unwrap();
+    let tight = Limits {
+        max_running: 2,
+        memory_mb: 2048,
+        ..Limits::default()
+    };
+    hub.set_limits(tight).unwrap();
+    let guard = fake.hold_create();
+    let (creating, handle) = hub.create("Creating", Guest::Linux, None).await.unwrap();
+    for _ in 0..200 {
+        let snapshot = hub.snapshot();
+        let creating_now = snapshot.spaces.iter().any(|view| {
+            view.id == creating
+                && matches!(
+                    &view.status,
+                    SpaceStatus::Busy { detail: Some(progress), .. }
+                        if progress.phase == CreatePhase::Creating
+                )
+        });
+        if creating_now
+            && fake
+                .list()
+                .await
+                .unwrap()
+                .iter()
+                .any(|space| space.runtime.name == creating.container_name())
+        {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    hub.refresh().await;
+    let snapshot = hub.snapshot();
+    assert!(snapshot.orphans.is_empty());
+    let creating_view = snapshot
+        .spaces
+        .iter()
+        .find(|view| view.id == creating)
+        .expect("creating space");
+    assert!(matches!(
+        creating_view.status,
+        SpaceStatus::Busy {
+            op: Operation::Create,
+            ..
+        }
+    ));
+    let start_handle = hub
+        .start(existing)
+        .await
+        .expect("half-made space counts once");
+    start_handle.wait().await.unwrap();
+    assert_eq!(status(&hub, existing), SpaceStatus::Running);
+    drop(guard);
+    handle.wait().await.unwrap();
+    let final_snapshot = hub.snapshot();
+    assert_eq!(final_snapshot.running, 2);
+    assert_eq!(final_snapshot.max_running, 2);
+    assert!(final_snapshot.orphans.is_empty());
 }

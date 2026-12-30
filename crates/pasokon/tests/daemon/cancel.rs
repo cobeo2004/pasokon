@@ -42,7 +42,7 @@ async fn delete_on_a_creating_space_does_the_same_as_cancel_create() {
         if fake
             .calls()
             .iter()
-            .any(|call| matches!(call, pasokon::backend::fake::Call::Create(space) if *space == id))
+            .any(|call| matches!(call, (op, space) if *op == Op::Create && *space == Some(id)))
         {
             entered = true;
             break;
@@ -117,8 +117,8 @@ async fn cancel_cleanup_runs_after_the_cancel_caller_goes_away() {
     let error = handle.wait().await.unwrap_err();
     assert_eq!(error.message, "The create was cancelled.");
     assert!(
-        fake.calls().iter().any(
-            |call| matches!(call, pasokon::backend::fake::Call::Delete(space) if *space == id)
-        )
+        fake.calls()
+            .iter()
+            .any(|call| matches!(call, (op, space) if *op == Op::Delete && *space == Some(id)))
     );
 }
