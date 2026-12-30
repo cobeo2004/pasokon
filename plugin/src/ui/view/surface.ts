@@ -427,6 +427,17 @@ export function createSurface({
       for (const next of events) queue.push(next)
       return { leave }
     },
+    /**
+     * A chord from a menu, queued as it is. Whatever is held is let go first, so it cannot join the
+     * chord. False, with nothing queued, when input may not go to the Space.
+     */
+    sendKeys(events: readonly InputEvent[]): boolean {
+      if (!open()) return false
+      queue.releaseAll()
+      keys.reset()
+      for (const next of events) queue.push(next)
+      return true
+    },
     /** The modifiers of a pointer event, as the Space should see them. */
     mods(flags: Parameters<typeof keys.mods>[0]) {
       return keys.mods(flags)
