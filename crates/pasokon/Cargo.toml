@@ -6,6 +6,20 @@ rust-version.workspace = true
 publish.workspace = true
 
 [dependencies]
+pasokon-core = { path = "../pasokon-core" }
+async-trait = "0.1"
+bollard = "=0.21.1"
+futures-util = "0.3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync"] }
+cua-sdk = { version = "=0.36.21", default-features = false, features = ["local", "spaces", "media"] }
+cua-spacesd-client = "=0.36.21"
+cua-vmm = { version = "=0.36.21", default-features = false, features = ["container"] }
+
+[dev-dependencies]
+pasokon = { path = ".", features = ["testing"] }
+
+[features]
+testing = []
 
 [lints]
 workspace = true
