@@ -1,0 +1,9 @@
+/target/
+node_modules/
+.orca/
+.pasokon/
+.remember/
+.DS_Store
+*.log
+.env
+.env.*
