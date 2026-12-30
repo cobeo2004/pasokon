@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use tempfile::TempDir;
 
 pub const VALID_LINE: &str = "{\"protocol\":1,\"settings\":{}}";
-const MAX_ACTIVE_TESTS: usize = 3;
+const MAX_ACTIVE_TESTS: usize = 2;
 static SLOTS: (Mutex<Vec<(ThreadId, usize)>>, Condvar) = (Mutex::new(Vec::new()), Condvar::new());
 
 struct SlotGuard {
