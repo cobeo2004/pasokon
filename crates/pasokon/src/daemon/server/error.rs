@@ -40,6 +40,15 @@ impl ApiError {
         }
     }
 
+    /// Refuses a tool name that does not exist.
+    pub(crate) fn unknown_tool() -> Self {
+        Self {
+            status: StatusCode::NOT_FOUND,
+            code: log::code_name(ErrorCode::InvalidInput),
+            message: "There is no such tool.".to_string(),
+        }
+    }
+
     /// Refuses a body above the 256 KiB limit.
     pub(crate) fn too_large() -> Self {
         Self {

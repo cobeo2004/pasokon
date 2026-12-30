@@ -9,6 +9,7 @@ use pasokon_core::{Binding, CoreError, ErrorCode};
 
 use super::super::body::JsonBody;
 use super::super::error::{ApiError, spawn_work};
+use super::super::paths;
 use super::super::router::AppState;
 use super::super::wire::requests::{
     RemovedBody, SpaceIdMaybe, SyncBody, SyncResponse, WorkspaceInput,
@@ -21,17 +22,7 @@ pub(super) async fn resolve_binding(input: WorkspaceInput) -> Result<Binding, Co
             "Workspace path must be absolute.",
         ));
     }
-    let original = input.path;
-    let blocking_path = original.clone();
-    let canonical = tokio::task::spawn_blocking(move || std::fs::canonicalize(blocking_path).ok())
-        .await
-        .ok()
-        .flatten()
-        .and_then(|path| path.to_str().map(str::to_string));
-    let path = match canonical {
-        Some(path) => path,
-        None => original,
-    };
+    let path = paths::resolve(input.path).await;
     Ok(Binding {
         workspace_id: input.id,
         name: input.name,

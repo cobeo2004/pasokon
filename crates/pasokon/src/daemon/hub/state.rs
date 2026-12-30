@@ -97,6 +97,17 @@ impl Hub {
         self.clock.now()
     }
 
+    /// Resolves which Space an explicit id, environment id or folder refers to.
+    pub fn resolve(
+        &self,
+        explicit: Option<&str>,
+        env: Option<&str>,
+        cwd: Option<&str>,
+    ) -> Result<SpaceId, CoreError> {
+        let inner = self.lock();
+        inner.state.resolve(explicit, env, cwd)
+    }
+
     pub(crate) fn bump(&self) {
         self.changes
             .send_modify(|value| *value = value.saturating_add(1));

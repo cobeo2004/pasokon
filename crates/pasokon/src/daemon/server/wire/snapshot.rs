@@ -47,7 +47,7 @@ struct WorkspaceRef {
 
 #[derive(Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-enum StatusWire {
+pub(crate) enum StatusWire {
     Running,
     Suspended {
         why: &'static str,
@@ -63,7 +63,7 @@ enum StatusWire {
 }
 
 #[derive(Serialize)]
-struct ProgressWire {
+pub(crate) struct ProgressWire {
     phase: &'static str,
     fraction: Option<f64>,
 }
@@ -118,7 +118,7 @@ pub(crate) fn response(version: u64, snapshot: &HubSnapshot) -> SnapshotResponse
     }
 }
 
-fn status(status: &SpaceStatus) -> StatusWire {
+pub(crate) fn status(status: &SpaceStatus) -> StatusWire {
     match status {
         SpaceStatus::Running => StatusWire::Running,
         SpaceStatus::Paused { by_person } => StatusWire::Suspended {

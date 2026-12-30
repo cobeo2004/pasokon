@@ -1,4 +1,4 @@
-//! Agent-facing routes, which start with only `GET info` in this slice.
+//! The agent protocol version endpoint.
 
 use axum::Json;
 use serde::Serialize;

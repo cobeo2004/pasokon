@@ -20,12 +20,14 @@ use super::guard::{self, GuardState};
 use super::operator;
 use crate::daemon::Hub;
 use crate::daemon::auth::Tokens;
+use crate::daemon::desktop::Connections;
 use crate::daemon::log;
 
 /// Shared state for route handlers.
 #[derive(Clone)]
 pub(crate) struct AppState {
     pub(crate) hub: Arc<Hub>,
+    pub(crate) connections: Arc<Connections>,
     pub(crate) shutdown: CancellationToken,
 }
 
@@ -55,7 +57,8 @@ impl RunningServer {
         let address = listener.local_addr().map_err(|_| server_error())?;
         let port = address.port();
         let tokens = Tokens::generate()?;
-        let app = build_router(hub, port, &tokens, shutdown.clone());
+        let connections = Arc::new(Connections::new(Arc::clone(&hub)));
+        let app = build_router(hub, connections, port, &tokens, shutdown.clone());
         let operator = tokens.operator.as_str().to_string();
         let agent = tokens.agent.as_str().to_string();
         let serve_shutdown = shutdown.clone();
@@ -107,7 +110,13 @@ impl RunningServer {
     }
 }
 
-fn build_router(hub: Arc<Hub>, port: u16, tokens: &Tokens, shutdown: CancellationToken) -> Router {
+fn build_router(
+    hub: Arc<Hub>,
+    connections: Arc<Connections>,
+    port: u16,
+    tokens: &Tokens,
+    shutdown: CancellationToken,
+) -> Router {
     let host = format!("127.0.0.1:{port}");
     let operator_guard = GuardState {
         host: host.clone(),
@@ -132,10 +141,15 @@ fn build_router(hub: Arc<Hub>, port: u16, tokens: &Tokens, shutdown: Cancellatio
         .route_layer(middleware::from_fn_with_state(operator_guard, guard::guard));
     let agent_routes: Router<AppState> = Router::new()
         .route("/info", get(agent::info))
+        .route("/tools/{name}", post(agent::call_tool))
         .fallback(not_found)
         .method_not_allowed_fallback(not_found)
         .route_layer(middleware::from_fn_with_state(agent_guard, guard::guard));
-    let state = AppState { hub, shutdown };
+    let state = AppState {
+        hub,
+        connections,
+        shutdown,
+    };
     Router::new()
         .nest("/v1/operator", operator_routes)
         .nest("/v1/agent", agent_routes)
