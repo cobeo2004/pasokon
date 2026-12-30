@@ -15,8 +15,12 @@ const LOST = 'Lost contact with pasokon. Trying again…'
 export function startPage(surface: 'panel' | 'tab', choose: (snapshot: Snapshot) => Choice): () => void {
   const status = document.getElementById('status')!
   const canvas = document.getElementById('screen') as HTMLCanvasElement
-  const bridge = orca.plugin as unknown as { request(name: string, input?: unknown): Promise<unknown> }
-  const request = ((name: string, input?: unknown) => bridge.request(name, input)) as Request
+  const bridge = orca.plugin as unknown as {
+    request(name: string, input?: unknown, options?: { timeoutMs: number }): Promise<unknown>
+  }
+  // The worker gives up on an open after 8 s; without this an open that hangs would hold on for 30 s.
+  const request = ((name: string, input?: unknown) =>
+    bridge.request(name, input, name === 'viewer.open' ? { timeoutMs: 10_000 } : undefined)) as Request
   const now = () => performance.now()
   const setTimer = (run: () => void, ms: number) => {
     const timer = setTimeout(run, ms)
@@ -98,8 +102,8 @@ export function startPage(surface: 'panel' | 'tab', choose: (snapshot: Snapshot)
     if (!followed && space?.status.kind === 'running') {
       followed = space.id
       client.open(space.id, asked)
+      asked = false
     }
-    asked = false
   }
 
   function update(): void {
