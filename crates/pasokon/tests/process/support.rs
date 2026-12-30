@@ -66,17 +66,15 @@ pub fn spawn_at(
         .env("HOME", home)
         .env_remove("DOCKER_HOST")
         .env_remove("PASOKON_DAEMON_ENV")
-        .env_remove("CUA_HOME")
         .env_remove("DO_NOT_TRACK")
-        .env_remove("CUA_TELEMETRY")
-        .env_remove("CUA_SECURE_DEFAULT")
-        .env_remove("CUA_RUNTIME_CONTAINER")
-        .env_remove("CUA_RUNTIME_LINUX")
-        .env_remove("CUA_RUNTIME_CONTAINER_PATH")
-        .env_remove("CUA_RUNTIME_LINUX_PATH")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    for (name, _) in std::env::vars_os() {
+        if name.as_encoded_bytes().starts_with(b"CUA_") {
+            command.env_remove(name);
+        }
+    }
     if let Some(docker_host) = docker_host {
         command.env("DOCKER_HOST", docker_host);
     }
