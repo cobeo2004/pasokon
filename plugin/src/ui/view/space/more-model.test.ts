@@ -105,3 +105,24 @@ test('while contact is lost every item says so, whatever else would stop it', ()
   const lost = moreItems(space('app', { status: { kind: 'stopped' } }), { kind: 'preparing' }, { lost: true })
   assert.deepEqual([...new Set(lost.map((item) => item.disabled))], ['Lost contact'])
 })
+
+test('Logs is there only for a surface that can show them: after External Viewer, busy included', () => {
+  const onLogs = () => {}
+  assert.ok(!items().some((item) => item.id === 'logs'))
+  const logs = (status: SpaceStatus, lost = false, over: Partial<Space> = {}) =>
+    moreItems(space('app', { status, ...over }), ready, { onLogs, lost })
+  assert.deepEqual(
+    logs({ kind: 'running' }).map((item) => item.label),
+    ['Open External Viewer', 'Logs', 'Restart', 'Suspend', 'Stop…', 'Reset…', 'Delete…']
+  )
+  const every: SpaceStatus[] = [
+    { kind: 'running' },
+    { kind: 'suspended', why: 'idle' },
+    { kind: 'stopped' },
+    { kind: 'failed', message: 'It broke.' },
+    { kind: 'busy', op: 'creating' }
+  ]
+  for (const status of every) assert.equal(logs(status).find((item) => item.id === 'logs')!.disabled, null, status.kind)
+  assert.equal(logs({ kind: 'running' }, true).find((item) => item.id === 'logs')!.disabled, 'Lost contact')
+  assert.equal(logs({ kind: 'running' }, false, { can: { ...can, externalViewer: false } })[0]!.label, 'Logs')
+})

@@ -12,7 +12,11 @@ beforeEach(() => void (fake = useFakeDocument()))
 afterEach(() => fake.restore())
 
 /** A surface whose requests a test answers by hand, and the menu placed on a page. */
-function setUp({ remove = true, on = space('app') as Space | null } = {}) {
+function setUp({
+  remove = true,
+  on = space('app') as Space | null,
+  ...options
+}: { remove?: boolean; on?: Space | null } & Partial<Parameters<typeof createSpaceMenu>[1]> = {}) {
   const calls: [string, unknown][] = []
   const waiting: ((answer: Result<unknown>) => void)[] = []
   const opened: string[] = []
@@ -29,7 +33,7 @@ function setUp({ remove = true, on = space('app') as Space | null } = {}) {
       return Promise.resolve({ opened: true })
     }
   }
-  const made = createSpaceMenu(surface as unknown as Surface, { remove })
+  const made = createSpaceMenu(surface as unknown as Surface, { remove, ...options })
   const menu = made.menu as unknown as FakeElement
   const question = made.question as unknown as FakeElement
   const failure = made.failure as unknown as FakeElement
@@ -240,4 +244,45 @@ test('a menu open for one Space closes when another is shown', () => {
   assert.equal(menu.list.hidden, true)
   menu.made.update(null)
   assert.deepEqual(menu.labels(), [])
+})
+
+test('Logs is in More only for a surface that shows them, and names the Space it was pressed for', () => {
+  assert.ok(!setUp().labels().includes('Logs'))
+  const asked: string[] = []
+  const menu = setUp({ onLogs: (spaceId) => void asked.push(spaceId) })
+  menu.choose('Logs')
+  assert.deepEqual([asked, menu.ran()], [['app'], []])
+  menu.surface.store.lost = true
+  menu.made.update(space('app'))
+  menu.choose('Logs')
+  assert.deepEqual(asked, ['app'])
+})
+
+const paused = () => space('app', { status: { kind: 'suspended', why: 'person' } })
+
+test('a surface can take a refusal over; one it leaves is said by the menu as before', async () => {
+  const offered: [string, string, string][] = []
+  const menu = setUp({
+    on: paused(),
+    onRefused: (spaceId, op, error) => {
+      offered.push([spaceId, op, error.code])
+      return error.code === 'space_limit_reached'
+    }
+  })
+  menu.choose('Resume')
+  await menu.answer(fail('space_limit_reached', 'Full.'))
+  assert.deepEqual([offered, menu.failure.textContent], [[['app', 'resume', 'space_limit_reached']], ''])
+  menu.choose('Resume')
+  await menu.answer(fail('backend_failed', 'Broke.'))
+  assert.equal(menu.failure.textContent, 'Broke.')
+  assert.equal(offered.length, 2)
+})
+
+test('a refusal that another press has overtaken is offered to nobody', async () => {
+  const offered: string[] = []
+  const menu = setUp({ on: paused(), onRefused: (_spaceId, op) => (offered.push(op), true) })
+  menu.choose('Resume')
+  await menu.made.press('app', Promise.resolve(done(null)))
+  await menu.answer(fail('space_limit_reached', 'Full.'))
+  assert.deepEqual(offered, [])
 })

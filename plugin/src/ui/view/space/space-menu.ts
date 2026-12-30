@@ -6,6 +6,7 @@ import { done, errorText, fail } from '../../core/result.ts'
 import { createConfirm } from '../elements/confirm.ts'
 import { el, setText } from '../elements/el.ts'
 import { createMenu } from '../elements/menu.ts'
+import type { Refused, SpaceRun } from '../screen/screen.ts'
 import type { Surface } from '../surface.ts'
 import { confirmText } from '../words.ts'
 import { createExternalViewer } from './external-viewer.ts'
@@ -16,7 +17,10 @@ const NO_BROWSER = "Couldn't open the browser."
 /** How far each owner is along the way from the agent to the person. */
 const WAY = { agent: 0, agent_requested_human: 1, human: 2 } as const
 
-export function createSpaceMenu(surface: Surface, { remove }: { remove: boolean }) {
+export function createSpaceMenu(
+  surface: Surface,
+  { remove, onRefused, onLogs }: { remove: boolean; onRefused?: Refused; onLogs?: (spaceId: string) => void }
+) {
   const view = surface.document.defaultView!
   const menu = createMenu({ label: 'More' })
   const confirm = createConfirm()
@@ -43,20 +47,21 @@ export function createSpaceMenu(surface: Surface, { remove }: { remove: boolean 
   const keyOf = ({ id, lease }: Space) => `${id}:${lease.epoch}`
   const menuOpen = () => menu.button.getAttribute('aria-expanded') === 'true'
   const itemsOf = (of: Space, state = external.state(keyOf(of))) =>
-    moreItems(of, state, { remove, lost: surface.store.lost })
+    moreItems(of, state, { remove, lost: surface.store.lost, onLogs })
   const wantsAddress = (of: Space) => itemsOf(of, { kind: 'ready' }).some((i) => i.id === 'external' && !i.disabled)
 
   /**
    * One press of a button on this Space: what failed before is cleared, and if this answer is a
-   * refusal it is said, unless another press has followed. Nothing to wait for: pass null.
+   * refusal it is said, unless another press has followed. Nothing to wait for: pass null. A refusal
+   * of `space.run` is offered to `onRefused` first.
    */
-  async function press(spaceId: string, answer: Promise<Result<unknown>> | null): Promise<void> {
+  async function press(spaceId: string, answer: Promise<Result<unknown>> | null, op?: SpaceRun): Promise<void> {
     const mine = ++presses
     failed = null
     render()
     if (!answer) return
     const result = await answer.catch(() => fail('backend_failed', errorText('backend_failed')))
-    if (result.ok || mine !== presses) return
+    if (result.ok || mine !== presses || (op && onRefused?.(spaceId, op, result.error))) return
     failed = { spaceId, message: result.error.message }
     render()
   }
@@ -89,7 +94,8 @@ export function createSpaceMenu(surface: Surface, { remove }: { remove: boolean 
     const on = space
     if (!on) return
     if (id === 'external') return openExternal(on)
-    const go = () => void press(on.id, surface.request('space.run', { spaceId: on.id, op: id }))
+    if (id === 'logs') return onLogs?.(on.id)
+    const go = () => void press(on.id, surface.request('space.run', { spaceId: on.id, op: id }), id)
     if (id !== 'stop' && id !== 'reset' && id !== 'delete') return go()
     confirm.ask({
       ...confirmText(id, on),
