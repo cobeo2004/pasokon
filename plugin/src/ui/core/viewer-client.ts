@@ -173,7 +173,7 @@ export function createViewerClient({
 
   /**
    * No picture to be had. The first time reopens at once; the second in a row stays. `takeOver` is
-   * what a person asked of an open that never gave a viewer, so one passing error does not lose it.
+   * what a person asked of an open that never gave a viewer, so one quick error does not lose it.
    */
   function failure(message: string | null, takeOver = false): void {
     drop()
@@ -236,7 +236,8 @@ export function createViewerClient({
     } catch (error) {
       if (viewer !== mine) return
       const { code, retryAfterMs } = error as { code?: string; retryAfterMs?: number }
-      if (code !== 'rate_limited') return failure(null, takeOver && mine.id === null)
+      // A timeout took 10 s, in which the person may have chosen the other surface: ask nothing of it.
+      if (code !== 'rate_limited') return failure(null, takeOver && mine.id === null && code !== 'timeout')
       cancelRetry = setTimer(() => void connect(takeOver, stalled), retryAfterMs ?? RETRY_MS)
     }
   }

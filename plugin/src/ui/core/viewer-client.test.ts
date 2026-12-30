@@ -760,7 +760,7 @@ test('a second open while the first hangs goes live at once, and a late answer t
 test('an open a person asked for that fails is retried as asked, so one passing error does not lose it', async () => {
   const passing = [
     () => fail('backend_failed', 'Once.'),
-    () => Promise.reject(Object.assign(new Error('slow'), { code: 'timeout' }))
+    () => Promise.reject(Object.assign(new Error('broke'), { code: 'action_failed' }))
   ]
   for (const failure of passing) {
     for (const takeOver of [true, false]) {
@@ -774,6 +774,17 @@ test('an open a person asked for that fails is retried as asked, so one passing 
       assert.deepEqual(tookOver(r), [takeOver, takeOver])
     }
   }
+})
+
+test('an open that timed out is retried without taking over: in those 10 s the person may have moved on', async () => {
+  const r = rig()
+  const open = r.answers['viewer.open']!
+  r.answers['viewer.open'] = () => {
+    r.answers['viewer.open'] = open
+    return Promise.reject(Object.assign(new Error('slow'), { code: 'timeout' }))
+  }
+  await r.open('app', true)
+  assert.deepEqual(tookOver(r), [true, false])
 })
 
 test('a refused profile change goes back to the last profile the worker accepted', async () => {
