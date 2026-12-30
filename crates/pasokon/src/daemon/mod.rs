@@ -2,6 +2,7 @@
 
 mod auth;
 mod clock;
+mod desktop;
 mod gate;
 mod hub;
 pub mod log;

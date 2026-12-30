@@ -3,7 +3,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use pasokon_core::{CoreError, Limits, Power, SpaceId, should_pause};
+use cua_spacesd_client::SpacesdClient;
+use pasokon_core::{CoreError, ErrorCode, Limits, Power, SpaceId, should_pause};
 use tokio::sync::oneshot;
 
 use super::state::{Hub, OpEnd, ensure_open, touch_op_version};
@@ -15,6 +16,22 @@ type BeginResult =
     Result<(OperationHandle, oneshot::Sender<Result<(), CoreError>>, u64), CoreError>;
 
 impl Hub {
+    /// Returns the Space's operation version, used to notice a new connection.
+    pub(crate) fn power_version(&self, id: SpaceId) -> u64 {
+        self.lock().op_versions.get(&id).copied().unwrap_or(0)
+    }
+
+    /// Connects to a running Space, waiting at most ten seconds.
+    pub(crate) async fn connect(&self, id: SpaceId) -> Result<SpacesdClient, CoreError> {
+        match tokio::time::timeout(Duration::from_secs(10), self.backend.connect(id)).await {
+            Ok(result) => result,
+            Err(_) => Err(CoreError::new(
+                ErrorCode::BackendFailed,
+                "The desktop did not answer in time.",
+            )),
+        }
+    }
+
     pub async fn pause(
         self: &Arc<Self>,
         id: SpaceId,

@@ -5,7 +5,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pasokon_core::{AgentRef, CallKind, CoreError, ErrorCode, Owner, Power, SpaceId};
-use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::daemon::hub::{
@@ -14,7 +13,8 @@ use crate::daemon::hub::{
 };
 
 use super::running::{
-    CallContext, CallGuard, StartWait, cancel_fallback, running_call, wait_for_start,
+    CallContext, CallGuard, StartWait, cancel_reason, owner_is_agent, running_call, wait_for_start,
+    wait_human_takeover,
 };
 
 enum Action {
@@ -25,6 +25,11 @@ enum Action {
     },
     StartIdle,
     Wait(tokio::time::Instant),
+}
+
+enum Outcome<T> {
+    Done(Result<T, CoreError>),
+    Cancelled(CoreError),
 }
 
 impl Hub {
@@ -40,13 +45,31 @@ impl Hub {
         F: FnOnce(CallContext) -> Fut,
         Fut: Future<Output = Result<T, CoreError>>,
     {
+        self.run_call_with_release(id, agent, kind, work, std::future::ready(()))
+            .await
+    }
+
+    /// Admits an agent call, then releases held input before the guard drops on cancel.
+    pub async fn run_call_with_release<T, F, Fut, R>(
+        self: &Arc<Self>,
+        id: SpaceId,
+        agent: AgentRef,
+        kind: CallKind,
+        work: F,
+        release: R,
+    ) -> Result<T, CoreError>
+    where
+        F: FnOnce(CallContext) -> Fut,
+        Fut: Future<Output = Result<T, CoreError>>,
+        R: Future<Output = ()>,
+    {
         let mut receiver = self.changes.subscribe();
         let busy_limit = Duration::from_secs(30);
         let mut busy_deadline: Option<tokio::time::Instant> = None;
         let mut human_deadline: Option<tokio::time::Instant> = None;
         let mut human_since: Option<tokio::time::Instant> = None;
         let mut attempted_start = false;
-        loop {
+        let (epoch, call_id, cancelled) = loop {
             let _ = *receiver.borrow_and_update();
             let action = {
                 let mut inner = self.lock();
@@ -193,60 +216,34 @@ impl Hub {
                     epoch,
                     call_id,
                     cancelled,
-                } => {
-                    self.bump();
-                    let guard = CallGuard::new(
-                        Arc::clone(self),
-                        id,
-                        call_id,
-                        agent.id.clone(),
-                        epoch,
-                        kind,
-                    );
-                    let context = CallContext {
-                        epoch,
-                        cancelled: cancelled.clone(),
-                    };
-                    let result = tokio::select! {
-                        biased;
-                        _ = cancelled.cancelled() => {
-                            Err(self.cancel_reason(call_id))
-                        }
-                        result = work(context) => result,
-                    };
-                    drop(guard);
-                    return result;
-                }
+                } => break (epoch, call_id, cancelled),
             }
-        }
-    }
-
-    fn cancel_reason(&self, call_id: u64) -> CoreError {
-        let inner = self.lock();
-        match inner
-            .calls
-            .get(&call_id)
-            .and_then(|call| call.error.clone())
-        {
-            Some(error) => error,
-            None => cancel_fallback(),
-        }
-    }
-}
-
-fn owner_is_agent(hub: &Hub, id: SpaceId) -> bool {
-    let inner = hub.lock();
-    inner
-        .state
-        .spaces
-        .get(&id)
-        .is_some_and(|record| record.lease.owner() == Owner::Agent)
-}
-
-async fn wait_human_takeover(hub: &Hub, id: SpaceId, receiver: &mut watch::Receiver<u64>) {
-    while owner_is_agent(hub, id) {
-        if receiver.changed().await.is_err() {
-            return;
+        };
+        self.bump();
+        let guard = CallGuard::new(Arc::clone(self), id, call_id, agent.id.clone(), epoch, kind);
+        let context = CallContext {
+            epoch,
+            cancelled: cancelled.clone(),
+        };
+        let outcome = {
+            let work = work(context);
+            tokio::pin!(work);
+            tokio::select! {
+                biased;
+                _ = cancelled.cancelled() => Outcome::Cancelled(cancel_reason(self, call_id)),
+                result = &mut work => Outcome::Done(result),
+            }
+        };
+        match outcome {
+            Outcome::Done(result) => {
+                drop(guard);
+                result
+            }
+            Outcome::Cancelled(error) => {
+                let _ = tokio::time::timeout(Duration::from_millis(400), release).await;
+                drop(guard);
+                Err(error)
+            }
         }
     }
 }
