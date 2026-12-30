@@ -263,3 +263,56 @@ fn start_gate_memory_arithmetic_saturates() {
     assert_eq!(error.code, ErrorCode::NotEnoughMemory);
     assert!(error.message.contains("0 MB"));
 }
+
+#[test]
+fn start_gate_stopped_space_uses_its_own_memory_size() {
+    let limits = Limits::default();
+    let stopped = [live(1, Power::Stopped, 8192)];
+    let mut gate = StartGate::new();
+    let some_free = Some(DockerMemory {
+        total_mb: 3000,
+        used_by_others_mb: 0,
+    });
+    let error = gate
+        .reserve(id(1), &stopped, some_free, &limits)
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotEnoughMemory);
+    assert!(error.message.contains("8704"));
+    assert!(error.message.contains("3000"));
+
+    let large_setting = Limits {
+        memory_mb: 8192,
+        ..Limits::default()
+    };
+    let small_stopped = [live(2, Power::Stopped, 1024)];
+    let mut reverse_gate = StartGate::new();
+    let exact = Some(DockerMemory {
+        total_mb: 1024 + RESERVE_MB,
+        used_by_others_mb: 0,
+    });
+    assert_eq!(
+        reverse_gate.reserve(id(2), &small_stopped, exact, &large_setting),
+        Ok(())
+    );
+}
+
+#[test]
+fn start_gate_second_start_sees_first_stopped_spaces_own_size_reserved() {
+    let limits = Limits::default();
+    let live = [live(1, Power::Stopped, 4096)];
+    let mut gate = StartGate::new();
+    let enough = Some(DockerMemory {
+        total_mb: 6656,
+        used_by_others_mb: 0,
+    });
+    assert_eq!(gate.reserve(id(1), &live, enough, &limits), Ok(()));
+    let short = Some(DockerMemory {
+        total_mb: 6655,
+        used_by_others_mb: 0,
+    });
+    let error = gate.reserve(id(2), &live, short, &limits).unwrap_err();
+    assert_eq!(error.code, ErrorCode::NotEnoughMemory);
+    assert!(error.message.contains("2560"));
+    assert!(error.message.contains("2559"));
+    assert_eq!(gate.reserve(id(2), &live, enough, &limits), Ok(()));
+}

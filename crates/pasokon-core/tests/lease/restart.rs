@@ -41,7 +41,8 @@ fn restart_with_a_pen_held_keeps_owner_epoch_and_writer_with_zero_running_change
     assert_eq!(loaded.owner(), Owner::Agent);
     assert_eq!(loaded.epoch(), lease.epoch());
     assert_eq!(loaded.since(), lease.since());
-    assert_eq!(loaded.writer(), lease.writer());
+    assert_eq!(loaded.pen_holder(T0 + 100 + WRITER_HOLD_MS - 1), Some("A"));
+    assert_eq!(loaded.pen_holder(T0 + 100 + WRITER_HOLD_MS), None);
     assert_eq!(loaded.running_changes(), 0);
     let error = loaded
         .check_call(agent("B"), CallKind::Change, T0 + 100 + WRITER_HOLD_MS - 1)
@@ -50,7 +51,7 @@ fn restart_with_a_pen_held_keeps_owner_epoch_and_writer_with_zero_running_change
     loaded
         .check_call(agent("B"), CallKind::Change, T0 + 100 + WRITER_HOLD_MS)
         .unwrap();
-    assert_eq!(loaded.writer().unwrap().agent_id, "B");
+    assert_eq!(loaded.pen_holder(T0 + 100 + WRITER_HOLD_MS), Some("B"));
 }
 
 #[test]
@@ -66,6 +67,9 @@ fn hand_back_note_fields_are_private_and_saved() {
     assert!(json.contains("\"saved note\""));
     assert!(json.contains(request.agent.id.as_str()));
     let loaded: Lease = serde_json::from_str(&json).unwrap();
-    assert_eq!(loaded.note(), lease.note());
-    assert_eq!(loaded.note().unwrap().for_agent, Some("A".to_string()));
+    assert_eq!(loaded.notes(), lease.notes());
+    assert_eq!(
+        loaded.notes().first().unwrap().for_agent,
+        Some("A".to_string())
+    );
 }

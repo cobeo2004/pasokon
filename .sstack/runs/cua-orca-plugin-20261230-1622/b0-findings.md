@@ -17,7 +17,7 @@ facts 7 and 10b used a new private `CUA_HOME` under `$TMPDIR` (home label `7ae7f
 | 4 Power | partly | suspend keeps file+window+memory; Cua `stop` also suspends; real Docker stop keeps file and closes window (0B / 0B is printed for any stopped container, so it does not measure memory freed) |
 | 5 Tools | yes, one error | 26 Cua-mapped tools ran; driver `set_window_frame` reported `suspected_noop`; 4 daemon-only tools not tested |
 | 6 Video / JPEG | yes | 0 frames over 184320 B even at 60fps full-motion worst case (960/12: 11.73fps, max 178087B; 1600/15: 14.53fps, max 101905B; all keyframes, ~12Mbps vs 1500/3000 requested); keyframe request 12-15ms from send (8ms after RPC return); still screen idle IDR 3s; JPEG ~135-142/s |
-| 7 Held keys | no (keys stay down) | drop connection does not release Shift or left button at 1s/10s; new-connection up releases both; media-socket close auto-released both through ComputerService; all reads/moves/actions checked, new motion events required |
+| 7 Held keys | no (keys stay down) | drop connection does not release Shift or left button at 1s/10s; new-connection up releases both; media-socket close released both by itself; all reads/moves/actions checked, new motion events required |
 | 8 Viewer page | partly | holds: view-only input refused, input on open socket stopped by cut, ticket still worked directly on Space port; not proven, first checks of B4: ticket revocation, and viewer page in a real browser under prefix (no browser ran the page; absolute-path scan only sees single/double quotes) |
 | 9 Telemetry | yes (no telemetry host) | 406 lsof samples ~10/s (a failed lsof still counted as a sample); only ghcr.io 20.205.243.164 and pkg-containers.githubusercontent.com 185.199.110.154 / .111.154 seen; no PostHog |
 | 10 Network helper / firewall | yes | legacy `CUA_SECURE_DEFAULT=0`: no helper, host.docker.internal and another Space IP:3211 reachable; firewall on (default): helper cua-vmm/helper:2 privileged (host PID, /:/host, 256MiB) returns and outlives Spaces — its `ai.cua.home` label only names the creating home, it is shared by every Cua home and remove_helper_if_unused() removes it only when no other `ai.cua.managed` container exists; host.docker.internal and B:3211 blocked, example.com and Mac SDK on 127.0.0.1 work, localhost preset opens one port (applied=now, no new Space), cleanup leaves no labelled container/network and helper image (33,875 B) in place |
@@ -609,8 +609,8 @@ ownership proof and was never used as one (`remove_helper_if_unused()` finds it 
 home exists; any failed docker command removes nothing and says so).
 
 Changes needed in backend-plan.md: if the daemon keeps Cua's secure default, the helper is part
-of the environment (one shared 256 MiB container per Docker/Cua home installation, outliving
-Spaces, recreated with the next Space) and ownership must use `ai.cua.kind=sandbox` only (not
+of the environment (one shared 256 MiB container per Docker, not per Cua home installation,
+outliving Spaces, recreated with the next Space) and ownership must use `ai.cua.kind=sandbox` only (not
 `cua.sandbox=true`, which sidecar containers also carry); per-Space localhost ports use
 `NetworkSettings { preset: "localhost", localhost_ports: [...] }` via
 `SpaceCreateOptions.network_settings` or `Spaces::set_network` (returns `applied=now`; refused

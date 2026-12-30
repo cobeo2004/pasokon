@@ -3,7 +3,7 @@
 use super::{SpaceId, SpaceRecord};
 use crate::shared::{CoreError, ErrorCode};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The current version of the saved state format.
 pub const STATE_VERSION: u32 = 1;
@@ -38,8 +38,13 @@ impl State {
         if state.version != STATE_VERSION {
             return Err(state_unreadable());
         }
+        let mut workspaces = BTreeSet::new();
         for (key, record) in &state.spaces {
-            if key != &record.id {
+            let bound_twice = record
+                .binding
+                .as_ref()
+                .is_some_and(|binding| !workspaces.insert(binding.workspace_id.as_str()));
+            if key != &record.id || bound_twice {
                 return Err(state_unreadable());
             }
         }

@@ -76,6 +76,7 @@ pub struct Writer {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Note {
     /// The agent id allowed to read the note, or `None` for any agent.
+    #[serde(deserialize_with = "Option::deserialize")]
     pub for_agent: Option<String>,
     /// The private note text.
     pub text: Private,
