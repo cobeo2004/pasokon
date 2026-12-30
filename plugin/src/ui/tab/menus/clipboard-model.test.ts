@@ -3,7 +3,7 @@ import { done, fail } from '../../core/result.ts'
 import { askingLease, agentLease, humanLease, space } from '../../testing/snapshots.ts'
 import { clipboardItems, clipboardOutcome } from './clipboard-model.ts'
 
-const flags = { controlling: true, lost: false, ready: true, working: false }
+const flags = { controlling: true, lost: false, ready: true, handing: false, working: false }
 const read = (over: Partial<typeof flags> = {}, on = space('app', { lease: humanLease() })) =>
   clipboardItems(on, { ...flags, ...over }).map((item) => [item.op, item.label, item.disabled])
 
@@ -18,14 +18,15 @@ test('in control, both can be chosen', () => {
   assert.deepEqual(read(), both(null))
 })
 
-test('without control both say to take it first, whoever holds the computer and whatever its status', () => {
+test('without control both say why, by who holds the computer and whatever its status', () => {
   const statuses = ['running', 'stopped', 'suspended', 'failed', 'busy'] as const
   const leases = [agentLease(), askingLease(), humanLease()]
   for (const kind of statuses) {
     const status =
       kind === 'suspended' ? { kind, why: 'idle' as const } : kind === 'failed' ? { kind, message: 'x' } : kind === 'busy' ? { kind, op: 'starting' as const } : { kind }
     for (const lease of leases) {
-      assert.deepEqual(read({ controlling: false }, space('app', { status, lease })), both('Take control first'), `${kind} ${lease.owner}`)
+      const why = lease.owner === 'human' ? "The picture isn't live here" : 'Take control first'
+      assert.deepEqual(read({ controlling: false }, space('app', { status, lease })), both(why), `${kind} ${lease.owner}`)
     }
   }
 })

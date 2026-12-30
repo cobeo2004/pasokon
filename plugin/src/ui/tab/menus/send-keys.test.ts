@@ -16,6 +16,7 @@ test('choosing a chord sends its events, then gives the focus back to the canvas
     space: space('app', { lease: humanLease() }),
     controlling: true,
     ready: true,
+    busy: null,
     store: { lost: false },
     canvas: { focus: () => void done.push('focus') },
     sendKeys: (events: readonly InputEvent[]) => (done.push(events), true)

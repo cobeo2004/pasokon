@@ -26,7 +26,7 @@ export function clipboardItems(
   { working, ...reach }: Reach & { working: boolean }
 ): ClipboardItem[] {
   if (!space?.can.clipboard) return []
-  const why = whyNot(reach)
+  const why = whyNot({ ...reach, holds: space.lease.owner === 'human' })
   const disabled = why === LOST_CONTACT || !working ? why : WORKING
   return (['send', 'fetch'] as const).map((op) => ({ id: `clipboard-${op}`, op, label: ITEMS[op].label, disabled }))
 }

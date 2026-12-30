@@ -8,6 +8,6 @@ export type SendKeyItem = { id: string; label: string; disabled: string | null; 
 
 export function sendKeyItems(space: Space | null, reach: Reach): SendKeyItem[] {
   if (!space) return []
-  const disabled = whyNot(reach)
+  const disabled = whyNot({ ...reach, holds: space.lease.owner === 'human' })
   return sendKeysFor(space.guest).map(({ label, events }) => ({ id: `send-keys-${label}`, label, disabled, events }))
 }

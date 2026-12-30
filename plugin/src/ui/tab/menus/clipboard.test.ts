@@ -23,6 +23,7 @@ function setUp() {
     space: app,
     controlling: true,
     ready: true,
+    busy: null,
     store: { lost: false },
     canvas: { focus: () => void focused++ },
     request: (name: string, input: unknown) => {

@@ -153,3 +153,14 @@ check('a result goes after four seconds', { page: 'tab' }, async (page) => {
   assert.equal(await textOf(page, '.pk-tab-message'), 'Sent')
   await page.waitFor(`document.querySelector('.pk-tab-message').textContent === ''`, { ms: 2000 })
 })
+
+check('in control with the picture elsewhere, nothing says to take control', { page: 'tab' }, async (page) => {
+  await control(page)
+  await page.act({ fixture: { name: 'fixture.act', input: { do: 'end', why: 'displaced' } } })
+  await page.waitFor(`document.querySelector('.pk-overlay').hidden === false`)
+  for (const group of ['Clipboard', 'Send keys']) {
+    await open(page, group)
+    assert.deepEqual([...new Set((await listed(page)).map(([, why, off]) => `${why}, ${off}`))], ["The picture isn't live here, true"], group)
+    await page.act({ key: 'Escape' })
+  }
+})

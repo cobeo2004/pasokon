@@ -34,15 +34,16 @@ test('each status and lease, with everything allowed and with nothing', () => {
         const what = `${status.kind} ${lease.owner} ${can === ALL ? 'all' : 'none'}`
         // As the surface has it with a live picture and contact.
         const controlling = status.kind === 'running' && lease.owner === 'human'
-        const why = (label: string) => (controlling ? label : `${label}: Take control first`)
+        const reason = lease.owner === 'human' ? "The picture isn't live here" : 'Take control first'
+        const why = (label: string) => (controlling ? label : `${label}: ${reason}`)
 
         assert.deepEqual(
-          read(clipboardItems(on, { controlling, lost: false, ready: true, working: false })),
+          read(clipboardItems(on, { controlling, handing: false, lost: false, ready: true, working: false })),
           can.clipboard ? ['Send my clipboard to this computer', "Copy this computer's clipboard to my Mac"].map(why) : [],
           what
         )
         assert.deepEqual(
-          read(sendKeyItems(on, { controlling, lost: false, ready: true })),
+          read(sendKeyItems(on, { controlling, handing: false, lost: false, ready: true })),
           ['Ctrl+W', 'Ctrl+T', 'Ctrl+N', 'Ctrl+Q', 'Alt+Tab', 'Super', 'Print Screen'].map(why),
           what
         )
@@ -56,8 +57,8 @@ test('each status and lease, with everything allowed and with nothing', () => {
 test('while contact is lost, nothing in any of the three can be chosen', () => {
   const on = space('app', { lease: humanLease() })
   const items = [
-    ...clipboardItems(on, { controlling: false, lost: true, ready: true, working: false }),
-    ...sendKeyItems(on, { controlling: false, lost: true, ready: true }),
+    ...clipboardItems(on, { controlling: false, handing: false, lost: true, ready: true, working: false }),
+    ...sendKeyItems(on, { controlling: false, handing: false, lost: true, ready: true }),
     ...moreItems(on, { kind: 'ready' }, { remove: false, lost: true })
   ]
   assert.deepEqual([...new Set(items.map((item) => item.disabled))], ['Lost contact'])
@@ -66,8 +67,8 @@ test('while contact is lost, nothing in any of the three can be chosen', () => {
 test('while pasokon is not ready, Clipboard and Send keys say so, whoever has control', () => {
   const on = space('app', { lease: humanLease() })
   const items = [
-    ...clipboardItems(on, { controlling: false, lost: false, ready: false, working: false }),
-    ...sendKeyItems(on, { controlling: false, lost: false, ready: false })
+    ...clipboardItems(on, { controlling: false, handing: false, lost: false, ready: false, working: false }),
+    ...sendKeyItems(on, { controlling: false, handing: false, lost: false, ready: false })
   ]
   assert.deepEqual([...new Set(items.map((item) => item.disabled))], ["pasokon isn't ready"])
 })
