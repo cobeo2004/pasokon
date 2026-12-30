@@ -1,7 +1,7 @@
 // One Snapshot per state the UI has to draw: the shots in ui-plan section 9, then each
 // SpaceStatus and Lease shape. Timestamps are fixed, so a shot looks the same every time.
 
-import type { HealthCheck, Lease, Orphan, Snapshot, Space, SpaceStatus } from '../src/protocol.ts'
+import { LIMITS, type HealthCheck, type Lease, type Orphan, type Snapshot, type Space, type SpaceStatus } from '../src/protocol.ts'
 
 export const NOW = 1_798_624_800_000 // 30 Dec 2026, 10:00 UTC
 const MINUTE = 60_000
@@ -9,6 +9,8 @@ const MINUTE = 60_000
 const APP = { id: 'ws-app', name: 'app' }
 const DOCS = { id: 'ws-docs', name: 'docs' }
 const REASON = 'Sign in to the staging site, then hand back.'
+/** As long as a reason may be. */
+const LONG_REASON = `${REASON} `.repeat(12).slice(0, LIMITS.maxReasonChars)
 
 const agentNone: Lease = { owner: 'agent', epoch: 1, agent: null }
 const agentActive: Lease = { owner: 'agent', epoch: 1, agent: { label: 'Claude', lastActionAt: NOW - 2000 } }
@@ -173,6 +175,8 @@ export const SCENARIOS = {
   'lease-asks-again': withLease({ ...asks, epoch: asks.epoch + 2 }),
   /** Another computer of the focused workspace, paused as `status-suspended-idle` is. */
   'bot-suspended': snapshot([space({ id: 'bot', name: 'Research bot', status: { kind: 'suspended', why: 'idle' } })]),
+  /** A paused computer while pasokon cannot run computers. */
+  'not-ready-suspended': snapshot([space({ status: { kind: 'suspended', why: 'idle' } })], { health: { state: 'blocked', checks: blocked } }),
   'not-ready-in-control': snapshot([space({ lease: human }), docs, bot], { health: { state: 'blocked', checks: blocked } }),
   checking: snapshot([appAtWork, docs], {
     health: { state: 'checking', checks: [check('docker', 'Docker', { status: 'checking' })] }
@@ -182,7 +186,16 @@ export const SCENARIOS = {
     focused: { id: 'ws-x', name: '<u>ws</u>', local: true },
     health: { state: 'blocked', checks: [check('docker', '<b>Docker</b>', { status: 'failed', detail: '<img src=x>' })] }
   }),
-  'markup-in-workspace': snapshot([], { focused: { id: 'ws-x', name: '<u>ws</u>', local: true } })
+  'markup-in-workspace': snapshot([], { focused: { id: 'ws-x', name: '<u>ws</u>', local: true } }),
+
+  // the full tab
+  'long-reason': withLease({ ...asks, reason: LONG_REASON } as Lease),
+  'mac-guest': snapshot([space({ guest: 'macos', backend: 'lume', lease: agentActive })]),
+  /** A computer that has no clipboard or external viewer, and cannot be suspended or reset. */
+  'no-extras': snapshot([
+    space({ can: { teleport: false, clipboard: false, externalViewer: false, reset: false, suspend: false } })
+  ]),
+  'long-name': snapshot([space({ name: LONG_NAME, lease: agentActive })])
 } satisfies Record<string, Snapshot>
 
 export type ScenarioName = keyof typeof SCENARIOS

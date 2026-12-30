@@ -7,43 +7,75 @@ use bollard::query_parameters::{RemoveContainerOptions, StopContainerOptions};
 use cua_sdk::{Cua, CuaError};
 use cua_spacesd_client::SpacesdClient;
 use pasokon_core::{CoreError, ErrorCode, Power, SpaceId};
+use tokio::time::Instant;
 
 use super::engine;
 use super::errors::{from_cua, from_docker, is_not_found};
 use super::list;
 use super::owned::{self, FullId};
+use super::ready::{self, Decision};
 
 pub(crate) const WAIT_READY_SECS: u64 = 120;
 const STOP_LIMIT_SECS: i32 = 10;
+const OPEN_RETRY: Duration = Duration::from_millis(250);
 
-/// Returns the time left before `deadline`, or zero once it has passed.
-fn time_left(deadline: tokio::time::Instant, now: tokio::time::Instant) -> Duration {
-    deadline.saturating_duration_since(now)
+pub(crate) fn ready_deadline() -> Instant {
+    Instant::now() + Duration::from_secs(WAIT_READY_SECS)
 }
 
 pub(crate) async fn start(cua: &Cua, home_tag: &str, id: SpaceId) -> Result<(), CoreError> {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(WAIT_READY_SECS);
+    let deadline = ready_deadline();
     let docker = engine::connect().await?;
-    locate(&docker, home_tag, id).await?;
-    // Cua leaves a running Space as it is, but learns its current port.
-    let name = id.container_name();
-    let spaces = cua.spaces();
+    let (full_id, _) = locate(&docker, home_tag, id).await?;
+    wait_desktop(cua, &docker, &full_id, id, deadline).await
+}
+
+pub(crate) async fn wait_desktop(
+    cua: &Cua,
+    docker: &Docker,
+    full_id: &FullId,
+    id: SpaceId,
+    deadline: Instant,
+) -> Result<(), CoreError> {
+    let mut repaired = false;
     loop {
-        spaces
+        let client = open_ready_client(cua, id, deadline).await?;
+        let left = ready::time_left(deadline, Instant::now());
+        let result = ready::wait_ready(&client, left).await;
+        let left = ready::time_left(deadline, Instant::now());
+        match ready::decide(result, repaired, left) {
+            Decision::Ready => return Ok(()),
+            Decision::Fail => return Err(ready::not_ready()),
+            Decision::Repair => {
+                repaired = true;
+                // A desktop that answered is running; stop it and let the next
+                // pass's Cua start learn the new port.
+                stop_container(docker, full_id, Power::Running).await?;
+            }
+        }
+    }
+}
+
+async fn open_ready_client(
+    cua: &Cua,
+    id: SpaceId,
+    deadline: Instant,
+) -> Result<SpacesdClient, CoreError> {
+    let name = id.container_name();
+    loop {
+        // Cua leaves a running Space as it is, but learns its current port.
+        cua.spaces()
             .start(name.clone())
             .await
             .map_err(|error| from_cua(&error))?;
         match try_open_client(cua, id).await {
-            Ok(client) => {
-                let left = time_left(deadline, tokio::time::Instant::now());
-                return wait_ready(&client, left).await;
-            }
+            Ok(client) => return Ok(client),
             Err(error) if transient(&error) => {
-                let left = time_left(deadline, tokio::time::Instant::now());
+                let left = ready::time_left(deadline, Instant::now());
                 if left.is_zero() {
-                    return Err(not_ready());
+                    return Err(ready::not_ready());
                 }
-                tokio::time::sleep(Duration::from_millis(250).min(left)).await;
+                tokio::time::sleep(OPEN_RETRY.min(left)).await;
             }
             Err(error) => return Err(from_cua(&error)),
         }
@@ -68,6 +100,10 @@ pub(crate) async fn pause(cua: &Cua, home_tag: &str, id: SpaceId) -> Result<(), 
 pub(crate) async fn stop(home_tag: &str, id: SpaceId) -> Result<(), CoreError> {
     let docker = engine::connect().await?;
     let (full_id, power) = locate(&docker, home_tag, id).await?;
+    stop_container(&docker, &full_id, power).await
+}
+
+async fn stop_container(docker: &Docker, full_id: &FullId, power: Power) -> Result<(), CoreError> {
     if power == Power::Stopped {
         return Ok(());
     }
@@ -76,7 +112,7 @@ pub(crate) async fn stop(home_tag: &str, id: SpaceId) -> Result<(), CoreError> {
     let was_paused = power == Power::Paused;
     if was_paused {
         docker
-            .unpause_container(&full_id)
+            .unpause_container(full_id)
             .await
             .map_err(|error| from_docker(&error))?;
     }
@@ -84,14 +120,14 @@ pub(crate) async fn stop(home_tag: &str, id: SpaceId) -> Result<(), CoreError> {
         signal: None,
         t: Some(STOP_LIMIT_SECS),
     };
-    if let Err(error) = docker.stop_container(&full_id, Some(options)).await {
+    if let Err(error) = docker.stop_container(full_id, Some(options)).await {
         if was_paused {
-            let _ = docker.pause_container(&full_id).await;
+            let _ = docker.pause_container(full_id).await;
         }
         return Err(from_docker(&error));
     }
     let inspected = docker
-        .inspect_container(&full_id, None)
+        .inspect_container(full_id, None)
         .await
         .map_err(|error| from_docker(&error))?;
     let state = inspected
@@ -174,24 +210,6 @@ fn transient(error: &CuaError) -> bool {
     )
 }
 
-pub(crate) async fn wait_ready(client: &SpacesdClient, left: Duration) -> Result<(), CoreError> {
-    if left.is_zero() {
-        return Err(not_ready());
-    }
-    client
-        .wait_desktop_ready(left)
-        .await
-        .map(|_| ())
-        .map_err(|_| not_ready())
-}
-
-fn not_ready() -> CoreError {
-    CoreError::new(
-        ErrorCode::BackendFailed,
-        "The desktop did not become ready.",
-    )
-}
-
 async fn locate(
     docker: &Docker,
     home_tag: &str,
@@ -222,27 +240,4 @@ fn space_not_found() -> CoreError {
 
 fn space_not_running() -> CoreError {
     CoreError::new(ErrorCode::SpaceNotRunning, "The space is not running.")
-}
-
-#[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
-    use super::time_left;
-
-    #[test]
-    fn time_left_counts_down_to_zero_and_never_goes_negative() {
-        let now = tokio::time::Instant::now();
-        let deadline = now + Duration::from_secs(5);
-        assert_eq!(time_left(deadline, now), Duration::from_secs(5));
-        assert_eq!(
-            time_left(deadline, now + Duration::from_secs(2)),
-            Duration::from_secs(3)
-        );
-        assert_eq!(time_left(deadline, deadline), Duration::ZERO);
-        assert_eq!(
-            time_left(deadline, deadline + Duration::from_secs(1)),
-            Duration::ZERO
-        );
-    }
 }

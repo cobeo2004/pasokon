@@ -1,7 +1,6 @@
 //! Creating a Docker Space through Cua, with progress and failure cleanup.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use bollard::models::PortMap;
 use cua_sdk::{Cua, SpaceCreateListener, SpaceCreateOptions, SpaceCreateProgress};
@@ -165,8 +164,8 @@ pub(crate) async fn create(
         return Err(cleanup_after_failure(cua, home, space_id, first).await);
     }
     let ready = cancel_or(&mut cancelled, async {
-        let client = power::open_client(cua, space_id).await?;
-        power::wait_ready(&client, Duration::from_secs(power::WAIT_READY_SECS)).await
+        let deadline = power::ready_deadline();
+        power::wait_desktop(cua, &docker, &full_id, space_id, deadline).await
     })
     .await;
     if let Err(first) = ready {

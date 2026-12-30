@@ -40,18 +40,18 @@ export function createSpaceMenu(surface: Surface, { remove }: { remove: boolean 
   const keyOf = ({ id, lease }: Space) => `${id}:${lease.epoch}`
   const menuOpen = () => menu.button.getAttribute('aria-expanded') === 'true'
   const itemsOf = (of: Space, state = external.state(keyOf(of))) =>
-    moreItems(of, state, { remove, lost: surface.store.lost })
+    moreItems(of, state, { remove, lost: surface.store.lost, ready: surface.ready })
   const wantsAddress = (of: Space) => itemsOf(of, { kind: 'ready' }).some((i) => i.id === 'external' && !i.disabled)
 
   /**
    * One press of a button on this Space: what failed before is cleared, and if this answer is a
-   * refusal it is said, unless another press has followed. Nothing to wait for: pass null.
+   * refusal it is said, unless another request has followed. Nothing to wait for: pass null.
    */
   async function press(spaceId: string, answer: Promise<Result<unknown>> | null): Promise<void> {
-    const mine = ++presses
     failed = null
     render()
     if (!answer) return
+    const mine = ++presses
     const result = await answer.catch(() => fail('backend_failed', errorText('backend_failed')))
     if (result.ok || mine !== presses) return
     failed = { spaceId, message: result.error.message }
@@ -107,7 +107,10 @@ export function createSpaceMenu(surface: Surface, { remove }: { remove: boolean 
     if (asking && (asking.spaceId !== space?.id || items.find((i) => i.id === asking!.id)?.disabled !== null)) {
       confirm.cancel()
     }
+    const held = surface.document.activeElement as HTMLElement | null
     menu.update(items.map((item) => ({ ...item, run: () => run(item.id) })))
+    // One that leaves from above moves those below, which drops their focus and hands it to a neighbour.
+    if (held && menu.element.contains(held) && surface.document.activeElement !== held) held.focus()
     if (failed && failed.spaceId !== space?.id) failed = null
     setText(failure, failed?.message ?? '')
   }

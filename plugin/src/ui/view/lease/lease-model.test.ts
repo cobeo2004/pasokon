@@ -77,3 +77,11 @@ test('a request already waiting when the surface opens is announced', () => {
   assert.deepEqual(announcement(heard, space('app', { lease: askingLease(7) })), { urgent: true, text: 'Claude needs you. Sign in' })
   assert.equal(announcement(heard, null), null)
 })
+
+test('while pasokon is not ready, Take Control cannot be pressed and Hand Back can', () => {
+  const unready = (lease: Lease) => stripModel({ space: space('app', { lease }), busy: null, locale: 'en-GB', ready: false })!
+  assert.deepEqual(unready(agentLease()).take, { label: 'Take Control', disabled: true })
+  const asks = unready(askingLease())
+  assert.deepEqual([asks.take!.disabled, asks.handBack!.disabled], [true, false])
+  assert.equal(unready(humanLease()).handBack!.disabled, false)
+})

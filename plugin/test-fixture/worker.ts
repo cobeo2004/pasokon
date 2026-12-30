@@ -30,6 +30,8 @@ export type Act =
   | { do: 'end'; why: ViewerEnd }
   | { do: 'rate_limited'; times?: number; retryAfterMs?: number }
   | { do: 'stale_lease'; times?: number }
+  /** pasokon's health becomes that scenario's, and nothing else changes. */
+  | { do: 'health'; like: ScenarioName }
 
 type Call = { name: string; input: unknown }
 
@@ -396,6 +398,9 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
       retryAfterMs = act.retryAfterMs ?? 2000
     } else if (act.do === 'stale_lease') {
       staleLeases = act.times ?? 1
+    } else if (act.do === 'health') {
+      state.health = structuredClone<Snapshot['health']>(SCENARIOS[act.like].health)
+      publish()
     } else {
       if (!viewer) return gone()
       if (act.do === 'end') end(act.why)

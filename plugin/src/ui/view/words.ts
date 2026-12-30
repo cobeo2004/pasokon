@@ -16,6 +16,12 @@ export const TAKE_HINT = 'Click to take control'
 const AGENTS_WAIT = "Agents can't click or type until you hand back."
 export const LEAVE_HINT = `${AGENTS_WAIT} Press Control+Option to leave the desktop.`
 export const LOST = 'Lost contact with pasokon. Trying again…'
+/** While health is not `ok`: its two words, and where a surface that cannot fix it says to go. */
+export const CHECKING = 'Checking…'
+export const NOT_READY = "pasokon isn't ready yet"
+/** The same, as why an item cannot run. */
+export const NOT_READY_WHY = "pasokon isn't ready"
+export const FIX_IN_SIDEBAR = 'Open pasokon in the sidebar to fix it.'
 export const NOTE_LABEL = 'Note for the agent (optional)'
 export const EXTERNAL_CLOSES = 'This also closes the external viewer.'
 /** The canvas's name for a screen reader, saying what the keyboard does there. */
