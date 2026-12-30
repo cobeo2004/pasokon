@@ -1,0 +1,181 @@
+/* The sidebar panel (ui-plan section 8): one column, designed for 280 px. It is used with base.css,
+   and takes its colours from there and from Orca. */
+
+.pk-panel h2,
+.pk-panel h3 {
+  margin: 0;
+  font-size: 13px;
+}
+/* One line, ending in … when it is too long. The whole text is in the title. */
+.pk-cut {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Needs you */
+.pk-needs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--pk-warning-bg);
+  color: var(--pk-warning-fg);
+  padding: 6px 8px;
+}
+.pk-needs-text {
+  display: flex;
+  min-width: 0;
+  margin: 0;
+  font-weight: 600;
+}
+.pk-needs-rest {
+  flex: none;
+  white-space: pre;
+}
+
+/* The shown Space */
+.pk-title {
+  padding: 8px 8px 6px;
+}
+.pk-heading:focus-visible,
+.pk-computer:focus-visible {
+  outline: 2px solid var(--orca-ring);
+  outline-offset: -2px;
+}
+.pk-meta,
+.pk-count {
+  margin: 0;
+  color: var(--orca-muted-foreground);
+  font-size: 12px;
+}
+.pk-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px;
+}
+/* Keeps the menu at the right edge, which its list opens leftwards from. */
+.pk-bar .pk-menu {
+  margin-left: auto;
+}
+/* Centred, as the question over the picture is. */
+.pk-actions-box .pk-confirm {
+  overflow-wrap: anywhere;
+  padding: 0 8px 8px;
+  text-align: center;
+}
+.pk-failure {
+  overflow-wrap: anywhere;
+}
+.pk-failure:not(:empty) {
+  padding-bottom: 8px;
+}
+
+/* In place of the shown Space */
+.pk-empty {
+  overflow-wrap: anywhere;
+  padding: 16px 8px;
+  color: var(--orca-muted-foreground);
+  text-align: center;
+}
+.pk-empty p {
+  margin: 0;
+}
+/* With a failed check under it, the first line is a title. */
+.pk-empty:has(.pk-check-title:not([hidden])) .pk-empty-text {
+  color: var(--orca-foreground);
+  font-weight: 600;
+}
+.pk-empty .pk-check-title {
+  margin-top: 8px;
+  color: var(--orca-foreground);
+}
+
+/* Computers */
+.pk-computers {
+  border-top: 1px solid var(--orca-border);
+  padding: 8px 4px;
+}
+.pk-computers-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 8px;
+  padding: 0 4px;
+}
+.pk-group h3 {
+  padding: 8px 4px 2px;
+  color: var(--orca-muted-foreground);
+  font-size: 11px;
+}
+.pk-group ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pk-computer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  border: 0;
+  border-radius: var(--orca-radius);
+  background: none;
+  color: inherit;
+  padding: 5px 4px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pk-computer:hover,
+.pk-computer[aria-current='true'] {
+  background: var(--orca-accent);
+  color: var(--orca-accent-foreground);
+}
+.pk-computer[aria-current='true'] .pk-computer-name {
+  font-weight: 600;
+}
+.pk-computer-name {
+  flex: 1;
+}
+.pk-computer-status {
+  flex: none;
+  color: var(--orca-muted-foreground);
+  font-size: 12px;
+}
+.pk-computer:hover .pk-computer-status,
+.pk-computer[aria-current='true'] .pk-computer-status {
+  color: inherit;
+}
+.pk-computer-asks {
+  flex: none;
+  border-radius: var(--orca-radius);
+  background: var(--pk-warning-bg);
+  color: var(--pk-warning-fg);
+  padding: 0 5px;
+  font-size: 11px;
+  font-weight: 600;
+}
+/* The dot repeats the status word beside it, so shape as well as colour tells off and failed apart. */
+.pk-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--orca-muted-foreground);
+}
+.pk-dot[data-tone='running'] {
+  background: var(--pk-running);
+}
+.pk-dot[data-tone='stopped'] {
+  border: 1px solid var(--orca-muted-foreground);
+  background: none;
+}
+.pk-dot[data-tone='failed'] {
+  border-radius: 1px;
+  background: var(--orca-destructive);
+}

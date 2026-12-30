@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use pasokon::backend::fake::{FakeBackend, Op};
+use pasokon::backend::fake::{Call, FakeBackend, Op};
 use pasokon::backend::{
     CreatePhase, CreateProgress, CreateRequest, ProgressSink, SpaceBackend, SpaceRuntime,
     live_spaces,
@@ -82,10 +82,7 @@ async fn cancel_during_a_held_create_returns_the_cancelled_error_and_leaves_noth
     assert_eq!(error.message, "The create was cancelled.");
     guard.release();
     assert!(fake.list().await.unwrap().is_empty());
-    assert!(
-        fake.calls()
-            .contains(&pasokon::backend::fake::Call::CancelCreate(space))
-    );
+    assert!(fake.calls().contains(&(Op::CancelCreate, Some(space))));
 }
 
 #[tokio::test]
@@ -188,13 +185,10 @@ async fn fail_next_fails_one_call_without_side_effects_and_records_calls() {
     let list = fake.list().await.unwrap();
     assert_eq!(list[0].runtime.power, Power::Running);
     fake.stop(space).await.unwrap();
-    let calls = fake.calls();
-    assert!(calls.contains(&pasokon::backend::fake::Call::List));
-    assert!(!calls.contains(&pasokon::backend::fake::Call::Memory));
-    assert!(calls.iter().any(|call| matches!(
-        call,
-        pasokon::backend::fake::Call::Create(other) if *other == space
-    )));
+    let calls: Vec<Call> = fake.calls();
+    assert!(calls.contains(&(Op::List, None)));
+    assert!(!calls.contains(&(Op::Memory, None)));
+    assert!(calls.contains(&(Op::Create, Some(space))));
 }
 
 #[tokio::test]

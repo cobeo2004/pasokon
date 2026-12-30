@@ -1,8 +1,10 @@
 //! The contract every Space backend must pass.
 
+use std::future::Future;
 use std::io::Read;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Waker};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use pasokon::backend::{
@@ -10,8 +12,10 @@ use pasokon::backend::{
     live_spaces,
 };
 use pasokon_core::{CoreError, ErrorCode, Power, SpaceId};
+use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
 static NEXT_FALLBACK: AtomicU64 = AtomicU64::new(1);
+const MEMORY_MB: u64 = 1024;
 
 /// Returns a random Space id.
 pub fn random_space_id() -> SpaceId {
@@ -37,13 +41,83 @@ fn assert_code<T>(result: Result<T, CoreError>, code: ErrorCode, what: &str) {
     }
 }
 
+fn silent() -> ProgressSink {
+    Arc::new(|_| {})
+}
+
+fn progress_channel() -> (ProgressSink, UnboundedReceiver<CreatePhase>) {
+    let (tx, rx) = unbounded_channel();
+    let sink: ProgressSink = Arc::new(move |progress: CreateProgress| {
+        let _ = tx.send(progress.phase);
+    });
+    (sink, rx)
+}
+
 async fn connect_ok(backend: &dyn SpaceBackend, id: SpaceId) {
     if let Err(error) = backend.connect(id).await {
         panic!("connect {id}: {} ({:?})", error.message, error.code);
     }
 }
 
-async fn create(backend: &dyn SpaceBackend, id: SpaceId) -> (SpaceRuntime, Vec<CreatePhase>) {
+async fn find_space(backend: &dyn SpaceBackend, id: SpaceId) -> Option<SpaceRuntime> {
+    backend
+        .list()
+        .await
+        .unwrap_or_else(|e| panic!("list: {} ({:?})", e.message, e.code))
+        .into_iter()
+        .find(|space| space.runtime.name == id.container_name())
+}
+
+async fn power_of(backend: &dyn SpaceBackend, id: SpaceId) -> Option<Power> {
+    find_space(backend, id)
+        .await
+        .map(|space| space.runtime.power)
+}
+
+async fn assert_absent_ops(backend: &dyn SpaceBackend, id: SpaceId) {
+    for (what, result) in [
+        ("start absent", backend.start(id).await),
+        ("pause absent", backend.pause(id).await),
+        ("stop absent", backend.stop(id).await),
+        ("delete absent", backend.delete(id).await),
+        ("connect absent", backend.connect(id).await.map(|_| ())),
+    ] {
+        assert_code(result, ErrorCode::SpaceNotFound, what);
+    }
+}
+
+async fn assert_existing_create_refused(backend: &dyn SpaceBackend, id: SpaceId, what: &str) {
+    let error = backend
+        .create(
+            CreateRequest {
+                id,
+                memory_mb: MEMORY_MB,
+            },
+            silent(),
+        )
+        .await
+        .expect_err(what);
+    assert_eq!(error.code, ErrorCode::InvalidInput, "{what}");
+    assert_eq!(
+        error.message, "A Space with this id already exists.",
+        "{what}"
+    );
+}
+
+fn finish_phases(phases: &[CreatePhase], id: SpaceId) {
+    let ready_count = phases
+        .iter()
+        .filter(|phase| **phase == CreatePhase::Ready)
+        .count();
+    assert_eq!(ready_count, 1, "create {id}: Ready must be sent once");
+    assert_eq!(
+        phases.last(),
+        Some(&CreatePhase::Ready),
+        "create {id}: Ready must be last"
+    );
+}
+
+async fn create(backend: &dyn SpaceBackend, id: SpaceId) -> SpaceRuntime {
     let phases = Arc::new(Mutex::new(Vec::new()));
     let captured = phases.clone();
     let sink: ProgressSink = Arc::new(move |progress: CreateProgress| {
@@ -55,7 +129,7 @@ async fn create(backend: &dyn SpaceBackend, id: SpaceId) -> (SpaceRuntime, Vec<C
         .create(
             CreateRequest {
                 id,
-                memory_mb: 1024,
+                memory_mb: MEMORY_MB,
             },
             sink,
         )
@@ -65,57 +139,145 @@ async fn create(backend: &dyn SpaceBackend, id: SpaceId) -> (SpaceRuntime, Vec<C
         Ok(phases) => phases.clone(),
         Err(poisoned) => poisoned.into_inner().clone(),
     };
-    let ready_count = recorded
-        .iter()
-        .filter(|phase| **phase == CreatePhase::Ready)
-        .count();
-    assert_eq!(ready_count, 1, "create {id}: Ready must be sent once");
-    assert_eq!(
-        recorded.last(),
-        Some(&CreatePhase::Ready),
-        "create {id}: Ready must be last"
+    finish_phases(&recorded, id);
+    runtime
+}
+
+async fn create_observed(
+    backend: &dyn SpaceBackend,
+    id: SpaceId,
+) -> (SpaceRuntime, Vec<CreatePhase>) {
+    let (sink, mut rx) = progress_channel();
+    let mut future = Box::pin(backend.create(
+        CreateRequest {
+            id,
+            memory_mb: MEMORY_MB,
+        },
+        sink,
+    ));
+    let mut phases = Vec::new();
+    let mut rx_open = true;
+    let mut checked = false;
+    let result = loop {
+        tokio::select! {
+            biased;
+            phase = rx.recv(), if rx_open => match phase {
+                Some(phase) => {
+                    phases.push(phase);
+                    if phase == CreatePhase::Creating && !checked {
+                        checked = true;
+                        let listed = backend.list().await.unwrap();
+                        let matching: Vec<_> = listed
+                            .iter()
+                            .filter(|space| space.runtime.name == id.container_name())
+                            .collect();
+                        assert!(matching.len() <= 1, "create {id}: more than one list entry");
+                        for space in matching {
+                            assert_eq!(space.memory_mb, MEMORY_MB, "create {id}: listed memory");
+                        }
+                        let error = backend
+                            .create(CreateRequest { id, memory_mb: MEMORY_MB }, silent())
+                            .await
+                            .expect_err("second create during create must fail");
+                        assert_eq!(error.code, ErrorCode::InvalidInput);
+                        assert_eq!(error.message, "This desktop is already being created.");
+                    }
+                }
+                None => rx_open = false,
+            },
+            result = &mut future => break result,
+        }
+    };
+    while let Ok(phase) = rx.try_recv() {
+        phases.push(phase);
+    }
+    assert!(checked, "create {id}: Creating phase was not reported");
+    let runtime = result.unwrap_or_else(|e| panic!("create {id}: {} ({:?})", e.message, e.code));
+    finish_phases(&phases, id);
+    (runtime, phases)
+}
+
+async fn assert_cancelled(
+    backend: &dyn SpaceBackend,
+    id: SpaceId,
+    result: Result<SpaceRuntime, CoreError>,
+) {
+    let error = result.expect_err("cancelled create must fail");
+    assert_eq!(error.code, ErrorCode::BackendFailed);
+    assert_eq!(error.message, "The create was cancelled.");
+    assert!(
+        find_space(backend, id).await.is_none(),
+        "cancelled create must leave no list entry"
     );
-    (runtime, recorded)
 }
 
-async fn power_of(backend: &dyn SpaceBackend, id: SpaceId) -> Option<Power> {
-    let found = backend
-        .list()
-        .await
-        .unwrap_or_else(|e| panic!("list: {} ({:?})", e.message, e.code));
-    found
-        .iter()
-        .find(|space| space.runtime.name == id.container_name())
-        .map(|space| space.runtime.power)
+async fn cancel_at_start(backend: &dyn SpaceBackend, id: SpaceId) {
+    let mut future = Box::pin(backend.create(
+        CreateRequest {
+            id,
+            memory_mb: MEMORY_MB,
+        },
+        silent(),
+    ));
+    let first = {
+        let mut context = Context::from_waker(Waker::noop());
+        future.as_mut().poll(&mut context)
+    };
+    assert!(
+        first.is_pending(),
+        "create {id} finished before it could be cancelled"
+    );
+    backend.cancel_create(id).await.unwrap();
+    let result = future.await;
+    assert_cancelled(backend, id, result).await;
 }
 
-fn sink() -> ProgressSink {
-    Arc::new(|_| {})
+async fn cancel_at_connecting(backend: &dyn SpaceBackend, id: SpaceId) {
+    let (sink, mut rx) = progress_channel();
+    let mut future = Box::pin(backend.create(
+        CreateRequest {
+            id,
+            memory_mb: MEMORY_MB,
+        },
+        sink,
+    ));
+    let mut rx_open = true;
+    let mut saw_connecting = false;
+    let mut done = None;
+    while done.is_none() {
+        tokio::select! {
+            biased;
+            phase = rx.recv(), if rx_open => match phase {
+                Some(CreatePhase::Connecting) => {
+                    saw_connecting = true;
+                    backend.cancel_create(id).await.unwrap();
+                }
+                Some(_) => {}
+                None => rx_open = false,
+            },
+            result = &mut future => done = Some(result),
+        }
+    }
+    assert!(
+        saw_connecting,
+        "create {id}: Connecting phase was not reported"
+    );
+    let result = done.unwrap_or_else(|| panic!("create {id}: no result"));
+    assert_cancelled(backend, id, result).await;
 }
 
 /// Checks every cell of the Space backend rules table against `backend`.
 pub async fn check_all(backend: &dyn SpaceBackend) {
     let id = random_space_id();
     let absent = random_space_id();
+    backend.cancel_create(absent).await.unwrap();
+    assert_absent_ops(backend, absent).await;
 
-    for (what, result) in [
-        ("start absent", backend.start(absent).await),
-        ("pause absent", backend.pause(absent).await),
-        ("stop absent", backend.stop(absent).await),
-        ("delete absent", backend.delete(absent).await),
-        ("connect absent", backend.connect(absent).await.map(|_| ())),
-    ] {
-        assert_code(result, ErrorCode::SpaceNotFound, what);
-    }
-
-    let (created, phases) = create(backend, id).await;
+    let (created, phases) = create_observed(backend, id).await;
     assert_eq!(created.runtime.name, id.container_name());
     assert_eq!(created.runtime.power, Power::Running);
-    assert_eq!(created.memory_mb, 1024);
-    assert!(
-        phases.contains(&CreatePhase::Creating),
-        "create {id}: phases {phases:?}"
-    );
+    assert_eq!(created.memory_mb, MEMORY_MB);
+    assert!(phases.contains(&CreatePhase::Creating));
     assert_eq!(power_of(backend, id).await, Some(Power::Running));
     let found = backend.list().await.unwrap();
     let matching = found
@@ -124,26 +286,17 @@ pub async fn check_all(backend: &dyn SpaceBackend) {
         .count();
     assert_eq!(matching, 1);
     assert!(live_spaces(&found).iter().any(|space| {
-        space.id == id && space.power == Power::Running && space.memory_mb == 1024
+        space.id == id && space.power == Power::Running && space.memory_mb == MEMORY_MB
     }));
+    backend.cancel_create(id).await.unwrap();
+    assert_eq!(power_of(backend, id).await, Some(Power::Running));
+    connect_ok(backend, id).await;
 
     // running: start ok unchanged, connect ok, duplicate create refused.
     backend.start(id).await.unwrap();
     assert_eq!(power_of(backend, id).await, Some(Power::Running));
     connect_ok(backend, id).await;
-    assert_code(
-        backend
-            .create(
-                CreateRequest {
-                    id,
-                    memory_mb: 1024,
-                },
-                sink(),
-            )
-            .await,
-        ErrorCode::InvalidInput,
-        "create while running",
-    );
+    assert_existing_create_refused(backend, id, "create while running").await;
     assert_eq!(power_of(backend, id).await, Some(Power::Running));
     connect_ok(backend, id).await;
 
@@ -157,19 +310,7 @@ pub async fn check_all(backend: &dyn SpaceBackend) {
     );
     backend.pause(id).await.unwrap();
     assert_eq!(power_of(backend, id).await, Some(Power::Paused));
-    assert_code(
-        backend
-            .create(
-                CreateRequest {
-                    id,
-                    memory_mb: 1024,
-                },
-                sink(),
-            )
-            .await,
-        ErrorCode::InvalidInput,
-        "create while paused",
-    );
+    assert_existing_create_refused(backend, id, "create while paused").await;
     assert_eq!(power_of(backend, id).await, Some(Power::Paused));
 
     // start paused -> running.
@@ -194,19 +335,7 @@ pub async fn check_all(backend: &dyn SpaceBackend) {
         ErrorCode::SpaceNotRunning,
         "pause stopped",
     );
-    assert_code(
-        backend
-            .create(
-                CreateRequest {
-                    id,
-                    memory_mb: 1024,
-                },
-                sink(),
-            )
-            .await,
-        ErrorCode::InvalidInput,
-        "create while stopped",
-    );
+    assert_existing_create_refused(backend, id, "create while stopped").await;
     assert_eq!(power_of(backend, id).await, Some(Power::Stopped));
 
     // start stopped -> running; pause then stop paused -> stopped.
@@ -221,15 +350,7 @@ pub async fn check_all(backend: &dyn SpaceBackend) {
     backend.start(id).await.unwrap();
     backend.delete(id).await.unwrap();
     assert_eq!(power_of(backend, id).await, None);
-    for (what, result) in [
-        ("start gone", backend.start(id).await),
-        ("pause gone", backend.pause(id).await),
-        ("stop gone", backend.stop(id).await),
-        ("delete gone", backend.delete(id).await),
-        ("connect gone", backend.connect(id).await.map(|_| ())),
-    ] {
-        assert_code(result, ErrorCode::SpaceNotFound, what);
-    }
+    assert_absent_ops(backend, id).await;
 
     // delete paused -> gone.
     let paused_id = random_space_id();
@@ -244,4 +365,9 @@ pub async fn check_all(backend: &dyn SpaceBackend) {
     backend.stop(stopped_id).await.unwrap();
     backend.delete(stopped_id).await.unwrap();
     assert_eq!(power_of(backend, stopped_id).await, None);
+
+    let early = random_space_id();
+    cancel_at_start(backend, early).await;
+    let connecting = random_space_id();
+    cancel_at_connecting(backend, connecting).await;
 }
