@@ -32,6 +32,7 @@ const fromBase64 = (text: string): Uint8Array<ArrayBuffer> =>
 
 type Decoding = {
   decoder: VideoDecoder
+  viewerId: string
   epoch: number
   hardware: boolean
   pictures: number
@@ -107,7 +108,7 @@ export function createPlayer(deps: PlayerDeps) {
     else lose()
   }
 
-  function start(Decoder: typeof VideoDecoder, epoch: number, codec: string): void {
+  function start(Decoder: typeof VideoDecoder, { viewerId, epoch }: Frame, codec: string): void {
     closeDecoder()
     const decoder = new Decoder({
       output: (image) => {
@@ -117,7 +118,7 @@ export function createPlayer(deps: PlayerDeps) {
       },
       error: () => failed(which)
     })
-    const which: Decoding = { decoder, epoch, hardware: !software, pictures: 0, order: [] }
+    const which: Decoding = { decoder, viewerId, epoch, hardware: !software, pictures: 0, order: [] }
     active = which
     decoder.configure({
       codec,
@@ -129,14 +130,14 @@ export function createPlayer(deps: PlayerDeps) {
   function decode(frame: Frame, order: number): void {
     const { VideoDecoder: Decoder, EncodedVideoChunk: Chunk } = deps
     if (jpegOnly || !Decoder || !Chunk) return
-    const continues = active !== null && active.epoch === frame.epoch
+    const continues = active !== null && active.viewerId === frame.viewerId && active.epoch === frame.epoch
     if (!frame.key && (needsKey || !continues || active!.decoder.decodeQueueSize > QUEUE_LIMIT)) return lose()
     const data = fromBase64(frame.data)
     try {
       if (!continues) {
         const codec = codecString(data)
         if (!codec) return lose()
-        start(Decoder, frame.epoch, codec)
+        start(Decoder, frame, codec)
       }
       if (!active) return
       active.order.push(order)

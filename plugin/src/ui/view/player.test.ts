@@ -274,3 +274,15 @@ test('it offers h264 only when the decoder says yes', async () => {
   assert.deepEqual(await r.player.codecs(), ['jpeg'])
   assert.deepEqual(await rig({ VideoDecoder: undefined }).player.codecs(), ['jpeg'])
 })
+
+test('another viewer gets its own decoder, though its epochs start again', () => {
+  const r = rig()
+  r.player.push(key(1))
+  const old = r.decoder()
+  r.player.push({ ...key(1), viewerId: 'v2' })
+  assert.equal(r.web.decoders.length, 2)
+  assert.equal(old.state, 'closed')
+  r.player.push({ ...delta(2), viewerId: 'v1' })
+  assert.deepEqual(r.events, ['needKey'], 'a delta that does not follow asks for a key frame')
+  assert.equal(r.decoder().chunks.length, 1)
+})
