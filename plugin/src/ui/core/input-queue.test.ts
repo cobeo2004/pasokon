@@ -637,6 +637,36 @@ test('what is owed goes out before a new press, so an old Control cannot make W 
   }
 })
 
+test('what is owed goes out before a scroll, so an old Control cannot make it a zoom', async () => {
+  // While the next try waits, and after the last one has failed.
+  for (const [outage, wait] of [[60, 350], [7000, 8000]] as const) {
+    const w = linked(20)
+    w.push(key('ControlLeft', true))
+    await w.clock.advance(300)
+    w.space.drop(outage)
+    w.push(key('ControlLeft', false))
+    await w.clock.advance(wait)
+    w.push(scroll(10))
+    await w.clock.advance(5000)
+    assert.deepEqual(w.space.arrived, ['ControlLeft+', 'ControlLeft-', 'scroll'], `after ${outage} ms`)
+  }
+})
+
+test('a failed move is not reported when what waits behind it is kept and arrives', async () => {
+  const w = linked(50)
+  w.push(key('ControlLeft', true))
+  await w.clock.advance(300)
+  w.space.drop(520)
+  w.push(key('ControlLeft', false))
+  await w.clock.advance(500)
+  w.push(move(0.3)) // fails, with the key behind it
+  await w.clock.advance(30)
+  w.push(key('KeyW', true))
+  await w.clock.advance(5000)
+  assert.equal(w.space.arrived.at(-1), 'KeyW+', 'nothing was lost')
+  assert.equal(w.reports.length, 1, 'only the release that failed at first')
+})
+
 test('releaseAll stops the next try, so what is owed goes out once', async () => {
   const w = linked(150)
   w.push(key('ShiftLeft', true))

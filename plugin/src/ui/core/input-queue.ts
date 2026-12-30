@@ -232,7 +232,9 @@ export function createInputQueue({
       const releasesOnly = events.some((e) => payments.has(e)) && events.every(payment)
       // Movement lost while releases are owed changes nothing: the tries go on as they were.
       const onlyMoves = owed.size > 0 && events.every((e) => e.kind === 'move')
-      const nothingLost = (releasesOnly || onlyMoves) && queue.every((item) => payment(item.event))
+      // What waits behind those moves is still queued, unless the failure ends the lease or viewer.
+      const kept = onlyMoves && failure.code !== 'stale_lease' && failure.code !== 'viewer_gone'
+      const nothingLost = kept || ((releasesOnly || onlyMoves) && queue.every((item) => payment(item.event)))
       if (failure.code === 'stale_lease' || failure.code === 'viewer_gone') forget()
       else if (!onlyMoves) recover(releasesOnly)
       // A stale lease means someone else has control now: the next Snapshot says so.
@@ -261,8 +263,8 @@ export function createInputQueue({
       // Pressed or released by the person again: that key or button is theirs, and no longer owed.
       const changed = change(event)
       if (changed) owed.delete(changed.id)
-      if (changed?.release && lapsed) {
-        // A press must not land while an old Shift or Control is still down there.
+      if ((changed?.release || event.kind === 'scroll') && lapsed) {
+        // A press or a scroll must not land while an old Shift or Control is still down there.
         stopWaiting()
         pay()
       }
