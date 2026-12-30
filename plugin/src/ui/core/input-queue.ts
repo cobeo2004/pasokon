@@ -8,6 +8,9 @@ import { errorText } from './result.ts'
 const DRAG_POINTS = 8
 const DRAIN_MS = 2000
 const RETRY_MS = 1000 // used when a rate_limited error names no wait
+const RELEASE_AGAIN_MS = 1000
+/** How often the releases are sent again after the first go fails. */
+const RELEASE_TRIES = 5
 
 type Point = { x: number; y: number }
 type Release = (at: Point) => InputEvent
@@ -55,8 +58,12 @@ export function createInputQueue({
   const held = new Map<string, Release>()
   /** What the Space may have down: noted when a down is sent, forgotten when its up is accepted. */
   const onSpace = new Map<string, Release>()
-  /** Releases were queued after a failed send and nothing has got through since. */
-  let releasing = false
+  /** Releases owed since a send failed: of what the person has not pressed or released since. */
+  const owed = new Set<string>()
+  /** The events made to pay them. A failure that loses nothing else is not said again. */
+  const payments = new WeakSet<InputEvent>()
+  let tries = 0
+  let cancelRelease: (() => void) | null = null
   let buttons = 0
   let pointer: Point = { x: 0, y: 0 }
   let inFlight = false
@@ -78,7 +85,8 @@ export function createInputQueue({
     queue.length = 0
     held.clear()
     onSpace.clear()
-    releasing = false
+    owed.clear()
+    cancelRelease?.()
     buttons = 0
     resend = null
   }
@@ -89,18 +97,40 @@ export function createInputQueue({
     if (changed) hold(changed.id, changed.release)
   }
 
+  /** Queues an up for `id`, marked when it pays a release that is owed. */
+  function letGo(id: string, release: Release): void {
+    const up = release(pointer)
+    if (owed.has(id)) payments.add(up)
+    add(up)
+  }
+
+  /** Lets go of everything still owed, newest first. */
+  function pay(): void {
+    for (const [id, release] of [...onSpace].reverse()) if (owed.has(id)) letGo(id, release)
+  }
+
   /**
-   * A batch that failed may still have reached the Space, so drops what waits and lets go of all the
-   * Space may hold. Once: if that fails too, the list is kept for blur and hand back to try again.
+   * A batch that failed may still have reached the Space, or its ups may be lost. Drops what waits
+   * and owes the Space a release of all it may have down, sent at once. When the releases fail too
+   * they go again each second, up to 5 more times; after that blur and hand back can still try.
    */
-  function recover(): void {
+  function recover(releasesFailed: boolean): void {
     queue.length = 0
     held.clear()
     buttons = 0
     for (const [id, release] of onSpace) hold(id, release)
-    if (releasing) return
-    releasing = onSpace.size > 0
-    for (const release of [...onSpace.values()].reverse()) add(release(pointer))
+    cancelRelease?.()
+    if (!releasesFailed) {
+      tries = 0
+      for (const id of onSpace.keys()) owed.add(id)
+      pay()
+    } else if (tries < RELEASE_TRIES && owed.size > 0) {
+      tries++
+      cancelRelease = setTimer(() => {
+        pay()
+        pump()
+      }, RELEASE_AGAIN_MS)
+    }
   }
 
   function add(event: InputEvent): void {
@@ -179,31 +209,40 @@ export function createInputQueue({
     // After `clear`, what happened to an older batch no longer matters.
     if (mine !== generation) return pump()
     if (failure) {
-      const saidAlready = releasing
+      // Moves are no loss; anything else the person did, sent or still waiting, is.
+      const payment = (event: InputEvent) => event.kind === 'move' || payments.has(event)
+      const releasesOnly = events.some((e) => payments.has(e)) && events.every(payment)
+      const nothingLost = releasesOnly && queue.every((item) => payment(item.event))
       if (failure.code === 'stale_lease' || failure.code === 'viewer_gone') forget()
-      else recover()
+      else recover(releasesOnly)
       // A stale lease means someone else has control now: the next Snapshot says so.
-      if (failure.code !== 'stale_lease' && !saidAlready) onError(failure)
+      if (failure.code !== 'stale_lease' && !nothingLost) onError(failure)
     } else if (!resend) {
-      releasing = false
       for (const event of events) {
         const changed = change(event)
-        if (changed && !changed.release) onSpace.delete(changed.id)
-        else if (changed?.release) onSpace.set(changed.id, changed.release)
+        if (changed?.release) onSpace.set(changed.id, changed.release)
+        else if (changed) {
+          onSpace.delete(changed.id)
+          owed.delete(changed.id)
+        }
       }
+      if (owed.size === 0) cancelRelease?.()
     }
     pump()
   }
 
   return {
     push(event: InputEvent): void {
+      // Pressed or released by the person again: that key or button is theirs, and no longer owed.
+      const changed = change(event)
+      if (changed) owed.delete(changed.id)
       add(event)
       pump()
     },
 
     /** Queues an up for everything held, newest first. For blur and before handing back. */
     releaseAll(): void {
-      for (const release of [...held.values()].reverse()) add(release(pointer))
+      for (const [id, release] of [...held].reverse()) letGo(id, release)
       pump()
     },
 

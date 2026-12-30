@@ -300,32 +300,174 @@ for (const [name, failNow] of failures) {
     assert.deepEqual(kinds(r.sent[2]!), ['ShiftLeft-'])
   })
 
-  test(`when the releases fail with ${name} too, blur and hand back can try again, and nothing more is said`, async () => {
+  test(`when the releases fail with ${name} too, they go again each second, five times, then wait for blur and hand back`, async () => {
     const r = rig()
     r.push(key('ShiftLeft', true))
     await settle()
     await r.answer()
     r.push(key('KeyA', true))
     await settle()
-    await failNow(r)
-    await failNow(r) // the releases
-    await r.clock.advance(5000)
-    assert.equal(r.sent.length, 3, 'no loop of releases')
+    await failNow(r) // the typing
+    await failNow(r) // the releases, sent at once
+    for (let i = 0; i < 5; i++) {
+      await r.clock.advance(999)
+      assert.equal(r.sent.length, 3 + i)
+      await r.clock.advance(1)
+      assert.deepEqual(kinds(r.sent[3 + i]!), ['KeyA-', 'ShiftLeft-'])
+      await failNow(r)
+    }
+    await r.clock.advance(60_000)
+    assert.equal(r.sent.length, 8, 'no more after the fifth')
     r.queue.releaseAll() // blur
     await settle()
-    assert.deepEqual(kinds(r.sent[3]!), ['KeyA-', 'ShiftLeft-'])
+    assert.deepEqual(kinds(r.sent[8]!), ['KeyA-', 'ShiftLeft-'])
     await failNow(r)
-    assert.equal(r.sent.length, 4)
+    await r.clock.advance(60_000)
+    assert.equal(r.sent.length, 9)
     r.queue.releaseAll() // hand back
     await settle()
-    assert.deepEqual(kinds(r.sent[4]!), ['KeyA-', 'ShiftLeft-'])
     await r.answer()
     r.queue.releaseAll()
     await r.clock.advance(5000)
-    assert.equal(r.sent.length, 5)
+    assert.equal(r.sent.length, 10, 'nothing is left')
     assert.equal(r.reports.length, 1)
   })
 }
+
+/** A Space that fails every send for a while, and otherwise takes each event. */
+function outage() {
+  const clock = fakeClock(1000)
+  const down = new Set<string>()
+  const sent: InputEvent[][] = []
+  const reports: Failure[] = []
+  let brokenUntil = 0
+  const queue = createInputQueue({
+    now: clock.now,
+    setTimer: clock.setTimer,
+    onError: (failure) => reports.push(failure),
+    send: async (events) => {
+      sent.push(events)
+      if (clock.now() < brokenUntil) return fail('backend_failed', 'The desktop did not answer.')
+      for (const e of events) {
+        if (e.kind !== 'key' && e.kind !== 'button') continue
+        const name = e.kind === 'key' ? e.code : e.button
+        if (e.down) down.add(name)
+        else down.delete(name)
+      }
+      return done(null)
+    }
+  })
+  return {
+    clock,
+    queue,
+    sent,
+    reports,
+    down,
+    break: (ms: number) => (brokenUntil = clock.now() + ms),
+    push: (...events: InputEvent[]) => events.forEach(queue.push)
+  }
+}
+
+for (const ms of [50, 300]) {
+  test(`an outage of ${ms} ms while Shift and the left button are let go ends with nothing down`, async () => {
+    const o = outage()
+    o.push(key('ShiftLeft', true), press(true))
+    await o.clock.advance(200)
+    o.break(ms)
+    o.push(press(false), key('ShiftLeft', false))
+    await o.clock.advance(2000)
+    assert.deepEqual([...o.down], [])
+    assert.equal(o.reports.length, 1)
+  })
+}
+
+test('a key pressed again during the wait is not released under the finger', async () => {
+  const o = outage()
+  o.push(key('ShiftLeft', true), press(true))
+  await o.clock.advance(200)
+  o.break(50)
+  o.push(key('ShiftLeft', false))
+  await o.clock.advance(100)
+  o.push(key('ShiftLeft', true)) // the outage is over, and the retry is still to come
+  await o.clock.advance(10_000)
+  assert.deepEqual([...o.down], ['ShiftLeft'], 'the button was let go, Shift is held again')
+})
+
+test('a key pressed and let go during the wait is not released again', async () => {
+  const o = outage()
+  o.push(key('ShiftLeft', true))
+  await o.clock.advance(200)
+  o.break(50)
+  o.push(key('ShiftLeft', false))
+  await o.clock.advance(100)
+  o.push(key('ShiftLeft', true), key('ShiftLeft', false))
+  await o.clock.advance(100)
+  const count = o.sent.length
+  await o.clock.advance(10_000)
+  assert.equal(o.sent.length, count)
+})
+
+for (const [name, end] of [
+  ['clear()', (o: ReturnType<typeof outage>) => o.queue.clear()],
+  [
+    'stale_lease',
+    async (o: ReturnType<typeof outage>) => {
+      o.push(key('KeyS', true)) // its answer says the lease moved
+      await settle()
+    }
+  ],
+  [
+    'viewer_gone',
+    async (o: ReturnType<typeof outage>) => {
+      o.push(key('KeyS', true))
+      await settle()
+    }
+  ]
+] as const) {
+  test(`${name} during the wait sends no more releases`, async () => {
+    const clock = fakeClock(1000)
+    const sent: InputEvent[][] = []
+    let answer: Result = fail('backend_failed', 'no')
+    const queue = createInputQueue({
+      now: clock.now,
+      setTimer: clock.setTimer,
+      onError() {},
+      send: async (events) => (sent.push(events), answer)
+    })
+    queue.push(key('ShiftLeft', true))
+    await clock.advance(200) // the press, then the release, both fail
+    if (name !== 'clear()') answer = fail(name, 'moved on')
+    await end({ queue, push: queue.push } as unknown as ReturnType<typeof outage>)
+    const count = sent.length
+    await clock.advance(60_000)
+    assert.equal(sent.length, count)
+    assert.equal(clock.pending(), 0)
+  })
+}
+
+test('typing lost after the releases failed is said again', async () => {
+  const o = outage()
+  o.push(key('ShiftLeft', true))
+  await o.clock.advance(200)
+  o.break(60_000)
+  o.push(key('KeyA', true))
+  await o.clock.advance(100)
+  assert.equal(o.reports.length, 1)
+  o.push(key('KeyB', true))
+  await o.clock.advance(100)
+  assert.equal(o.reports.length, 2)
+})
+
+test('typing dropped behind a release that fails is said too', async () => {
+  const r = rig()
+  r.push(key('ShiftLeft', true))
+  await settle()
+  await r.answer(fail('backend_failed', 'no')) // releases go out
+  await r.clock.advance(0)
+  r.push(key('KeyB', true)) // waits behind them
+  await r.answer(fail('backend_failed', 'no'))
+  assert.equal(r.reports.length, 2)
+})
 
 test('a failure after a later success is said again', async () => {
   const r = rig()
