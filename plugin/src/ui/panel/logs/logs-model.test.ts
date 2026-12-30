@@ -1,0 +1,52 @@
+import { assert, test } from 'orca/testing'
+import { fileName, logsModel } from './logs-model.ts'
+
+type Input = Parameters<typeof logsModel>[0]
+const model = (over: Partial<Input> = {}) =>
+  logsModel({ name: 'app', lines: ['one', 'two'], truncated: false, refused: null, saved: null, lost: false, ...over })
+
+test('the lines, one under another, under the computer’s name', () => {
+  assert.deepEqual(model(), {
+    title: 'Logs for app',
+    text: 'one\ntwo',
+    note: null,
+    empty: null,
+    refused: null,
+    status: null,
+    refresh: { disabled: false },
+    save: { disabled: false },
+    close: { disabled: false }
+  })
+})
+
+test('cut lines, none, and not yet asked are each said', () => {
+  assert.equal(model({ truncated: true }).note, 'Only the last lines are shown.')
+  assert.equal(model({ lines: [] }).empty, 'No logs yet.')
+  assert.equal(model({ lines: null }).empty, 'Loading…')
+  assert.equal(model({ lines: null, refused: 'No.' }).empty, null)
+  assert.equal(model({ lines: [] }).save.disabled, true)
+  assert.equal(model({ lines: null }).save.disabled, true)
+})
+
+test('how saving went, in words', () => {
+  assert.equal(model({ saved: 'saved' }).status, 'Saved')
+  assert.equal(model({ saved: 'failed' }).status, "Couldn't save the logs.")
+})
+
+test('without contact every button is off', () => {
+  const { refresh, save, close } = model({ lost: true })
+  assert.deepEqual([refresh.disabled, save.disabled, close.disabled], [true, true, true])
+})
+
+test('the file is named for the computer, keeping letters, digits, space, dot, dash and underscore', () => {
+  assert.equal(fileName('app'), 'app-logs.txt')
+  assert.equal(fileName('My app_2.0-b'), 'My app_2.0-b-logs.txt')
+  assert.equal(fileName('a/b\\c:d*e?f"g<h>i|j'), 'a-b-c-d-e-f-g-h-i-j-logs.txt')
+  assert.equal(fileName('../../etc'), '..-..-etc-logs.txt')
+  assert.equal(fileName('tab\there\nnew\u0000nul'), 'tab-here-new-nul-logs.txt')
+  assert.equal(fileName('café — naïve'), 'café - naïve-logs.txt')
+  assert.equal(fileName('cafe\u0301'), 'café-logs.txt')
+  assert.equal(fileName('日本語 ١٢'), '日本語 ١٢-logs.txt')
+  assert.equal(fileName('x\u202egnp.exe'), 'x-gnp.exe-logs.txt')
+  assert.equal(fileName('🚀'), '--logs.txt')
+})
