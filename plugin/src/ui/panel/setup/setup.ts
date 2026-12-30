@@ -81,6 +81,8 @@ export function createSetup(
 
   async function copy(check: CheckId): Promise<void> {
     refused.delete(check)
+    view.clearTimeout(copied.get(check))
+    copied.delete(check)
     update()
     const ok = await send(surface.request('setup.copyCommand', { check }), (why) => refused.set(check, why))
     if (ok) {

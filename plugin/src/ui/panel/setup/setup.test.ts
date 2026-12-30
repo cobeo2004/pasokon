@@ -179,6 +179,17 @@ test('once health is ok nothing is kept for next time', async () => {
   assert.deepEqual(read(setup.element, 'pk-refused'), [])
 })
 
+test('a second copy takes “Copied” away until it is answered', async () => {
+  const setup = setUp()
+  press(setup.button('Copy'))
+  await setup.answer(done(null))
+  press(setup.button('Copied'))
+  assert.equal(buttons(setup.element, 'Copied').length, 0)
+  await setup.answer(fail('backend_failed', 'No clipboard.'))
+  assert.equal(buttons(setup.element, 'Copied').length, 0)
+  assert.deepEqual(read(setup.element, 'pk-refused'), ['No clipboard.'])
+})
+
 test('it tells who listens when it goes while it has the focus, and not otherwise', () => {
   const focused = setUp()
   focused.button('Check again').focus()
