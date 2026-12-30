@@ -1,12 +1,13 @@
 //! Screen size, screenshots and the desktop state summary.
 
 use base64::Engine as _;
-use cua_spacesd_client::{Error as ClientError, pb};
+use cua_spacesd_client::pb;
 use pasokon_core::CoreError;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::super::connections::{Call, Connection};
+use super::super::call::Call;
+use super::super::connections::Connection;
 use super::super::errors;
 use super::windows;
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
@@ -60,9 +61,12 @@ pub(crate) async fn screenshot(
             max_dimension,
             include_cursor: true,
         };
-        let result = connection.client().computer().screenshot(request).await;
-        let response = result
-            .map_err(|status| connection.fail(ClientError::from(status)))?
+        let mut computer = connection.client().computer();
+        let response = connection
+            .request(connection.timeouts().request, || {
+                computer.screenshot(request)
+            })
+            .await?
             .into_inner();
         let size = response.image_size.unwrap_or_default();
         let image = base64::engine::general_purpose::STANDARD.encode(&response.image);
@@ -86,10 +90,10 @@ pub(crate) async fn get_desktop_state(
     call.read(id, |connection| async move {
         let (width, height) = primary_size(&connection).await?;
         let cursor = connection
-            .client()
-            .cursor_position()
-            .await
-            .map_err(|error| connection.fail(error))?;
+            .request(connection.timeouts().request, || {
+                connection.client().cursor_position()
+            })
+            .await?;
         let windows = windows::list_entries(&connection).await?;
         Ok(json!({
             "screen": {"width": width, "height": height},
@@ -101,8 +105,11 @@ pub(crate) async fn get_desktop_state(
 }
 
 pub(crate) async fn primary_size(connection: &Connection) -> Result<(f64, f64), CoreError> {
-    let result = connection.client().displays().await;
-    let displays = result.map_err(|error| connection.fail(error))?;
+    let displays = connection
+        .request(connection.timeouts().request, || {
+            connection.client().displays()
+        })
+        .await?;
     let display = displays
         .iter()
         .find(|display| display.primary)

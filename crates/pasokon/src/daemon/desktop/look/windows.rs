@@ -1,12 +1,13 @@
 //! Listing windows in the Cua protocol shape.
 
-use cua_spacesd_client::{Error as ClientError, pb};
+use cua_spacesd_client::pb;
 use pasokon_core::CoreError;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::super::connections::{Call, Connection};
+use super::super::call::Call;
+use super::super::connections::Connection;
 use super::super::errors;
 use super::super::window_id;
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
@@ -48,9 +49,12 @@ pub(crate) async fn list_windows(
 
 pub(crate) async fn list_entries(connection: &Connection) -> Result<Vec<WindowEntry>, CoreError> {
     let request = pb::ListWindowsRequest { filter: None };
-    let result = connection.client().windows().list_windows(request).await;
-    let response = result
-        .map_err(|status| connection.fail(ClientError::from(status)))?
+    let mut windows = connection.client().windows();
+    let response = connection
+        .request(connection.timeouts().request, || {
+            windows.list_windows(request)
+        })
+        .await?
         .into_inner();
     response.windows.iter().map(from_info).collect()
 }

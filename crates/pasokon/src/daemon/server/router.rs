@@ -1,6 +1,7 @@
 //! Building the local HTTP router and serving it on loopback.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use axum::body::Body;
@@ -20,7 +21,7 @@ use super::guard::{self, GuardState};
 use super::operator;
 use crate::daemon::Hub;
 use crate::daemon::auth::Tokens;
-use crate::daemon::desktop::Connections;
+use crate::daemon::desktop::{Connections, Timeouts};
 use crate::daemon::log;
 
 /// Shared state for route handlers.
@@ -51,13 +52,41 @@ impl RunningServer {
         hub: Arc<Hub>,
         shutdown: CancellationToken,
     ) -> Result<Self, CoreError> {
+        Self::start_with(hub, shutdown, Timeouts::default()).await
+    }
+
+    /// Starts with shortened desktop request and release limits for tests.
+    #[cfg(feature = "testing")]
+    pub async fn start_with_timeouts(
+        hub: Arc<Hub>,
+        request: Duration,
+        launch: Duration,
+        release: Duration,
+    ) -> Result<Self, CoreError> {
+        Self::start_with(
+            hub,
+            CancellationToken::new(),
+            Timeouts {
+                request,
+                launch,
+                release,
+            },
+        )
+        .await
+    }
+
+    async fn start_with(
+        hub: Arc<Hub>,
+        shutdown: CancellationToken,
+        timeouts: Timeouts,
+    ) -> Result<Self, CoreError> {
         let listener = TcpListener::bind(("127.0.0.1", 0))
             .await
             .map_err(|_| server_error())?;
         let address = listener.local_addr().map_err(|_| server_error())?;
         let port = address.port();
         let tokens = Tokens::generate()?;
-        let connections = Arc::new(Connections::new(Arc::clone(&hub)));
+        let connections = Arc::new(Connections::new_with_timeouts(Arc::clone(&hub), timeouts));
         let app = build_router(hub, connections, port, &tokens, shutdown.clone());
         let operator = tokens.operator.as_str().to_string();
         let agent = tokens.agent.as_str().to_string();

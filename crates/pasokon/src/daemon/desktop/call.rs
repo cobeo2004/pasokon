@@ -1,0 +1,111 @@
+//! Per-call context shared by agent tool handlers.
+
+use std::future::Future;
+use std::sync::{Arc, Mutex};
+
+use pasokon_core::{AgentRef, CallKind, CoreError, SpaceId};
+use tokio_util::sync::CancellationToken;
+
+use super::connections::{Connection, Connections};
+use super::errors;
+use super::input::hands::Hands;
+use crate::daemon::Hub;
+
+pub(crate) struct Call {
+    pub(crate) hub: Arc<Hub>,
+    pub(crate) connections: Arc<Connections>,
+    pub(crate) agent: AgentRef,
+    pub(crate) caller_gone: CancellationToken,
+}
+
+impl Call {
+    pub(crate) async fn read<T, F, Fut>(&self, id: SpaceId, work: F) -> Result<T, CoreError>
+    where
+        F: FnOnce(Connection) -> Fut,
+        Fut: Future<Output = Result<T, CoreError>>,
+    {
+        let hub = Arc::clone(&self.hub);
+        let connections = Arc::clone(&self.connections);
+        let agent = self.agent.clone();
+        hub.run_call(id, agent, CallKind::Read, move |_ctx| async move {
+            let connection = connections.acquire(id).await?;
+            work(connection).await
+        })
+        .await
+    }
+
+    pub(crate) async fn change<T, F, Fut>(&self, id: SpaceId, work: F) -> Result<T, CoreError>
+    where
+        F: FnOnce(Connection) -> Fut,
+        Fut: Future<Output = Result<T, CoreError>>,
+    {
+        let hub = Arc::clone(&self.hub);
+        let connections = Arc::clone(&self.connections);
+        let agent = self.agent.clone();
+        let caller_gone = self.caller_gone.clone();
+        hub.run_call(id, agent, CallKind::Change, move |_ctx| async move {
+            let connection = connections.acquire(id).await?;
+            if caller_gone.is_cancelled() {
+                return Err(errors::caller_gone_error());
+            }
+            work(connection).await
+        })
+        .await
+    }
+
+    pub(crate) async fn input<T, F, Fut>(&self, id: SpaceId, work: F) -> Result<T, CoreError>
+    where
+        F: FnOnce(Arc<Hands>) -> Fut,
+        Fut: Future<Output = Result<T, CoreError>>,
+    {
+        let slot: Arc<Mutex<Option<Arc<Hands>>>> = Arc::new(Mutex::new(None));
+        let release_slot = Arc::clone(&slot);
+        let release = async move {
+            let hands = {
+                let guard = match release_slot.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                guard.clone()
+            };
+            if let Some(hands) = hands {
+                hands.release().await;
+            }
+        };
+        let hub = Arc::clone(&self.hub);
+        let connections = Arc::clone(&self.connections);
+        let agent = self.agent.clone();
+        let caller_gone = self.caller_gone.clone();
+        let release_limit = self.connections.timeouts().release;
+        hub.run_call_with_release(
+            id,
+            agent,
+            CallKind::Change,
+            move |context| {
+                let connections = Arc::clone(&connections);
+                let caller_gone = caller_gone.clone();
+                let work_slot = Arc::clone(&slot);
+                async move {
+                    let connection = connections.acquire(id).await?;
+                    let hands = Arc::new(Hands::new(
+                        connection,
+                        context.cancelled.clone(),
+                        caller_gone,
+                    ));
+                    {
+                        let mut guard = match work_slot.lock() {
+                            Ok(guard) => guard,
+                            Err(poisoned) => poisoned.into_inner(),
+                        };
+                        *guard = Some(Arc::clone(&hands));
+                    }
+                    let result = work(Arc::clone(&hands)).await;
+                    let _ = tokio::time::timeout(release_limit, hands.release()).await;
+                    result
+                }
+            },
+            release,
+        )
+        .await
+    }
+}

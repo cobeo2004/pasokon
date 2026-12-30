@@ -1,11 +1,11 @@
 //! Launching applications and waiting briefly for their first window.
 
-use cua_spacesd_client::{Error as ClientError, pb};
+use cua_spacesd_client::pb;
 use pasokon_core::CoreError;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::super::connections::Call;
+use super::super::call::Call;
 use super::super::errors;
 use super::super::look::windows;
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
@@ -37,9 +37,12 @@ pub(crate) async fn launch_app(
             "waitForWindow": "5s",
         }))
         .map_err(|_| errors::desktop_failed())?;
-        let result = connection.client().windows().launch_app(request).await;
-        let response = result
-            .map_err(|status| connection.fail(ClientError::from(status)))?
+        let mut windows_client = connection.client().windows();
+        let response = connection
+            .request(connection.timeouts().launch, || {
+                windows_client.launch_app(request)
+            })
+            .await?
             .into_inner();
         let mut windows_out = Vec::with_capacity(response.windows.len());
         for info in &response.windows {

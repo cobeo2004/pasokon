@@ -1,5 +1,6 @@
 //! Pointer and keyboard tools that keep held input tracked.
 
+mod actions;
 pub(crate) mod hands;
 pub(crate) mod keyboard;
 pub(crate) mod pointer;

@@ -1,11 +1,11 @@
 //! Focusing windows and setting their frames.
 
-use cua_spacesd_client::{Error as ClientError, pb};
+use cua_spacesd_client::pb;
 use pasokon_core::CoreError;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::super::connections::Call;
+use super::super::call::Call;
 use super::super::errors;
 use super::super::look::windows;
 use super::super::window_id;
@@ -39,9 +39,12 @@ pub(crate) async fn focus_window(
         let request = pb::ActivateWindowRequest {
             window: Some(reference),
         };
-        let result = connection.client().windows().activate_window(request).await;
-        let response = result
-            .map_err(|status| connection.fail(ClientError::from(status)))?
+        let mut windows = connection.client().windows();
+        let response = connection
+            .request(connection.timeouts().request, || {
+                windows.activate_window(request)
+            })
+            .await?
             .into_inner();
         let info = response.window.ok_or_else(errors::desktop_failed)?;
         windows::window_json(windows::from_info(&info)?)
@@ -73,13 +76,12 @@ pub(crate) async fn set_window_frame(
             width: Some(args.width),
             height: Some(args.height),
         };
-        let result = connection
-            .client()
-            .windows()
-            .set_window_bounds(request)
-            .await;
-        let response = result
-            .map_err(|status| connection.fail(ClientError::from(status)))?
+        let mut windows = connection.client().windows();
+        let response = connection
+            .request(connection.timeouts().request, || {
+                windows.set_window_bounds(request)
+            })
+            .await?
             .into_inner();
         let info = response.window.ok_or_else(errors::desktop_failed)?;
         windows::window_json(windows::from_info(&info)?)

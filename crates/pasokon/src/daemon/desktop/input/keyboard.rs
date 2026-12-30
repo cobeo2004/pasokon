@@ -7,9 +7,9 @@ use pasokon_core::CoreError;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::super::connections::Call;
+use super::super::call::Call;
 use super::super::errors;
-use super::hands::{Input, named};
+use super::actions::{Input, named};
 use super::pointer::modifiers;
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 

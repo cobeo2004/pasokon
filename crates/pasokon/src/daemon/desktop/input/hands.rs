@@ -5,22 +5,16 @@ use std::sync::Arc;
 use cua_spacesd_client::pb;
 use cua_spacesd_client::pb::keyboard_request::Action as KeyboardAction;
 use cua_spacesd_client::pb::pointer_request::Action as PointerAction;
-use pasokon_core::{CoreError, ErrorCode};
+use pasokon_core::CoreError;
 use tokio_util::sync::CancellationToken;
 
 use super::super::connections::{AbortOnDrop, Connection};
 use super::super::errors;
+use super::actions::{Held, Input, changes, named};
 
-#[derive(Clone)]
-pub(crate) enum Input {
-    Pointer(PointerAction),
-    Keyboard(KeyboardAction),
-}
-
-#[derive(Clone, PartialEq, Eq)]
-enum Held {
-    Button(i32),
-    Key(pb::KeyInput),
+struct State {
+    held: Vec<Held>,
+    ready: bool,
 }
 
 #[derive(Clone)]
@@ -28,7 +22,7 @@ pub(crate) struct Hands {
     connection: Connection,
     cancelled: CancellationToken,
     caller_gone: CancellationToken,
-    held: Arc<tokio::sync::Mutex<Vec<Held>>>,
+    state: Arc<tokio::sync::Mutex<State>>,
 }
 
 impl Hands {
@@ -41,7 +35,10 @@ impl Hands {
             connection,
             cancelled,
             caller_gone,
-            held: Arc::new(tokio::sync::Mutex::new(Vec::new())),
+            state: Arc::new(tokio::sync::Mutex::new(State {
+                held: Vec::new(),
+                ready: false,
+            })),
         }
     }
 
@@ -70,35 +67,45 @@ impl Hands {
 
     fn refused_error(&self) -> CoreError {
         if self.caller_gone.is_cancelled() {
-            CoreError::new(ErrorCode::BackendFailed, "The caller went away.")
+            errors::caller_gone_error()
         } else {
-            CoreError::new(ErrorCode::SpaceNotRunning, "The call was cancelled.")
+            CoreError::new(
+                pasokon_core::ErrorCode::SpaceNotRunning,
+                "The call was cancelled.",
+            )
         }
     }
 
     async fn step_inner(&self, input: Input) -> Result<(), CoreError> {
-        let mut held = self.held.lock().await;
+        let mut state = self.state.lock().await;
         if self.refused() {
             return Err(self.refused_error());
         }
-        if self.connection.needs_reset() {
-            self.reset().await?;
-            self.connection.reset_done();
+        if !state.ready {
+            if self.connection.needs_reset() {
+                self.reset().await?;
+            }
+            self.connection.require_reset();
+            state.ready = true;
+        }
+        if self.refused() {
+            return Err(self.refused_error());
         }
         let (presses, releases) = changes(&input);
         for item in presses {
-            if !held.contains(&item) {
-                held.push(item);
+            if !state.held.contains(&item) {
+                state.held.push(item);
             }
         }
         self.send(&input).await?;
         for item in releases {
-            held.retain(|existing| existing != &item);
+            state.held.retain(|existing| existing != &item);
         }
         Ok(())
     }
 
     async fn reset(&self) -> Result<(), CoreError> {
+        let limit = self.connection.timeouts().request;
         for button in [
             pb::MouseButton::Left,
             pb::MouseButton::Middle,
@@ -108,8 +115,9 @@ impl Hands {
                 position: None,
                 button: button as i32,
             });
-            let result = self.connection.client().pointer(None, action).await;
-            result.map_err(|error| self.connection.fail(error))?;
+            self.connection
+                .request(limit, || self.connection.client().pointer(None, action))
+                .await?;
         }
         for key in [
             pb::Key::Shift,
@@ -120,33 +128,37 @@ impl Hands {
             let action = KeyboardAction::Up(pb::KeyboardUp {
                 key: Some(named(key as i32)),
             });
-            let result = self.connection.client().keyboard(None, action).await;
-            result.map_err(|error| self.connection.fail(error))?;
+            self.connection
+                .request(limit, || self.connection.client().keyboard(None, action))
+                .await?;
         }
         Ok(())
     }
 
     async fn send(&self, input: &Input) -> Result<(), CoreError> {
-        let result = match input {
+        let limit = self.connection.timeouts().request;
+        match input {
             Input::Pointer(action) => self
                 .connection
-                .client()
-                .pointer(None, action.clone())
+                .request(limit, || {
+                    self.connection.client().pointer(None, action.clone())
+                })
                 .await
                 .map(|_| ()),
             Input::Keyboard(action) => self
                 .connection
-                .client()
-                .keyboard(None, action.clone())
+                .request(limit, || {
+                    self.connection.client().keyboard(None, action.clone())
+                })
                 .await
                 .map(|_| ()),
-        };
-        result.map_err(|error| self.connection.fail(error))
+        }
     }
 
     async fn release_inner(&self) {
-        let mut held = self.held.lock().await;
-        let current = held.clone();
+        let mut state = self.state.lock().await;
+        let current = state.held.clone();
+        let limit = self.connection.timeouts().request;
         let mut failed = false;
         for item in current.into_iter().rev() {
             let result = match &item {
@@ -156,89 +168,30 @@ impl Hands {
                         button: *button,
                     });
                     self.connection
-                        .client()
-                        .pointer(None, action)
+                        .request(limit, || self.connection.client().pointer(None, action))
                         .await
                         .map(|_| ())
-                        .map_err(|error| self.connection.fail(error))
                 }
                 Held::Key(key) => {
-                    let action = KeyboardAction::Up(pb::KeyboardUp {
-                        key: Some(key.clone()),
-                    });
+                    let key = key.clone();
+                    let action = KeyboardAction::Up(pb::KeyboardUp { key: Some(key) });
                     self.connection
-                        .client()
-                        .keyboard(None, action)
+                        .request(limit, || self.connection.client().keyboard(None, action))
                         .await
                         .map(|_| ())
-                        .map_err(|error| self.connection.fail(error))
                 }
             };
             match result {
                 Ok(()) => {
-                    if let Some(index) = held.iter().rposition(|existing| existing == &item) {
-                        held.remove(index);
+                    if let Some(index) = state.held.iter().rposition(|existing| existing == &item) {
+                        state.held.remove(index);
                     }
                 }
                 Err(_) => failed = true,
             }
         }
-        if failed {
-            self.connection.require_reset();
+        if state.ready && state.held.is_empty() && !failed {
+            self.connection.reset_done();
         }
-    }
-}
-
-fn changes(input: &Input) -> (Vec<Held>, Vec<Held>) {
-    match input {
-        Input::Pointer(PointerAction::Click(click)) => {
-            let mut keys: Vec<Held> = keys(&click.modifiers);
-            keys.push(Held::Button(button_code(click.button)));
-            (keys.clone(), keys)
-        }
-        Input::Pointer(PointerAction::Down(down)) => {
-            (vec![Held::Button(button_code(down.button))], Vec::new())
-        }
-        Input::Pointer(PointerAction::Up(up)) => {
-            (Vec::new(), vec![Held::Button(button_code(up.button))])
-        }
-        Input::Keyboard(KeyboardAction::Press(press)) => {
-            let mut keys = keys(&press.modifiers);
-            if let Some(key) = &press.key {
-                keys.push(Held::Key(key.clone()));
-            }
-            (keys.clone(), keys)
-        }
-        Input::Keyboard(KeyboardAction::Hotkey(hotkey)) => {
-            let keys: Vec<Held> = hotkey.keys.iter().cloned().map(Held::Key).collect();
-            (keys.clone(), keys)
-        }
-        Input::Keyboard(KeyboardAction::Down(down)) => match &down.key {
-            Some(key) => (vec![Held::Key(key.clone())], Vec::new()),
-            None => (Vec::new(), Vec::new()),
-        },
-        Input::Keyboard(KeyboardAction::Up(up)) => match &up.key {
-            Some(key) => (Vec::new(), vec![Held::Key(key.clone())]),
-            None => (Vec::new(), Vec::new()),
-        },
-        _ => (Vec::new(), Vec::new()),
-    }
-}
-
-fn keys(codes: &[i32]) -> Vec<Held> {
-    codes.iter().map(|key| Held::Key(named(*key))).collect()
-}
-
-pub(crate) fn named(key: i32) -> pb::KeyInput {
-    pb::KeyInput {
-        key: Some(pb::key_input::Key::Named(key)),
-    }
-}
-
-fn button_code(button: i32) -> i32 {
-    if button == 0 {
-        pb::MouseButton::Left as i32
-    } else {
-        button
     }
 }

@@ -1,5 +1,6 @@
 //! Desktop tools over a Space's cua-spacesd connection.
 
+mod call;
 mod connections;
 mod driver;
 mod errors;
@@ -8,6 +9,7 @@ pub(crate) mod look;
 pub(crate) mod manage;
 mod window_id;
 
-pub(crate) use connections::{Call, Connections};
+pub(crate) use call::Call;
+pub(crate) use connections::{Connections, Timeouts};
 
 pub(crate) use errors::invalid_input;

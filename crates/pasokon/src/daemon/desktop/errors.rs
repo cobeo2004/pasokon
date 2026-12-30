@@ -27,6 +27,10 @@ pub(crate) fn desktop_failed() -> CoreError {
     CoreError::new(ErrorCode::BackendFailed, FAILED)
 }
 
+pub(crate) fn caller_gone_error() -> CoreError {
+    CoreError::new(ErrorCode::BackendFailed, "The caller went away.")
+}
+
 pub(crate) fn from_client(error: &ClientError) -> CoreError {
     match error {
         ClientError::StaleHandle(_) | ClientError::TargetUnavailable(_) => window_missing(),

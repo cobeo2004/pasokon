@@ -4,14 +4,31 @@ use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
 use cua_spacesd_client::{Error as ClientError, SpacesdClient};
-use pasokon_core::{AgentRef, CallKind, CoreError, SpaceId};
-use tokio_util::sync::CancellationToken;
+use pasokon_core::{CoreError, SpaceId};
 
 use super::errors;
-use super::input::hands::Hands;
 use crate::daemon::Hub;
+
+/// Limits for every desktop request and for a normal call's final release.
+#[derive(Clone, Copy)]
+pub(crate) struct Timeouts {
+    pub(crate) request: Duration,
+    pub(crate) launch: Duration,
+    pub(crate) release: Duration,
+}
+
+impl Default for Timeouts {
+    fn default() -> Self {
+        Self {
+            request: Duration::from_secs(15),
+            launch: Duration::from_secs(20),
+            release: Duration::from_secs(5),
+        }
+    }
+}
 
 struct Entry {
     version: u64,
@@ -23,14 +40,20 @@ struct Entry {
 pub(crate) struct Connections {
     hub: Arc<Hub>,
     entries: Mutex<BTreeMap<SpaceId, Entry>>,
+    timeouts: Timeouts,
 }
 
 impl Connections {
-    pub(crate) fn new(hub: Arc<Hub>) -> Self {
+    pub(crate) fn new_with_timeouts(hub: Arc<Hub>, timeouts: Timeouts) -> Self {
         Self {
             hub,
             entries: Mutex::new(BTreeMap::new()),
+            timeouts,
         }
+    }
+
+    pub(crate) fn timeouts(&self) -> Timeouts {
+        self.timeouts
     }
 
     pub(crate) async fn acquire(self: &Arc<Self>, id: SpaceId) -> Result<Connection, CoreError> {
@@ -64,6 +87,7 @@ impl Connections {
             connections: Arc::clone(self),
             id,
             version,
+            timeouts: self.timeouts,
         }
     }
 
@@ -103,6 +127,7 @@ pub(crate) struct Connection {
     connections: Arc<Connections>,
     id: SpaceId,
     version: u64,
+    timeouts: Timeouts,
 }
 
 impl Connection {
@@ -110,11 +135,35 @@ impl Connection {
         &self.client
     }
 
+    pub(crate) fn timeouts(&self) -> Timeouts {
+        self.timeouts
+    }
+
     pub(crate) fn fail(&self, error: ClientError) -> CoreError {
         if errors::drops_connection(&error) {
             self.connections.drop_entry(self.id, self.version);
         }
         errors::from_client(&error)
+    }
+
+    pub(crate) async fn request<T, F, Fut, E>(
+        &self,
+        limit: Duration,
+        call: F,
+    ) -> Result<T, CoreError>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<T, E>>,
+        E: Into<ClientError>,
+    {
+        match tokio::time::timeout(limit, call()).await {
+            Ok(Ok(value)) => Ok(value),
+            Ok(Err(error)) => Err(self.fail(error.into())),
+            Err(_) => {
+                self.connections.drop_entry(self.id, self.version);
+                Err(errors::timeout_error())
+            }
+        }
     }
 
     pub(crate) fn needs_reset(&self) -> bool {
@@ -147,100 +196,5 @@ impl Drop for AbortOnDrop {
         if let Some(handle) = self.0.take() {
             handle.abort();
         }
-    }
-}
-
-/// Per-call context shared by agent tool handlers.
-pub(crate) struct Call {
-    pub(crate) hub: Arc<Hub>,
-    pub(crate) connections: Arc<Connections>,
-    pub(crate) agent: AgentRef,
-    pub(crate) caller_gone: CancellationToken,
-}
-
-impl Call {
-    pub(crate) async fn read<T, F, Fut>(&self, id: SpaceId, work: F) -> Result<T, CoreError>
-    where
-        F: FnOnce(Connection) -> Fut,
-        Fut: Future<Output = Result<T, CoreError>>,
-    {
-        let hub = Arc::clone(&self.hub);
-        let connections = Arc::clone(&self.connections);
-        let agent = self.agent.clone();
-        hub.run_call(id, agent, CallKind::Read, move |_ctx| async move {
-            let connection = connections.acquire(id).await?;
-            work(connection).await
-        })
-        .await
-    }
-
-    pub(crate) async fn change<T, F, Fut>(&self, id: SpaceId, work: F) -> Result<T, CoreError>
-    where
-        F: FnOnce(Connection) -> Fut,
-        Fut: Future<Output = Result<T, CoreError>>,
-    {
-        let hub = Arc::clone(&self.hub);
-        let connections = Arc::clone(&self.connections);
-        let agent = self.agent.clone();
-        hub.run_call(id, agent, CallKind::Change, move |_ctx| async move {
-            let connection = connections.acquire(id).await?;
-            work(connection).await
-        })
-        .await
-    }
-
-    pub(crate) async fn input<T, F, Fut>(&self, id: SpaceId, work: F) -> Result<T, CoreError>
-    where
-        F: FnOnce(Arc<Hands>) -> Fut,
-        Fut: Future<Output = Result<T, CoreError>>,
-    {
-        let slot: Arc<Mutex<Option<Arc<Hands>>>> = Arc::new(Mutex::new(None));
-        let release_slot = Arc::clone(&slot);
-        let release = async move {
-            let hands = {
-                let guard = match release_slot.lock() {
-                    Ok(guard) => guard,
-                    Err(poisoned) => poisoned.into_inner(),
-                };
-                guard.clone()
-            };
-            if let Some(hands) = hands {
-                hands.release().await;
-            }
-        };
-        let hub = Arc::clone(&self.hub);
-        let connections = Arc::clone(&self.connections);
-        let agent = self.agent.clone();
-        let caller_gone = self.caller_gone.clone();
-        hub.run_call_with_release(
-            id,
-            agent,
-            CallKind::Change,
-            move |context| {
-                let connections = Arc::clone(&connections);
-                let caller_gone = caller_gone.clone();
-                let work_slot = Arc::clone(&slot);
-                async move {
-                    let connection = connections.acquire(id).await?;
-                    let hands = Arc::new(Hands::new(
-                        connection,
-                        context.cancelled.clone(),
-                        caller_gone,
-                    ));
-                    {
-                        let mut guard = match work_slot.lock() {
-                            Ok(guard) => guard,
-                            Err(poisoned) => poisoned.into_inner(),
-                        };
-                        *guard = Some(Arc::clone(&hands));
-                    }
-                    let result = work(Arc::clone(&hands)).await;
-                    hands.release().await;
-                    result
-                }
-            },
-            release,
-        )
-        .await
     }
 }
