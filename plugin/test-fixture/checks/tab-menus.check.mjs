@@ -164,3 +164,22 @@ check('in control with the picture elsewhere, nothing says to take control', { p
     await page.act({ key: 'Escape' })
   }
 })
+
+check('a clipboard result for a computer no longer shown is not said', { page: 'tab' }, async (page) => {
+  await control(page)
+  await page.act({ hold: 'clipboard.send' })
+  await choose(page, 'Clipboard', SEND)
+  await page.act({ file: '{"version":1,"spaceId":"docs"}' })
+  await reads(page, '.pk-tab-name', 'docs')
+  // A line put there and taken away again at once would pass a look afterwards.
+  await page.evaluate(`(() => {
+    window.said = []
+    new MutationObserver((found) => found.forEach((one) => one.addedNodes.forEach((n) => window.said.push(n.textContent))))
+      .observe(document.querySelector('.pk-tab-message'), { childList: true })
+  })()`)
+  await page.act({ release: 'clipboard.send' })
+  await sleep(300)
+  assert.equal(count(await page.calls(), 'clipboard.send'), 1)
+  assert.deepEqual(await page.evaluate('window.said'), [])
+  assert.equal(await textOf(page, '.pk-tab-message'), '')
+})
