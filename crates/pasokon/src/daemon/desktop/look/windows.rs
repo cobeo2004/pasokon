@@ -6,9 +6,10 @@ use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
 
-use super::super::connections::{Call, Connection, SpaceSpec, parse_args, resolve_space};
+use super::super::connections::{Call, Connection};
 use super::super::errors;
 use super::super::window_id;
+use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -37,16 +38,15 @@ pub(crate) async fn list_windows(
     let _args: ListWindowsArgs = parse_args(raw)?;
     let id = resolve_space(call, space).await?;
     let entries = call
-        .read(id, |connection| async move {
-            list_entries(&connection).await
-        })
+        .read(
+            id,
+            |connection| async move { list_entries(&connection).await },
+        )
         .await?;
     serde_json::to_value(entries).map_err(|_| errors::desktop_failed())
 }
 
-pub(crate) async fn list_entries(
-    connection: &Connection,
-) -> Result<Vec<WindowEntry>, CoreError> {
+pub(crate) async fn list_entries(connection: &Connection) -> Result<Vec<WindowEntry>, CoreError> {
     let request = pb::ListWindowsRequest { filter: None };
     let result = connection.client().windows().list_windows(request).await;
     let response = result

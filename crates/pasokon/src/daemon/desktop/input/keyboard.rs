@@ -7,9 +7,10 @@ use pasokon_core::CoreError;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::super::connections::{Call, SpaceSpec, parse_args, resolve_space};
+use super::super::connections::Call;
 use super::super::errors;
-use super::hands::{Input, input_call, modifiers, named};
+use super::hands::{Input, modifiers, named};
+use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 const MAX_TEXT_CHARS: usize = 10_000;
 const TEXT_CHUNK_CHARS: usize = 40;
@@ -46,7 +47,7 @@ pub(crate) async fn type_text(
         .chunks(TEXT_CHUNK_CHARS)
         .map(|chunk| chunk.iter().collect())
         .collect();
-    input_call(call, id, move |hands| async move {
+    call.input(id, move |hands| async move {
         for chunk in chunks {
             let action = KeyboardAction::Type(pb::KeyboardType {
                 text: chunk,
@@ -74,7 +75,7 @@ pub(crate) async fn press_key(
     }
     let keys = modifiers(args.modifiers.as_ref())?;
     let id = resolve_space(call, space).await?;
-    input_call(call, id, move |hands| async move {
+    call.input(id, move |hands| async move {
         for _ in 0..repeat {
             let action = if keys.is_empty() {
                 KeyboardAction::Press(pb::KeyboardPress {
@@ -83,8 +84,7 @@ pub(crate) async fn press_key(
                     repeat: 1,
                 })
             } else {
-                let mut chord: Vec<pb::KeyInput> =
-                    keys.iter().map(|code| named(*code)).collect();
+                let mut chord: Vec<pb::KeyInput> = keys.iter().map(|code| named(*code)).collect();
                 chord.push(key_input.clone());
                 KeyboardAction::Hotkey(pb::KeyboardHotkey { keys: chord })
             };

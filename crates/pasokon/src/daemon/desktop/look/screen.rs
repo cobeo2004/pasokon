@@ -6,9 +6,10 @@ use pasokon_core::CoreError;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::super::connections::{Call, Connection, SpaceSpec, parse_args, resolve_space};
+use super::super::connections::{Call, Connection};
 use super::super::errors;
 use super::windows;
+use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -107,10 +108,7 @@ pub(crate) async fn primary_size(connection: &Connection) -> Result<(f64, f64), 
         .find(|display| display.primary)
         .or_else(|| displays.first())
         .ok_or_else(errors::desktop_failed)?;
-    let bounds = display
-        .bounds
-        .as_ref()
-        .ok_or_else(errors::desktop_failed)?;
+    let bounds = display.bounds.as_ref().ok_or_else(errors::desktop_failed)?;
     if !bounds.width.is_finite()
         || !bounds.height.is_finite()
         || bounds.width < 0.0

@@ -5,9 +5,10 @@ use pasokon_core::CoreError;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::super::connections::{Call, SpaceSpec, parse_args, resolve_space};
+use super::super::connections::Call;
 use super::super::errors;
 use super::super::look::windows;
+use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 const MAX_ARGS: usize = 32;
 

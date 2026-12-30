@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pasokon_core::{CallKind, CoreError, ErrorCode, Owner, SpaceId};
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::daemon::hub::Inner;
@@ -138,6 +139,39 @@ pub(crate) fn cancel_calls_locked(inner: &mut Inner, space_id: SpaceId, error: &
 
 pub(crate) fn cancel_fallback() -> CoreError {
     CoreError::new(ErrorCode::SpaceNotRunning, "The call was cancelled.")
+}
+
+pub(crate) fn cancel_reason(hub: &Hub, call_id: u64) -> CoreError {
+    let inner = hub.lock();
+    match inner
+        .calls
+        .get(&call_id)
+        .and_then(|call| call.error.clone())
+    {
+        Some(error) => error,
+        None => cancel_fallback(),
+    }
+}
+
+pub(crate) fn owner_is_agent(hub: &Hub, id: SpaceId) -> bool {
+    let inner = hub.lock();
+    inner
+        .state
+        .spaces
+        .get(&id)
+        .is_some_and(|record| record.lease.owner() == Owner::Agent)
+}
+
+pub(crate) async fn wait_human_takeover(
+    hub: &Hub,
+    id: SpaceId,
+    receiver: &mut watch::Receiver<u64>,
+) {
+    while owner_is_agent(hub, id) {
+        if receiver.changed().await.is_err() {
+            return;
+        }
+    }
 }
 
 pub(crate) fn running_call(space_id: SpaceId, cancelled: CancellationToken) -> RunningCall {

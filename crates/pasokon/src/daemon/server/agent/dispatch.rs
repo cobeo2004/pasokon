@@ -3,13 +3,13 @@
 use pasokon_core::{CoreError, ErrorCode};
 use serde_json::Value;
 
+use super::request::SpaceSpec;
 use super::spaces;
 use super::takeover;
 use crate::daemon::desktop::Call;
 use crate::daemon::desktop::input::{keyboard, pointer};
 use crate::daemon::desktop::look::{apps, screen, tree, windows};
 use crate::daemon::desktop::manage::{arrange, launch};
-use crate::daemon::desktop::SpaceSpec;
 
 const UNKNOWN_TOOL: &str = "There is no such tool.";
 

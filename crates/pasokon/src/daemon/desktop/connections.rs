@@ -2,18 +2,15 @@
 
 use std::collections::BTreeMap;
 use std::future::Future;
-use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use cua_spacesd_client::{Error as ClientError, SpacesdClient};
 use pasokon_core::{AgentRef, CallKind, CoreError, SpaceId};
-use serde::Deserialize;
-use serde::de::DeserializeOwned;
-use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use super::errors;
+use super::input::hands::Hands;
 use crate::daemon::Hub;
 
 struct Entry {
@@ -36,10 +33,7 @@ impl Connections {
         }
     }
 
-    pub(crate) async fn acquire(
-        self: &Arc<Self>,
-        id: SpaceId,
-    ) -> Result<Connection, CoreError> {
+    pub(crate) async fn acquire(self: &Arc<Self>, id: SpaceId) -> Result<Connection, CoreError> {
         let version = self.hub.power_version(id);
         if let Some(entry) = self.cached(id, version) {
             return Ok(self.connection(id, version, entry));
@@ -74,7 +68,7 @@ impl Connections {
     }
 
     fn cached(&self, id: SpaceId, version: u64) -> Option<(SpacesdClient, Arc<AtomicBool>)> {
-        let entries = self.lock_ref();
+        let entries = self.lock();
         match entries.get(&id) {
             Some(entry) if entry.version == version => {
                 Some((entry.client.clone(), Arc::clone(&entry.reset_needed)))
@@ -85,7 +79,10 @@ impl Connections {
 
     fn drop_entry(&self, id: SpaceId, version: u64) {
         let mut entries = self.lock();
-        if entries.get(&id).is_some_and(|entry| entry.version == version) {
+        if entries
+            .get(&id)
+            .is_some_and(|entry| entry.version == version)
+        {
             entries.remove(&id);
         }
     }
@@ -95,10 +92,6 @@ impl Connections {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         }
-    }
-
-    fn lock_ref(&self) -> MutexGuard<'_, BTreeMap<SpaceId, Entry>> {
-        self.lock()
     }
 }
 
@@ -137,16 +130,24 @@ impl Connection {
     }
 }
 
-/// How the request names its Space.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct SpaceSpec {
-    #[serde(default)]
-    pub(crate) id: Option<String>,
-    #[serde(default)]
-    pub(crate) env: Option<String>,
-    #[serde(default)]
-    pub(crate) cwd: Option<String>,
+pub(crate) struct AbortOnDrop(Option<tokio::task::AbortHandle>);
+
+impl AbortOnDrop {
+    pub(crate) fn new(handle: &tokio::task::JoinHandle<()>) -> Self {
+        Self(Some(handle.abort_handle()))
+    }
+
+    pub(crate) fn disarm(&mut self) {
+        self.0 = None;
+    }
+}
+
+impl Drop for AbortOnDrop {
+    fn drop(&mut self) {
+        if let Some(handle) = self.0.take() {
+            handle.abort();
+        }
+    }
 }
 
 /// Per-call context shared by agent tool handlers.
@@ -187,25 +188,59 @@ impl Call {
         })
         .await
     }
-}
 
-pub(crate) fn parse_args<T: DeserializeOwned>(value: Value) -> Result<T, CoreError> {
-    serde_json::from_value(value).map_err(|_| errors::invalid_input())
-}
-
-pub(crate) async fn resolve_space(
-    call: &Call,
-    spec: &SpaceSpec,
-) -> Result<SpaceId, CoreError> {
-    let cwd = match spec.cwd.as_deref() {
-        Some(path) => {
-            if !Path::new(path).is_absolute() {
-                return Err(errors::invalid_input());
+    pub(crate) async fn input<T, F, Fut>(&self, id: SpaceId, work: F) -> Result<T, CoreError>
+    where
+        F: FnOnce(Arc<Hands>) -> Fut,
+        Fut: Future<Output = Result<T, CoreError>>,
+    {
+        let slot: Arc<Mutex<Option<Arc<Hands>>>> = Arc::new(Mutex::new(None));
+        let release_slot = Arc::clone(&slot);
+        let release = async move {
+            let hands = {
+                let guard = match release_slot.lock() {
+                    Ok(guard) => guard,
+                    Err(poisoned) => poisoned.into_inner(),
+                };
+                guard.clone()
+            };
+            if let Some(hands) = hands {
+                hands.release().await;
             }
-            Some(crate::daemon::server::paths::resolve(path.to_string()).await)
-        }
-        None => None,
-    };
-    call.hub
-        .resolve(spec.id.as_deref(), spec.env.as_deref(), cwd.as_deref())
+        };
+        let hub = Arc::clone(&self.hub);
+        let connections = Arc::clone(&self.connections);
+        let agent = self.agent.clone();
+        let caller_gone = self.caller_gone.clone();
+        hub.run_call_with_release(
+            id,
+            agent,
+            CallKind::Change,
+            move |context| {
+                let connections = Arc::clone(&connections);
+                let caller_gone = caller_gone.clone();
+                let work_slot = Arc::clone(&slot);
+                async move {
+                    let connection = connections.acquire(id).await?;
+                    let hands = Arc::new(Hands::new(
+                        connection,
+                        context.cancelled.clone(),
+                        caller_gone,
+                    ));
+                    {
+                        let mut guard = match work_slot.lock() {
+                            Ok(guard) => guard,
+                            Err(poisoned) => poisoned.into_inner(),
+                        };
+                        *guard = Some(Arc::clone(&hands));
+                    }
+                    let result = work(Arc::clone(&hands)).await;
+                    hands.release().await;
+                    result
+                }
+            },
+            release,
+        )
+        .await
+    }
 }

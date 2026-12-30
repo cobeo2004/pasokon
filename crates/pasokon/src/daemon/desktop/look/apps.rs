@@ -5,9 +5,10 @@ use serde::Deserialize;
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::super::connections::{Call, Connection, SpaceSpec, parse_args, resolve_space};
+use super::super::connections::{Call, Connection};
 use super::super::driver;
 use super::super::errors;
+use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

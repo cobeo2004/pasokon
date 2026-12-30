@@ -8,9 +8,10 @@ use pasokon_core::CoreError;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::super::connections::{Call, SpaceSpec, parse_args, resolve_space};
+use super::super::connections::Call;
 use super::super::errors;
-use super::hands::{Input, input_call, modifiers};
+use super::hands::{Input, modifiers};
+use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -52,11 +53,7 @@ struct ScrollArgs {
     dy: f64,
 }
 
-pub(crate) async fn click(
-    call: &Call,
-    space: &SpaceSpec,
-    raw: Value,
-) -> Result<Value, CoreError> {
+pub(crate) async fn click(call: &Call, space: &SpaceSpec, raw: Value) -> Result<Value, CoreError> {
     let args: ClickArgs = parse_args(raw)?;
     let button = parse_button(args.button.as_deref())?;
     let count = args.count.unwrap_or(1);
@@ -68,7 +65,7 @@ pub(crate) async fn click(
     }
     let keys = modifiers(args.modifiers.as_ref())?;
     let id = resolve_space(call, space).await?;
-    input_call(call, id, move |hands| async move {
+    call.input(id, move |hands| async move {
         let action = PointerAction::Click(pb::PointerClick {
             position: Some(pb::Point {
                 x: args.x,
@@ -94,7 +91,7 @@ pub(crate) async fn move_mouse(
         return Err(errors::invalid_input());
     }
     let id = resolve_space(call, space).await?;
-    input_call(call, id, move |hands| async move {
+    call.input(id, move |hands| async move {
         let action = PointerAction::Move(pb::PointerMove {
             position: Some(pb::Point {
                 x: args.x,
@@ -108,11 +105,7 @@ pub(crate) async fn move_mouse(
     .await
 }
 
-pub(crate) async fn drag(
-    call: &Call,
-    space: &SpaceSpec,
-    raw: Value,
-) -> Result<Value, CoreError> {
+pub(crate) async fn drag(call: &Call, space: &SpaceSpec, raw: Value) -> Result<Value, CoreError> {
     let args: DragArgs = parse_args(raw)?;
     let button = parse_button(args.button.as_deref())?;
     if ![args.from_x, args.from_y, args.to_x, args.to_y]
@@ -122,7 +115,7 @@ pub(crate) async fn drag(
         return Err(errors::invalid_input());
     }
     let id = resolve_space(call, space).await?;
-    input_call(call, id, move |hands| async move {
+    call.input(id, move |hands| async move {
         let action = PointerAction::Down(pb::PointerDown {
             position: Some(pb::Point {
                 x: args.from_x,
@@ -163,11 +156,7 @@ pub(crate) async fn drag(
     .await
 }
 
-pub(crate) async fn scroll(
-    call: &Call,
-    space: &SpaceSpec,
-    raw: Value,
-) -> Result<Value, CoreError> {
+pub(crate) async fn scroll(call: &Call, space: &SpaceSpec, raw: Value) -> Result<Value, CoreError> {
     let args: ScrollArgs = parse_args(raw)?;
     if ![args.x, args.y, args.dx, args.dy]
         .into_iter()
@@ -179,7 +168,7 @@ pub(crate) async fn scroll(
         return Err(errors::invalid_input());
     }
     let id = resolve_space(call, space).await?;
-    input_call(call, id, move |hands| async move {
+    call.input(id, move |hands| async move {
         let action = PointerAction::Scroll(pb::PointerScroll {
             position: Some(pb::Point {
                 x: args.x,

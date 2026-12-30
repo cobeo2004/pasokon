@@ -7,4 +7,4 @@ mod spaces;
 mod takeover;
 
 pub(crate) use info::info;
-pub(crate) use request::call_tool;
+pub(crate) use request::{SpaceSpec, call_tool, parse_args, resolve_space};

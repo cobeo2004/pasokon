@@ -1,19 +1,22 @@
 //! Parsing tool requests, validating the agent and keeping caller cancellation.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use axum::Json;
 use axum::extract::State;
-use pasokon_core::{AgentRef, CoreError, ErrorCode};
+use pasokon_core::{AgentRef, CoreError, ErrorCode, SpaceId};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use super::super::body::{JsonBody, PathParam};
 use super::super::error::ApiError;
+use super::super::paths;
 use super::super::router::AppState;
 use super::dispatch;
-use crate::daemon::desktop::{Call, SpaceSpec, invalid_input};
+use crate::daemon::desktop::{Call, invalid_input};
 
 #[derive(Serialize)]
 pub(crate) struct ToolResponse {
@@ -33,6 +36,36 @@ pub(crate) struct ToolBody {
 struct AgentBody {
     id: String,
     label: String,
+}
+
+/// How the request names its Space.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct SpaceSpec {
+    #[serde(default)]
+    pub(crate) id: Option<String>,
+    #[serde(default)]
+    pub(crate) env: Option<String>,
+    #[serde(default)]
+    pub(crate) cwd: Option<String>,
+}
+
+pub(crate) fn parse_args<T: DeserializeOwned>(value: Value) -> Result<T, CoreError> {
+    serde_json::from_value(value).map_err(|_| invalid_input())
+}
+
+pub(crate) async fn resolve_space(call: &Call, spec: &SpaceSpec) -> Result<SpaceId, CoreError> {
+    let cwd = match spec.cwd.as_deref() {
+        Some(path) => {
+            if !Path::new(path).is_absolute() {
+                return Err(invalid_input());
+            }
+            Some(paths::resolve(path.to_string()).await)
+        }
+        None => None,
+    };
+    call.hub
+        .resolve(spec.id.as_deref(), spec.env.as_deref(), cwd.as_deref())
 }
 
 struct CallerGone(CancellationToken);
@@ -84,8 +117,7 @@ fn validate_agent(agent: AgentBody) -> Result<AgentRef, CoreError> {
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'));
     let label_count = agent.label.chars().count();
-    let label_ok = (1..=80).contains(&label_count)
-        && !agent.label.chars().any(char::is_control);
+    let label_ok = (1..=80).contains(&label_count) && !agent.label.chars().any(char::is_control);
     if !id_ok || !label_ok {
         return Err(invalid_input());
     }

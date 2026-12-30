@@ -19,11 +19,12 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
     - `hub/` saved state, Space operations, control, agent calls, snapshots and close
     - `gate/` agent call cancellation; `store/` state file; `timers/` periodic work
     - `auth/` random tokens and the 0600 `daemon.json` info file
-    - `server/` loopback HTTP API: per-role guard, safe extractors, operator and agent routes, and wire JSON shapes
+    - `desktop/` cua-spacesd connections, driver calls, held-input hands, look, input and window management tools
+    - `server/` loopback HTTP API: per-role guard, safe extractors, paths, operator and agent routes (info and `tools/{name}`), and wire JSON shapes
     - `process/` daemon startup: environment re-exec, private folders, lock, stdin settings line, signals and ordered shutdown
     - `log.rs` one-line stderr events with no user text
   - `src/cli/`, `src/mcp/` future commands
-  - `tests/{backend,daemon,server,process,live_docker,fixtures}/` backend, hub, in-process server and real-binary process tests, ignored live Docker tests and fixtures
+  - `tests/{backend,daemon,server,process,agent,live_docker,fixtures}/` backend, hub, in-process server, agent desktop-tool and process tests, ignored live Docker tests (including agent tools) and fixtures
 - `plugin/` Orca plugin manifest, worker, UI and shared protocol
 
 ## Checks (all must exit 0)

@@ -8,6 +8,6 @@ pub(crate) mod look;
 pub(crate) mod manage;
 mod window_id;
 
-pub(crate) use connections::{Call, Connections, SpaceSpec, parse_args, resolve_space};
+pub(crate) use connections::{Call, Connections};
 
 pub(crate) use errors::invalid_input;

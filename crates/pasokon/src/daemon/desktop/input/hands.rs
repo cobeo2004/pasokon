@@ -1,15 +1,14 @@
 //! Held input tracking, step execution and release for one call.
 
-use std::future::Future;
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::Arc;
 
 use cua_spacesd_client::pb;
 use cua_spacesd_client::pb::keyboard_request::Action as KeyboardAction;
 use cua_spacesd_client::pb::pointer_request::Action as PointerAction;
-use pasokon_core::{CallKind, CoreError, ErrorCode, SpaceId};
+use pasokon_core::{CoreError, ErrorCode};
 use tokio_util::sync::CancellationToken;
 
-use super::super::connections::{Call, Connection};
+use super::super::connections::{AbortOnDrop, Connection};
 use super::super::errors;
 
 #[derive(Clone)]
@@ -60,7 +59,7 @@ impl Hands {
     pub(crate) async fn release(&self) {
         let hands = self.clone();
         let join = tokio::spawn(async move { hands.release_inner().await });
-        let abort = AbortOnDrop::new(&join);
+        let mut abort = AbortOnDrop::new(&join);
         let _ = join.await;
         abort.disarm();
     }
@@ -190,124 +189,29 @@ impl Hands {
     }
 }
 
-pub(crate) async fn input_call<T, F, Fut>(
-    call: &Call,
-    id: SpaceId,
-    work: F,
-) -> Result<T, CoreError>
-where
-    F: FnOnce(Arc<Hands>) -> Fut,
-    Fut: Future<Output = Result<T, CoreError>>,
-{
-    let slot: Arc<Mutex<Option<Arc<Hands>>>> = Arc::new(Mutex::new(None));
-    let release_slot = Arc::clone(&slot);
-    let release = async move {
-        let hands = {
-            let guard = lock_slot(&release_slot);
-            guard.clone()
-        };
-        if let Some(hands) = hands {
-            hands.release().await;
-        }
-    };
-    let hub = Arc::clone(&call.hub);
-    let connections = Arc::clone(&call.connections);
-    let agent = call.agent.clone();
-    let caller_gone = call.caller_gone.clone();
-    hub.run_call_with_release(
-        id,
-        agent,
-        CallKind::Change,
-        move |context| {
-            let connections = Arc::clone(&connections);
-            let caller_gone = caller_gone.clone();
-            let work_slot = Arc::clone(&slot);
-            async move {
-                let connection = connections.acquire(id).await?;
-                let hands = Arc::new(Hands::new(
-                    connection,
-                    context.cancelled.clone(),
-                    caller_gone,
-                ));
-                {
-                    let mut guard = lock_slot(&work_slot);
-                    *guard = Some(Arc::clone(&hands));
-                }
-                let result = work(Arc::clone(&hands)).await;
-                hands.release().await;
-                result
-            }
-        },
-        release,
-    )
-    .await
-}
-
-struct AbortOnDrop(Option<tokio::task::AbortHandle>);
-
-impl AbortOnDrop {
-    fn new(handle: &tokio::task::JoinHandle<()>) -> Self {
-        Self(Some(handle.abort_handle()))
-    }
-
-    fn disarm(mut self) {
-        self.0 = None;
-    }
-}
-
-impl Drop for AbortOnDrop {
-    fn drop(&mut self) {
-        if let Some(handle) = self.0.take() {
-            handle.abort();
-        }
-    }
-}
-
-fn lock_slot<T>(slot: &Mutex<T>) -> MutexGuard<'_, T> {
-    match slot.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    }
-}
-
 fn changes(input: &Input) -> (Vec<Held>, Vec<Held>) {
     match input {
         Input::Pointer(PointerAction::Click(click)) => {
-            let mut items: Vec<Held> = click
-                .modifiers
-                .iter()
-                .map(|key| Held::Key(named(*key)))
-                .collect();
-            items.push(Held::Button(button_code(click.button)));
-            (items.clone(), items)
+            let mut keys: Vec<Held> = keys(&click.modifiers);
+            keys.push(Held::Button(button_code(click.button)));
+            (keys.clone(), keys)
         }
-        Input::Pointer(PointerAction::Down(down)) => (
-            vec![Held::Button(button_code(down.button))],
-            Vec::new(),
-        ),
-        Input::Pointer(PointerAction::Up(up)) => (
-            Vec::new(),
-            vec![Held::Button(button_code(up.button))],
-        ),
+        Input::Pointer(PointerAction::Down(down)) => {
+            (vec![Held::Button(button_code(down.button))], Vec::new())
+        }
+        Input::Pointer(PointerAction::Up(up)) => {
+            (Vec::new(), vec![Held::Button(button_code(up.button))])
+        }
         Input::Keyboard(KeyboardAction::Press(press)) => {
-            let mut items: Vec<Held> = press
-                .modifiers
-                .iter()
-                .map(|key| Held::Key(named(*key)))
-                .collect();
+            let mut keys = keys(&press.modifiers);
             if let Some(key) = &press.key {
-                items.push(Held::Key(key.clone()));
+                keys.push(Held::Key(key.clone()));
             }
-            (items.clone(), items)
+            (keys.clone(), keys)
         }
         Input::Keyboard(KeyboardAction::Hotkey(hotkey)) => {
-            let items: Vec<Held> = hotkey
-                .keys
-                .iter()
-                .cloned()
-                .map(Held::Key)
-                .collect();
-            (items.clone(), items)
+            let keys: Vec<Held> = hotkey.keys.iter().cloned().map(Held::Key).collect();
+            (keys.clone(), keys)
         }
         Input::Keyboard(KeyboardAction::Down(down)) => match &down.key {
             Some(key) => (vec![Held::Key(key.clone())], Vec::new()),
@@ -319,6 +223,10 @@ fn changes(input: &Input) -> (Vec<Held>, Vec<Held>) {
         },
         _ => (Vec::new(), Vec::new()),
     }
+}
+
+fn keys(codes: &[i32]) -> Vec<Held> {
+    codes.iter().map(|key| Held::Key(named(*key))).collect()
 }
 
 pub(crate) fn named(key: i32) -> pb::KeyInput {

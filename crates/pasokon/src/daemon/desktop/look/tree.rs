@@ -5,11 +5,12 @@ use pasokon_core::CoreError;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::super::connections::{Call, Connection, SpaceSpec, parse_args, resolve_space};
+use super::super::connections::{Call, Connection};
 use super::super::driver;
 use super::super::errors;
 use super::super::window_id;
 use super::windows::{self, WindowEntry};
+use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 const MAX_TREE_BYTES: usize = 200 * 1024;
 
@@ -33,10 +34,7 @@ pub(crate) async fn get_accessibility_tree(
     .await
 }
 
-async fn read_tree(
-    connection: &Connection,
-    reference: pb::WindowRef,
-) -> Result<Value, CoreError> {
+async fn read_tree(connection: &Connection, reference: pb::WindowRef) -> Result<Value, CoreError> {
     let entries = windows::list_entries(connection).await?;
     let target = window_id::make(&reference);
     let window = entries

@@ -6,7 +6,8 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use super::super::wire::snapshot::{StatusWire, status as status_wire};
-use crate::daemon::desktop::{Call, SpaceSpec, parse_args, resolve_space};
+use super::request::{SpaceSpec, parse_args, resolve_space};
+use crate::daemon::desktop::Call;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -53,10 +54,7 @@ pub(crate) async fn space_info(
 }
 
 fn entry(view: &crate::daemon::SpaceView) -> SpaceEntry {
-    let workspace = view
-        .binding
-        .as_ref()
-        .map(|binding| binding.name.clone());
+    let workspace = view.binding.as_ref().map(|binding| binding.name.clone());
     let control = match view.lease.owner {
         Owner::Agent => "agent",
         Owner::AgentRequestedHuman => "agent_requested_human",

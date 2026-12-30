@@ -5,10 +5,11 @@ use pasokon_core::CoreError;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::super::connections::{Call, SpaceSpec, parse_args, resolve_space};
+use super::super::connections::Call;
 use super::super::errors;
 use super::super::look::windows;
 use super::super::window_id;
+use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

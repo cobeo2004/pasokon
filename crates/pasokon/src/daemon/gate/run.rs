@@ -5,7 +5,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pasokon_core::{AgentRef, CallKind, CoreError, ErrorCode, Owner, Power, SpaceId};
-use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::daemon::hub::{
@@ -14,7 +13,8 @@ use crate::daemon::hub::{
 };
 
 use super::running::{
-    CallContext, CallGuard, StartWait, cancel_fallback, running_call, wait_for_start,
+    CallContext, CallGuard, StartWait, cancel_reason, owner_is_agent, running_call, wait_for_start,
+    wait_human_takeover,
 };
 
 enum Action {
@@ -220,14 +220,7 @@ impl Hub {
             }
         };
         self.bump();
-        let guard = CallGuard::new(
-            Arc::clone(self),
-            id,
-            call_id,
-            agent.id.clone(),
-            epoch,
-            kind,
-        );
+        let guard = CallGuard::new(Arc::clone(self), id, call_id, agent.id.clone(), epoch, kind);
         let context = CallContext {
             epoch,
             cancelled: cancelled.clone(),
@@ -237,7 +230,7 @@ impl Hub {
             tokio::pin!(work);
             tokio::select! {
                 biased;
-                _ = cancelled.cancelled() => Outcome::Cancelled(self.cancel_reason(call_id)),
+                _ = cancelled.cancelled() => Outcome::Cancelled(cancel_reason(self, call_id)),
                 result = &mut work => Outcome::Done(result),
             }
         };
@@ -251,35 +244,6 @@ impl Hub {
                 drop(guard);
                 Err(error)
             }
-        }
-    }
-
-    fn cancel_reason(&self, call_id: u64) -> CoreError {
-        let inner = self.lock();
-        match inner
-            .calls
-            .get(&call_id)
-            .and_then(|call| call.error.clone())
-        {
-            Some(error) => error,
-            None => cancel_fallback(),
-        }
-    }
-}
-
-fn owner_is_agent(hub: &Hub, id: SpaceId) -> bool {
-    let inner = hub.lock();
-    inner
-        .state
-        .spaces
-        .get(&id)
-        .is_some_and(|record| record.lease.owner() == Owner::Agent)
-}
-
-async fn wait_human_takeover(hub: &Hub, id: SpaceId, receiver: &mut watch::Receiver<u64>) {
-    while owner_is_agent(hub, id) {
-        if receiver.changed().await.is_err() {
-            return;
         }
     }
 }

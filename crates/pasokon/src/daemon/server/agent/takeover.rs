@@ -4,8 +4,9 @@ use pasokon_core::{CoreError, ErrorCode, Private};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::request::{SpaceSpec, parse_args, resolve_space};
 use crate::daemon::TakeoverState;
-use crate::daemon::desktop::{Call, SpaceSpec, invalid_input, parse_args, resolve_space};
+use crate::daemon::desktop::{Call, invalid_input};
 
 const MAX_STATUS_WAIT_SECONDS: u32 = 45;
 const REQUEST_WAIT_MS: u64 = 45_000;
