@@ -84,15 +84,6 @@
 .pk-empty p {
   margin: 0;
 }
-/* With a failed check under it, the first line is a title. */
-.pk-empty:has(.pk-check-title:not([hidden])) .pk-empty-text {
-  color: var(--orca-foreground);
-  font-weight: 600;
-}
-.pk-empty .pk-check-title {
-  margin-top: 8px;
-  color: var(--orca-foreground);
-}
 
 /* Computers */
 .pk-computers {

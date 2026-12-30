@@ -134,28 +134,32 @@ check('while the person has control, a request elsewhere and a changed focus swi
   assert.deepEqual(await current(page), ['app'])
 })
 
+const TITLE = '.pk-setup .pk-part-heading'
+
 for (const [name, title] of [['not-ready', "pasokon isn't ready yet"], ['checking', 'Checking…']]) {
   check(`while health is "${title}" the shown Space is hidden and the list stays`, { scenario: name }, async (page) => {
-    await reads(page, '.pk-empty-text', title)
+    await reads(page, TITLE, title)
     assert.equal(await shown(page, '.pk-shown'), false)
     assert.equal(await shown(page, row('docs')), true)
   })
 }
 
-check('the first failed check is named, and the Space comes back when health does', { scenario: 'not-ready' }, async (page) => {
-  await reads(page, '.pk-check-title', 'pasokon sidecar')
-  assert.equal(await textOf(page, '.pk-check-detail'), 'The sidecar is not installed.')
+check('setup lists every check, and the Space comes back when health does', { scenario: 'not-ready' }, async (page) => {
+  await reads(page, TITLE, "pasokon isn't ready yet")
+  const titles = await page.evaluate(`[...document.querySelectorAll('.pk-check-title')].map((n) => n.textContent)`)
+  assert.deepEqual(titles, ['Orca', 'pasokon sidecar', 'Docker', 'Desktop image', 'Lume'])
   await page.act(scenario('agent-working'))
   await page.waitFor(LIVE, { ms: 10_000 })
   assert.equal(await shown(page, '.pk-shown'), true)
   assert.equal(await shown(page, '.pk-empty'), false)
+  assert.equal(await shown(page, '.pk-setup'), false)
 })
 
 check('not ready while the person has control: the name and the strip stay, to hand back', { scenario: 'not-ready-in-control' }, async (page) => {
-  await reads(page, '.pk-empty-text', "pasokon isn't ready yet")
+  await reads(page, TITLE, "pasokon isn't ready yet")
   await reads(page, '.pk-heading', 'app')
   for (const gone of ['.pk-screen', '.pk-open-tab', '.pk-menu', '.pk-meta']) assert.equal(await shown(page, gone), false, gone)
-  const tops = await page.evaluate(`['.pk-heading', '.pk-strip', '.pk-empty-text'].map((s) => document.querySelector(s).getBoundingClientRect().top)`)
+  const tops = await page.evaluate(`['.pk-heading', '.pk-strip', '${TITLE}'].map((s) => document.querySelector(s).getBoundingClientRect().top)`)
   assert.deepEqual(tops, [...tops].sort((a, b) => a - b))
   await page.act({ click: '.pk-hand-back' })
   await page.act({ click: '.pk-send' })
@@ -164,15 +168,16 @@ check('not ready while the person has control: the name and the strip stay, to h
   assert.equal(count(await page.calls(), 'lease.handBack'), 1)
 })
 
-for (const [name, text] of [
-  ['empty', 'app has no computer yet.'],
-  ['not-local', 'Computers work only with workspaces on this Mac.'],
-  ['no-workspace', 'Open a workspace, or make a standalone computer.']
+for (const [name, text, offered] of [
+  ['empty', 'app has no computer yet.', ['Start one']],
+  ['not-local', 'Computers work only with workspaces on this Mac.', []],
+  ['no-workspace', 'Open a workspace, or make a standalone computer.', []]
 ]) {
-  check(`with no computer chosen, "${name}" says why, with nothing to press`, { scenario: name }, async (page) => {
+  check(`with no computer chosen, "${name}" says why, offering ${offered[0] ?? 'nothing'}`, { scenario: name }, async (page) => {
     await reads(page, '.pk-empty-text', text)
     assert.equal(await shown(page, '.pk-shown'), false)
-    assert.equal(await page.evaluate(`document.querySelectorAll('.pk-empty button').length`), 0)
+    const buttons = `[...document.querySelectorAll('.pk-empty button')].filter((n) => n.getClientRects().length).map((n) => n.textContent)`
+    assert.deepEqual(await page.evaluate(buttons), offered)
   })
 }
 

@@ -1,0 +1,143 @@
+// New computer: a button that opens its form in place, and makes a standalone computer.
+
+import type { Failure } from '../../../protocol.ts'
+import { el, setText } from '../../view/elements/el.ts'
+import type { Surface } from '../../view/surface.ts'
+import { CANCEL } from '../../view/words.ts'
+import { answered } from '../controls/answered.ts'
+import { pressButton, turnOff } from '../controls/press-button.ts'
+import { createFormFields } from './form-fields.ts'
+import { firstBad, formErrors } from './form-model.ts'
+
+const TOKEN_AGAIN = 'Enter the token again.'
+
+export function createNewComputer(
+  surface: Surface,
+  {
+    onStarted,
+    onAsk,
+    onLeft,
+    onRefused,
+    say
+  }: {
+    onStarted: (spaceId: string) => void
+    /** Called as it is sent; what it answers is told the computer that came. */
+    onAsk?: () => (spaceId: string) => void
+    /** The form was cancelled. */
+    onLeft?: () => void
+    /** True when the refusal is also listed somewhere that is heard by itself. */
+    onRefused: (error: Failure) => boolean
+    say: (text: string) => void
+  }
+) {
+  const fields = createFormFields()
+  const open = pressButton('New computer', { target: () => 'new', run: show })
+  const create = pressButton('Create', { class: 'pk-button pk-button--primary', target: () => 'create', run: () => void submit() })
+  const cancel = pressButton(CANCEL, { target: () => 'cancel', run: leave })
+  const refused = el('p', { class: 'pk-error pk-refused', hidden: true })
+  const form = el(
+    'form',
+    { class: 'pk-form', 'aria-label': 'New computer', hidden: true, noValidate: true },
+    el('p', { class: 'pk-muted' }, 'Not tied to a workspace.'),
+    fields.element,
+    refused,
+    el('div', { class: 'pk-actions' }, create, cancel)
+  )
+  const element = el('section', { class: 'pk-part pk-new', hidden: true }, open, form)
+
+  let showing = false
+  let pending = false
+  let why = ''
+  /** Counts submits and closes, so the answer to a form that was left does nothing. */
+  let sent = 0
+
+  const ready = () => !surface.store.lost && surface.store.snapshot?.health.state === 'ok'
+
+  function show(): void {
+    showing = true
+    update()
+    fields.focus('name')
+  }
+
+  function close(): void {
+    sent++
+    showing = pending = false
+    why = ''
+    fields.reset()
+    update()
+  }
+
+  function leave(): void {
+    if (surface.store.lost) return
+    close()
+    open.focus()
+    onLeft?.()
+  }
+
+  async function submit(): Promise<void> {
+    if (pending || !ready()) return
+    const values = fields.values()
+    const errors = formErrors(values)
+    fields.showErrors(errors)
+    const bad = firstBad(errors)
+    if (bad) return fields.focus(bad)
+    const mine = ++sent
+    const remote = values.where === 'remote'
+    pending = true
+    why = ''
+    const came = onAsk?.()
+    // The token is taken from its field in the request itself, so nothing here holds it.
+    const answer = surface.request('space.create', {
+      name: values.name.trim(),
+      workspaceId: null,
+      source: remote ? { kind: 'remote', url: values.address.trim(), token: fields.takeToken() } : { kind: 'docker' }
+    })
+    update()
+    const result = await answered(answer)
+    if (mine !== sent) return
+    pending = false
+    if (result.ok) {
+      const active = surface.document.activeElement
+      const here = active === surface.document.body || element.contains(active)
+      close()
+      if (here) open.focus()
+      onStarted(result.value.spaceId)
+      return came?.(result.value.spaceId)
+    }
+    why = remote ? `${result.error.message} ${TOKEN_AGAIN}` : result.error.message
+    update()
+    if (!onRefused(result.error)) say(why)
+  }
+
+  form.addEventListener('submit', (event) => event.preventDefault())
+  form.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && !event.isComposing) {
+      event.preventDefault()
+      event.stopPropagation()
+      return leave()
+    }
+    // A button's own Enter is its press.
+    if (event.key !== 'Enter' || event.isComposing || (event.target as HTMLElement).tagName.toLowerCase() === 'button') return
+    event.preventDefault()
+    if (!event.repeat) void submit()
+  })
+
+  function update(): void {
+    const { snapshot, lost } = surface.store
+    // A Snapshot never closes an open form, even while nothing can be made.
+    element.hidden = !showing && snapshot?.health.state !== 'ok'
+    open.hidden = showing
+    form.hidden = !showing
+    turnOff(open, lost)
+    turnOff(create, pending || !ready())
+    turnOff(cancel, lost)
+    setText(create, pending ? 'Creating…' : 'Create')
+    refused.hidden = !why
+    setText(refused, why)
+  }
+
+  return {
+    element,
+    update
+  }
+}

@@ -3,17 +3,20 @@
 import type { Space } from '../../../protocol.ts'
 import { el, setText } from '../../view/elements/el.ts'
 import { createLeaseStrip } from '../../view/lease/lease-strip.ts'
-import { createScreen } from '../../view/screen/screen.ts'
+import { createScreen, type Refused } from '../../view/screen/screen.ts'
 import type { Surface } from '../../view/surface.ts'
 import { createActions } from './actions.ts'
 import type { ShownModel } from './shown-space-model.ts'
 
-export function createShownSpace(surface: Surface) {
+export function createShownSpace(
+  surface: Surface,
+  { under, onRefused, onLogs }: { under: HTMLElement; onRefused: Refused; onLogs: (spaceId: string) => void }
+) {
   const heading = el('h2', { class: 'pk-heading pk-cut', tabIndex: -1 })
   const meta = el('p', { class: 'pk-meta' })
   const strip = createLeaseStrip(surface)
-  const screen = createScreen(surface)
-  const actions = createActions(surface)
+  const screen = createScreen(surface, { onRefused, onLogs })
+  const actions = createActions(surface, { onRefused, onLogs })
   const section = el(
     'section',
     { class: 'pk-shown', hidden: true },
@@ -24,10 +27,8 @@ export function createShownSpace(surface: Surface) {
   )
 
   const text = el('p', { class: 'pk-empty-text' })
-  const checkTitle = el('p', { class: 'pk-check-title' })
-  const checkDetail = el('p', { class: 'pk-check-detail' })
-  // Slice 4 puts the full setup list here, in place of the first failed check.
-  const empty = el('div', { class: 'pk-empty' }, text, checkTitle, checkDetail)
+  // `under` is what can be done about there being none.
+  const empty = el('div', { class: 'pk-empty' }, text, under)
 
   const element = el('div', null, section, empty)
 
@@ -41,25 +42,23 @@ export function createShownSpace(surface: Surface) {
     },
     update(model: ShownModel, space: Space | null): void {
       const whole = model.kind === 'space'
-      const name = whole ? model.name : (model.holding ?? '')
+      const name = whole ? model.name : ((model.kind === 'setup' && model.holding) || '')
       // Without the whole Space only its name and lease strip stay, if even those.
       const going = !name ? [section] : whole ? [] : [screen.element, actions.element]
       if (going.some((part) => part.contains(surface.document.activeElement))) {
         // Hiding does not always blur, and the canvas lets go of held keys when it loses focus.
         ;(surface.document.activeElement as HTMLElement).blur()
       }
+      // Start one is pressed under "no computer yet", and goes with it when the computer appears.
+      const asked = whole && empty.contains(surface.document.activeElement)
       section.hidden = !name
       meta.hidden = screen.element.hidden = actions.element.hidden = !whole
-      empty.hidden = whole
+      empty.hidden = model.kind !== 'text'
       setText(heading, name)
       heading.title = name
       setText(meta, whole ? model.meta : '')
+      if (asked) heading.focus({ preventScroll: true })
       setText(text, model.kind === 'text' ? model.text : '')
-      const check = model.kind === 'text' ? model.check : null
-      checkTitle.hidden = !check
-      setText(checkTitle, check?.title ?? '')
-      checkDetail.hidden = !check?.detail
-      setText(checkDetail, check?.detail ?? '')
       actions.update(whole ? space : null)
     }
   }

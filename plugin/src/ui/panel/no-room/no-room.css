@@ -1,0 +1,19 @@
+/* The list of what could make room. */
+
+.pk-room > :not(.pk-part-heading) {
+  margin-top: 6px;
+}
+.pk-room-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pk-room-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.pk-room-row .pk-confirm {
+  padding-top: 8px;
+}

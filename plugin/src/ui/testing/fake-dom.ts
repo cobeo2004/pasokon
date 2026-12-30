@@ -2,7 +2,14 @@
 // no layout and no styles; what only a browser can show is covered by the page checks.
 
 type Listener = (event: FakeEvent) => void
-export type FakeEvent = { type: string; target: FakeElement; key?: string; preventDefault(): void; stopPropagation(): void }
+export type FakeEvent = {
+  type: string
+  target: FakeElement
+  key?: string
+  defaultPrevented: boolean
+  preventDefault(): void
+  stopPropagation(): void
+}
 
 export class FakeElement {
   [property: string]: unknown
@@ -57,6 +64,9 @@ export class FakeElement {
       this.className = [...names].join(' ')
     }
   }
+  get parentElement(): FakeElement | null {
+    return this.parent
+  }
   get lastElementChild(): FakeElement | null {
     return this.children.at(-1) ?? null
   }
@@ -84,13 +94,21 @@ export class FakeElement {
   removeEventListener(type: string, listener: Listener): void {
     this.listeners.get(type)?.delete(listener)
   }
-  /** Runs the listeners here and then on each parent, as a click or a key does. */
-  dispatch(type: string, init: { key?: string } = {}): void {
+  /** Runs the listeners here and then on each parent, as a click or a key does, and answers the event. */
+  dispatch(type: string, init: Record<string, unknown> = {}): FakeEvent {
     let stopped = false
-    const event = { ...init, type, target: this, preventDefault() {}, stopPropagation: () => void (stopped = true) }
+    const event: FakeEvent = {
+      ...init,
+      type,
+      target: this,
+      defaultPrevented: false,
+      preventDefault: () => void (event.defaultPrevented = true),
+      stopPropagation: () => void (stopped = true)
+    }
     for (let node: FakeElement | null = this; node && !stopped; node = node.parent) {
       for (const listener of node.listeners.get(type) ?? []) listener(event)
     }
+    return event
   }
   click(): void {
     this.focus()
@@ -99,6 +117,8 @@ export class FakeElement {
   focus(): void {
     this.ownerDocument.activeElement = this
   }
+  /** Nothing here has a place to be scrolled to. */
+  scrollIntoView(): void {}
 
   /** Every element under this one that passes. */
   all(test: (node: FakeElement) => boolean): FakeElement[] {
