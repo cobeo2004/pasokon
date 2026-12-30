@@ -93,7 +93,10 @@ body {
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-height: 0;
+}
+/* However much the strip above says, the picture keeps this much: the strip scrolls instead. */
+.pk-tab-stage .pk-view {
+  min-height: 130px;
 }
 .pk-tab-question {
   position: absolute;
@@ -101,7 +104,8 @@ body {
   z-index: 2;
   display: flex;
   overflow: auto;
-  padding: 12px;
+  /* The line under the picture is at the bottom of this layer: the question is centred above it. */
+  padding: 12px 12px 52px;
   pointer-events: none;
 }
 /* While a question is asked, the whole layer takes the pointer, so nothing under it can be pressed. */
