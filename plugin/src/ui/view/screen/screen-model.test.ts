@@ -2,7 +2,7 @@ import { assert, test } from 'orca/testing'
 import type { SpaceStatus } from '../../../protocol.ts'
 import type { ViewerState } from '../../core/viewer/viewer-client.ts'
 import { agentLease, humanLease, space } from '../../testing/snapshots.ts'
-import { canTake, pictureModel, scrollDelta } from './screen.ts'
+import { canTake, pictureModel, scrollDelta } from './screen-model.ts'
 
 const at = { spaceId: 'app' }
 const live: ViewerState = { kind: 'live', ...at }
