@@ -36,6 +36,10 @@ test('while one runs both say Working…', () => {
   assert.deepEqual(read({ working: true, controlling: false }), both('Working…'))
 })
 
+test('while pasokon is not ready both say so, though one is running', () => {
+  assert.deepEqual(read({ ready: false, controlling: false, working: true }), both("pasokon isn't ready"))
+})
+
 test('while contact is lost both say so, as the items of More do', () => {
   assert.deepEqual(read({ lost: true, controlling: false, working: true }), both('Lost contact'))
 })
