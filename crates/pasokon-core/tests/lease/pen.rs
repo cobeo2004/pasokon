@@ -1,5 +1,5 @@
 use super::{T0, agent, human_lease, requested_lease};
-use pasokon_core::{CallKind, ErrorCode, Lease, Owner, Seen, WRITER_HOLD_MS, Writer};
+use pasokon_core::{CallKind, ErrorCode, Lease, Owner, Seen, WRITER_HOLD_MS};
 
 #[test]
 fn check_call_when_owner_is_not_agent_is_human_in_control() {
@@ -34,9 +34,10 @@ fn check_call_change_while_another_agent_holds_the_pen_is_space_busy() {
 fn check_call_read_updates_last_agent_without_taking_the_pen() {
     let mut lease = Lease::new(T0);
     let epoch = lease.epoch();
-    lease
+    let returned = lease
         .check_call(agent("A"), CallKind::Read, T0 + 10)
         .unwrap();
+    assert_eq!(returned, epoch);
     assert_eq!(
         lease.last_agent(),
         Some(&Seen {
@@ -44,7 +45,7 @@ fn check_call_read_updates_last_agent_without_taking_the_pen() {
             at: T0 + 10,
         })
     );
-    assert_eq!(lease.writer(), None);
+    assert_eq!(lease.pen_holder(T0 + 10), None);
     assert_eq!(lease.running_changes(), 0);
     assert_eq!(lease.owner(), Owner::Agent);
     assert_eq!(lease.epoch(), epoch);
@@ -52,19 +53,29 @@ fn check_call_read_updates_last_agent_without_taking_the_pen() {
 }
 
 #[test]
+fn check_call_returns_the_epoch_needed_by_end_change() {
+    let mut lease = Lease::new(T0);
+    let read_epoch = lease.check_call(agent("A"), CallKind::Read, T0).unwrap();
+    let change_epoch = lease
+        .check_call(agent("A"), CallKind::Change, T0 + 1)
+        .unwrap();
+    assert_eq!(read_epoch, lease.epoch());
+    assert_eq!(change_epoch, lease.epoch());
+    lease.end_change("A", change_epoch, T0 + 2);
+    assert_eq!(lease.running_changes(), 0);
+}
+
+#[test]
 fn check_call_change_makes_the_writer_and_counts_running_changes() {
     let mut lease = Lease::new(T0);
     let epoch = lease.epoch();
-    lease
-        .check_call(agent("A"), CallKind::Change, T0 + 10)
-        .unwrap();
     assert_eq!(
-        lease.writer(),
-        Some(&Writer {
-            agent_id: "A".to_string(),
-            last_change_at: T0 + 10,
-        })
+        lease
+            .check_call(agent("A"), CallKind::Change, T0 + 10)
+            .unwrap(),
+        epoch
     );
+    assert_eq!(lease.pen_holder(T0 + 10), Some("A"));
     assert_eq!(lease.running_changes(), 1);
     assert_eq!(
         lease.last_agent(),
@@ -77,17 +88,14 @@ fn check_call_change_makes_the_writer_and_counts_running_changes() {
     assert_eq!(lease.epoch(), epoch);
     assert_eq!(lease.since(), T0);
 
-    lease
-        .check_call(agent("A"), CallKind::Change, T0 + 20)
-        .unwrap();
-    assert_eq!(lease.running_changes(), 2);
     assert_eq!(
-        lease.writer(),
-        Some(&Writer {
-            agent_id: "A".to_string(),
-            last_change_at: T0 + 20,
-        })
+        lease
+            .check_call(agent("A"), CallKind::Change, T0 + 20)
+            .unwrap(),
+        epoch
     );
+    assert_eq!(lease.running_changes(), 2);
+    assert_eq!(lease.pen_holder(T0 + 20), Some("A"));
 }
 
 #[test]
@@ -98,7 +106,7 @@ fn check_call_reading_is_allowed_while_another_agent_holds_the_pen() {
         .check_call(agent("B"), CallKind::Read, T0 + 1)
         .unwrap();
     assert_eq!(lease.last_agent().unwrap().agent, agent("B"));
-    assert_eq!(lease.writer().unwrap().agent_id, "A");
+    assert_eq!(lease.pen_holder(T0 + 1), Some("A"));
     assert_eq!(lease.running_changes(), 1);
 }
 
@@ -109,18 +117,28 @@ fn end_change_with_matching_epoch_and_writer_decrements_and_updates_time() {
     lease
         .check_call(agent("A"), CallKind::Change, T0 + 10)
         .unwrap();
-    lease
-        .check_call(agent("A"), CallKind::Change, T0 + 20)
-        .unwrap();
     lease.end_change("A", epoch, T0 + 100);
-    assert_eq!(lease.running_changes(), 1);
-    assert_eq!(lease.writer().unwrap().last_change_at, T0 + 100);
+    assert_eq!(lease.running_changes(), 0);
     assert_eq!(lease.owner(), Owner::Agent);
     assert_eq!(lease.epoch(), epoch);
-    assert_eq!(lease.last_agent().unwrap().at, T0 + 20);
-    lease.end_change("A", epoch, T0 + 200);
+    assert_eq!(lease.last_agent().unwrap().at, T0 + 10);
+    assert_eq!(lease.pen_holder(T0 + 100 + WRITER_HOLD_MS - 1), Some("A"));
+    assert_eq!(lease.pen_holder(T0 + 100 + WRITER_HOLD_MS), None);
+
+    lease
+        .check_call(agent("A"), CallKind::Change, T0 + 200)
+        .unwrap();
+    lease
+        .check_call(agent("A"), CallKind::Change, T0 + 210)
+        .unwrap();
+    assert_eq!(lease.running_changes(), 2);
+    lease.end_change("A", epoch, T0 + 300);
+    assert_eq!(lease.running_changes(), 1);
+    assert_eq!(lease.pen_holder(T0 + 400), Some("A"));
+    lease.end_change("A", epoch, T0 + 400);
     assert_eq!(lease.running_changes(), 0);
-    assert_eq!(lease.writer().unwrap().last_change_at, T0 + 200);
+    assert_eq!(lease.pen_holder(T0 + 400 + WRITER_HOLD_MS - 1), Some("A"));
+    assert_eq!(lease.pen_holder(T0 + 400 + WRITER_HOLD_MS), None);
 }
 
 #[test]
@@ -159,7 +177,7 @@ fn end_change_from_before_a_takeover_does_nothing() {
     assert_eq!(lease, after_take);
     assert_eq!(lease.owner(), Owner::Human);
     assert_eq!(lease.epoch(), old_epoch + 1);
-    assert_eq!(lease.writer(), None);
+    assert_eq!(lease.pen_holder(T0 + 30), None);
     assert_eq!(lease.running_changes(), 0);
 }
 
@@ -176,7 +194,7 @@ fn two_agents_cannot_change_at_once_but_can_read() {
         .check_call(agent("B"), CallKind::Change, T0 + 30)
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::SpaceBusy);
-    assert_eq!(lease.writer().unwrap().agent_id, "A");
+    assert_eq!(lease.pen_holder(T0 + 30), Some("A"));
     assert_eq!(lease.running_changes(), 1);
 }
 
@@ -200,7 +218,7 @@ fn pen_is_held_during_a_running_change_past_thirty_seconds() {
     lease
         .check_call(agent("B"), CallKind::Change, past_hold + WRITER_HOLD_MS)
         .unwrap();
-    assert_eq!(lease.writer().unwrap().agent_id, "B");
+    assert_eq!(lease.pen_holder(past_hold + WRITER_HOLD_MS), Some("B"));
     assert_eq!(lease.running_changes(), 1);
 }
 
@@ -221,7 +239,7 @@ fn pen_is_free_at_exactly_thirty_seconds_after_the_last_change() {
     lease
         .check_call(agent("B"), CallKind::Change, end_at + WRITER_HOLD_MS)
         .unwrap();
-    assert_eq!(lease.writer().unwrap().agent_id, "B");
+    assert_eq!(lease.pen_holder(end_at + WRITER_HOLD_MS), Some("B"));
 }
 
 #[test]
@@ -235,6 +253,58 @@ fn pen_does_not_expire_early_when_the_clock_is_set_back() {
         .check_call(agent("B"), CallKind::Change, T0)
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::SpaceBusy);
+}
+
+#[test]
+fn clock_steps_back_at_change_start_and_end_does_not_shorten_the_pen() {
+    let mut lease = Lease::new(T0);
+    let epoch = lease.epoch();
+    let latest = T0 + 120_000;
+    lease
+        .check_call(agent("A"), CallKind::Change, T0 + 100_000)
+        .unwrap();
+    lease.end_change("A", epoch, latest);
+    lease
+        .check_call(agent("A"), CallKind::Change, T0 + 90_000)
+        .unwrap();
+    lease.end_change("A", epoch, T0 + 80_000);
+    assert_eq!(lease.running_changes(), 0);
+    assert_eq!(lease.pen_holder(latest + WRITER_HOLD_MS - 1), Some("A"));
+    assert_eq!(lease.pen_holder(latest + WRITER_HOLD_MS), None);
+    let error = lease
+        .check_call(agent("B"), CallKind::Change, latest + WRITER_HOLD_MS - 1)
+        .unwrap_err();
+    assert_eq!(error.code, ErrorCode::SpaceBusy);
+    lease
+        .check_call(agent("B"), CallKind::Change, latest + WRITER_HOLD_MS)
+        .unwrap();
+    assert_eq!(lease.pen_holder(latest + WRITER_HOLD_MS), Some("B"));
+}
+
+#[test]
+fn pen_holder_reports_holder_during_change_and_exactly_at_thirty_seconds() {
+    let mut lease = Lease::new(T0);
+    assert_eq!(lease.pen_holder(T0), None);
+    let epoch = lease.epoch();
+    lease
+        .check_call(agent("A"), CallKind::Change, T0 + 10)
+        .unwrap();
+    assert_eq!(lease.pen_holder(T0 + 10 + WRITER_HOLD_MS * 10), Some("A"));
+    lease.end_change("A", epoch, T0 + 100);
+    assert_eq!(lease.pen_holder(T0 + 100 + WRITER_HOLD_MS - 1), Some("A"));
+    assert_eq!(lease.pen_holder(T0 + 100 + WRITER_HOLD_MS), None);
+}
+
+#[test]
+fn pen_holder_is_none_after_take() {
+    let mut lease = Lease::new(T0);
+    lease
+        .check_call(agent("A"), CallKind::Change, T0 + 10)
+        .unwrap();
+    assert_eq!(lease.pen_holder(T0 + 11), Some("A"));
+    assert!(lease.take(T0 + 20));
+    assert_eq!(lease.pen_holder(T0 + 20), None);
+    assert_eq!(lease.pen_holder(T0), None);
 }
 
 #[test]

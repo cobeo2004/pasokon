@@ -4,13 +4,13 @@ use super::{AgentRef, CallKind, Lease, Owner, Seen, WRITER_HOLD_MS, Writer};
 use crate::shared::{CoreError, ErrorCode};
 
 impl Lease {
-    /// Checks an agent call against the lease and records it when allowed.
+    /// Checks an agent call, records it when allowed and returns the current epoch.
     pub fn check_call(
         &mut self,
         agent: AgentRef,
         kind: CallKind,
         now: u64,
-    ) -> Result<(), CoreError> {
+    ) -> Result<u64, CoreError> {
         if self.owner != Owner::Agent {
             return Err(CoreError::new(
                 ErrorCode::HumanInControl,
@@ -18,11 +18,9 @@ impl Lease {
             ));
         }
         if kind == CallKind::Change {
-            let busy = self.writer.as_ref().is_some_and(|writer| {
-                writer.agent_id != agent.id
-                    && (self.running_changes > 0
-                        || now < writer.last_change_at.saturating_add(WRITER_HOLD_MS))
-            });
+            let busy = self
+                .pen_holder_at(now)
+                .is_some_and(|holder| holder != agent.id.as_str());
             if busy {
                 return Err(CoreError::new(
                     ErrorCode::SpaceBusy,
@@ -33,13 +31,17 @@ impl Lease {
         let agent_id = agent.id.clone();
         self.last_agent = Some(Seen { agent, at: now });
         if kind == CallKind::Change {
+            let last_change_at = match &self.writer {
+                Some(writer) if writer.agent_id == agent_id => writer.last_change_at.max(now),
+                _ => now,
+            };
             self.writer = Some(Writer {
                 agent_id,
-                last_change_at: now,
+                last_change_at,
             });
             self.running_changes = self.running_changes.saturating_add(1);
         }
-        Ok(())
+        Ok(self.epoch)
     }
 
     /// Ends one running change if its agent, epoch and writer still match.
@@ -53,8 +55,22 @@ impl Lease {
         if matches {
             self.running_changes = self.running_changes.saturating_sub(1);
             if let Some(writer) = self.writer.as_mut() {
-                writer.last_change_at = now;
+                writer.last_change_at = writer.last_change_at.max(now);
             }
+        }
+    }
+
+    /// Returns the agent id holding the writer pen at the given time, if any.
+    pub fn pen_holder(&self, now: u64) -> Option<&str> {
+        self.pen_holder_at(now)
+    }
+
+    fn pen_holder_at(&self, now: u64) -> Option<&str> {
+        let writer = self.writer.as_ref()?;
+        if self.running_changes > 0 || now < writer.last_change_at.saturating_add(WRITER_HOLD_MS) {
+            Some(writer.agent_id.as_str())
+        } else {
+            None
         }
     }
 

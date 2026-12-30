@@ -6,13 +6,15 @@ use super::{
 };
 use crate::shared::{CoreError, ErrorCode, Private};
 
+const MAX_NOTES: usize = 8;
+
 impl Lease {
     /// Lets a person take control, returning whether control changed.
+    /// Cancel running changes on every owner change; read `running_changes` before the call, because it resets to 0.
     pub fn take(&mut self, now: u64) -> bool {
         match self.owner {
             Owner::Agent | Owner::AgentRequestedHuman => {
                 self.set_owner(Owner::Human, now);
-                self.note = None;
                 true
             }
             Owner::Human => false,
@@ -20,6 +22,7 @@ impl Lease {
     }
 
     /// Asks a person to take control and returns the new epoch.
+    /// Cancel running changes on every owner change; read `running_changes` before the call, because it resets to 0.
     pub fn request_human(
         &mut self,
         agent: AgentRef,
@@ -74,6 +77,7 @@ impl Lease {
     }
 
     /// Expires a waiting request at the given time and returns its agent.
+    /// Cancel running changes on every owner change; read `running_changes` before the call, because it resets to 0.
     pub fn expire(&mut self, now: u64) -> Option<AgentRef> {
         if self.owner == Owner::Agent {
             return None;
@@ -96,6 +100,7 @@ impl Lease {
     }
 
     /// Hands control back to an agent when the epoch matches.
+    /// Cancel running changes on every owner change; read `running_changes` before the call, because it resets to 0.
     pub fn hand_back(
         &mut self,
         epoch: u64,
@@ -119,34 +124,44 @@ impl Lease {
         }
         let returned = self.request.take();
         let for_agent = returned.as_ref().map(|request| request.agent.id.clone());
-        let stored = note.and_then(|text| {
-            if text.expose().trim().is_empty() {
-                None
-            } else {
-                Some(Note { for_agent, text })
-            }
-        });
-        self.note = stored;
+        if let Some(text) = note
+            && !text.expose().trim().is_empty()
+        {
+            self.store_note(for_agent, text);
+        }
         self.set_owner(Owner::Agent, now);
         Ok(returned)
     }
 
-    /// Takes the pending note when it belongs to this agent.
-    pub fn take_note(&mut self, agent_id: &str) -> Option<Private> {
+    /// Takes the notes for this agent and for any agent, oldest first.
+    pub fn take_notes(&mut self, agent_id: &str) -> Vec<Private> {
         if self.owner != Owner::Agent {
-            return None;
+            return Vec::new();
         }
-        let deliver = match self.note.as_ref() {
-            Some(note) => match &note.for_agent {
+        let mut delivered = Vec::new();
+        let mut kept = Vec::new();
+        for note in std::mem::take(&mut self.notes) {
+            let deliver = match &note.for_agent {
                 Some(target) => target == agent_id,
                 None => true,
-            },
-            None => false,
-        };
-        if deliver {
-            self.note.take().map(|note| note.text)
-        } else {
-            None
+            };
+            if deliver {
+                delivered.push(note.text);
+            } else {
+                kept.push(note);
+            }
+        }
+        self.notes = kept;
+        delivered
+    }
+
+    fn store_note(&mut self, for_agent: Option<String>, text: Private) {
+        self.notes
+            .retain(|note| note.for_agent.as_deref() != for_agent.as_deref());
+        self.notes.push(Note { for_agent, text });
+        let excess = self.notes.len().saturating_sub(MAX_NOTES);
+        if excess > 0 {
+            self.notes.drain(..excess);
         }
     }
 }

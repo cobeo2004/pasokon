@@ -9,10 +9,13 @@ pub struct Lease {
     pub(super) owner: Owner,
     pub(super) epoch: u64,
     pub(super) since: u64,
+    #[serde(deserialize_with = "Option::deserialize")]
     pub(super) request: Option<Request>,
+    #[serde(deserialize_with = "Option::deserialize")]
     pub(super) last_agent: Option<Seen>,
+    #[serde(deserialize_with = "Option::deserialize")]
     pub(super) writer: Option<Writer>,
-    pub(super) note: Option<Note>,
+    pub(super) notes: Vec<Note>,
     #[serde(skip)]
     pub(super) running_changes: u32,
 }
@@ -27,7 +30,7 @@ impl Lease {
             request: None,
             last_agent: None,
             writer: None,
-            note: None,
+            notes: Vec::new(),
             running_changes: 0,
         }
     }
@@ -57,14 +60,9 @@ impl Lease {
         self.last_agent.as_ref()
     }
 
-    /// Returns the agent holding the writer pen, if any.
-    pub fn writer(&self) -> Option<&Writer> {
-        self.writer.as_ref()
-    }
-
-    /// Returns the pending note for an agent, if any.
-    pub fn note(&self) -> Option<&Note> {
-        self.note.as_ref()
+    /// Returns the unread notes, oldest first.
+    pub fn notes(&self) -> &[Note] {
+        &self.notes
     }
 
     /// Returns how many changes are currently running.

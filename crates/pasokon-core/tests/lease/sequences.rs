@@ -1,4 +1,4 @@
-use pasokon_core::{AgentRef, CallKind, ErrorCode, Lease, Owner, Private, WRITER_HOLD_MS};
+use pasokon_core::{AgentRef, CallKind, ErrorCode, Lease, Owner, Private};
 
 const BASE: u64 = 10_000;
 const STEP_MS: u64 = 10_000;
@@ -187,7 +187,7 @@ fn apply_and_check(model: &mut Model, step: Step, now: u64, path: &[Step]) {
                 assert_eq!(model.lease.epoch(), old_epoch + 1);
                 assert_eq!(model.lease.request(), None);
                 let expected_for = before.request().map(|request| request.agent.id.clone());
-                let stored = model.lease.note().unwrap();
+                let stored = model.lease.notes().last().unwrap();
                 assert_eq!(stored.for_agent, expected_for);
                 assert_eq!(stored.text.expose(), NOTE);
             }
@@ -210,12 +210,15 @@ fn apply_and_check(model: &mut Model, step: Step, now: u64, path: &[Step]) {
             let agent_id = agent.id.clone();
             let result = model.lease.check_call(agent, CallKind::Change, now);
             match result {
-                Ok(()) => {
+                Ok(epoch) => {
+                    assert_eq!(epoch, old_epoch, "path {path:?} step {step:?}");
                     assert_eq!(old_owner, Owner::Agent, "path {path:?} step {step:?}");
                     assert_eq!(model.lease.owner(), Owner::Agent);
-                    let writer = model.lease.writer().unwrap();
-                    assert_eq!(writer.agent_id, agent_id);
-                    assert_eq!(writer.last_change_at, now);
+                    assert_eq!(
+                        model.lease.pen_holder(now),
+                        Some(agent_id.as_str()),
+                        "path {path:?} step {step:?}"
+                    );
                     let seen = model.lease.last_agent().unwrap();
                     assert_eq!(seen.agent.id, agent_id);
                     assert_eq!(seen.at, now);
@@ -233,11 +236,11 @@ fn apply_and_check(model: &mut Model, step: Step, now: u64, path: &[Step]) {
                         assert_eq!(error.code, ErrorCode::HumanInControl);
                     } else {
                         assert_eq!(error.code, ErrorCode::SpaceBusy);
-                        let writer = before.writer().unwrap();
-                        assert_ne!(writer.agent_id, agent_id);
                         assert!(
-                            before.running_changes() > 0
-                                || now < writer.last_change_at.saturating_add(WRITER_HOLD_MS)
+                            before
+                                .pen_holder(now)
+                                .is_some_and(|holder| holder != agent_id.as_str()),
+                            "path {path:?} step {step:?}"
                         );
                     }
                 }
@@ -248,9 +251,11 @@ fn apply_and_check(model: &mut Model, step: Step, now: u64, path: &[Step]) {
             model.lease.end_change(&agent_id, old_epoch, now);
             if model.lease.running_changes() < before.running_changes() {
                 assert_eq!(model.lease.running_changes() + 1, before.running_changes());
-                let writer = model.lease.writer().unwrap();
-                assert_eq!(writer.agent_id, agent_id);
-                assert_eq!(writer.last_change_at, now);
+                assert_eq!(
+                    model.lease.pen_holder(now),
+                    Some(agent_id.as_str()),
+                    "path {path:?} step {step:?}"
+                );
                 model.active_a = model.active_a.saturating_sub(1);
             } else {
                 assert_eq!(model.lease, before, "path {path:?} step {step:?}");
@@ -263,7 +268,7 @@ fn apply_and_check(model: &mut Model, step: Step, now: u64, path: &[Step]) {
         assert_eq!(after.epoch(), old_epoch + 1, "path {path:?} step {step:?}");
         model.active_a = 0;
         model.active_b = 0;
-        assert_eq!(after.writer(), None, "path {path:?} step {step:?}");
+        assert_eq!(after.pen_holder(now), None, "path {path:?} step {step:?}");
         assert_eq!(after.running_changes(), 0, "path {path:?} step {step:?}");
     } else {
         assert_eq!(after.epoch(), old_epoch, "path {path:?} step {step:?}");
@@ -278,17 +283,17 @@ fn apply_and_check(model: &mut Model, step: Step, now: u64, path: &[Step]) {
         "path {path:?} step {step:?}"
     );
     if after.running_changes() > 0 {
-        let writer = after.writer().unwrap();
+        let holder = after.pen_holder(now).unwrap();
         if model.active_a > 0 {
-            assert_eq!(writer.agent_id, "A", "path {path:?} step {step:?}");
+            assert_eq!(holder, "A", "path {path:?} step {step:?}");
         }
         if model.active_b > 0 {
-            assert_eq!(writer.agent_id, "B", "path {path:?} step {step:?}");
+            assert_eq!(holder, "B", "path {path:?} step {step:?}");
         }
     }
-    if let Some(writer) = after.writer() {
+    if let Some(holder) = after.pen_holder(now) {
         assert!(
-            writer.agent_id == "A" || writer.agent_id == "B",
+            holder == "A" || holder == "B",
             "path {path:?} step {step:?}"
         );
     }
