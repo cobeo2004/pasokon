@@ -41,9 +41,9 @@ type Viewer = {
   id: string | null
   gate: ReturnType<typeof createFrameGate> | null
   /** The profile last asked for. */
-  profile: Profile
+  profile: Profile | null
   /** The profile the worker is known to hold. */
-  accepted: Profile
+  accepted: Profile | null
   /** Profile changes not yet answered. */
   asking: number
   /** H.264 was offered, so a key frame can be asked for. */
@@ -140,7 +140,7 @@ export function createViewerClient({
     mine.asking++
     const refused = () => {
       mine.asking--
-      if (mine.profile !== want) return
+      if (mine.profile !== want && mine.asking > 0) return
       mine.profile = mine.accepted // so a later tick tries again
       mine.profileAt = now() + PROFILE_AGAIN_MS
     }
@@ -156,7 +156,10 @@ export function createViewerClient({
       mine.heardAt = now()
       mine.askedKey = false
       watch()
-    }, refused)
+    }, () => {
+      mine.accepted = null // it may have been done: ask again whatever is wanted
+      refused()
+    })
   }
 
   /** Runs when the silence reaches its next mark. Drawn frames only move `heardAt`. */

@@ -842,6 +842,49 @@ test('a slow accepted idle after a refused tab does not leave a visible tab on s
   }
 })
 
+test('a lost answer to a profile change does not leave a visible tab on stills', async () => {
+  const r = rig({ surface: 'tab' })
+  await r.open()
+  await r.picture(1)
+  let worker = 'tab'
+  r.answers['viewer.setProfile'] = ({ profile }) => {
+    worker = profile
+    // The worker does both, but its answer to the first never gets back.
+    if (profile === 'idle') throw Object.assign(new Error('lost'), { code: 'timeout' })
+    return done(null)
+  }
+  r.client.setVisible(false)
+  await r.clock.advance(2000) // asks for idle
+  r.client.setVisible(true) // shown again before a refused change may be asked again
+  await r.clock.advance(4000)
+  assert.equal(worker, 'tab')
+})
+
+test('profile changes answered out of order do not leave a visible tab on stills', async () => {
+  const r = rig({ surface: 'tab' })
+  await r.open()
+  await r.picture(1)
+  const waiting: ReturnType<typeof deferred<Result>>[] = []
+  r.answers['viewer.setProfile'] = () => {
+    waiting.push(deferred<Result>())
+    return waiting.at(-1)!.promise
+  }
+  for (let turn = 0; turn < 2; turn++) {
+    r.client.setVisible(false)
+    await r.clock.advance(2000) // asks for idle
+    r.client.setVisible(true) // and for tab again
+    await settle()
+  }
+  r.answers['viewer.setProfile'] = () => done(null)
+  // The worker takes the first tab, then the second idle, which it is left holding.
+  for (const [i, ok] of [[1, true], [3, false], [2, true], [0, false]] as const) {
+    waiting[i]!.resolve(ok ? done(null) : fail('backend_failed', 'no'))
+    await settle()
+  }
+  await r.clock.advance(4000)
+  assert.deepEqual(r.sent('viewer.setProfile').map((input) => input.profile), ['idle', 'tab', 'idle', 'tab', 'tab'])
+})
+
 test('an open answered viewer_gone is retried without taking over: another surface may have it now', async () => {
   const r = rig()
   const open = r.answers['viewer.open']!
