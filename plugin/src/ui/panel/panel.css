@@ -1,5 +1,6 @@
 /* The sidebar panel (ui-plan section 8): one column, designed for 280 px. It is used with base.css,
-   and takes its colours from there and from Orca. */
+   and takes its colours from there and from Orca. A page also needs view/screen/screen.css,
+   view/lease/lease.css and view/elements/menu.css, linked after base.css and before this file. */
 
 .pk-panel h2,
 .pk-panel h3 {
@@ -83,15 +84,6 @@
 }
 .pk-empty p {
   margin: 0;
-}
-/* With a failed check under it, the first line is a title. */
-.pk-empty:has(.pk-check-title:not([hidden])) .pk-empty-text {
-  color: var(--orca-foreground);
-  font-weight: 600;
-}
-.pk-empty .pk-check-title {
-  margin-top: 8px;
-  color: var(--orca-foreground);
 }
 
 /* Computers */

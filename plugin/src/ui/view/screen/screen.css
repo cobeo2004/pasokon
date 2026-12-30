@@ -1,0 +1,87 @@
+/* The picture. In the panel the box takes the frame's shape; in the tab the canvas fills and fits. */
+.pk-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.pk-screen--fill {
+  flex: 1;
+  min-height: 0;
+}
+.pk-view {
+  position: relative;
+  background: var(--orca-muted);
+}
+.pk-screen--fill .pk-view {
+  flex: 1;
+  min-height: 0;
+}
+/* The tab's picture takes what the lines below leave, so the hint keeps its place while unseen:
+   taking control then does not move or resize the picture. */
+.pk-screen--fill .pk-leave[hidden] {
+  display: block !important;
+  visibility: hidden;
+}
+.pk-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  outline-offset: -2px;
+}
+.pk-canvas:focus-visible {
+  outline-offset: -2px;
+}
+.pk-screen--fill .pk-canvas {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+}
+.pk-view--dim .pk-canvas {
+  opacity: 0.35;
+}
+.pk-view--takeable .pk-canvas {
+  cursor: pointer;
+}
+.pk-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow: auto;
+  padding: 6px;
+}
+.pk-overlay-box {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-width: 100%;
+  margin: auto; /* centred, and never cut off at the top when it is tall */
+  border: 1px solid var(--orca-border);
+  border-radius: var(--orca-radius);
+  background: var(--orca-popover);
+  color: var(--orca-popover-foreground);
+  padding: 8px 10px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.pk-overlay-detail {
+  color: var(--orca-muted-foreground);
+}
+.pk-hint {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 1px solid var(--orca-border);
+  border-radius: var(--orca-radius);
+  background: var(--orca-popover);
+  color: var(--orca-popover-foreground);
+  padding: 2px 8px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+}
+.pk-view--takeable:hover .pk-hint {
+  opacity: 1;
+}

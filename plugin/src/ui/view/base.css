@@ -79,102 +79,18 @@ body {
   gap: 6px;
 }
 
-/* The picture. In the panel the box takes the frame's shape; in the tab the canvas fills and fits. */
-.pk-screen {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-.pk-screen--fill {
-  flex: 1;
-  min-height: 0;
-}
-.pk-view {
-  position: relative;
-  background: var(--orca-muted);
-}
-.pk-screen--fill .pk-view {
-  flex: 1;
-  min-height: 0;
-}
-/* The tab's picture takes what the lines below leave, so the hint keeps its place while unseen:
-   taking control then does not move or resize the picture. */
-.pk-screen--fill .pk-leave[hidden] {
-  display: block !important;
-  visibility: hidden;
-}
-.pk-canvas {
-  display: block;
-  width: 100%;
-  height: auto;
-  object-fit: contain;
-  outline-offset: -2px;
-}
-.pk-canvas:focus-visible {
-  outline-offset: -2px;
-}
-.pk-screen--fill .pk-canvas {
-  position: absolute;
-  inset: 0;
-  height: 100%;
-}
-.pk-view--dim .pk-canvas {
-  opacity: 0.35;
-}
-.pk-view--takeable .pk-canvas {
-  cursor: pointer;
-}
-.pk-overlay {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  overflow: auto;
-  padding: 6px;
-}
-.pk-overlay-box {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-width: 100%;
-  margin: auto; /* centred, and never cut off at the top when it is tall */
-  border: 1px solid var(--orca-border);
-  border-radius: var(--orca-radius);
-  background: var(--orca-popover);
-  color: var(--orca-popover-foreground);
-  padding: 8px 10px;
-  text-align: center;
-  overflow-wrap: anywhere;
-}
+/* The question */
 .pk-overlay-box p,
 .pk-confirm p {
   margin: 0;
-}
-.pk-overlay-detail {
-  color: var(--orca-muted-foreground);
 }
 .pk-confirm {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
-.pk-hint {
-  position: absolute;
-  bottom: 8px;
-  left: 50%;
-  transform: translateX(-50%);
-  border: 1px solid var(--orca-border);
-  border-radius: var(--orca-radius);
-  background: var(--orca-popover);
-  color: var(--orca-popover-foreground);
-  padding: 2px 8px;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-}
-.pk-view--takeable:hover .pk-hint {
-  opacity: 1;
-}
+
+/* Lines and errors */
 .pk-line,
 .pk-error {
   margin: 0;
@@ -184,111 +100,6 @@ body {
 }
 .pk-error {
   color: var(--orca-destructive);
-}
-
-/* The lease strip */
-.pk-strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  border-block: 1px solid var(--orca-border);
-  padding: 8px;
-}
-.pk-strip[data-tone='muted'] {
-  background: var(--orca-muted);
-  color: var(--orca-muted-foreground);
-}
-.pk-strip[data-tone='warning'] {
-  background: var(--pk-warning-bg);
-  color: var(--pk-warning-fg);
-}
-.pk-strip[data-tone='primary'] {
-  background: var(--orca-primary);
-  color: var(--orca-primary-foreground);
-}
-.pk-strip-words {
-  flex: 1 1 110px;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.pk-strip-words p {
-  margin: 0;
-}
-.pk-strip .pk-actions {
-  margin-left: auto;
-}
-/* Room for "Taking control…", so the picture below does not move when the label changes. */
-.pk-strip .pk-take {
-  min-width: 10em;
-}
-.pk-note {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-}
-.pk-note p {
-  margin: 0;
-}
-.pk-note textarea {
-  width: 100%;
-  resize: vertical;
-  border: 1px solid var(--orca-input);
-  border-radius: var(--orca-radius);
-  background: var(--orca-background);
-  color: var(--orca-foreground);
-  padding: 6px;
-  font: inherit;
-}
-.pk-note .pk-actions {
-  justify-content: flex-end;
-}
-
-/* Menu */
-.pk-menu {
-  position: relative;
-  display: inline-block;
-}
-.pk-menu-list {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 10;
-  width: max-content;
-  max-width: min(260px, 90vw);
-  border: 1px solid var(--orca-border);
-  border-radius: var(--orca-radius);
-  background: var(--orca-popover);
-  color: var(--orca-popover-foreground);
-  padding: 4px;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
-}
-.pk-menu-item {
-  display: block;
-  width: 100%;
-  border: 0;
-  border-radius: var(--orca-radius);
-  background: none;
-  color: inherit;
-  padding: 4px 8px;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.pk-menu-item:hover,
-.pk-menu-item:focus {
-  background: var(--orca-accent);
-  color: var(--orca-accent-foreground);
-}
-.pk-menu-item[aria-disabled='true'] {
-  color: var(--orca-muted-foreground);
-  cursor: default;
-}
-.pk-menu-item small {
-  display: block;
-  font-size: 11px;
-  opacity: 0.8;
 }
 
 /* Waiting */

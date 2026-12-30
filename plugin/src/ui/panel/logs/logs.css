@@ -1,0 +1,17 @@
+/* The logs view. The box scrolls both ways by itself, so nothing makes the panel scroll sideways. */
+
+.pk-logs > :not(.pk-part-heading) {
+  margin-top: 6px;
+}
+.pk-logs-box {
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--orca-border);
+  border-radius: var(--orca-radius);
+  background: var(--orca-muted);
+  color: var(--orca-foreground);
+  padding: 6px;
+  font: 11px/1.45 var(--orca-font-mono, monospace);
+  white-space: pre;
+  overflow-wrap: normal;
+}

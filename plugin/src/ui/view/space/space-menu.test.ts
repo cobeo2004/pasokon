@@ -1,82 +1,16 @@
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
-import type { Result, Space } from '../../../protocol.ts'
+import type { Result } from '../../../protocol.ts'
 import { done, fail } from '../../core/result.ts'
 import { useFakeDocument, type FakeElement } from '../../testing/fake-dom.ts'
 import { settle } from '../../testing/fake-clock.ts'
-import { space } from '../../testing/snapshots.ts'
-import type { Surface } from '../surface.ts'
-import { createSpaceMenu } from './space-menu.ts'
+import { agentLease, askingLease, humanLease, space } from '../../testing/snapshots.ts'
+import { menuPage } from '../../testing/menu-page.ts'
 
 let fake: ReturnType<typeof useFakeDocument>
 beforeEach(() => void (fake = useFakeDocument()))
 afterEach(() => fake.restore())
 
-/** A surface whose requests a test answers by hand, and the menu placed on a page. */
-function setUp({ remove = true, on = space('app') as Space | null } = {}) {
-  const calls: [string, unknown][] = []
-  const waiting: ((answer: Result<unknown>) => void)[] = []
-  const opened: string[] = []
-  const surface = {
-    document: fake.document,
-    ready: true,
-    store: { lost: false },
-    externalOpened: false,
-    request: (name: string, input: unknown) => {
-      calls.push([name, input])
-      return new Promise((resolve) => waiting.push(resolve as (answer: Result<unknown>) => void))
-    },
-    openExternal: (url: string) => {
-      opened.push(url)
-      return Promise.resolve({ opened: true })
-    }
-  }
-  const made = createSpaceMenu(surface as unknown as Surface, { remove })
-  const menu = made.menu as unknown as FakeElement
-  const question = made.question as unknown as FakeElement
-  const failure = made.failure as unknown as FakeElement
-  fake.document.body.append(menu, question, failure)
-  made.update(on)
-
-  const [button, list] = menu.children as [FakeElement, FakeElement]
-  const items = () =>
-    list.children.map((item) => {
-      const [label, note] = item.children as [FakeElement, FakeElement]
-      return { node: item, label: label.textContent, off: item.getAttribute('aria-disabled') === 'true', note: note.textContent }
-    })
-  return {
-    made,
-    surface,
-    calls,
-    waiting,
-    /** What was asked of the Space itself, leaving out the external viewer's address. */
-    ran: () => calls.filter(([name]) => name === 'space.run').map(([, input]) => input),
-    opened,
-    menu,
-    question,
-    failure,
-    button,
-    list,
-    items,
-    labels: () => items().map((item) => item.label),
-    /** Opens the menu if it is closed, and presses the item of this name. */
-    choose(label: string) {
-      if (list.hidden) button.click()
-      const found = items().find((item) => item.label === label)
-      assert.ok(found, `there is no item ${label}`)
-      found.node.click()
-    },
-    /** The question's text, or null while none is asked. */
-    asked: () => (question.hidden ? null : question.children[0]!.textContent),
-    say(yes: boolean) {
-      const buttons = question.children[1]!.children
-      buttons[yes ? 1 : 0]!.click()
-    },
-    async answer(value: Result<unknown>) {
-      waiting.shift()!(value)
-      await settle()
-    }
-  }
-}
+const setUp = (options?: Parameters<typeof menuPage>[1]) => menuPage(fake.document, options)
 
 test('the menu, the question and the failure line are separate, for a surface to place', () => {
   const { menu, question, failure } = setUp()
@@ -200,6 +134,31 @@ test('a browser that Orca did not open is said, and nothing counts as opened', a
     await settle()
     assert.equal(menu.failure.textContent, "Couldn't open the browser.")
     assert.equal(menu.surface.externalOpened, false)
+  }
+})
+
+test('a viewer on its way counts as opened while the lease only went from the agent towards the person', async () => {
+  const cases = [
+    ['the agent asked', agentLease(1), [askingLease(2)], true],
+    ['it asked, and the person took control', agentLease(1), [askingLease(2), humanLease(3)], true],
+    ['the person took control', agentLease(1), [humanLease(2)], true],
+    ['a request was taken', askingLease(2), [humanLease(3)], true],
+    ['it was handed back', askingLease(2), [agentLease(3)], false],
+    ['it was handed back and taken again', askingLease(2), [agentLease(3), humanLease(4)], false],
+    ['the person handed back', humanLease(2), [agentLease(3)], false],
+    ['the person handed back and took it again', humanLease(2), [agentLease(3), humanLease(4)], false]
+  ] as const
+  for (const [name, from, moves, counts] of cases) {
+    const menu = setUp({ on: space('app', { lease: from }) })
+    let opened: (answer: { opened: boolean }) => void = () => {}
+    menu.surface.openExternal = () => new Promise((resolve) => (opened = resolve))
+    menu.button.click()
+    await menu.answer(address())
+    menu.items()[0]!.node.click()
+    for (const lease of moves) menu.made.update(space('app', { lease }))
+    opened({ opened: true })
+    await settle()
+    assert.equal(menu.surface.externalOpened, counts, name)
   }
 })
 

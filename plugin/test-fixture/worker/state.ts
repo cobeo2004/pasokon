@@ -1,0 +1,85 @@
+// The scenario's Snapshot: publishing it, finding and counting its computers, and what it refuses.
+
+import type { OrcaWorkerApi } from 'orca/worker'
+import type { Orphan, Snapshot, Space } from '../../src/protocol.ts'
+import { errorText, fail } from '../../src/ui/core/result.ts'
+import { SCENARIOS, type ScenarioName } from '../scenarios.ts'
+import { createScript } from '../scripted.ts'
+
+export type Time = { now: () => number; setTimer: (run: () => void, ms: number) => () => void }
+
+export const AT_LIMIT = '3 computers are already running.'
+
+export const unknown = () => fail('space_not_found', errorText('space_not_found'))
+export const gone = () => fail('viewer_gone', errorText('viewer_gone'))
+export const stale = () => fail('stale_lease', errorText('stale_lease'))
+
+export const isUp = (s: Space) => s.status.kind === 'running' || s.status.kind === 'busy'
+
+export function createState(orca: OrcaWorkerApi, time: Time) {
+  // The rev starts at the clock, so a restarted worker is still ahead of what a surface holds.
+  let state: Snapshot = { ...structuredClone<Snapshot>(SCENARIOS['agent-working']), rev: time.now() }
+  let staleLeases = 0
+  let offline = false
+  const script = createScript()
+
+  /** A remote computer takes no place: it is not counted, or refused for the limit. */
+  const running = () => state.spaces.filter((s) => isUp(s) && s.backend !== 'remote').length
+
+  return {
+    script,
+    get snapshot() {
+      return state
+    },
+    get offline() {
+      return offline
+    },
+    setOffline(on: boolean): void {
+      offline = on
+    },
+    /** The next `times` lease checks answer `stale_lease`. */
+    staleFor(times: number): void {
+      staleLeases = times
+    },
+    /** True when this lease check is one of those, which uses it up. */
+    takeStale(): boolean {
+      if (!(staleLeases > 0)) return false
+      staleLeases--
+      return true
+    },
+    /** The refusal a test asked for, as an answer. */
+    refused() {
+      const why = script.refusal()
+      return why && fail(why.code, why.message)
+    },
+    find: (id: string) => state.spaces.find((s) => s.id === id),
+    full: (backend: Space['backend']) => backend !== 'remote' && running() >= state.running.max,
+    add(space: Space): void {
+      state.spaces.push(space)
+    },
+    remove(space: Space): void {
+      state.spaces = state.spaces.filter((s) => s !== space)
+    },
+    orphan: (runtimeId: string) => state.orphans.find((o) => o.runtimeId === runtimeId),
+    forget(orphan: Orphan): void {
+      state.orphans = state.orphans.filter((o) => o !== orphan)
+    },
+    /** Another scenario takes this one's place, with nothing refused. The rev carries on. */
+    load(next: Snapshot): void {
+      state = { ...structuredClone<Snapshot>(next), rev: state.rev }
+      script.reset()
+      staleLeases = 0
+      offline = false
+    },
+    setHealth(like: ScenarioName): void {
+      state.health = structuredClone<Snapshot['health']>(SCENARIOS[like].health)
+    },
+    publish(): void {
+      state.running.count = running()
+      state.rev++
+      orca.panels.post('state.changed', state)
+    }
+  }
+}
+
+export type State = ReturnType<typeof createState>

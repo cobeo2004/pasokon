@@ -1,0 +1,52 @@
+/* New computer and Start one. */
+
+.pk-form,
+.pk-fields,
+.pk-remote {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pk-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.pk-label,
+.pk-where legend {
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.pk-input {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--orca-input);
+  border-radius: var(--orca-radius);
+  background: var(--orca-background);
+  color: var(--orca-foreground);
+  padding: 4px 6px;
+  font: inherit;
+}
+.pk-input[aria-invalid='true'] {
+  border-color: var(--orca-destructive);
+}
+.pk-where {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.pk-radio {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 3px;
+}
+.pk-start-one {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding-top: 8px;
+}

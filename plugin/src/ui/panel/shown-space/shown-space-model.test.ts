@@ -6,17 +6,18 @@ import { shownModel } from './shown-space-model.ts'
 
 const app = { id: 'ws-app', name: 'app', local: true }
 
-const check = (status: HealthCheck['status'], title: string, detail = ''): HealthCheck => ({
+const check = (status: HealthCheck['status'], title: string): HealthCheck => ({
   id: 'docker',
   title,
   status,
-  detail,
+  detail: '',
   fix: null,
   progress: null
 })
 
 const nothing = (over: Partial<Snapshot>) => shownModel({ snapshot: snapshot(1, over), lost: false, space: null })
-const text = (model: ReturnType<typeof shownModel>) => (model.kind === 'text' ? model.text : `space ${model.name}`)
+const text = (model: ReturnType<typeof shownModel>) =>
+  model.kind === 'text' ? model.text : model.kind === 'space' ? `space ${model.name}` : model.kind
 
 test('a shown Space has its name, and its backend and status under it', () => {
   const remote = space('app', { name: 'App', backend: 'remote', status: { kind: 'stopped' } })
@@ -43,26 +44,12 @@ test('with none chosen it says why, by the focused workspace', () => {
   assert.equal(text(nothing({ focused: null })), 'Open a workspace, or make a standalone computer.')
 })
 
-test('while health is not ok the Space is hidden, with the first failed check', () => {
+test('while health is not ok, setup stands where the Space would, whether blocked or checking', () => {
   const found = space('app')
-  const checks = [
-    check('ok', 'Orca'),
-    check('optional_missing', 'Lume', 'Only for macOS.'),
-    check('failed', 'Docker', 'Docker is not running.'),
-    check('failed', 'Image', 'No image.')
-  ]
-  const blocked = snapshot(1, { spaces: [found], health: { state: 'blocked', checks } })
-  assert.deepEqual(shownModel({ snapshot: blocked, lost: false, space: found }), {
-    kind: 'text',
-    text: "pasokon isn't ready yet",
-    check: { title: 'Docker', detail: 'Docker is not running.' },
-    holding: null
-  })
-})
-
-test('while health is being checked it says so', () => {
-  const model = nothing({ focused: app, health: { state: 'checking', checks: [check('checking', 'Docker')] } })
-  assert.deepEqual(model, { kind: 'text', text: 'Checking…', check: null, holding: null })
+  const blocked = snapshot(1, { spaces: [found], health: { state: 'blocked', checks: [check('failed', 'Docker')] } })
+  assert.deepEqual(shownModel({ snapshot: blocked, lost: false, space: found }), { kind: 'setup', holding: null })
+  const checking = nothing({ focused: app, health: { state: 'checking', checks: [] } })
+  assert.deepEqual(checking, { kind: 'setup', holding: null })
 })
 
 test("while health is not ok, a Space that is not the agent's keeps its name, to be handed back", () => {
@@ -70,7 +57,7 @@ test("while health is not ok, a Space that is not the agent's keeps its name, to
     const found = space('app', { name: 'App', lease })
     const blocked = snapshot(1, { spaces: [found], health: { state: 'blocked', checks: [] } })
     const model = shownModel({ snapshot: blocked, lost: false, space: found })
-    return model.kind === 'text' ? model.holding : 'the whole Space'
+    return model.kind === 'setup' ? model.holding : 'the whole Space'
   }
   assert.equal(holding(humanLease()), 'App')
   assert.equal(holding(askingLease()), 'App')
@@ -82,14 +69,8 @@ test('with none chosen, lost contact says so in place of why there is none', () 
   assert.equal(text(shownModel({ snapshot: stale, lost: true, space: null })), LOST)
 })
 
-test('not ready and without contact says that contact is lost, and keeps the held Space', () => {
+test('not ready and without contact is still setup, which says so, and keeps the held Space', () => {
   const found = space('app', { name: 'App', lease: humanLease() })
-  const checks = [check('failed', 'Docker', 'Docker is not running.')]
-  const blocked = snapshot(1, { spaces: [found], health: { state: 'blocked', checks } })
-  assert.deepEqual(shownModel({ snapshot: blocked, lost: true, space: found }), {
-    kind: 'text',
-    text: LOST,
-    check: null,
-    holding: 'App'
-  })
+  const blocked = snapshot(1, { spaces: [found], health: { state: 'blocked', checks: [] } })
+  assert.deepEqual(shownModel({ snapshot: blocked, lost: true, space: found }), { kind: 'setup', holding: 'App' })
 })

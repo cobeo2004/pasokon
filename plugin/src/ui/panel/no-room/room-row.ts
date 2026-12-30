@@ -1,0 +1,36 @@
+// One computer that could be paused or stopped to make room. Kept by Space id.
+
+import { el, setText } from '../../view/elements/el.ts'
+import { pressButton, turnOff } from '../controls/press-button.ts'
+import type { RoomRow } from './no-room-model.ts'
+
+export function createRoomRow(id: string, run: (button: HTMLButtonElement) => void) {
+  const name = el('span', { class: 'pk-room-name pk-cut' })
+  const who = el('span', { class: 'pk-room-who pk-muted' })
+  /** What the button does now, and to a computer that whom is using. */
+  let key = ''
+  const button: HTMLButtonElement = pressButton('', { target: () => key, run: () => run(button) })
+  const failure = el('p', { class: 'pk-error pk-refused' })
+  const element = el(
+    'li',
+    { class: 'pk-room-row', 'data-id': id },
+    el('div', { class: 'pk-room-line' }, el('div', { class: 'pk-room-words' }, name, who), button),
+    failure
+  )
+
+  function update(row: RoomRow): void {
+    key = `${row.act} ${row.who ?? ''}`
+    setText(name, row.name)
+    name.title = row.name
+    who.hidden = !row.who
+    setText(who, row.who ?? '')
+    setText(button, row.label)
+    // Which computer the button is for, for someone who hears only the button.
+    button.setAttribute('aria-label', `${row.label.replace('…', '')} ${row.name}`)
+    turnOff(button, row.disabled)
+    failure.hidden = !row.failure
+    setText(failure, row.failure ?? '')
+  }
+
+  return { element, update }
+}

@@ -3,7 +3,7 @@
 import { LIMITS } from '../../../protocol.ts'
 import { el, setText } from '../elements/el.ts'
 import { onPress } from '../elements/press.ts'
-import type { Surface } from '../surface.ts'
+import type { Surface } from '../surface/surface.ts'
 import { CANCEL, EXTERNAL_CLOSES, HAND_BACK_TO_AGENT, HANDING_BACK, NOTE_LABEL } from '../words.ts'
 import { announcement, stripModel, type StripButton } from './lease-model.ts'
 
@@ -47,6 +47,10 @@ export function createLeaseStrip(surface: Surface) {
   let saidOf: string | null = null
   /** The lease the note is being written under. */
   let writing: { spaceId: string; epoch: number } | null = null
+  /** The Enter that opened the note may still be down: it has not been let go. */
+  let heldOver = false
+  /** Whether the line about lost typing was up at the last render. */
+  let saidLost = false
 
   function closeNote(): void {
     writing = null
@@ -60,6 +64,20 @@ export function createLeaseStrip(surface: Surface) {
     button.setAttribute('aria-disabled', String(model?.disabled ?? false))
   }
 
+  /**
+   * Shows why something failed, and brings it into view where it is new or `covered` again: on a short
+   * tab it would come up behind the strip's buttons. Only with the person at the strip, or what they
+   * are at elsewhere would be scrolled away.
+   */
+  function sayWhy(line: HTMLElement, words: string, covered: boolean): void {
+    const news = line.hidden
+    line.hidden = !words
+    setText(line, words)
+    // Scrolled once the other lines are drawn, as they take their height from this one.
+    if (words && (news || covered) && element.contains(element.ownerDocument.activeElement))
+      queueMicrotask(() => line.scrollIntoView({ block: 'nearest' }))
+  }
+
   function render(): void {
     const space = surface.space
     // Words about one Space must not be left to be found under another, or under none.
@@ -69,8 +87,12 @@ export function createLeaseStrip(surface: Surface) {
       urgent.replaceChildren()
     }
     const news = announcement(heard, space)
-    // Always a new text node, or the same words asked a second time are not spoken.
-    if (news) (news.urgent ? urgent : polite).replaceChildren(news.text)
+    if (news) {
+      // What was said before is no longer so, wherever it was said.
+      ;(news.urgent ? polite : urgent).replaceChildren()
+      // Always a new text node, or the same words asked a second time are not spoken.
+      ;(news.urgent ? urgent : polite).replaceChildren(news.text)
+    }
     const { busy, locale, store } = surface
     const model = stripModel({ space, busy, locale, noteOpen: writing !== null, lost: store.lost, ready: surface.ready })
     const moved = writing && (writing.spaceId !== space?.id || writing.epoch !== space.lease.epoch || !model?.handBack)
@@ -94,10 +116,12 @@ export function createLeaseStrip(surface: Surface) {
     send.setAttribute('aria-disabled', String(busy !== null || store.lost))
     external.hidden = !surface.externalOpened
     const why = surface.leaseError ?? ''
-    noteFailure.hidden = !writing || !why
-    setText(noteFailure, writing ? why : '')
-    failure.hidden = Boolean(writing) || !why
-    setText(failure, writing ? '' : why)
+    // The line about lost typing, which the picture draws, takes its height from the strip.
+    const typingLost = surface.inputError !== null
+    const covered = typingLost && !saidLost
+    saidLost = typingLost
+    sayWhy(noteFailure, writing ? why : '', covered)
+    sayWhy(failure, writing ? '' : why, covered)
     if (focusLeaves) take.focus()
   }
 
@@ -124,9 +148,12 @@ export function createLeaseStrip(surface: Surface) {
     const space = surface.space
     if (!space || blocked()) return
     writing = { spaceId: space.id, epoch: space.lease.epoch }
+    heldOver = true
     box.hidden = false
     render()
     note.focus()
+    // Focusing leaves a box that is partly out of view where it is, here behind the note's buttons.
+    note.scrollIntoView({ block: 'nearest' })
   })
   cancel.addEventListener('click', () => {
     closeNote()
@@ -134,10 +161,17 @@ export function createLeaseStrip(surface: Surface) {
     handBack.focus()
   })
   onPress(send, () => writing && leaseOf(writing), () => void submit())
+  // Held on, the Enter that opened the note would fill it with blank lines, or with Command send it.
   note.addEventListener('keydown', (event) => {
-    if (!event.metaKey || event.key !== 'Enter') return
+    if (event.key !== 'Enter') return
+    if (event.repeat && heldOver) return event.preventDefault()
+    heldOver = false
+    if (!event.metaKey) return
     event.preventDefault()
     void submit()
+  })
+  note.addEventListener('keyup', (event) => {
+    if (event.key === 'Enter') heldOver = false
   })
 
   const unsubscribe = surface.onChange(render)

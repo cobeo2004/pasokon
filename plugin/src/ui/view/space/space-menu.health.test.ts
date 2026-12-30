@@ -1,7 +1,7 @@
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import { useFakeDocument, type FakeElement } from '../../testing/fake-dom.ts'
 import { space } from '../../testing/snapshots.ts'
-import type { Surface } from '../surface.ts'
+import type { Surface } from '../surface/surface.ts'
 import { createSpaceMenu } from './space-menu.ts'
 
 let fake: ReturnType<typeof useFakeDocument>

@@ -97,9 +97,9 @@ export function standIn(file) {
       }
     },
     files: {
-      saveAs(options) {
-        tell({ note: 'saveAs', detail: options.name ?? null })
-        return Promise.resolve({ saved: true })
+      saveAs({ suggestedName, mimeType, data }) {
+        tell({ note: 'saveAs', detail: { suggestedName, mimeType, data } })
+        return Promise.resolve({ status: 'saved' })
       }
     },
     document: {
