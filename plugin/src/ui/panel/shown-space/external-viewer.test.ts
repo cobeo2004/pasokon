@@ -109,3 +109,13 @@ test('an open menu can tell what has not been asked for, so it never asks again 
   await clock.advance(60_000)
   assert.equal(viewer.unasked('app:1'), true, 'it expired')
 })
+
+test('an address that is already too old is a failure, not something to ask for again at once', async () => {
+  const { calls, viewer, answer, clock } = setUp()
+  viewer.prepare('app', 'app:1')
+  await answer(url(1000))
+  assert.deepEqual(viewer.state('app:1'), { kind: 'failed', message: 'Something went wrong with this computer.' })
+  assert.equal(viewer.unasked('app:1'), false)
+  assert.equal(clock.pending(), 0)
+  assert.equal(calls.length, 1)
+})

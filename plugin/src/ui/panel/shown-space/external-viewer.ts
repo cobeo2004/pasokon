@@ -51,15 +51,14 @@ export function createExternalViewer({
         }
         onChange()
       }
-      request('external.prepare', { spaceId }).then(
-        (result) =>
-          settle(
-            result.ok
-              ? { key, kind: 'ready', url: result.value.url, expiresAt: result.value.expiresAt }
-              : { key, kind: 'failed', message: result.error.message }
-          ),
-        () => settle({ key, kind: 'failed', message: errorText('backend_failed') })
-      )
+      const broken = () => settle({ key, kind: 'failed', message: errorText('backend_failed') })
+      request('external.prepare', { spaceId }).then((result) => {
+        if (!result.ok) return settle({ key, kind: 'failed', message: result.error.message })
+        const { url, expiresAt } = result.value
+        // Taken as expired at once, it would be asked for again for as long as the menu is open.
+        if (expiresAt <= now()) return broken()
+        settle({ key, kind: 'ready', url, expiresAt })
+      }, broken)
     },
 
     /** True when nothing has been asked for `key`, or what came has expired. */
