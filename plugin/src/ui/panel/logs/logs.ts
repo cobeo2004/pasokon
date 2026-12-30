@@ -152,6 +152,10 @@ export function createLogs(
     get showing() {
       return view !== null
     },
+    /** Puts the focus on its heading. */
+    focus(): void {
+      heading.focus()
+    },
     open(spaceId: string): void {
       if (surface.store.lost) return
       if (view?.spaceId === spaceId) return heading.focus()

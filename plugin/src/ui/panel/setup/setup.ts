@@ -1,4 +1,5 @@
-// Setup, in place of the shown Space while pasokon is not ready: the checks and their fixes.
+// A list of checks and their fixes: Setup in place of the shown Space while pasokon is not ready, and
+// the list the row at the foot opens once it is.
 
 import type { CheckId, Result } from '../../../protocol.ts'
 import { el, setChildren, setText } from '../../view/elements/el.ts'
@@ -7,12 +8,27 @@ import { answered } from '../controls/answered.ts'
 import { keepingFocus } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { createCheckRow } from './check-row.ts'
-import { setupModel } from './setup-model.ts'
+import { setupModel, type SetupInput, type SetupModel } from './setup-model.ts'
 
 /** How long a button reads "Copied". */
 const COPIED_MS = 4_000
 
-export function createSetup(surface: Surface, { say }: { say: (text: string) => void }) {
+export function createSetup(
+  surface: Surface,
+  {
+    say,
+    model = setupModel,
+    fallback,
+    class: name = 'pk-part pk-setup'
+  }: {
+    say: (text: string) => void
+    /** What is listed, or null when nothing is. */
+    model?: (input: SetupInput) => SetupModel | null
+    /** Takes the focus of a button that has gone, where there is no heading to take it. */
+    fallback?: HTMLElement
+    class?: string
+  }
+) {
   const view = surface.document.defaultView!
   const heading = el('h2', { class: 'pk-part-heading', tabIndex: -1 })
   const list = el('ul', { class: 'pk-checks' })
@@ -20,7 +36,7 @@ export function createSetup(surface: Surface, { say }: { say: (text: string) => 
   const againRefused = el('p', { class: 'pk-error pk-refused' })
   const element = el(
     'section',
-    { class: 'pk-part pk-setup', hidden: true },
+    { class: name, hidden: true },
     heading,
     list,
     el('div', { class: 'pk-foot' }, again, againRefused)
@@ -43,12 +59,17 @@ export function createSetup(surface: Surface, { say }: { say: (text: string) => 
     recheckRefused = null
   }
 
+  function input(): SetupInput {
+    const { snapshot, lost } = surface.store
+    return { snapshot, lost, running, copied: new Set(copied.keys()), refused, rechecking, recheckRefused }
+  }
+
   /** Sends one request for a row or the foot, and says why if it was refused. */
   async function send(answer: Promise<Result<unknown>>, keep: (message: string) => void): Promise<boolean> {
     const result = await answered(answer)
     if (result.ok) return true
-    // Health has come good meanwhile: there is nothing left to say it under.
-    if (surface.store.snapshot?.health.state !== 'ok') {
+    // Unless the list has gone meanwhile, with nothing left to say it under.
+    if (model(input())) {
       keep(result.error.message)
       say(result.error.message)
     }
@@ -95,33 +116,25 @@ export function createSetup(surface: Surface, { say }: { say: (text: string) => 
   }
 
   function update(): void {
-    const { snapshot, lost } = surface.store
-    const model = setupModel({
-      snapshot,
-      lost,
-      running,
-      copied: new Set(copied.keys()),
-      refused,
-      rechecking,
-      recheckRefused
-    })
-    keepingFocus(element, heading, () => {
-      element.hidden = !model
-      if (!model) return forget()
-      setText(heading, model.heading)
+    const shown = model(input())
+    keepingFocus(element, fallback ?? heading, () => {
+      element.hidden = !shown
+      if (!shown) return forget()
+      heading.hidden = !shown.heading
+      setText(heading, shown.heading)
       setChildren(
         list,
-        model.rows.map((next) => {
+        shown.rows.map((next) => {
           const found = row(next.id)
           found.update(next)
           return found.element
         })
       )
-      const listed = new Set(model.rows.map((next) => next.id))
+      const listed = new Set(shown.rows.map((next) => next.id))
       for (const id of rows.keys()) if (!listed.has(id)) rows.delete(id)
-      turnOff(again, model.recheck.disabled)
-      againRefused.hidden = !model.recheck.refused
-      setText(againRefused, model.recheck.refused ?? '')
+      turnOff(again, shown.recheck.disabled)
+      againRefused.hidden = !shown.recheck.refused
+      setText(againRefused, shown.recheck.refused ?? '')
     })
   }
 

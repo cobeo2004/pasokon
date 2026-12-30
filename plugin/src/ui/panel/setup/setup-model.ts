@@ -34,15 +34,7 @@ const WORDS: Record<HealthCheck['status'], string> = {
   optional_missing: 'Optional'
 }
 
-export function setupModel({
-  snapshot,
-  lost,
-  running,
-  copied,
-  refused,
-  rechecking,
-  recheckRefused
-}: {
+export type SetupInput = {
   snapshot: Snapshot | null
   lost: boolean
   /** Checks whose `setup.run` has not been answered. */
@@ -52,10 +44,21 @@ export function setupModel({
   refused: ReadonlyMap<CheckId, string>
   rechecking: boolean
   recheckRefused: string | null
-}): SetupModel | null {
+}
+
+export function setupModel(input: SetupInput): SetupModel | null {
+  const { snapshot, lost } = input
   if (!snapshot || snapshot.health.state === 'ok') return null
   const { state, checks } = snapshot.health
+  return listModel(lost ? LOST : state === 'blocked' ? "pasokon isn't ready yet" : 'Checking…', checks, input)
+}
 
+/** A row for each of these checks under this heading, and Check again. */
+export function listModel(
+  heading: string,
+  checks: readonly HealthCheck[],
+  { snapshot, lost, running, copied, refused, rechecking, recheckRefused }: SetupInput
+): SetupModel {
   function fixOf({ id, status, fix, progress }: HealthCheck): SetupFix | null {
     if (!fix || status === 'ok') return null
     // A command is for something wrong. An action stays while its check runs, but cannot be pressed.
@@ -74,7 +77,7 @@ export function setupModel({
   }
 
   return {
-    heading: lost ? LOST : state === 'blocked' ? "pasokon isn't ready yet" : 'Checking…',
+    heading,
     rows: checks.map((check) => {
       const fix = fixOf(check)
       return {
@@ -89,6 +92,6 @@ export function setupModel({
         refused: (fix && refused.get(check.id)) || null
       }
     }),
-    recheck: { disabled: lost || rechecking || state === 'checking', refused: recheckRefused }
+    recheck: { disabled: lost || rechecking || snapshot?.health.state === 'checking', refused: recheckRefused }
   }
 }

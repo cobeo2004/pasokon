@@ -18,6 +18,7 @@ import { createNewComputer } from './new-computer/new-computer.ts'
 import { createStartOne } from './new-computer/start-one.ts'
 import { isRoomOp } from './no-room/no-room-model.ts'
 import { createNoRoom } from './no-room/no-room.ts'
+import { createFixes } from './setup/fixes.ts'
 import { createSetup } from './setup/setup.ts'
 import { shownModel } from './shown-space/shown-space-model.ts'
 import { createShowWish } from './shown-space/show-wish.ts'
@@ -63,6 +64,11 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     say: news.say
   })
   const setup = createSetup(surface, { say: news.say })
+  const fixes = createFixes(surface, {
+    say: news.say,
+    // Logs stand where the computers do while they are open.
+    onGone: () => (logs.showing ? logs.focus() : computers.focus())
+  })
   const logs = createLogs(surface, { say: news.say, onToggle: () => render(), onClosed: () => computers.focus() })
   const shown = createShownSpace(surface, { under: startOne.element, onRefused, onLogs: logs.open })
   const needsYou = createNeedsYou((spaceId) => {
@@ -87,6 +93,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     noRoom.update()
     logs.update()
     computers.update(snapshot && !logs.showing ? computersModel(snapshot, space) : null)
+    fixes.update()
     removed.update()
     leftOver.update()
   }
@@ -107,6 +114,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
       logs.element,
       leftOver.element,
       newComputer.element,
+      fixes.element,
       needsYou.live
     )
   )

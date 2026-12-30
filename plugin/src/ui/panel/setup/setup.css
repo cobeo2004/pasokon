@@ -61,3 +61,6 @@
   flex: 1;
   min-width: 0;
 }
+.pk-fix-list:not([hidden]) {
+  margin-top: 4px;
+}
