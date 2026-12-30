@@ -1,8 +1,5 @@
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::task::{Context, Poll};
 use std::time::Duration;
 
 use pasokon::backend::fake::FakeBackend;
@@ -248,61 +245,35 @@ async fn request_from_b_while_a_changes_cancels_a_and_gives_control_back() {
     assert_eq!(view(&hub, id).lease.owner, Owner::Human);
 }
 
-struct Gate {
-    open: Mutex<bool>,
-    ready: std::sync::Condvar,
-}
-
-struct BlockingWork {
-    gate: Arc<Gate>,
-}
-
-impl Future for BlockingWork {
-    type Output = Result<(), CoreError>;
-
-    fn poll(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Self::Output> {
-        let mut open = self.gate.open.lock().unwrap();
-        while !*open {
-            open = self.gate.ready.wait(open).unwrap();
-        }
-        Poll::Ready(Ok(()))
-    }
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[tokio::test(start_paused = true)]
 async fn a_late_end_of_an_old_change_does_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let clock = Arc::new(ManualClock::new(1_000));
     let fake = FakeBackend::new(8_192, 0);
     let hub = open(fake, &dir, limits(3), clock).await;
     let id = create_desk(&hub, "Desk").await;
-    let gate = Arc::new(Gate {
-        open: Mutex::new(false),
-        ready: std::sync::Condvar::new(),
-    });
-    let started = Arc::new(AtomicBool::new(false));
-    let old = {
+    let old_started = Arc::new(Notify::new());
+    let mut old = Box::pin({
         let hub = Arc::clone(&hub);
-        let gate = Arc::clone(&gate);
-        let started = Arc::clone(&started);
-        tokio::spawn(async move {
+        let old_started = Arc::clone(&old_started);
+        async move {
             hub.run_call(id, agent("A"), CallKind::Change, move |_ctx| {
-                started.store(true, Ordering::SeqCst);
-                BlockingWork { gate }
+                let old_started = Arc::clone(&old_started);
+                async move {
+                    old_started.notify_one();
+                    std::future::pending::<Result<(), CoreError>>().await
+                }
             })
             .await
-        })
-    };
-    for _ in 0..1000 {
-        if started.load(Ordering::SeqCst) {
-            break;
         }
-        tokio::task::yield_now().await;
+    });
+    tokio::select! {
+        _ = old_started.notified() => {}
+        result = &mut old => panic!("old call ended early: {result:?}"),
     }
-    assert!(started.load(Ordering::SeqCst));
     let taken = hub.take(id).await.unwrap();
     hub.hand_back(id, taken.epoch, None).unwrap();
-    let b_started = Arc::new(AtomicBool::new(false));
+    let b_started = Arc::new(Notify::new());
     let b_release = Arc::new(Notify::new());
     let new = {
         let hub = Arc::clone(&hub);
@@ -313,7 +284,7 @@ async fn a_late_end_of_an_old_change_does_nothing() {
                 let b_started = Arc::clone(&b_started);
                 let b_release = Arc::clone(&b_release);
                 async move {
-                    b_started.store(true, Ordering::SeqCst);
+                    b_started.notify_one();
                     b_release.notified().await;
                     Ok(())
                 }
@@ -321,21 +292,15 @@ async fn a_late_end_of_an_old_change_does_nothing() {
             .await
         })
     };
-    for _ in 0..1000 {
-        if b_started.load(Ordering::SeqCst) {
-            break;
-        }
-        tokio::task::yield_now().await;
-    }
-    assert!(b_started.load(Ordering::SeqCst));
-    {
-        let mut open = gate.open.lock().unwrap();
-        *open = true;
-        gate.ready.notify_all();
-    }
-    let _ = old.await.unwrap();
+    b_started.notified().await;
+    let before = view(&hub, id);
+    assert_eq!(before.lease.owner, Owner::Agent);
+    assert_eq!(before.lease.pen_holder.as_deref(), Some("B"));
+    let epoch = before.lease.epoch;
+    drop(old);
     let after = view(&hub, id);
     assert_eq!(after.lease.owner, Owner::Agent);
+    assert_eq!(after.lease.epoch, epoch);
     assert_eq!(after.lease.pen_holder.as_deref(), Some("B"));
     b_release.notify_one();
     new.await.unwrap().unwrap();
