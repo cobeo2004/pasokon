@@ -38,7 +38,10 @@ type Viewer = {
   /** Null until `viewer.open` answers. */
   id: string | null
   gate: ReturnType<typeof createFrameGate> | null
+  /** The profile last asked for. */
   profile: Profile
+  /** The profile the worker is known to hold. */
+  accepted: Profile
   /** H.264 was offered, so a key frame can be asked for. */
   video: boolean
   lastSeq: number
@@ -126,16 +129,16 @@ export function createViewerClient({
     const mine = viewer
     if (!mine?.id) return
     const want = profile()
-    const before = mine.profile
-    if (want === before || now() < mine.profileAt) return
+    if (want === mine.profile || now() < mine.profileAt) return
     mine.profile = want
     const refused = () => {
       if (mine.profile !== want) return
-      mine.profile = before // so a later tick tries again
+      mine.profile = mine.accepted // so a later tick tries again
       mine.profileAt = now() + PROFILE_AGAIN_MS
     }
     request('viewer.setProfile', { viewerId: mine.id, profile: want }).then((answer) => {
       if (!answer.ok) return refused()
+      mine.accepted = want
       if (viewer !== mine) return
       // The encoder restarts at another size, so the picture gets its full time again. A refusal
       // must not do this, or refusals would hide a dead picture for ever.
@@ -179,6 +182,7 @@ export function createViewerClient({
       id: null,
       gate: null,
       profile: surface,
+      accepted: surface,
       video: false,
       lastSeq: 0,
       heardAt: 0,
@@ -193,7 +197,7 @@ export function createViewerClient({
       const offered = await codecs()
       if (viewer !== mine) return
       mine.video = offered.includes('h264')
-      mine.profile = profile()
+      mine.profile = mine.accepted = profile()
       // A Snapshot that lands while this is in flight is news about a refusal.
       const sentRev = snapshot?.rev
       const answer = await request('viewer.open', { spaceId, profile: mine.profile, codecs: offered, takeOver })

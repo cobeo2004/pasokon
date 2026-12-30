@@ -776,6 +776,29 @@ test('an open a person asked for that fails is retried as asked, so one passing 
   }
 })
 
+test('a refused profile change goes back to the last profile the worker accepted', async () => {
+  const r = rig({ surface: 'tab' })
+  await r.open()
+  await r.picture(1)
+  const waiting: ReturnType<typeof deferred<Result>>[] = []
+  r.answers['viewer.setProfile'] = () => {
+    waiting.push(deferred<Result>())
+    return waiting.at(-1)!.promise
+  }
+  r.client.setVisible(false)
+  await r.clock.advance(2000) // asks for idle
+  r.client.setVisible(true) // asks for tab again before that is answered
+  await settle()
+  for (const answer of waiting) answer.resolve(fail('backend_failed', 'no'))
+  await settle()
+  await r.clock.advance(6000)
+  assert.deepEqual(
+    r.sent('viewer.setProfile').map((input) => input.profile),
+    ['idle', 'tab'],
+    'the worker still has the tab profile, so there is nothing more to ask'
+  )
+})
+
 test('dispose closes the viewer and stops the heartbeats', async () => {
   const r = rig()
   await r.open()
