@@ -111,6 +111,12 @@ export function createSurface({
   /** False while contact is lost or the Space is not running: nothing may be sent to it. */
   const reachable = () => !store.lost && shownSpace()?.status.kind === 'running'
 
+  /** What was typed and never got there is said, as any other lost input is. */
+  function sayLost(): void {
+    inputError = errorText('backend_failed')
+    onlyMovesLost = false
+  }
+
   /**
    * Input belongs to one lease and one viewer. When either moves on, what waits and what is held go:
    * the backend has released it, and none of it may arrive under a later epoch. While the same lease
@@ -134,7 +140,7 @@ export function createSurface({
     }
     const input = `${lease}:${client.viewerId}`
     const cut = !reachable()
-    const stopped = wasReady && !ready()
+    const turned = wasReady !== ready()
     wasReady = ready()
     if (input !== boundInput) {
       boundInput = input
@@ -146,8 +152,12 @@ export function createSurface({
       keys.reset()
       if (cut) queue.pause()
       else if (busy !== 'handing') queue.releaseAll()
-    } else if (stopped && !cut && busy !== 'handing') {
-      queue.releaseAll() // once: asked again, it would stop the retries of releases that failed
+    } else if (turned && !cut) {
+      // What waits may not go once pasokon is not ready, though a hand back is draining it.
+      if (!ready() && queue.pause()) sayLost()
+      // Once for each change: asked again, it would stop the retries of releases that failed. As it
+      // comes back, this sends those that ran out of tries. A hand back lets go by itself.
+      if (busy !== 'handing') queue.releaseAll()
       keys.reset()
     }
   }
@@ -432,11 +442,7 @@ export function createSurface({
       if (result.ok) accept(space.id, result.value.lease)
       else {
         if (result.error.code === 'stale_lease') void store.refresh()
-        // What was typed and never got there is said, as any other lost input is.
-        else if (dropped && selection.shownId === space.id) {
-          inputError = errorText('backend_failed')
-          onlyMovesLost = false
-        }
+        else if (dropped && selection.shownId === space.id) sayLost()
         refused(space.id, result)
         update()
         // The person still has the Space, unless the lease moved, so what is owed goes now.

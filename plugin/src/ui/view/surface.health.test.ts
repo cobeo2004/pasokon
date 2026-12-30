@@ -27,7 +27,9 @@ const button = (down: boolean): InputEvent => ({ kind: 'button', button: 'left',
 /** A surface with a live picture and the person in control. */
 async function rig() {
   const clock = fakeClock(1000)
-  const host = fakeHost(clock, (below) => below - 1)
+  const odds = { handBackFails: false }
+  // The one draw of three the worker makes is whether a hand back fails.
+  const host = fakeHost(clock, (below) => (below === 3 && odds.handBackFails ? 0 : below - 1))
   const sent: string[] = []
   let takes = 0
   host.listen((name, input) => {
@@ -48,7 +50,22 @@ async function rig() {
   void surface.takeControl()
   await host.wait(3000)
   assert.ok(surface.controlling, 'the rig has control')
-  return { host, surface, sent, takes: () => takes }
+  return { host, surface, sent, odds, takes: () => takes }
+}
+
+const SAID = 'Something went wrong with this computer.'
+/** Whatever is sent once pasokon is not ready may only let go. */
+const releasesOnly = (sent: string[]) => assert.deepEqual(sent.filter((event) => !event.endsWith('-')), [])
+
+/** Text typed while the worker refuses input as too fast, so that it waits in the queue. */
+async function typedAndWaiting(it: Awaited<ReturnType<typeof rig>>) {
+  it.host.rateLimit(2000)
+  for (const next of [a, key('b', 'KeyB')]) {
+    it.surface.keyDown(next)
+    it.surface.keyUp(next)
+  }
+  await it.host.wait(300)
+  it.sent.length = 0
 }
 
 /** Shift, C and the left button held, all of them arrived. */
@@ -125,5 +142,55 @@ test('releases that fail are sent again, though pasokon is still not ready', asy
   it.host.setHealth('blocked')
   await it.host.wait(1000)
   for (let i = 0; i < 6; i++) await it.host.wait(1000)
+  assert.deepEqual([...it.host.onSpace], [])
+})
+
+test('typing that waits is dropped when pasokon stops being ready, and is said to be lost', async () => {
+  const it = await rig()
+  await typedAndWaiting(it)
+  it.host.setHealth('blocked')
+  for (let i = 0; i < 8; i++) await it.host.wait(1000)
+  releasesOnly(it.sent)
+  assert.deepEqual([...it.host.onSpace], [])
+  assert.equal(it.surface.inputError, SAID)
+})
+
+test('nothing is said when only the pointer was waiting', async () => {
+  const it = await rig()
+  await holding(it)
+  it.surface.pointer({ kind: 'move', ...at })
+  it.surface.pointer({ kind: 'move', ...at, x: 0.6 })
+  it.host.setHealth('blocked')
+  await it.host.wait(3000)
+  assert.equal(it.surface.inputError, null)
+})
+
+for (const fails of [false, true]) {
+  test(`pasokon stops being ready while a hand back ${fails ? 'that fails ' : ''}is draining: what waits never goes`, async () => {
+    const it = await rig()
+    it.surface.keyDown(shift)
+    await it.host.wait(1000)
+    await typedAndWaiting(it)
+    it.odds.handBackFails = fails
+    const back = it.surface.handBack('')
+    it.host.setHealth('blocked')
+    for (let i = 0; i < 8; i++) await it.host.wait(1000)
+    releasesOnly(it.sent)
+    assert.equal((await back).ok, !fails)
+    assert.equal(it.host.app.lease.owner, fails ? 'human' : 'agent')
+    assert.deepEqual([...it.host.onSpace], [])
+    if (fails) assert.equal(it.surface.inputError, SAID)
+  })
+}
+
+test('releases that ran out of tries go once pasokon is ready again', async () => {
+  const it = await rig()
+  await holding(it)
+  it.host.failInput(15_000)
+  it.host.setHealth('blocked')
+  for (let i = 0; i < 20; i++) await it.host.wait(1000)
+  assert.ok(it.host.onSpace.size, 'the rig has given up on them')
+  it.host.setHealth('ok')
+  await it.host.wait(3000)
   assert.deepEqual([...it.host.onSpace], [])
 })
