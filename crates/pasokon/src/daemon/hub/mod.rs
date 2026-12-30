@@ -1,0 +1,26 @@
+//! The hub: records, operations, control and snapshots.
+
+mod control;
+mod create;
+mod delete;
+mod orphans;
+mod power;
+mod reconcile;
+#[path = "hub.rs"]
+mod state;
+mod takeover;
+mod types;
+mod view;
+mod workspaces;
+
+pub use state::Hub;
+pub use types::{
+    BindingView, HubSnapshot, LeaseView, Operation, OperationHandle, SpaceStatus, SpaceView,
+    TakeOutcome, TakeoverState,
+};
+
+pub(crate) use state::{Inner, RunningCall};
+pub(crate) use types::{
+    human_in_control_error, person_paused_error, space_busy_error, space_not_found_error,
+    space_not_running_error,
+};

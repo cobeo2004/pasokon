@@ -1,1 +1,13 @@
+mod control;
+mod create;
+mod delete;
+mod gate;
+mod idle;
+mod orphans;
+mod power;
+mod reconcile;
+mod restart;
 mod store;
+mod support;
+mod takeover;
+mod workspaces;

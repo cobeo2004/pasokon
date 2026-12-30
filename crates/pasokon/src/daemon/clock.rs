@@ -32,10 +32,14 @@ impl Default for SystemClock {
 impl Clock for SystemClock {
     fn now(&self) -> u64 {
         let raw = match SystemTime::now().duration_since(UNIX_EPOCH) {
-            Ok(duration) => match u64::try_from(duration.as_millis()) {
-                Ok(value) => value,
-                Err(_) => u64::MAX,
-            },
+            Ok(duration) => {
+                let millis = duration.as_millis();
+                if millis > u128::from(u64::MAX) {
+                    u64::MAX
+                } else {
+                    millis as u64
+                }
+            }
             Err(_) => 0,
         };
         let mut last = match self.last.lock() {

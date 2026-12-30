@@ -135,8 +135,10 @@ fn open_temp(parent: &Path) -> Result<(PathBuf, File), CoreError> {
                 {
                     use std::os::unix::fs::PermissionsExt;
                     let permissions = std::fs::Permissions::from_mode(0o600);
-                    file.set_permissions(permissions)
-                        .map_err(|_| write_failed())?;
+                    if file.set_permissions(permissions).is_err() {
+                        let _ = std::fs::remove_file(&path);
+                        return Err(write_failed());
+                    }
                 }
                 return Ok((path, file));
             }
