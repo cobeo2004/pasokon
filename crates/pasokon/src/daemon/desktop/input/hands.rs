@@ -235,23 +235,6 @@ pub(crate) fn named(key: i32) -> pb::KeyInput {
     }
 }
 
-pub(crate) fn modifiers(names: Option<&Vec<String>>) -> Result<Vec<i32>, CoreError> {
-    let mut keys = Vec::new();
-    if let Some(names) = names {
-        for name in names {
-            let key = match name.as_str() {
-                "ctrl" => pb::Key::Control,
-                "alt" => pb::Key::Alt,
-                "shift" => pb::Key::Shift,
-                "meta" => pb::Key::Meta,
-                _ => return Err(errors::invalid_input()),
-            };
-            keys.push(key as i32);
-        }
-    }
-    Ok(keys)
-}
-
 fn button_code(button: i32) -> i32 {
     if button == 0 {
         pb::MouseButton::Left as i32

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use super::super::connections::Call;
 use super::super::errors;
-use super::hands::{Input, modifiers};
+use super::hands::Input;
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 #[derive(Deserialize)]
@@ -192,4 +192,21 @@ fn parse_button(name: Option<&str>) -> Result<i32, CoreError> {
         _ => return Err(errors::invalid_input()),
     };
     Ok(button as i32)
+}
+
+pub(crate) fn modifiers(names: Option<&Vec<String>>) -> Result<Vec<i32>, CoreError> {
+    let mut keys = Vec::new();
+    if let Some(names) = names {
+        for name in names {
+            let key = match name.as_str() {
+                "ctrl" => pb::Key::Control,
+                "alt" => pb::Key::Alt,
+                "shift" => pb::Key::Shift,
+                "meta" => pb::Key::Meta,
+                _ => return Err(errors::invalid_input()),
+            };
+            keys.push(key as i32);
+        }
+    }
+    Ok(keys)
 }

@@ -1,6 +1,6 @@
 //! Building the read-only snapshot of the hub.
 
-use pasokon_core::Power;
+use pasokon_core::{CoreError, Power, SpaceId};
 
 use super::state::Hub;
 use super::types::{
@@ -8,6 +8,17 @@ use super::types::{
 };
 
 impl Hub {
+    /// Resolves which Space an explicit id, environment id or folder refers to.
+    pub fn resolve(
+        &self,
+        explicit: Option<&str>,
+        env: Option<&str>,
+        cwd: Option<&str>,
+    ) -> Result<SpaceId, CoreError> {
+        let inner = self.lock();
+        inner.state.resolve(explicit, env, cwd)
+    }
+
     /// Returns a consistent snapshot of every Space and orphan.
     pub fn snapshot(&self) -> HubSnapshot {
         let inner = self.lock();

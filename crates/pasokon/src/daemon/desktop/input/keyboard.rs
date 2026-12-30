@@ -9,7 +9,8 @@ use serde_json::{Value, json};
 
 use super::super::connections::Call;
 use super::super::errors;
-use super::hands::{Input, modifiers, named};
+use super::hands::{Input, named};
+use super::pointer::modifiers;
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 const MAX_TEXT_CHARS: usize = 10_000;
