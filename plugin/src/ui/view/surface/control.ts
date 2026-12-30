@@ -4,6 +4,7 @@ import type { Failure, Lease, Result, Space } from '../../../protocol.ts'
 import { errorText, fail } from '../../core/result.ts'
 import type { createStore, Request } from '../../core/state/store.ts'
 import { ask } from './bridge.ts'
+import { focusKept } from './focus-kept.ts'
 import type { createInput } from './input.ts'
 import type { createShownSpace } from './shown-space.ts'
 
@@ -13,6 +14,7 @@ export function createControl({
   shown,
   input,
   canvas,
+  document,
   onStartRefused,
   changed,
   update,
@@ -23,6 +25,7 @@ export function createControl({
   shown: ReturnType<typeof createShownSpace>
   input: ReturnType<typeof createInput>
   canvas: HTMLCanvasElement
+  document: Document
   onStartRefused?: (spaceId: string, error: Failure) => boolean
   changed: () => void
   update: () => void
@@ -45,6 +48,7 @@ export function createControl({
   async function takeControl(): Promise<Result<{ lease: Lease; startError?: Failure }>> {
     const space = shown.space()
     if (!space || busy) return fail('space_busy', errorText('space_busy'))
+    const mayFocus = focusKept(document, canvas)
     busy = 'taking'
     leaseError = startError = null
     changed()
@@ -54,7 +58,7 @@ export function createControl({
     if (isDisposed()) return result
     if (result.ok) {
       shown.accept(space.id, result.value.lease)
-      if (shown.id === space.id) canvas.focus({ preventScroll: true })
+      if (shown.id === space.id && mayFocus()) canvas.focus({ preventScroll: true })
       const why = result.value.startError
       if (why && !onStartRefused?.(space.id, why) && shown.id === space.id) {
         startError = why.message

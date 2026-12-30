@@ -25,6 +25,25 @@ test('take control waits for the answer, then holds it, focuses the canvas and t
   assert.equal(r.focused(), 1)
 })
 
+test('a focus moved to a field while take control is awaited stays there, and control is still given', async () => {
+  const r = rig()
+  await settle()
+  await r.picture()
+  const answer = late(r, 'lease.take')
+  const taking = r.surface.takeControl()
+  await settle()
+  r.document.activeElement = {} // a name field, which the person is now typing in
+  r.change('app', { lease: humanLease(2) })
+  answer(done({ lease: humanLease(2) }))
+  await taking
+  await settle()
+  await r.clock.advance(1000)
+  assert.equal(r.focused(), 0)
+  assert.equal(r.surface.space!.lease.owner, 'human')
+  assert.equal(r.surface.controlling, true)
+  assert.deepEqual(r.typed(), [])
+})
+
 test('a lease answer counts before any Snapshot says so, and a later Snapshot wins', async () => {
   const r = rig()
   await settle()

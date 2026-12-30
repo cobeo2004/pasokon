@@ -47,7 +47,7 @@ function setUp() {
     },
     settings: { get: async () => null, onDidChange: () => ({ dispose() {} }) }
   }
-  const document = { ...events, visibilityState: 'visible', defaultView: view, createElement: () => canvas }
+  const document = { ...events, visibilityState: 'visible', defaultView: view, createElement: () => canvas, body: {}, activeElement: null, hasFocus: () => true }
   const surface = createSurface({ kind: 'panel', orca: orca as never, document: document as never, choose: selectSpace })
   return {
     clock,

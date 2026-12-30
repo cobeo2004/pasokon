@@ -43,7 +43,9 @@ export function rig({ kind = 'panel' as 'panel' | 'tab', choose = selectSpace as
     requestAnimationFrame: (run: () => void) => run(),
     createImageBitmap: async () => ({ width: 640, height: 400, close() {} })
   }
-  const document = { ...events, visibilityState: 'visible', defaultView: view, createElement: () => canvas }
+  // The focus stays on the body, in a document that has it, unless a test says otherwise.
+  const body = {}
+  const document = { ...events, visibilityState: 'visible', defaultView: view, createElement: () => canvas, body, activeElement: body, hasFocus: () => true }
 
   let state: Snapshot = snapshot(1, { spaces })
   let viewers = 0
@@ -128,6 +130,7 @@ export function rig({ kind = 'panel' as 'panel' | 'tab', choose = selectSpace as
     sent,
     answers,
     canvas,
+    document,
     external,
     change,
     post,

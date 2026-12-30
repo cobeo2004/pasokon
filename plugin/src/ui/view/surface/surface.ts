@@ -150,7 +150,7 @@ export function createSurface({
 
   const handing = () => control.busy === 'handing'
   const input = createInput({ request, now, setTimer, store, client, shownSpace: shown.space, handing, bind, changed })
-  const control = createControl({ request, store, shown, input, canvas, onStartRefused, changed, update, isDisposed })
+  const control = createControl({ request, store, shown, input, canvas, document, onStartRefused, changed, update, isDisposed })
   const idle = createIdleSetting(bridge, { changed, isDisposed })
 
   const seen = () => client.setVisible(document.visibilityState !== 'hidden')
