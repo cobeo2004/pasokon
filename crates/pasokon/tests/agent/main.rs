@@ -1,3 +1,4 @@
+mod fixes;
 #[path = "../support/http.rs"]
 mod http;
 mod input;

@@ -1,6 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use cua_spacesd_client::SpacesdClient;
 use cua_spacesd_client::testing::{MockAuth, MockServer};
@@ -48,6 +49,26 @@ pub struct Harness {
 }
 
 pub async fn start() -> Harness {
+    let (fake, dir, clock, hub) = start_hub().await;
+    let server = RunningServer::start(Arc::clone(&hub))
+        .await
+        .expect("start server");
+    finish(fake, dir, clock, hub, server).await
+}
+
+pub async fn start_with_timeouts(
+    request: Duration,
+    launch: Duration,
+    release: Duration,
+) -> Harness {
+    let (fake, dir, clock, hub) = start_hub().await;
+    let server = RunningServer::start_with_timeouts(Arc::clone(&hub), request, launch, release)
+        .await
+        .expect("start server");
+    finish(fake, dir, clock, hub, server).await
+}
+
+async fn start_hub() -> (FakeBackend, TempDir, Arc<ManualClock>, Arc<Hub>) {
     let fake = FakeBackend::new(65_536, 0);
     let dir = TempDir::new().expect("temp dir");
     let clock = Arc::new(ManualClock::new(1_000_000));
@@ -63,9 +84,16 @@ pub async fn start() -> Harness {
     )
     .await
     .expect("open hub");
-    let server = RunningServer::start(Arc::clone(&hub))
-        .await
-        .expect("start server");
+    (fake, dir, clock, hub)
+}
+
+async fn finish(
+    fake: FakeBackend,
+    dir: TempDir,
+    clock: Arc<ManualClock>,
+    hub: Arc<Hub>,
+    server: RunningServer,
+) -> Harness {
     let mock = MockServer::start(MockAuth::default()).await;
     let client = SpacesdClient::connect_url(&mock.url(), None)
         .await
