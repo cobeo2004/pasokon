@@ -1,6 +1,7 @@
 //! Building the local HTTP router and serving it on loopback.
 
 use std::sync::Arc;
+#[cfg(feature = "testing")]
 use std::time::Duration;
 
 use axum::Router;
@@ -39,6 +40,8 @@ pub struct RunningServer {
     agent: String,
     shutdown: CancellationToken,
     task: JoinHandle<()>,
+    #[cfg(feature = "testing")]
+    connections: Arc<Connections>,
 }
 
 impl RunningServer {
@@ -87,6 +90,8 @@ impl RunningServer {
         let port = address.port();
         let tokens = Tokens::generate()?;
         let connections = Arc::new(Connections::new_with_timeouts(Arc::clone(&hub), timeouts));
+        #[cfg(feature = "testing")]
+        let kept_connections = Arc::clone(&connections);
         let app = build_router(hub, connections, port, &tokens, shutdown.clone());
         let operator = tokens.operator.as_str().to_string();
         let agent = tokens.agent.as_str().to_string();
@@ -105,6 +110,8 @@ impl RunningServer {
             agent,
             shutdown,
             task,
+            #[cfg(feature = "testing")]
+            connections: kept_connections,
         })
     }
 
@@ -136,6 +143,12 @@ impl RunningServer {
     /// Waits for the serve task to end.
     pub async fn wait(self) {
         let _ = self.task.await;
+    }
+
+    /// Makes the next held-input release return a fixed failure, for tests.
+    #[cfg(feature = "testing")]
+    pub fn fail_next_release(&self) {
+        self.connections.fail_next_release();
     }
 }
 

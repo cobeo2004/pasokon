@@ -86,9 +86,11 @@ impl Call {
                 let caller_gone = caller_gone.clone();
                 let work_slot = Arc::clone(&slot);
                 async move {
+                    let turn = connections.turn(id).await;
                     let connection = connections.acquire(id).await?;
                     let hands = Arc::new(Hands::new(
                         connection,
+                        turn,
                         context.cancelled.clone(),
                         caller_gone,
                     ));

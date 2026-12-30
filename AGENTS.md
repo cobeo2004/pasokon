@@ -32,6 +32,7 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
 ```sh
 cargo fmt --all --check
 cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo clippy -p pasokon --lib --bins --locked -- -D warnings
 cargo test --workspace --locked
 ```
 

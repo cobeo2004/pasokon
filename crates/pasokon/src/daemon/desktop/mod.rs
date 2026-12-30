@@ -12,4 +12,4 @@ mod window_id;
 pub(crate) use call::Call;
 pub(crate) use connections::{Connections, Timeouts};
 
-pub(crate) use errors::invalid_input;
+pub(crate) use errors::{caller_gone_error, invalid_input};

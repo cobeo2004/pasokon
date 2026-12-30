@@ -1,12 +1,12 @@
 //! Asking a person for help and waiting for control to move.
 
-use pasokon_core::{CoreError, ErrorCode, Private};
+use pasokon_core::{CoreError, ErrorCode, Private, SpaceId};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::request::{SpaceSpec, parse_args, resolve_space};
 use crate::daemon::TakeoverState;
-use crate::daemon::desktop::{Call, invalid_input};
+use crate::daemon::desktop::{Call, caller_gone_error, invalid_input};
 
 const MAX_STATUS_WAIT_SECONDS: u32 = 45;
 const REQUEST_WAIT_MS: u64 = 45_000;
@@ -49,10 +49,7 @@ pub(crate) async fn request_human_takeover(
         Private::new(args.reason),
         u64::from(seconds) * 1000,
     )?;
-    let state = call
-        .hub
-        .takeover_status(id, &call.agent.id, REQUEST_WAIT_MS)
-        .await?;
+    let state = wait(call, id, REQUEST_WAIT_MS).await?;
     state_value(state)
 }
 
@@ -67,11 +64,17 @@ pub(crate) async fn takeover_status(
         return Err(invalid_input());
     }
     let id = resolve_space(call, space).await?;
-    let state = call
-        .hub
-        .takeover_status(id, &call.agent.id, u64::from(seconds) * 1000)
-        .await?;
+    let state = wait(call, id, u64::from(seconds) * 1000).await?;
     state_value(state)
+}
+
+/// Stops waiting when the caller leaves, or it would take the person's notes for nobody.
+async fn wait(call: &Call, id: SpaceId, wait_ms: u64) -> Result<TakeoverState, CoreError> {
+    tokio::select! {
+        biased;
+        _ = call.caller_gone.cancelled() => Err(caller_gone_error()),
+        state = call.hub.takeover_status(id, &call.agent.id, wait_ms) => state,
+    }
 }
 
 fn state_value(state: TakeoverState) -> Result<Value, CoreError> {

@@ -40,7 +40,10 @@ struct Entry {
 pub(crate) struct Connections {
     hub: Arc<Hub>,
     entries: Mutex<BTreeMap<SpaceId, Entry>>,
+    turns: Mutex<BTreeMap<SpaceId, Arc<tokio::sync::Mutex<()>>>>,
     timeouts: Timeouts,
+    #[cfg(feature = "testing")]
+    fail_release: Arc<AtomicBool>,
 }
 
 impl Connections {
@@ -48,7 +51,10 @@ impl Connections {
         Self {
             hub,
             entries: Mutex::new(BTreeMap::new()),
+            turns: Mutex::new(BTreeMap::new()),
             timeouts,
+            #[cfg(feature = "testing")]
+            fail_release: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -56,10 +62,35 @@ impl Connections {
         self.timeouts
     }
 
+    pub(crate) async fn turn(&self, id: SpaceId) -> tokio::sync::OwnedMutexGuard<()> {
+        let turn = {
+            let mut turns = match self.turns.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            Arc::clone(
+                turns
+                    .entry(id)
+                    .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(()))),
+            )
+        };
+        turn.lock_owned().await
+    }
+
+    #[cfg(feature = "testing")]
+    pub(crate) fn fail_next_release(&self) {
+        self.fail_release.store(true, Ordering::SeqCst);
+    }
+
+    #[cfg(feature = "testing")]
+    fn take_fail_release(&self) -> bool {
+        self.fail_release.swap(false, Ordering::SeqCst)
+    }
+
     pub(crate) async fn acquire(self: &Arc<Self>, id: SpaceId) -> Result<Connection, CoreError> {
         let version = self.hub.power_version(id);
         if let Some(entry) = self.cached(id, version) {
-            return Ok(self.connection(id, version, entry));
+            return Ok(self.connection(id, entry));
         }
         let client = self.hub.connect(id).await?;
         let reset_needed = Arc::new(AtomicBool::new(true));
@@ -72,13 +103,12 @@ impl Connections {
                 reset_needed,
             },
         );
-        Ok(self.connection(id, version, entry))
+        Ok(self.connection(id, entry))
     }
 
     fn connection(
         self: &Arc<Self>,
         id: SpaceId,
-        version: u64,
         (client, reset_needed): (SpacesdClient, Arc<AtomicBool>),
     ) -> Connection {
         Connection {
@@ -86,7 +116,6 @@ impl Connections {
             reset_needed,
             connections: Arc::clone(self),
             id,
-            version,
             timeouts: self.timeouts,
         }
     }
@@ -101,11 +130,11 @@ impl Connections {
         }
     }
 
-    fn drop_entry(&self, id: SpaceId, version: u64) {
+    fn drop_entry(&self, id: SpaceId, failed: &Arc<AtomicBool>) {
         let mut entries = self.lock();
         if entries
             .get(&id)
-            .is_some_and(|entry| entry.version == version)
+            .is_some_and(|entry| Arc::ptr_eq(&entry.reset_needed, failed))
         {
             entries.remove(&id);
         }
@@ -126,7 +155,6 @@ pub(crate) struct Connection {
     reset_needed: Arc<AtomicBool>,
     connections: Arc<Connections>,
     id: SpaceId,
-    version: u64,
     timeouts: Timeouts,
 }
 
@@ -141,9 +169,14 @@ impl Connection {
 
     pub(crate) fn fail(&self, error: ClientError) -> CoreError {
         if errors::drops_connection(&error) {
-            self.connections.drop_entry(self.id, self.version);
+            self.connections.drop_entry(self.id, &self.reset_needed);
         }
         errors::from_client(&error)
+    }
+
+    #[cfg(feature = "testing")]
+    pub(crate) fn take_fail_release(&self) -> bool {
+        self.connections.take_fail_release()
     }
 
     pub(crate) async fn request<T, F, Fut, E>(
@@ -160,7 +193,7 @@ impl Connection {
             Ok(Ok(value)) => Ok(value),
             Ok(Err(error)) => Err(self.fail(error.into())),
             Err(_) => {
-                self.connections.drop_entry(self.id, self.version);
+                self.connections.drop_entry(self.id, &self.reset_needed);
                 Err(errors::timeout_error())
             }
         }

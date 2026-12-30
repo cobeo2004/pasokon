@@ -23,11 +23,13 @@ pub(crate) struct Hands {
     cancelled: CancellationToken,
     caller_gone: CancellationToken,
     state: Arc<tokio::sync::Mutex<State>>,
+    _turn: Arc<tokio::sync::OwnedMutexGuard<()>>,
 }
 
 impl Hands {
     pub(crate) fn new(
         connection: Connection,
+        turn: tokio::sync::OwnedMutexGuard<()>,
         cancelled: CancellationToken,
         caller_gone: CancellationToken,
     ) -> Self {
@@ -39,6 +41,7 @@ impl Hands {
                 held: Vec::new(),
                 ready: false,
             })),
+            _turn: Arc::new(turn),
         }
     }
 
@@ -111,6 +114,9 @@ impl Hands {
             pb::MouseButton::Middle,
             pb::MouseButton::Right,
         ] {
+            if self.refused() {
+                return Err(self.refused_error());
+            }
             let action = PointerAction::Up(pb::PointerUp {
                 position: None,
                 button: button as i32,
@@ -125,6 +131,9 @@ impl Hands {
             pb::Key::Alt,
             pb::Key::Meta,
         ] {
+            if self.refused() {
+                return Err(self.refused_error());
+            }
             let action = KeyboardAction::Up(pb::KeyboardUp {
                 key: Some(named(key as i32)),
             });
@@ -161,26 +170,7 @@ impl Hands {
         let limit = self.connection.timeouts().request;
         let mut failed = false;
         for item in current.into_iter().rev() {
-            let result = match &item {
-                Held::Button(button) => {
-                    let action = PointerAction::Up(pb::PointerUp {
-                        position: None,
-                        button: *button,
-                    });
-                    self.connection
-                        .request(limit, || self.connection.client().pointer(None, action))
-                        .await
-                        .map(|_| ())
-                }
-                Held::Key(key) => {
-                    let key = key.clone();
-                    let action = KeyboardAction::Up(pb::KeyboardUp { key: Some(key) });
-                    self.connection
-                        .request(limit, || self.connection.client().keyboard(None, action))
-                        .await
-                        .map(|_| ())
-                }
-            };
+            let result = self.send_release(&item, limit).await;
             match result {
                 Ok(()) => {
                     if let Some(index) = state.held.iter().rposition(|existing| existing == &item) {
@@ -192,6 +182,34 @@ impl Hands {
         }
         if state.ready && state.held.is_empty() && !failed {
             self.connection.reset_done();
+        }
+    }
+
+    async fn send_release(&self, item: &Held, limit: std::time::Duration) -> Result<(), CoreError> {
+        #[cfg(feature = "testing")]
+        if self.connection.take_fail_release() {
+            return Err(errors::desktop_failed());
+        }
+        match item {
+            Held::Button(button) => {
+                let action = PointerAction::Up(pb::PointerUp {
+                    position: None,
+                    button: *button,
+                });
+                self.connection
+                    .request(limit, || self.connection.client().pointer(None, action))
+                    .await
+                    .map(|_| ())
+            }
+            Held::Key(key) => {
+                let action = KeyboardAction::Up(pb::KeyboardUp {
+                    key: Some(key.clone()),
+                });
+                self.connection
+                    .request(limit, || self.connection.client().keyboard(None, action))
+                    .await
+                    .map(|_| ())
+            }
         }
     }
 }
