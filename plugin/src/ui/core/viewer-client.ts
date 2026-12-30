@@ -77,6 +77,8 @@ export function createViewerClient({
   let state: ViewerState = { kind: 'closed' }
   let spaceId = ''
   let viewer: Viewer | null = null
+  /** Settles when our latest `viewer.open` has been answered and, if nobody wants it, closed. */
+  let opening: Promise<unknown> = Promise.resolve()
   let failures = 0
   let goneReopenAt = -Infinity
   /** A reopen that waits: to be visible, or for a Snapshot other than `rev` with the Space running. */
@@ -165,10 +167,11 @@ export function createViewerClient({
   function failure(message: string | null): void {
     drop()
     if (++failures >= 2) setState({ kind: 'failed', spaceId, message })
-    else void connect(true)
+    else void connect(false, true)
   }
 
-  async function connect(stalled = false): Promise<void> {
+  /** `takeOver` is true only when a person asked: nothing we do by ourselves takes the picture back. */
+  async function connect(takeOver: boolean, stalled = false): Promise<void> {
     drop()
     waitingFor = null
     const mine: Viewer = {
@@ -187,15 +190,29 @@ export function createViewerClient({
     setState({ kind: 'connecting', spaceId, stalled })
     try {
       const offered = await codecs()
+      // Our own unanswered open holds the slot: asking over it without taking over would be refused.
+      if (!takeOver) await opening
       if (viewer !== mine) return
       mine.video = offered.includes('h264')
       mine.profile = profile()
       // A Snapshot that lands while this is in flight is news about a refusal.
       const sentRev = snapshot?.rev
-      const answer = await request('viewer.open', { spaceId, profile: mine.profile, codecs: offered })
+      let answered!: () => void
+      opening = new Promise<void>((resolve) => (answered = resolve))
+      let answer
+      try {
+        answer = await request('viewer.open', { spaceId, profile: mine.profile, codecs: offered, takeOver })
+      } finally {
+        answered() // whoever waits runs after the lines below, so an unwanted viewer is closed first
+      }
       // Closed or replaced while it was opening.
       if (viewer !== mine) return answer.ok ? closeOnWorker(answer.value.viewerId) : undefined
       if (!answer.ok) {
+        if (answer.error.code === 'viewer_elsewhere') {
+          // Not a failure: a person put the picture elsewhere, and only a person brings it here.
+          drop(false)
+          return setState({ kind: 'ended', spaceId, why: 'displaced', message: answer.error.message })
+        }
         if (!NOT_UP.includes(answer.error.code)) return failure(answer.error.message)
         drop(false)
         waitingFor = { rev: sentRev, refused: true }
@@ -214,7 +231,7 @@ export function createViewerClient({
       if (viewer !== mine) return
       const { code, retryAfterMs } = error as { code?: string; retryAfterMs?: number }
       if (code !== 'rate_limited') return failure(null)
-      cancelRetry = setTimer(() => void connect(stalled), retryAfterMs ?? RETRY_MS)
+      cancelRetry = setTimer(() => void connect(takeOver, stalled), retryAfterMs ?? RETRY_MS)
     }
   }
 
@@ -227,7 +244,7 @@ export function createViewerClient({
     if (event.why === 'stream_failed') return failure(event.message)
     setState({ kind: 'ended', spaceId, why: event.why, message: event.message })
     if (event.why === 'timed_out') {
-      if (hiddenAt === null) void connect()
+      if (hiddenAt === null) void connect(false)
       else waitingFor = 'visible'
     }
     if (event.why === 'space_stopped' || event.why === 'sidecar_lost') waitingFor = { rev: snapshot?.rev }
@@ -249,12 +266,12 @@ export function createViewerClient({
       }
       refusedReopenAt = now()
     }
-    void connect()
+    void connect(false)
   }
 
   function reopenAfterGone(): void {
     goneReopenAt = now()
-    void connect()
+    void connect(false)
   }
 
   /** The worker no longer knows the viewer and never said why: it may have restarted. */
@@ -300,14 +317,17 @@ export function createViewerClient({
     get viewerId() {
       return viewer?.id ?? null
     },
-    /** Also Try again and Show here: the failures counted so far are forgotten. */
-    open(id: string): void {
+    /**
+     * Also Try again and Show here: the failures counted so far are forgotten. `takeOver` says a person
+     * asked, which ends a picture showing elsewhere.
+     */
+    open(id: string, takeOver: boolean): void {
       spaceId = id
       failures = 0
       goneReopenAt = -Infinity
       usedAt = now()
       lease = leaseKey()
-      void connect()
+      void connect(takeOver)
     },
     close,
     dispose(): void {
@@ -362,7 +382,7 @@ export function createViewerClient({
       syncProfile()
       watch()
       if (waitingFor === 'gone') reopenAfterGone()
-      else if (waitingFor === 'visible') void connect()
+      else if (waitingFor === 'visible') void connect(false)
     },
     /** A pointer or key event on this surface. */
     activity(): void {

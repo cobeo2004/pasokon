@@ -19,6 +19,7 @@ const TEXT: Record<ErrorCode, string> = {
   not_enough_memory: "There isn't enough memory to start this computer.",
   stale_lease: 'Control of this computer has changed.',
   viewer_gone: 'The picture was closed.',
+  viewer_elsewhere: 'The picture is showing in another view.',
   no_local_workspace: 'Open a workspace on this computer first.',
   not_supported: "This computer can't do that.",
   invalid_input: "pasokon couldn't understand that request.",

@@ -48,6 +48,7 @@ export type ErrorCode =
   | 'not_enough_memory' // the message names the shortfall; only Stop frees memory, Suspend does not
   | 'stale_lease' // the lease moved on: drop the input and use the next Snapshot
   | 'viewer_gone' // displaced or timed out: open a new viewer to go on
+  | 'viewer_elsewhere' // another viewer is live and `takeOver` was false: wait for the person
   | 'no_local_workspace' // a full tab needs a workspace on this computer
   | 'not_supported'
   | 'invalid_input'
@@ -218,9 +219,10 @@ declare module 'orca' {
     /** Also releases every held key and button first. Allowed from `agent_requested_human` too. */
     'lease.handBack': { input: { spaceId: string; epoch: number; note: string }; output: Result<{ lease: Lease }> }
 
-    /** One viewer streams at a time in the whole plugin: opening one ends the other as `displaced`. */
+    /** One viewer streams at a time in the whole plugin. With `takeOver` (a person asked) opening one ends the
+     *  other as `displaced`; without it (the UI reconnecting) a live viewer elsewhere refuses this one. */
     'viewer.open': {
-      input: { spaceId: string; profile: Profile; codecs: FrameCodec[] }
+      input: { spaceId: string; profile: Profile; codecs: FrameCodec[]; takeOver: boolean }
       output: Result<{ viewerId: string }>
     }
     'viewer.setProfile': { input: { viewerId: string; profile: Profile }; output: Result }
@@ -228,6 +230,7 @@ declare module 'orca' {
       input: { viewerId: string | null; lastSeq: number; needKey: boolean }
       output: { rev: number; viewer: 'live' | 'gone' }
     }
+    /** Frees the slot as soon as it arrives. Closing a viewer that is already gone is ok. */
     'viewer.close': { input: { viewerId: string }; output: Result }
     /** In order, one request in flight per viewer. Refused whole when `epoch` is stale. */
     'viewer.input': {
