@@ -135,5 +135,6 @@ export function createLeaseStrip(surface: Surface) {
   const unsubscribe = surface.onChange(render)
   render()
 
-  return { element, dispose: unsubscribe }
+  // A surface that hides what is around the strip places `announcers` outside it, where they can be heard.
+  return { element, announcers: [polite, urgent], dispose: unsubscribe }
 }

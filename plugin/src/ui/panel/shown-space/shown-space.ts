@@ -33,6 +33,8 @@ export function createShownSpace(surface: Surface) {
 
   return {
     element,
+    /** The lease's live regions, which must stay on show while this part is hidden. */
+    announcers: strip.announcers,
     /** Puts the focus on the shown Space's name. */
     focus(): void {
       heading.focus({ preventScroll: true })
