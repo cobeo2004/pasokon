@@ -3,12 +3,12 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use pasokon_core::{CallKind, CoreError, ErrorCode, SpaceId};
+use pasokon_core::{CallKind, CoreError, ErrorCode, Owner, SpaceId};
 use tokio_util::sync::CancellationToken;
 
-use crate::daemon::hub::Hub;
 use crate::daemon::hub::Inner;
 use crate::daemon::hub::RunningCall;
+use crate::daemon::hub::{Hub, OperationHandle};
 
 /// The lease epoch and cancellation token given to an agent call's work future.
 pub struct CallContext {
@@ -145,5 +145,57 @@ pub(crate) fn running_call(space_id: SpaceId, cancelled: CancellationToken) -> R
         space_id,
         error: None,
         cancelled,
+    }
+}
+
+pub(crate) enum StartWait {
+    Continued,
+    OwnerChanged,
+    TimedOut,
+    Failed(CoreError),
+}
+
+pub(crate) async fn wait_for_start(
+    hub: &Hub,
+    id: SpaceId,
+    handle: OperationHandle,
+    receiver: &mut tokio::sync::watch::Receiver<u64>,
+    deadline: tokio::time::Instant,
+) -> Result<StartWait, CoreError> {
+    let wait = handle.wait();
+    tokio::pin!(wait);
+    loop {
+        let _ = *receiver.borrow_and_update();
+        let owner = {
+            let inner = hub.lock();
+            inner
+                .state
+                .spaces
+                .get(&id)
+                .map(|record| record.lease.owner())
+        };
+        if owner != Some(Owner::Agent) {
+            return Ok(StartWait::OwnerChanged);
+        }
+        if tokio::time::Instant::now() >= deadline {
+            return Ok(StartWait::TimedOut);
+        }
+        tokio::select! {
+            result = &mut wait => {
+                return Ok(match result {
+                    Ok(()) => StartWait::Continued,
+                    Err(error) => StartWait::Failed(error),
+                });
+            }
+            changed = receiver.changed() => {
+                if changed.is_err() {
+                    return Err(CoreError::new(
+                        ErrorCode::BackendFailed,
+                        "The hub stopped.",
+                    ));
+                }
+            }
+            _ = tokio::time::sleep_until(deadline) => {}
+        }
     }
 }

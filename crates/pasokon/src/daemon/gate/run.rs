@@ -12,7 +12,9 @@ use crate::daemon::hub::{
     space_not_found_error, space_not_running_error,
 };
 
-use super::running::{CallContext, CallGuard, cancel_fallback, running_call};
+use super::running::{
+    CallContext, CallGuard, StartWait, cancel_fallback, running_call, wait_for_start,
+};
 
 enum Action {
     Proceed {
@@ -156,58 +158,19 @@ impl Hub {
                                 deadline
                             }
                         };
-                        let wait = handle.wait();
-                        tokio::pin!(wait);
-                        let mut start_result = None;
-                        let mut owner_changed = false;
-                        loop {
-                            let _ = *receiver.borrow_and_update();
-                            let owner = {
-                                let inner = self.lock();
-                                inner
-                                    .state
-                                    .spaces
-                                    .get(&id)
-                                    .map(|record| record.lease.owner())
-                            };
-                            if owner != Some(Owner::Agent) {
-                                owner_changed = true;
-                                break;
-                            }
-                            if tokio::time::Instant::now() >= deadline {
-                                return Err(space_busy_error());
-                            }
-                            tokio::select! {
-                                result = &mut wait => {
-                                    start_result = Some(result);
-                                    break;
-                                }
-                                changed = receiver.changed() => {
-                                    if changed.is_err() {
-                                        return Err(CoreError::new(
-                                            ErrorCode::BackendFailed,
-                                            "The hub stopped.",
-                                        ));
-                                    }
-                                }
-                                _ = tokio::time::sleep_until(deadline) => {}
-                            }
-                        }
-                        if owner_changed {
-                            continue;
-                        }
-                        match start_result {
-                            Some(Ok(())) => {
+                        match wait_for_start(self, id, handle, &mut receiver, deadline).await? {
+                            StartWait::Continued => {
                                 busy_deadline = None;
                                 continue;
                             }
-                            Some(Err(error)) => {
+                            StartWait::OwnerChanged => continue,
+                            StartWait::TimedOut => return Err(space_busy_error()),
+                            StartWait::Failed(error) => {
                                 if owner_is_agent(self, id) {
                                     return Err(error);
                                 }
                                 continue;
                             }
-                            None => return Err(space_busy_error()),
                         }
                     }
                     Err(error) if error.code == ErrorCode::SpaceBusy => {}
