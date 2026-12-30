@@ -13,6 +13,9 @@ import { moreItems, type MoreId } from './more-model.ts'
 
 const NO_BROWSER = "Couldn't open the browser."
 
+/** How far each owner is along the way from the agent to the person. */
+const WAY = { agent: 0, agent_requested_human: 1, human: 2 } as const
+
 export function createSpaceMenu(surface: Surface, { remove }: { remove: boolean }) {
   const view = surface.document.defaultView!
   const menu = createMenu({ label: 'More' })
@@ -58,11 +61,13 @@ export function createSpaceMenu(surface: Surface, { remove }: { remove: boolean 
     render()
   }
 
-  /** A lease that has moved has closed the viewer, unless it moved by the person taking control. */
+  /**
+   * The viewer closes on a hand back. So a lease that has moved has closed it, unless every move was
+   * towards the person: from the agent to its request, or on to the person taking control.
+   */
   function stillOpen(on: Space): boolean {
     if (space?.id !== on.id) return false
-    const moves = space.lease.epoch - on.lease.epoch
-    return moves === 0 || (moves === 1 && space.lease.owner === 'human' && on.lease.owner !== 'human')
+    return space.lease.epoch - on.lease.epoch <= WAY[space.lease.owner] - WAY[on.lease.owner]
   }
 
   function openExternal(on: Space): void {

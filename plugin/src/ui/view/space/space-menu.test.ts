@@ -3,7 +3,7 @@ import type { Result, Space } from '../../../protocol.ts'
 import { done, fail } from '../../core/result.ts'
 import { useFakeDocument, type FakeElement } from '../../testing/fake-dom.ts'
 import { settle } from '../../testing/fake-clock.ts'
-import { space } from '../../testing/snapshots.ts'
+import { agentLease, askingLease, humanLease, space } from '../../testing/snapshots.ts'
 import type { Surface } from '../surface.ts'
 import { createSpaceMenu } from './space-menu.ts'
 
@@ -190,6 +190,31 @@ test('a browser that Orca did not open is said, and nothing counts as opened', a
     await settle()
     assert.equal(menu.failure.textContent, "Couldn't open the browser.")
     assert.equal(menu.surface.externalOpened, false)
+  }
+})
+
+test('a viewer on its way counts as opened while the lease only went from the agent towards the person', async () => {
+  const cases = [
+    ['the agent asked', agentLease(1), [askingLease(2)], true],
+    ['it asked, and the person took control', agentLease(1), [askingLease(2), humanLease(3)], true],
+    ['the person took control', agentLease(1), [humanLease(2)], true],
+    ['a request was taken', askingLease(2), [humanLease(3)], true],
+    ['it was handed back', askingLease(2), [agentLease(3)], false],
+    ['it was handed back and taken again', askingLease(2), [agentLease(3), humanLease(4)], false],
+    ['the person handed back', humanLease(2), [agentLease(3)], false],
+    ['the person handed back and took it again', humanLease(2), [agentLease(3), humanLease(4)], false]
+  ] as const
+  for (const [name, from, moves, counts] of cases) {
+    const menu = setUp({ on: space('app', { lease: from }) })
+    let opened: (answer: { opened: boolean }) => void = () => {}
+    menu.surface.openExternal = () => new Promise((resolve) => (opened = resolve))
+    menu.button.click()
+    await menu.answer(address())
+    menu.items()[0]!.node.click()
+    for (const lease of moves) menu.made.update(space('app', { lease }))
+    opened({ opened: true })
+    await settle()
+    assert.equal(menu.surface.externalOpened, counts, name)
   }
 })
 
