@@ -24,10 +24,7 @@ export function createShownSpace(surface: Surface) {
   )
 
   const text = el('p', { class: 'pk-empty-text' })
-  const checkTitle = el('p', { class: 'pk-check-title' })
-  const checkDetail = el('p', { class: 'pk-check-detail' })
-  // Slice 4 puts the full setup list here, in place of the first failed check.
-  const empty = el('div', { class: 'pk-empty' }, text, checkTitle, checkDetail)
+  const empty = el('div', { class: 'pk-empty' }, text)
 
   const element = el('div', null, section, empty)
 
@@ -41,7 +38,7 @@ export function createShownSpace(surface: Surface) {
     },
     update(model: ShownModel, space: Space | null): void {
       const whole = model.kind === 'space'
-      const name = whole ? model.name : (model.holding ?? '')
+      const name = whole ? model.name : ((model.kind === 'setup' && model.holding) || '')
       // Without the whole Space only its name and lease strip stay, if even those.
       const going = !name ? [section] : whole ? [] : [screen.element, actions.element]
       if (going.some((part) => part.contains(surface.document.activeElement))) {
@@ -50,16 +47,11 @@ export function createShownSpace(surface: Surface) {
       }
       section.hidden = !name
       meta.hidden = screen.element.hidden = actions.element.hidden = !whole
-      empty.hidden = whole
+      empty.hidden = model.kind !== 'text'
       setText(heading, name)
       heading.title = name
       setText(meta, whole ? model.meta : '')
       setText(text, model.kind === 'text' ? model.text : '')
-      const check = model.kind === 'text' ? model.check : null
-      checkTitle.hidden = !check
-      setText(checkTitle, check?.title ?? '')
-      checkDetail.hidden = !check?.detail
-      setText(checkDetail, check?.detail ?? '')
       actions.update(whole ? space : null)
     }
   }

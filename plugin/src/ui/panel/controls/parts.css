@@ -1,0 +1,43 @@
+/* What the sidebar's own parts share: a section under a rule, its heading, lists and refusals. */
+
+.pk-part {
+  border-top: 1px solid var(--orca-border);
+  overflow-wrap: anywhere;
+  padding: 8px;
+}
+.pk-part p {
+  margin: 0;
+}
+.pk-part-heading:focus-visible,
+.pk-part input:focus-visible,
+.pk-logs-box:focus-visible {
+  outline: 2px solid var(--orca-ring);
+  outline-offset: 1px;
+}
+.pk-part .pk-error {
+  padding: 0;
+}
+.pk-part .pk-actions {
+  justify-content: flex-start;
+}
+.pk-muted {
+  color: var(--orca-muted-foreground);
+  font-size: 12px;
+}
+.pk-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pk-list > li {
+  padding: 6px 0;
+}
+.pk-list > li + li {
+  border-top: 1px solid var(--orca-border);
+}
+.pk-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
