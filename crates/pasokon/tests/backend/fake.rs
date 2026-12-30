@@ -257,8 +257,8 @@ async fn start_gate_with_fake_live_spaces_and_memory_fits_only_one_start() {
     let fake = FakeBackend::new(7000, 3000);
     let one = id(20);
     let two = id(21);
-    fake.add(stopped_runtime(one, 1024));
-    fake.add(stopped_runtime(two, 1024));
+    fake.add(stopped_runtime(one, 2048));
+    fake.add(stopped_runtime(two, 2048));
     let found = fake.list().await.unwrap();
     let live = live_spaces(&found);
     assert_eq!(live.len(), 2);
