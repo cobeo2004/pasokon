@@ -56,7 +56,7 @@ impl Hub {
             let memory_mb = inner
                 .runtime
                 .get(id)
-                .map_or(self.limits.memory_mb, |runtime| runtime.memory_mb);
+                .map_or(inner.limits.memory_mb, |runtime| runtime.memory_mb);
             spaces.push(SpaceView {
                 id: *id,
                 name: record.name.clone(),
@@ -79,7 +79,7 @@ impl Hub {
             spaces,
             orphans,
             running,
-            max_running: self.limits.max_running,
+            max_running: inner.limits.max_running,
             backend_error: inner.backend_error.clone(),
             state_set_aside: inner.state_set_aside,
         }

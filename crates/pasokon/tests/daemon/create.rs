@@ -5,7 +5,8 @@ use pasokon::daemon::{Hub, SpaceStatus};
 use pasokon_core::{CoreError, ErrorCode, Guest};
 
 use crate::support::{
-    ManualClock, binding, create_bound, create_desk, limits, open, saved_state, status, store, view,
+    ManualClock, TestBackend, binding, create_bound, create_desk, limits, open, open_with_backend,
+    saved_state, status, store, view,
 };
 
 #[tokio::test]
@@ -112,19 +113,50 @@ async fn cancel_create_removes_record_once_the_create_ends() {
 }
 
 #[tokio::test]
-async fn cancel_create_before_the_backend_starts_removes_the_record() {
+async fn cancel_create_before_the_backend_registers_the_create_is_not_lost() {
     let dir = tempfile::tempdir().unwrap();
     let clock = Arc::new(ManualClock::new(1_000));
     let fake = FakeBackend::new(8_192, 0);
-    let hub = open(fake, &dir, limits(3), clock).await;
+    let backend = Arc::new(TestBackend::new(fake.clone()));
+    let hub = open_with_backend(backend.clone(), &dir, limits(3), clock).await;
+    let create_hold = backend.hold_next(Op::Create);
     let (id, handle) = hub
         .create("Desk", Guest::Linux, None)
         .await
         .expect("create starts");
-    hub.cancel_create(id).await.unwrap();
+    create_hold.entered().await;
+    let cancel_hold = backend.hold_next(Op::CancelCreate);
+    let cancel = {
+        let hub = Arc::clone(&hub);
+        tokio::spawn(async move { hub.cancel_create(id).await })
+    };
+    cancel_hold.entered().await;
+    assert!(hub.snapshot().spaces.iter().any(|view| view.id == id));
+    cancel_hold.release();
+    create_hold.release();
+    cancel.await.unwrap().unwrap();
     assert!(hub.snapshot().spaces.is_empty());
+    assert!(!saved_state(&dir).unwrap().spaces.contains_key(&id));
     let error = handle.wait().await.unwrap_err();
     assert_eq!(error.code, ErrorCode::BackendFailed);
+    assert_eq!(error.message, "The create was cancelled.");
+    assert!(
+        fake.calls()
+            .iter()
+            .any(|call| matches!(call, Call::Delete(space) if *space == id))
+    );
+}
+
+#[tokio::test]
+async fn cancel_create_after_the_create_finished_is_invalid_input() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let hub = open(fake, &dir, limits(3), clock).await;
+    let id = create_desk(&hub, "Desk").await;
+    let error = hub.cancel_create(id).await.unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidInput);
+    assert_eq!(status(&hub, id), SpaceStatus::Running);
 }
 
 #[tokio::test]

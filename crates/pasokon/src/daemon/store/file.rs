@@ -84,7 +84,10 @@ impl Store {
         drop(file);
         let result = match written {
             Ok(()) => match std::fs::rename(&temp, &self.path) {
-                Ok(()) => sync_folder(parent),
+                Ok(()) => {
+                    let _ = sync_folder(parent);
+                    Ok(())
+                }
                 Err(_) => Err(write_failed()),
             },
             Err(error) => Err(error),

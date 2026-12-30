@@ -38,7 +38,6 @@ impl Hub {
         Fut: Future<Output = Result<T, CoreError>>,
     {
         let mut receiver = self.changes.subscribe();
-        let human_wait = Duration::from_secs(u64::from(self.limits.human_wait_s));
         let busy_limit = Duration::from_secs(30);
         let mut human_deadline: Option<tokio::time::Instant> = None;
         let mut busy_deadline: Option<tokio::time::Instant> = None;
@@ -52,6 +51,7 @@ impl Hub {
                     None => return Err(space_not_found_error()),
                 };
                 if owner != Owner::Agent {
+                    let human_wait = Duration::from_secs(u64::from(inner.limits.human_wait_s));
                     if human_wait.is_zero() {
                         return Err(human_in_control_error());
                     }
@@ -87,9 +87,6 @@ impl Hub {
                         Action::Wait(deadline)
                     } else {
                         busy_deadline = None;
-                        if inner.failures.contains_key(&id) {
-                            return Err(space_not_running_error());
-                        }
                         let power = inner.runtime.get(&id).map(|runtime| runtime.runtime.power);
                         match power {
                             None | Some(Power::Stopped) => {

@@ -135,3 +135,18 @@ fn store_permission_error_is_not_an_empty_state() {
     assert_eq!(error.message, "The state file could not be read.");
     assert!(path.exists());
 }
+
+#[cfg(unix)]
+#[test]
+fn store_ignores_a_folder_sync_failure_after_rename() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("state.json");
+    let store = Store::new(&path);
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o300)).unwrap();
+    let result = store.save(&state_with(1, "Desk"));
+    fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o700)).unwrap();
+    assert!(result.is_ok(), "folder sync failure must not fail save");
+    let loaded = store.load().unwrap();
+    assert_eq!(loaded.state, state_with(1, "Desk"));
+}

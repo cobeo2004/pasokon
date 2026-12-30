@@ -116,10 +116,7 @@ impl OperationHandle {
     pub async fn wait(self) -> Result<(), CoreError> {
         match self.receiver.await {
             Ok(result) => result,
-            Err(_) => Err(CoreError::new(
-                ErrorCode::BackendFailed,
-                "The operation did not finish.",
-            )),
+            Err(_) => Err(operation_panicked()),
         }
     }
 }
@@ -226,6 +223,17 @@ pub(crate) fn space_busy_error() -> CoreError {
 
 pub(crate) fn human_in_control_error() -> CoreError {
     CoreError::new(ErrorCode::HumanInControl, "Human is in control.")
+}
+
+pub(crate) fn operation_panicked() -> CoreError {
+    CoreError::new(
+        ErrorCode::BackendFailed,
+        "The operation stopped unexpectedly.",
+    )
+}
+
+pub(crate) fn cancelled_create_error() -> CoreError {
+    CoreError::new(ErrorCode::BackendFailed, "The create was cancelled.")
 }
 
 pub(crate) fn missing_desktop_message() -> &'static str {

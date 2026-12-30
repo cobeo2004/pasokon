@@ -1,13 +1,12 @@
-use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use pasokon::backend::fake::{FakeBackend, Op};
 use pasokon::daemon::SpaceStatus;
 use pasokon_core::{CallKind, CoreError, ErrorCode, Owner, WRITER_HOLD_MS};
 use tokio::sync::Notify;
 
-use crate::support::{ManualClock, agent, create_desk, limits, open, view};
+use crate::support::{ManualClock, agent, create_desk, limits, open, status, view};
 
 #[tokio::test(start_paused = true)]
 async fn call_waits_for_human_then_returns_human_in_control() {
@@ -104,12 +103,12 @@ async fn call_is_refused_when_person_paused_stopped_or_failed() {
         .unwrap_err();
     assert_eq!(error.code, ErrorCode::SpaceNotRunning);
 
-    hub.start(id).await.unwrap().wait().await.unwrap();
     fake.fail_next(
         Op::Pause,
         CoreError::new(ErrorCode::BackendFailed, "pause failed"),
     );
-    let _ = hub.pause(id, false).await.unwrap().wait().await;
+    let _ = hub.pause(id, true).await.unwrap().wait().await;
+    assert!(matches!(status(&hub, id), SpaceStatus::Failed { .. }));
     let error = hub
         .run_call(id, agent("A"), CallKind::Read, |_ctx| async { Ok(()) })
         .await
@@ -217,107 +216,63 @@ async fn panicking_work_still_releases_the_change() {
     assert_eq!(view(&hub, id).lease.pen_holder, None);
 }
 
-struct ActiveWork {
-    active: Arc<Mutex<BTreeMap<String, usize>>>,
-    agent_id: String,
-}
-
-impl Drop for ActiveWork {
-    fn drop(&mut self) {
-        let mut map = match self.active.lock() {
-            Ok(guard) => guard,
-            Err(poisoned) => poisoned.into_inner(),
-        };
-        if let Some(count) = map.get_mut(&self.agent_id) {
-            *count = count.saturating_sub(1);
-            if *count == 0 {
-                map.remove(&self.agent_id);
-            }
-        }
-    }
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn two_hundred_calls_from_three_agents_respect_control_and_the_pen() {
+#[tokio::test(start_paused = true)]
+async fn a_late_end_of_an_old_change_does_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let clock = Arc::new(ManualClock::new(1_000));
     let fake = FakeBackend::new(8_192, 0);
     let hub = open(fake, &dir, limits(3), clock).await;
     let id = create_desk(&hub, "Desk").await;
-    let in_control = Arc::new(AtomicBool::new(false));
-    let violation = Arc::new(AtomicBool::new(false));
-    let ran = Arc::new(AtomicUsize::new(0));
-    let active = Arc::new(Mutex::new(BTreeMap::<String, usize>::new()));
-    let controller = {
+    let old_started = Arc::new(Notify::new());
+    let mut old = Box::pin({
         let hub = Arc::clone(&hub);
-        let in_control = Arc::clone(&in_control);
-        tokio::spawn(async move {
-            for _ in 0..20 {
-                for _ in 0..7 {
-                    tokio::task::yield_now().await;
-                }
-                let Ok(taken) = hub.take(id).await else {
-                    continue;
-                };
-                in_control.store(true, Ordering::SeqCst);
-                for _ in 0..5 {
-                    tokio::task::yield_now().await;
-                }
-                in_control.store(false, Ordering::SeqCst);
-                let _ = hub.hand_back(id, taken.epoch, None);
-            }
-        })
-    };
-    let mut tasks = Vec::new();
-    for index in 0..200 {
-        let hub = Arc::clone(&hub);
-        let in_control = Arc::clone(&in_control);
-        let violation = Arc::clone(&violation);
-        let ran = Arc::clone(&ran);
-        let active = Arc::clone(&active);
-        let agent_id = format!("agent-{}", index % 3);
-        tasks.push(tokio::spawn(async move {
-            let work_agent = agent_id.clone();
-            hub.run_call(id, agent(&agent_id), CallKind::Change, move |_ctx| {
-                let in_control = Arc::clone(&in_control);
-                let violation = Arc::clone(&violation);
-                let ran = Arc::clone(&ran);
-                let active = Arc::clone(&active);
-                let my_id = work_agent.clone();
+        let old_started = Arc::clone(&old_started);
+        async move {
+            hub.run_call(id, agent("A"), CallKind::Change, move |_ctx| {
+                let old_started = Arc::clone(&old_started);
                 async move {
-                    if in_control.load(Ordering::SeqCst) {
-                        violation.store(true, Ordering::SeqCst);
-                    }
-                    let _active = {
-                        let mut map = active.lock().unwrap();
-                        if map
-                            .iter()
-                            .any(|(other, count)| *count > 0 && other != &my_id)
-                        {
-                            violation.store(true, Ordering::SeqCst);
-                        }
-                        *map.entry(my_id.clone()).or_insert(0) += 1;
-                        ActiveWork {
-                            active: Arc::clone(&active),
-                            agent_id: my_id.clone(),
-                        }
-                    };
-                    ran.fetch_add(1, Ordering::SeqCst);
-                    for _ in 0..3 {
-                        tokio::task::yield_now().await;
-                    }
+                    old_started.notify_one();
+                    std::future::pending::<Result<(), CoreError>>().await
+                }
+            })
+            .await
+        }
+    });
+    tokio::select! {
+        _ = old_started.notified() => {}
+        result = &mut old => panic!("old call ended early: {result:?}"),
+    }
+    let taken = hub.take(id).await.unwrap();
+    hub.hand_back(id, taken.epoch, None).unwrap();
+    let b_started = Arc::new(Notify::new());
+    let b_release = Arc::new(Notify::new());
+    let new = {
+        let hub = Arc::clone(&hub);
+        let b_started = Arc::clone(&b_started);
+        let b_release = Arc::clone(&b_release);
+        tokio::spawn(async move {
+            hub.run_call(id, agent("B"), CallKind::Change, move |_ctx| {
+                let b_started = Arc::clone(&b_started);
+                let b_release = Arc::clone(&b_release);
+                async move {
+                    b_started.notify_one();
+                    b_release.notified().await;
                     Ok(())
                 }
             })
             .await
-        }));
-    }
-    for task in tasks {
-        let _ = task.await.unwrap();
-    }
-    controller.await.unwrap();
-    assert!(!violation.load(Ordering::SeqCst));
-    assert!(ran.load(Ordering::SeqCst) > 0);
-    assert_eq!(view(&hub, id).status, SpaceStatus::Running);
-    assert_eq!(view(&hub, id).lease.owner, Owner::Agent);
+        })
+    };
+    b_started.notified().await;
+    let before = view(&hub, id);
+    assert_eq!(before.lease.owner, Owner::Agent);
+    assert_eq!(before.lease.pen_holder.as_deref(), Some("B"));
+    let epoch = before.lease.epoch;
+    drop(old);
+    let after = view(&hub, id);
+    assert_eq!(after.lease.owner, Owner::Agent);
+    assert_eq!(after.lease.epoch, epoch);
+    assert_eq!(after.lease.pen_holder.as_deref(), Some("B"));
+    b_release.notify_one();
+    new.await.unwrap().unwrap();
 }

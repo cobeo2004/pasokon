@@ -1,12 +1,13 @@
 //! The hub: records, operations, control and snapshots.
 
+mod cancel;
 mod control;
 mod create;
 mod delete;
 mod orphans;
 mod power;
 mod reconcile;
-#[path = "hub.rs"]
+mod start;
 mod state;
 mod takeover;
 mod types;

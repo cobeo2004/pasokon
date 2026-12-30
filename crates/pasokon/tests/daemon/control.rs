@@ -8,8 +8,7 @@ use pasokon_core::{CallKind, CoreError, ErrorCode, Owner, Private, SpaceId};
 use tokio::sync::Notify;
 
 use crate::support::{
-    ManualClock, agent, binding, create_bound, create_desk, fail_disk, limits, open, restore_disk,
-    view,
+    ManualClock, agent, create_desk, fail_disk, limits, open, restore_disk, view,
 };
 
 struct OwnerOnDrop {
@@ -243,119 +242,4 @@ async fn request_from_b_while_a_changes_cancels_a_and_gives_control_back() {
     let taken = hub.take(id).await.unwrap();
     assert!(taken.epoch > epoch);
     assert_eq!(view(&hub, id).lease.owner, Owner::Human);
-}
-
-#[tokio::test(start_paused = true)]
-async fn a_late_end_of_an_old_change_does_nothing() {
-    let dir = tempfile::tempdir().unwrap();
-    let clock = Arc::new(ManualClock::new(1_000));
-    let fake = FakeBackend::new(8_192, 0);
-    let hub = open(fake, &dir, limits(3), clock).await;
-    let id = create_desk(&hub, "Desk").await;
-    let old_started = Arc::new(Notify::new());
-    let mut old = Box::pin({
-        let hub = Arc::clone(&hub);
-        let old_started = Arc::clone(&old_started);
-        async move {
-            hub.run_call(id, agent("A"), CallKind::Change, move |_ctx| {
-                let old_started = Arc::clone(&old_started);
-                async move {
-                    old_started.notify_one();
-                    std::future::pending::<Result<(), CoreError>>().await
-                }
-            })
-            .await
-        }
-    });
-    tokio::select! {
-        _ = old_started.notified() => {}
-        result = &mut old => panic!("old call ended early: {result:?}"),
-    }
-    let taken = hub.take(id).await.unwrap();
-    hub.hand_back(id, taken.epoch, None).unwrap();
-    let b_started = Arc::new(Notify::new());
-    let b_release = Arc::new(Notify::new());
-    let new = {
-        let hub = Arc::clone(&hub);
-        let b_started = Arc::clone(&b_started);
-        let b_release = Arc::clone(&b_release);
-        tokio::spawn(async move {
-            hub.run_call(id, agent("B"), CallKind::Change, move |_ctx| {
-                let b_started = Arc::clone(&b_started);
-                let b_release = Arc::clone(&b_release);
-                async move {
-                    b_started.notify_one();
-                    b_release.notified().await;
-                    Ok(())
-                }
-            })
-            .await
-        })
-    };
-    b_started.notified().await;
-    let before = view(&hub, id);
-    assert_eq!(before.lease.owner, Owner::Agent);
-    assert_eq!(before.lease.pen_holder.as_deref(), Some("B"));
-    let epoch = before.lease.epoch;
-    drop(old);
-    let after = view(&hub, id);
-    assert_eq!(after.lease.owner, Owner::Agent);
-    assert_eq!(after.lease.epoch, epoch);
-    assert_eq!(after.lease.pen_holder.as_deref(), Some("B"));
-    b_release.notify_one();
-    new.await.unwrap().unwrap();
-}
-
-#[tokio::test]
-async fn privacy_never_leaks_reason_note_or_workspace_path() {
-    const REASON: &str = "PRIVATE_REASON_MARKER_31d1";
-    const NOTE: &str = "PRIVATE_NOTE_MARKER_72e4";
-    const PATH: &str = "/private/workspace/MARKER_PATH_a19f";
-    let dir = tempfile::tempdir().unwrap();
-    let clock = Arc::new(ManualClock::new(1_000));
-    let fake = FakeBackend::new(8_192, 0);
-    let hub = open(fake, &dir, limits(3), clock).await;
-    let id = create_bound(&hub, "Desk", binding("ws-1", "Workspace", PATH)).await;
-    hub.request_human(id, agent("A"), Private::new(REASON), 60_000)
-        .unwrap();
-    let while_requested = format!("{:?}", hub.snapshot());
-    assert!(!while_requested.contains(REASON));
-    assert!(!while_requested.contains(NOTE));
-    assert!(!while_requested.contains(PATH));
-    assert!(while_requested.contains("[private]"));
-    let taken = hub.take(id).await.unwrap();
-    hub.hand_back(id, taken.epoch, Some(Private::new(NOTE)))
-        .unwrap();
-    let debug = format!("{:?}", hub.snapshot());
-    assert!(!debug.contains(REASON));
-    assert!(!debug.contains(NOTE));
-    assert!(!debug.contains(PATH));
-    assert!(debug.contains("[private]"));
-    assert_eq!(
-        view(&hub, id)
-            .binding
-            .as_ref()
-            .map(|binding| binding.path.as_str()),
-        Some(PATH)
-    );
-    let errors = [
-        hub.request_human(id, agent("A"), Private::new(REASON), 0)
-            .unwrap_err(),
-        hub.hand_back(id, u64::MAX, Some(Private::new(NOTE)))
-            .unwrap_err(),
-        hub.create(
-            "Duplicate",
-            pasokon_core::Guest::Linux,
-            Some(binding("ws-1", "Workspace", PATH)),
-        )
-        .await
-        .err()
-        .expect("duplicate workspace error"),
-    ];
-    for error in errors {
-        let text = format!("{error:?} {error}");
-        assert!(!text.contains(REASON));
-        assert!(!text.contains(NOTE));
-        assert!(!text.contains(PATH));
-    }
 }

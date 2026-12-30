@@ -7,14 +7,29 @@ use pasokon_core::{CoreError, ErrorCode, SpaceId};
 
 use crate::backend::{CreateProgress, CreateRequest, ProgressSink};
 
-use super::state::{Hub, OpState};
+use super::state::{Hub, OpEnd, OpState, touch_op_version};
 use super::types::{
     Operation, OperationHandle, space_busy_error, space_not_found_error, space_not_running_error,
 };
 
 impl Hub {
-    /// Deletes a Space's container and then its record.
+    /// Deletes a Space's container and then its record, or cancels a create.
     pub async fn delete(self: &Arc<Self>, id: SpaceId) -> Result<OperationHandle, CoreError> {
+        let creating = {
+            let inner = self.lock();
+            if !inner.state.spaces.contains_key(&id) {
+                return Err(space_not_found_error());
+            }
+            match inner.ops.get(&id) {
+                Some(op) if op.kind == Operation::Create => true,
+                Some(_) => return Err(space_busy_error()),
+                None => false,
+            }
+        };
+        if creating {
+            self.cancel_create(id).await?;
+            return Ok(self.completed_handle(id));
+        }
         let (handle, sender) = {
             let mut inner = self.lock();
             if !inner.state.spaces.contains_key(&id) {
@@ -28,17 +43,17 @@ impl Hub {
                 OpState {
                     kind: Operation::Delete,
                     detail: None,
+                    by_person: false,
                 },
             );
+            touch_op_version(&mut inner, id);
             let pair = self.op_channel(id);
             drop(inner);
             self.bump();
             pair
         };
-        let hub = Arc::clone(self);
-        tokio::spawn(async move {
-            let result = hub.execute_delete(id).await;
-            hub.finish_operation(id, result, sender).await;
+        self.spawn_watched(id, sender, move |hub| async move {
+            OpEnd::Finish(hub.execute_delete(id).await)
         });
         Ok(handle)
     }
@@ -47,10 +62,8 @@ impl Hub {
     pub async fn reset(self: &Arc<Self>, id: SpaceId) -> Result<OperationHandle, CoreError> {
         let (handle, sender) =
             self.begin_operation_with_pause(id, Operation::Reset, Some(false))?;
-        let hub = Arc::clone(self);
-        tokio::spawn(async move {
-            let result = hub.execute_reset(id).await;
-            hub.finish_operation(id, result, sender).await;
+        self.spawn_watched(id, sender, move |hub| async move {
+            OpEnd::Finish(hub.execute_reset(id).await)
         });
         Ok(handle)
     }
@@ -79,7 +92,7 @@ impl Hub {
         Ok(())
     }
 
-    async fn execute_reset(self: &Arc<Self>, id: SpaceId) -> Result<(), CoreError> {
+    async fn execute_reset(self: Arc<Self>, id: SpaceId) -> Result<(), CoreError> {
         self.cancel_and_wait(id, space_not_running_error(), Duration::from_millis(500))
             .await;
         match self.backend.delete(id).await {
@@ -87,8 +100,8 @@ impl Hub {
             Err(error) if error.code == ErrorCode::SpaceNotFound => {}
             Err(error) => return Err(error),
         }
-        self.reserve_start(id).await?;
-        let weak = Arc::downgrade(self);
+        let limits = self.reserve_start(id).await?;
+        let weak = Arc::downgrade(&self);
         let progress: ProgressSink = Arc::new(move |detail: CreateProgress| {
             if let Some(hub) = weak.upgrade() {
                 {
@@ -104,7 +117,7 @@ impl Hub {
         });
         let request = CreateRequest {
             id,
-            memory_mb: self.limits.memory_mb,
+            memory_mb: limits.memory_mb,
         };
         let created = self.backend.create(request, progress).await;
         self.release_start(id).await;

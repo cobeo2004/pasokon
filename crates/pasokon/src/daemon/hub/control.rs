@@ -6,6 +6,8 @@ use std::time::Duration;
 use pasokon_core::{CoreError, Power, Private, Request, SpaceId};
 use tokio_util::sync::CancellationToken;
 
+use crate::daemon::gate::cancel_calls_locked;
+
 use super::state::Hub;
 use super::types::{
     Operation, TakeOutcome, human_in_control_error, space_not_found_error, space_not_running_error,
@@ -27,16 +29,11 @@ impl Hub {
                 Some(Operation::Pause) => wait_pause = true,
                 Some(Operation::Start) | Some(Operation::Restart) => {}
                 Some(_) => return Err(space_not_running_error()),
-                None => {
-                    if inner.failures.contains_key(&id) {
-                        return Err(space_not_running_error());
-                    }
-                    match inner.runtime.get(&id).map(|runtime| runtime.runtime.power) {
-                        Some(Power::Running) => {}
-                        Some(Power::Paused) => needs_start = true,
-                        Some(Power::Stopped) | None => return Err(space_not_running_error()),
-                    }
-                }
+                None => match inner.runtime.get(&id).map(|runtime| runtime.runtime.power) {
+                    Some(Power::Running) => {}
+                    Some(Power::Paused) => needs_start = true,
+                    Some(Power::Stopped) | None => return Err(space_not_running_error()),
+                },
             }
             let noted: Vec<(u64, CancellationToken)> = inner
                 .calls
@@ -55,6 +52,7 @@ impl Hub {
             if changed {
                 inner.dirty = true;
             }
+            cancel_calls_locked(&mut inner, id, &human_in_control_error());
             let saved = self.persist(&mut inner);
             let epoch = match inner.state.spaces.get(&id) {
                 Some(record) => record.lease.epoch(),
@@ -64,8 +62,7 @@ impl Hub {
             self.bump();
             (epoch, saved, noted, needs_start, wait_pause)
         };
-        self.cancel_noted(noted, human_in_control_error(), Duration::from_millis(500))
-            .await;
+        self.wait_noted(&noted, Duration::from_millis(500)).await;
         if wait_pause {
             self.wait_op_clear(id).await;
             let paused = {

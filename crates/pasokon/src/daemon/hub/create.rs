@@ -1,16 +1,18 @@
-//! Creating Spaces and cancelling creates.
+//! Creating Spaces.
 
 use std::sync::Arc;
 
 use pasokon_core::{Binding, CoreError, ErrorCode, Guest, Lease, SpaceId, SpaceRecord};
+use tokio::sync::oneshot;
 
 use crate::backend::{CreateProgress, CreateRequest, ProgressSink};
 
-use super::state::{Hub, OpState};
-use super::types::{Operation, OperationHandle, save_failed, space_not_found_error};
+use super::state::{Hub, OpState, touch_op_version};
+use super::types::{
+    Operation, OperationHandle, cancelled_create_error, operation_panicked, save_failed,
+};
 
 impl Hub {
-    /// Generates a new id, reserves a start place, saves the record and starts the container.
     pub async fn create(
         self: &Arc<Self>,
         name: &str,
@@ -31,100 +33,39 @@ impl Hub {
             created_at: now,
             last_active_at: now,
         };
-        {
-            let inner = self.lock();
-            let mut probe = inner.state.clone();
-            probe.add(record.clone())?;
-        }
-        self.reserve_start(id).await?;
-        let added = {
-            let mut inner = self.lock();
-            let previous = inner.state.clone();
-            match inner.state.add(record) {
-                Ok(()) => {
-                    if self.persist(&mut inner) {
-                        inner.ops.insert(
-                            id,
-                            OpState {
-                                kind: Operation::Create,
-                                detail: None,
-                            },
-                        );
-                        self.bump();
-                        Ok(())
-                    } else {
-                        inner.state = previous;
-                        Err(save_failed())
-                    }
-                }
-                Err(error) => Err(error),
-            }
-        };
-        if let Err(error) = added {
-            self.release_start(id).await;
-            return Err(error);
-        }
         let (handle, sender) = self.op_channel(id);
-        let hub = Arc::clone(self);
-        tokio::spawn(async move {
-            let result = hub.run_create(id).await;
-            hub.release_start(id).await;
-            hub.finish_operation(id, result, sender).await;
-        });
-        Ok((id, handle))
-    }
-
-    /// Cancels a running create and removes its record once the create has ended.
-    pub async fn cancel_create(&self, id: SpaceId) -> Result<(), CoreError> {
+        let (verdict_sender, verdict_receiver) = oneshot::channel();
         {
             let mut inner = self.lock();
-            if !inner.state.spaces.contains_key(&id) {
-                return Err(space_not_found_error());
-            }
-            let creating = inner
-                .ops
-                .get(&id)
-                .is_some_and(|op| op.kind == Operation::Create);
-            if !creating {
-                return Err(CoreError::new(
-                    ErrorCode::InvalidInput,
-                    "No create is running for this space.",
-                ));
-            }
-            inner.cancelled_creates.insert(id);
+            inner.state.add(record)?;
+            inner.ops.insert(
+                id,
+                OpState {
+                    kind: Operation::Create,
+                    detail: None,
+                    by_person: false,
+                },
+            );
+            inner.cancelled_creates.remove(&id);
+            touch_op_version(&mut inner, id);
+            drop(inner);
+            self.bump();
         }
-        self.backend.cancel_create(id).await?;
-        let mut receiver = self.changes.subscribe();
-        loop {
-            let _ = *receiver.borrow_and_update();
-            let creating = {
-                let inner = self.lock();
-                inner
-                    .ops
-                    .get(&id)
-                    .is_some_and(|op| op.kind == Operation::Create)
-            };
-            if !creating {
-                break;
+        let hub = Arc::clone(self);
+        let runner = Arc::clone(self);
+        let joined = tokio::spawn(async move {
+            runner.create_body(id, verdict_sender, sender).await;
+        });
+        tokio::spawn(async move {
+            if joined.await.is_err() {
+                hub.abort_create_panicked(id).await;
             }
-            if receiver.changed().await.is_err() {
-                break;
-            }
+        });
+        match verdict_receiver.await {
+            Ok(Ok(())) => Ok((id, handle)),
+            Ok(Err(error)) => Err(error),
+            Err(_) => Err(operation_panicked()),
         }
-        let mut inner = self.lock();
-        let previous = inner.state.clone();
-        if inner.state.remove(id).is_err() {
-            return Ok(());
-        }
-        self.commit(&mut inner, previous)?;
-        inner.runtime.remove(&id);
-        inner.failures.remove(&id);
-        inner
-            .orphans
-            .retain(|orphan| SpaceId::from_container_name(&orphan.runtime.name) != Some(id));
-        drop(inner);
-        self.bump();
-        Ok(())
     }
 
     fn generate_id(&self) -> Result<SpaceId, CoreError> {
@@ -145,13 +86,62 @@ impl Hub {
         Err(id_failed())
     }
 
-    async fn run_create(self: &Arc<Self>, id: SpaceId) -> Result<(), CoreError> {
-        {
-            let inner = self.lock();
-            if inner.cancelled_creates.contains(&id) {
-                return Err(cancelled_create());
+    async fn create_body(
+        self: &Arc<Self>,
+        id: SpaceId,
+        verdict: oneshot::Sender<Result<(), CoreError>>,
+        sender: oneshot::Sender<Result<(), CoreError>>,
+    ) {
+        let limits = match self.reserve_start(id).await {
+            Ok(limits) => limits,
+            Err(error) => {
+                self.remove_provisional(id);
+                self.refresh().await;
+                let _ = verdict.send(Err(error.clone()));
+                let _ = sender.send(Err(error));
+                return;
             }
+        };
+        let cancelled = {
+            let inner = self.lock();
+            inner.cancelled_creates.contains(&id)
+        };
+        if cancelled {
+            self.release_start(id).await;
+            self.remove_provisional(id);
+            self.refresh().await;
+            let error = cancelled_create_error();
+            let _ = verdict.send(Err(error.clone()));
+            let _ = sender.send(Err(error));
+            return;
         }
+        let saved = {
+            let mut inner = self.lock();
+            if inner.cancelled_creates.contains(&id) {
+                false
+            } else {
+                self.persist(&mut inner)
+            }
+        };
+        if !saved {
+            self.release_start(id).await;
+            let cancelled_now = {
+                let inner = self.lock();
+                inner.cancelled_creates.contains(&id)
+            };
+            self.remove_provisional(id);
+            self.refresh().await;
+            let error = if cancelled_now {
+                cancelled_create_error()
+            } else {
+                save_failed()
+            };
+            let _ = verdict.send(Err(error.clone()));
+            let _ = sender.send(Err(error));
+            return;
+        }
+        self.bump();
+        let _ = verdict.send(Ok(()));
         let weak = Arc::downgrade(self);
         let progress: ProgressSink = Arc::new(move |detail: CreateProgress| {
             if let Some(hub) = weak.upgrade() {
@@ -168,21 +158,40 @@ impl Hub {
         });
         let request = CreateRequest {
             id,
-            memory_mb: self.limits.memory_mb,
+            memory_mb: limits.memory_mb,
         };
-        let created = self.backend.create(request, progress).await?;
-        {
+        let outcome = self.backend.create(request, progress).await;
+        self.release_start(id).await;
+        let normal_result = {
             let mut inner = self.lock();
-            inner.runtime.insert(id, created);
+            if inner.cancelled_creates.contains(&id) {
+                None
+            } else {
+                inner.ops.remove(&id);
+                touch_op_version(&mut inner, id);
+                match &outcome {
+                    Ok(created) => {
+                        inner.failures.remove(&id);
+                        inner.runtime.insert(id, created.clone());
+                        Some(Ok(()))
+                    }
+                    Err(error) => {
+                        inner.failures.insert(id, error.message.clone());
+                        Some(Err(error.clone()))
+                    }
+                }
+            }
+        };
+        if let Some(result) = normal_result {
+            self.bump();
+            self.refresh().await;
+            let _ = sender.send(result);
+            return;
         }
-        Ok(())
+        self.finish_cancelled_create(id, outcome, sender).await;
     }
 }
 
 fn id_failed() -> CoreError {
     CoreError::new(ErrorCode::BackendFailed, "A Space id could not be created.")
-}
-
-fn cancelled_create() -> CoreError {
-    CoreError::new(ErrorCode::BackendFailed, "The create was cancelled.")
 }

@@ -103,7 +103,11 @@ impl Hub {
         for (_, token) in &noted {
             token.cancel();
         }
-        if wait.is_zero() {
+        self.wait_noted(&noted, wait).await;
+    }
+
+    pub(crate) async fn wait_noted(&self, noted: &[(u64, CancellationToken)], wait: Duration) {
+        if noted.is_empty() || wait.is_zero() {
             return;
         }
         let deadline = tokio::time::Instant::now() + wait;

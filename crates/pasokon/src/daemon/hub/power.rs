@@ -1,30 +1,17 @@
-//! Starting, pausing, stopping and restarting Spaces.
+//! Pausing, stopping and restarting Spaces.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use pasokon_core::{CoreError, Power, SpaceId, should_pause};
+use pasokon_core::{CoreError, Limits, Power, SpaceId, should_pause};
 use tokio::sync::oneshot;
 
-use super::state::{Hub, OpState};
+use super::state::{Hub, OpEnd, OpState, touch_op_version};
 use super::types::{
     Operation, OperationHandle, space_busy_error, space_not_found_error, space_not_running_error,
 };
 
 impl Hub {
-    /// Starts a stopped or paused Space through the start gate.
-    pub async fn start(self: &Arc<Self>, id: SpaceId) -> Result<OperationHandle, CoreError> {
-        let (handle, sender) =
-            self.begin_operation_with_pause(id, Operation::Start, Some(false))?;
-        let hub = Arc::clone(self);
-        tokio::spawn(async move {
-            let result = hub.execute_start(id).await;
-            hub.finish_operation(id, result, sender).await;
-        });
-        Ok(handle)
-    }
-
-    /// Pauses a running Space, marking whether a person or the idle timer paused it.
     pub async fn pause(
         self: &Arc<Self>,
         id: SpaceId,
@@ -32,17 +19,17 @@ impl Hub {
     ) -> Result<OperationHandle, CoreError> {
         let (handle, sender) =
             self.begin_operation_with_pause(id, Operation::Pause, Some(by_person))?;
-        self.spawn_pause_runner(id, sender);
+        self.spawn_watched(id, sender, move |hub| async move {
+            OpEnd::Finish(hub.execute_pause(id).await)
+        });
         Ok(handle)
     }
 
     /// Stops a running or paused Space and frees its memory.
     pub async fn stop(self: &Arc<Self>, id: SpaceId) -> Result<OperationHandle, CoreError> {
         let (handle, sender) = self.begin_operation_with_pause(id, Operation::Stop, Some(false))?;
-        let hub = Arc::clone(self);
-        tokio::spawn(async move {
-            let result = hub.execute_stop(id).await;
-            hub.finish_operation(id, result, sender).await;
+        self.spawn_watched(id, sender, move |hub| async move {
+            OpEnd::Finish(hub.execute_stop(id).await)
         });
         Ok(handle)
     }
@@ -51,10 +38,8 @@ impl Hub {
     pub async fn restart(self: &Arc<Self>, id: SpaceId) -> Result<OperationHandle, CoreError> {
         let (handle, sender) =
             self.begin_operation_with_pause(id, Operation::Restart, Some(false))?;
-        let hub = Arc::clone(self);
-        tokio::spawn(async move {
-            let result = hub.execute_restart(id).await;
-            hub.finish_operation(id, result, sender).await;
+        self.spawn_watched(id, sender, move |hub| async move {
+            OpEnd::Finish(hub.execute_restart(id).await)
         });
         Ok(handle)
     }
@@ -85,7 +70,16 @@ impl Hub {
                 self.commit(&mut inner, previous)?;
             }
         }
-        inner.ops.insert(id, OpState { kind, detail: None });
+        let by_person = kind == Operation::Pause && paused == Some(true);
+        inner.ops.insert(
+            id,
+            OpState {
+                kind,
+                detail: None,
+                by_person,
+            },
+        );
+        touch_op_version(&mut inner, id);
         let (handle, sender) = self.op_channel(id);
         drop(inner);
         self.bump();
@@ -97,15 +91,14 @@ impl Hub {
         id: SpaceId,
         sender: oneshot::Sender<Result<(), CoreError>>,
     ) {
-        let hub = Arc::clone(self);
-        tokio::spawn(async move {
-            let result = hub.execute_pause(id).await;
-            hub.finish_operation(id, result, sender).await;
+        self.spawn_watched(id, sender, move |hub| async move {
+            OpEnd::Finish(hub.execute_pause(id).await)
         });
     }
 
     pub(crate) fn mark_idle_pauses(&self, now: u64) -> Vec<SpaceId> {
         let mut inner = self.lock();
+        let limits: Limits = inner.limits;
         let ids: Vec<SpaceId> = inner.state.spaces.keys().copied().collect();
         let mut marked = Vec::new();
         for id in ids {
@@ -132,7 +125,7 @@ impl Hub {
                     record.lease.running_changes(),
                     record.last_active_at,
                     now,
-                    &self.limits,
+                    &limits,
                 ),
                 None => false,
             };
@@ -159,8 +152,10 @@ impl Hub {
                 OpState {
                     kind: Operation::Pause,
                     detail: None,
+                    by_person: false,
                 },
             );
+            touch_op_version(&mut inner, id);
             marked.push(id);
         }
         if !marked.is_empty() {
@@ -170,29 +165,34 @@ impl Hub {
         marked
     }
 
-    async fn execute_start(&self, id: SpaceId) -> Result<(), CoreError> {
-        self.reserve_start(id).await?;
-        let started = self.backend.start(id).await;
-        self.release_start(id).await;
-        started?;
-        let mut inner = self.lock();
-        if let Some(runtime) = inner.runtime.get_mut(&id) {
-            runtime.runtime.power = Power::Running;
-        }
-        drop(inner);
-        Ok(())
-    }
-
     async fn execute_pause(&self, id: SpaceId) -> Result<(), CoreError> {
+        let by_person = {
+            let inner = self.lock();
+            inner.ops.get(&id).is_some_and(|op| op.by_person)
+        };
         self.cancel_and_wait(id, space_not_running_error(), Duration::from_millis(500))
             .await;
-        self.backend.pause(id).await?;
-        let mut inner = self.lock();
-        if let Some(runtime) = inner.runtime.get_mut(&id) {
-            runtime.runtime.power = Power::Paused;
+        match self.backend.pause(id).await {
+            Ok(()) => {
+                let mut inner = self.lock();
+                if let Some(runtime) = inner.runtime.get_mut(&id) {
+                    runtime.runtime.power = Power::Paused;
+                }
+                drop(inner);
+                Ok(())
+            }
+            Err(_) if !by_person => {
+                let now = self.now();
+                let mut inner = self.lock();
+                if let Some(record) = inner.state.spaces.get_mut(&id) {
+                    record.last_active_at = now;
+                    inner.dirty = true;
+                }
+                drop(inner);
+                Ok(())
+            }
+            Err(error) => Err(error),
         }
-        drop(inner);
-        Ok(())
     }
 
     async fn execute_stop(&self, id: SpaceId) -> Result<(), CoreError> {

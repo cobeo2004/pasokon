@@ -3,7 +3,7 @@
 use pasokon_core::{CoreError, ErrorCode, Guest, Lease, Power, SpaceId, SpaceRecord};
 
 use super::state::Hub;
-use super::types::space_not_found_error;
+use super::types::{space_busy_error, space_not_found_error};
 
 impl Hub {
     /// Attaches an orphan runtime to a new saved Space record.
@@ -18,6 +18,9 @@ impl Hub {
             Some(index) => index,
             None => return Err(space_not_found_error()),
         };
+        if inner.orphan_ops.contains(runtime_id) {
+            return Err(space_busy_error());
+        }
         let orphan = match inner.orphans.get(index) {
             Some(orphan) => orphan.clone(),
             None => return Err(space_not_found_error()),
@@ -53,54 +56,67 @@ impl Hub {
 
     /// Stops an orphan container and keeps it as an orphan.
     pub async fn stop_orphan(&self, runtime_id: &str) -> Result<(), CoreError> {
-        let id = self.orphan_id(runtime_id)?;
-        self.backend.stop(id).await?;
+        let id = self.begin_orphan_op(runtime_id)?;
+        let result = self.backend.stop(id).await;
         {
             let mut inner = self.lock();
-            if let Some(orphan) = inner
-                .orphans
-                .iter_mut()
-                .find(|orphan| orphan.runtime.runtime_id == runtime_id)
+            inner.orphan_ops.remove(runtime_id);
+            if result.is_ok()
+                && let Some(orphan) = inner
+                    .orphans
+                    .iter_mut()
+                    .find(|orphan| orphan.runtime.runtime_id == runtime_id)
             {
                 orphan.runtime.power = Power::Stopped;
             }
             drop(inner);
             self.bump();
         }
+        result?;
         self.refresh().await;
         Ok(())
     }
 
     /// Deletes an orphan container after an explicit request.
     pub async fn delete_orphan(&self, runtime_id: &str) -> Result<(), CoreError> {
-        let id = self.orphan_id(runtime_id)?;
-        self.backend.delete(id).await?;
+        let id = self.begin_orphan_op(runtime_id)?;
+        let result = self.backend.delete(id).await;
         {
             let mut inner = self.lock();
-            inner
-                .orphans
-                .retain(|orphan| orphan.runtime.runtime_id != runtime_id);
+            inner.orphan_ops.remove(runtime_id);
+            if result.is_ok() {
+                inner
+                    .orphans
+                    .retain(|orphan| orphan.runtime.runtime_id != runtime_id);
+            }
             drop(inner);
             self.bump();
         }
+        result?;
         self.refresh().await;
         Ok(())
     }
 
-    fn orphan_id(&self, runtime_id: &str) -> Result<SpaceId, CoreError> {
-        let inner = self.lock();
-        let orphan = match inner
-            .orphans
-            .iter()
-            .find(|orphan| orphan.runtime.runtime_id == runtime_id)
-        {
-            Some(orphan) => orphan,
-            None => return Err(space_not_found_error()),
+    fn begin_orphan_op(&self, runtime_id: &str) -> Result<SpaceId, CoreError> {
+        let mut inner = self.lock();
+        let id = {
+            let orphan = match inner
+                .orphans
+                .iter()
+                .find(|orphan| orphan.runtime.runtime_id == runtime_id)
+            {
+                Some(orphan) => orphan,
+                None => return Err(space_not_found_error()),
+            };
+            match SpaceId::from_container_name(&orphan.runtime.name) {
+                Some(id) => id,
+                None => return Err(bad_container()),
+            }
         };
-        match SpaceId::from_container_name(&orphan.runtime.name) {
-            Some(id) => Ok(id),
-            None => Err(bad_container()),
+        if !inner.orphan_ops.insert(runtime_id.to_string()) {
+            return Err(space_busy_error());
         }
+        Ok(id)
     }
 }
 

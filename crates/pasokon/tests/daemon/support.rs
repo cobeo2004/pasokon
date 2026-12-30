@@ -1,171 +1,14 @@
-use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::collections::{BTreeMap, VecDeque};
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use pasokon::backend::fake::FakeBackend;
+use pasokon::backend::fake::{FakeBackend, Op};
 use pasokon::backend::{CreateRequest, ProgressSink, SpaceBackend, SpaceRuntime};
-use pasokon::daemon::{Clock, Hub, SpaceStatus, SpaceView, Store};
-use pasokon_core::{
-    AgentRef, Backend, Binding, CoreError, DockerMemory, Guest, Limits, Power, SpaceId, State,
-};
-use tempfile::TempDir;
+use pasokon_core::{Backend, CoreError, DockerMemory, SpaceId};
+use tokio::sync::Notify;
 
-pub struct ManualClock {
-    now: AtomicU64,
-}
-
-impl ManualClock {
-    pub fn new(start: u64) -> Self {
-        Self {
-            now: AtomicU64::new(start),
-        }
-    }
-
-    pub fn set(&self, value: u64) {
-        self.now.store(value, Ordering::SeqCst);
-    }
-
-    pub fn advance(&self, delta: u64) {
-        let current = self.now.load(Ordering::SeqCst);
-        self.now
-            .store(current.saturating_add(delta), Ordering::SeqCst);
-    }
-}
-
-impl Clock for ManualClock {
-    fn now(&self) -> u64 {
-        self.now.load(Ordering::SeqCst)
-    }
-}
-
-pub fn limits(max_running: u32) -> Limits {
-    Limits {
-        max_running,
-        ..Limits::default()
-    }
-}
-
-pub fn state_path(dir: &TempDir) -> std::path::PathBuf {
-    dir.path().join("state.json")
-}
-
-pub fn store(dir: &TempDir) -> Store {
-    Store::new(state_path(dir))
-}
-
-pub async fn open(
-    fake: FakeBackend,
-    dir: &TempDir,
-    limits: Limits,
-    clock: Arc<ManualClock>,
-) -> Arc<Hub> {
-    Hub::open(Arc::new(fake), store(dir), limits, clock)
-        .await
-        .unwrap()
-}
-
-pub async fn open_with_backend(
-    backend: Arc<dyn SpaceBackend>,
-    dir: &TempDir,
-    limits: Limits,
-    clock: Arc<ManualClock>,
-) -> Arc<Hub> {
-    Hub::open(backend, store(dir), limits, clock).await.unwrap()
-}
-
-pub fn agent(id: &str) -> AgentRef {
-    AgentRef {
-        id: id.to_string(),
-        label: format!("Agent {id}"),
-    }
-}
-
-pub fn binding(workspace_id: &str, name: &str, path: &str) -> Binding {
-    Binding {
-        workspace_id: workspace_id.to_string(),
-        name: name.to_string(),
-        path: path.to_string(),
-    }
-}
-
-pub async fn create_desk(hub: &Arc<Hub>, name: &str) -> SpaceId {
-    let (id, handle) = hub
-        .create(name, Guest::Linux, None)
-        .await
-        .expect("create starts");
-    handle.wait().await.expect("create finishes");
-    id
-}
-
-pub async fn create_bound(hub: &Arc<Hub>, name: &str, binding: Binding) -> SpaceId {
-    let (id, handle) = hub
-        .create(name, Guest::Linux, Some(binding))
-        .await
-        .expect("create starts");
-    handle.wait().await.expect("create finishes");
-    id
-}
-
-pub async fn create_stopped(hub: &Arc<Hub>, name: &str) -> SpaceId {
-    let id = create_desk(hub, name).await;
-    hub.stop(id)
-        .await
-        .expect("stop starts")
-        .wait()
-        .await
-        .expect("stop finishes");
-    id
-}
-
-pub fn view(hub: &Arc<Hub>, id: SpaceId) -> SpaceView {
-    hub.snapshot()
-        .spaces
-        .into_iter()
-        .find(|view| view.id == id)
-        .expect("space in snapshot")
-}
-
-pub fn status(hub: &Arc<Hub>, id: SpaceId) -> SpaceStatus {
-    view(hub, id).status
-}
-
-pub fn fail_disk(dir: &TempDir) {
-    let path = state_path(dir);
-    if path.is_file() {
-        std::fs::remove_file(&path).unwrap();
-    }
-    if !path.exists() {
-        std::fs::create_dir(&path).unwrap();
-    }
-}
-
-pub fn restore_disk(dir: &TempDir) {
-    let path = state_path(dir);
-    if path.is_dir() {
-        std::fs::remove_dir_all(&path).unwrap();
-    }
-}
-
-pub fn saved_state(dir: &TempDir) -> Option<State> {
-    let path = state_path(dir);
-    let text = std::fs::read_to_string(path).ok()?;
-    State::load(&text).ok()
-}
-
-pub fn record_runtime(fake: &FakeBackend, id: SpaceId, power: Power) -> SpaceRuntime {
-    let runtime = pasokon_core::Runtime {
-        runtime_id: format!("fake-{id}"),
-        name: id.container_name(),
-        power,
-        created_at: Some(0),
-    };
-    let space = SpaceRuntime {
-        runtime,
-        memory_mb: 2048,
-    };
-    fake.add(space.clone());
-    space
-}
+mod setup;
+pub use setup::*;
 
 /// A FakeBackend wrapper whose `list` yields once, exposing start-gate races.
 pub struct YieldingListBackend {
@@ -223,6 +66,168 @@ impl SpaceBackend for YieldingListBackend {
     }
 
     async fn connect(&self, id: SpaceId) -> Result<cua_spacesd_client::SpacesdClient, CoreError> {
+        self.inner.connect(id).await
+    }
+}
+
+struct HoldState {
+    entered: Arc<Notify>,
+    release: Arc<Notify>,
+}
+
+pub struct Hold {
+    entered: Arc<Notify>,
+    release: Arc<Notify>,
+}
+
+impl Hold {
+    pub async fn entered(&self) {
+        self.entered.notified().await;
+    }
+
+    pub fn release(&self) {
+        self.release.notify_one();
+    }
+}
+
+pub struct TestBackend {
+    inner: FakeBackend,
+    half_made: Mutex<Vec<SpaceRuntime>>,
+    holds: Mutex<BTreeMap<Op, VecDeque<HoldState>>>,
+    panic_on: Mutex<Option<Op>>,
+}
+
+impl TestBackend {
+    pub fn new(inner: FakeBackend) -> Self {
+        Self {
+            inner,
+            half_made: Mutex::new(Vec::new()),
+            holds: Mutex::new(BTreeMap::new()),
+            panic_on: Mutex::new(None),
+        }
+    }
+
+    pub fn add_half_made(&self, space: SpaceRuntime) {
+        self.half_made.lock().unwrap().push(space);
+    }
+
+    pub fn clear_half_made(&self) {
+        self.half_made.lock().unwrap().clear();
+    }
+
+    pub fn hold_next(&self, op: Op) -> Hold {
+        let entered = Arc::new(Notify::new());
+        let release = Arc::new(Notify::new());
+        let state = HoldState {
+            entered: Arc::clone(&entered),
+            release: Arc::clone(&release),
+        };
+        self.holds
+            .lock()
+            .unwrap()
+            .entry(op)
+            .or_default()
+            .push_back(state);
+        Hold { entered, release }
+    }
+
+    pub fn panic_next(&self, op: Op) {
+        *self.panic_on.lock().unwrap() = Some(op);
+    }
+
+    fn maybe_panic(&self, op: Op) {
+        let should_panic = {
+            let mut guard = self.panic_on.lock().unwrap();
+            if *guard == Some(op) {
+                *guard = None;
+                true
+            } else {
+                false
+            }
+        };
+        if should_panic {
+            panic!("test backend panics on {op:?}");
+        }
+    }
+
+    async fn wait_hold(&self, op: Op) {
+        let state = {
+            let mut holds = self.holds.lock().unwrap();
+            match holds.get_mut(&op) {
+                Some(queue) => queue.pop_front(),
+                None => None,
+            }
+        };
+        if let Some(state) = state {
+            state.entered.notify_one();
+            state.release.notified().await;
+        }
+    }
+}
+
+#[async_trait]
+impl SpaceBackend for TestBackend {
+    fn kind(&self) -> Backend {
+        self.inner.kind()
+    }
+
+    async fn list(&self) -> Result<Vec<SpaceRuntime>, CoreError> {
+        self.maybe_panic(Op::List);
+        let mut found = self.inner.list().await?;
+        found.extend(self.half_made.lock().unwrap().iter().cloned());
+        self.wait_hold(Op::List).await;
+        Ok(found)
+    }
+
+    async fn memory(&self) -> Result<Option<DockerMemory>, CoreError> {
+        self.maybe_panic(Op::Memory);
+        self.wait_hold(Op::Memory).await;
+        self.inner.memory().await
+    }
+
+    async fn create(
+        &self,
+        request: CreateRequest,
+        progress: ProgressSink,
+    ) -> Result<SpaceRuntime, CoreError> {
+        self.maybe_panic(Op::Create);
+        self.wait_hold(Op::Create).await;
+        self.inner.create(request, progress).await
+    }
+
+    async fn cancel_create(&self, id: SpaceId) -> Result<(), CoreError> {
+        self.maybe_panic(Op::CancelCreate);
+        self.wait_hold(Op::CancelCreate).await;
+        self.inner.cancel_create(id).await
+    }
+
+    async fn start(&self, id: SpaceId) -> Result<(), CoreError> {
+        self.maybe_panic(Op::Start);
+        self.wait_hold(Op::Start).await;
+        self.inner.start(id).await
+    }
+
+    async fn pause(&self, id: SpaceId) -> Result<(), CoreError> {
+        self.maybe_panic(Op::Pause);
+        self.wait_hold(Op::Pause).await;
+        self.inner.pause(id).await
+    }
+
+    async fn stop(&self, id: SpaceId) -> Result<(), CoreError> {
+        self.maybe_panic(Op::Stop);
+        self.wait_hold(Op::Stop).await;
+        self.inner.stop(id).await
+    }
+
+    async fn delete(&self, id: SpaceId) -> Result<(), CoreError> {
+        self.maybe_panic(Op::Delete);
+        self.wait_hold(Op::Delete).await;
+        self.inner.delete(id).await
+    }
+
+    async fn connect(&self, id: SpaceId) -> Result<cua_spacesd_client::SpacesdClient, CoreError> {
+        self.maybe_panic(Op::Connect);
+        self.wait_hold(Op::Connect).await;
         self.inner.connect(id).await
     }
 }

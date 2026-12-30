@@ -1,11 +1,13 @@
 use std::sync::Arc;
 
 use pasokon::backend::SpaceRuntime;
-use pasokon::backend::fake::{Call, FakeBackend};
+use pasokon::backend::fake::{Call, FakeBackend, Op};
 use pasokon::daemon::SpaceStatus;
 use pasokon_core::{ErrorCode, Power, Runtime, SpaceId};
 
-use crate::support::{ManualClock, limits, open, record_runtime, saved_state};
+use crate::support::{
+    ManualClock, TestBackend, limits, open, open_with_backend, record_runtime, saved_state,
+};
 
 fn id(number: u64) -> SpaceId {
     SpaceId::from_bytes(number.to_be_bytes())
@@ -99,4 +101,56 @@ async fn stop_and_delete_orphan_are_explicit_and_by_runtime_id() {
     );
     let error = hub.delete_orphan("missing").await.unwrap_err();
     assert_eq!(error.code, ErrorCode::SpaceNotFound);
+}
+
+#[tokio::test]
+async fn orphan_operations_are_one_at_a_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let space = id(12);
+    record_runtime(&fake, space, Power::Running);
+    let backend = Arc::new(TestBackend::new(fake));
+    let hub = open_with_backend(backend.clone(), &dir, limits(3), clock).await;
+    let runtime_id = hub.snapshot().orphans[0].runtime_id.clone();
+    let stop_hold = backend.hold_next(Op::Stop);
+    let stop = {
+        let hub = Arc::clone(&hub);
+        let runtime_id = runtime_id.clone();
+        tokio::spawn(async move { hub.stop_orphan(&runtime_id).await })
+    };
+    stop_hold.entered().await;
+    assert_eq!(
+        hub.stop_orphan(&runtime_id).await.unwrap_err().code,
+        ErrorCode::SpaceBusy
+    );
+    assert_eq!(
+        hub.attach(&runtime_id, "Desk").unwrap_err().code,
+        ErrorCode::SpaceBusy
+    );
+    assert_eq!(
+        hub.delete_orphan(&runtime_id).await.unwrap_err().code,
+        ErrorCode::SpaceBusy
+    );
+    stop_hold.release();
+    stop.await.unwrap().unwrap();
+
+    let delete_hold = backend.hold_next(Op::Delete);
+    let delete = {
+        let hub = Arc::clone(&hub);
+        let runtime_id = runtime_id.clone();
+        tokio::spawn(async move { hub.delete_orphan(&runtime_id).await })
+    };
+    delete_hold.entered().await;
+    assert_eq!(
+        hub.attach(&runtime_id, "Desk").unwrap_err().code,
+        ErrorCode::SpaceBusy
+    );
+    assert_eq!(
+        hub.delete_orphan(&runtime_id).await.unwrap_err().code,
+        ErrorCode::SpaceBusy
+    );
+    delete_hold.release();
+    delete.await.unwrap().unwrap();
+    assert!(hub.attach(&runtime_id, "Desk").is_err());
 }

@@ -1,21 +1,23 @@
 //! The Hub struct, its locked inner state and shared persistence helpers.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use pasokon_core::{CoreError, Limits, SpaceId, StartGate, State};
 use tokio::sync::{oneshot, watch};
 
-use crate::backend::{CreateProgress, SpaceBackend, live_spaces};
+use crate::backend::{CreateProgress, SpaceBackend, SpaceRuntime, live_spaces};
 use crate::daemon::clock::Clock;
 use crate::daemon::store::Store;
 
-use super::types::{Operation, OperationHandle, save_failed};
+use super::types::{Operation, OperationHandle, operation_panicked, save_failed};
 
 /// The state of one running Space operation.
 pub(crate) struct OpState {
     pub(crate) kind: Operation,
     pub(crate) detail: Option<CreateProgress>,
+    pub(crate) by_person: bool,
 }
 
 /// One running agent call registered on a Space.
@@ -28,9 +30,12 @@ pub(crate) struct RunningCall {
 /// All mutable hub state behind one standard-library mutex.
 pub(crate) struct Inner {
     pub(crate) state: State,
-    pub(crate) runtime: BTreeMap<SpaceId, crate::backend::SpaceRuntime>,
-    pub(crate) orphans: Vec<crate::backend::SpaceRuntime>,
+    pub(crate) limits: Limits,
+    pub(crate) runtime: BTreeMap<SpaceId, SpaceRuntime>,
+    pub(crate) orphans: Vec<SpaceRuntime>,
+    pub(crate) orphan_ops: BTreeSet<String>,
     pub(crate) ops: BTreeMap<SpaceId, OpState>,
+    pub(crate) op_versions: BTreeMap<SpaceId, u64>,
     pub(crate) failures: BTreeMap<SpaceId, String>,
     pub(crate) calls: BTreeMap<u64, RunningCall>,
     pub(crate) next_call_id: u64,
@@ -47,11 +52,18 @@ pub(crate) struct Inner {
 pub struct Hub {
     pub(crate) backend: Arc<dyn SpaceBackend>,
     pub(crate) store: Store,
-    pub(crate) limits: Limits,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) inner: Mutex<Inner>,
     pub(crate) start_gate: tokio::sync::Mutex<StartGate>,
     pub(crate) changes: watch::Sender<u64>,
+}
+
+/// How a watched operation task ended.
+pub(crate) enum OpEnd {
+    /// Finish normally: clear the busy mark, record any failure and refresh.
+    Finish(Result<(), CoreError>),
+    /// The body already updated the hub; only deliver the result handle.
+    Quiet(Result<(), CoreError>),
 }
 
 impl Hub {
@@ -103,6 +115,35 @@ impl Hub {
         (OperationHandle::new(id, receiver), sender)
     }
 
+    pub(crate) fn completed_handle(&self, id: SpaceId) -> OperationHandle {
+        let (handle, sender) = self.op_channel(id);
+        let _ = sender.send(Ok(()));
+        handle
+    }
+
+    pub(crate) fn spawn_watched<F, Fut>(
+        self: &Arc<Self>,
+        id: SpaceId,
+        sender: oneshot::Sender<Result<(), CoreError>>,
+        body: F,
+    ) where
+        F: FnOnce(Arc<Hub>) -> Fut + Send + 'static,
+        Fut: Future<Output = OpEnd> + Send + 'static,
+    {
+        let hub = Arc::clone(self);
+        let runner = Arc::clone(self);
+        let joined = tokio::spawn(body(runner));
+        tokio::spawn(async move {
+            match joined.await {
+                Ok(OpEnd::Finish(result)) => hub.finish_operation(id, result, sender).await,
+                Ok(OpEnd::Quiet(result)) => {
+                    let _ = sender.send(result);
+                }
+                Err(_) => hub.finish_panicked_operation(id, sender).await,
+            }
+        });
+    }
+
     pub(crate) async fn finish_operation(
         &self,
         id: SpaceId,
@@ -112,6 +153,7 @@ impl Hub {
         {
             let mut inner = self.lock();
             inner.ops.remove(&id);
+            inner.cancelled_creates.remove(&id);
             match &result {
                 Ok(()) => {
                     inner.failures.remove(&id);
@@ -120,23 +162,61 @@ impl Hub {
                     inner.failures.insert(id, error.message.clone());
                 }
             }
+            touch_op_version(&mut inner, id);
+            drop(inner);
             self.bump();
         }
         self.refresh().await;
         let _ = sender.send(result);
     }
 
-    pub(crate) async fn reserve_start(&self, id: SpaceId) -> Result<(), CoreError> {
+    async fn finish_panicked_operation(
+        &self,
+        id: SpaceId,
+        sender: oneshot::Sender<Result<(), CoreError>>,
+    ) {
+        self.release_start(id).await;
+        let error = operation_panicked();
+        {
+            let mut inner = self.lock();
+            inner.ops.remove(&id);
+            inner.cancelled_creates.remove(&id);
+            inner.failures.insert(id, error.message.clone());
+            touch_op_version(&mut inner, id);
+            let _ = self.persist(&mut inner);
+            drop(inner);
+            self.bump();
+        }
+        self.refresh().await;
+        let _ = sender.send(Err(error));
+    }
+
+    pub(crate) async fn reserve_start(&self, id: SpaceId) -> Result<Limits, CoreError> {
         let mut gate = self.start_gate.lock().await;
         let found = self.backend.list().await?;
         let memory = self.backend.memory().await?;
         let live = live_spaces(&found);
-        gate.reserve(id, &live, memory, &self.limits)
+        let limits = {
+            let inner = self.lock();
+            inner.limits
+        };
+        gate.reserve(id, &live, memory, &limits)?;
+        Ok(limits)
     }
 
     pub(crate) async fn release_start(&self, id: SpaceId) {
         let mut gate = self.start_gate.lock().await;
         gate.release(id);
+    }
+
+    /// Validates and installs new limits for the next check.
+    pub fn set_limits(&self, limits: Limits) -> Result<(), CoreError> {
+        limits.validate()?;
+        let mut inner = self.lock();
+        inner.limits = limits;
+        drop(inner);
+        self.bump();
+        Ok(())
     }
 
     /// Waits until the change counter is newer than `after`.
@@ -152,4 +232,9 @@ impl Hub {
             }
         }
     }
+}
+
+pub(crate) fn touch_op_version(inner: &mut Inner, id: SpaceId) {
+    let version = inner.op_versions.entry(id).or_insert(0);
+    *version = version.wrapping_add(1);
 }

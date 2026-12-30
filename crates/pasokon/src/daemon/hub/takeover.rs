@@ -2,12 +2,14 @@
 
 use std::time::Duration;
 
-use pasokon_core::{AgentRef, CoreError, Owner, Private, SpaceId};
+use pasokon_core::{AgentRef, CoreError, Owner, Power, Private, SpaceId};
 
 use crate::daemon::gate::cancel_calls_locked;
 
 use super::state::Hub;
-use super::types::{TakeoverState, human_in_control_error, space_not_found_error};
+use super::types::{
+    TakeoverState, human_in_control_error, space_not_found_error, space_not_running_error,
+};
 
 const MAX_STATUS_WAIT_MS: u64 = 45_000;
 
@@ -28,7 +30,11 @@ impl Hub {
         let now = self.now();
         let mut inner = self.lock();
         if !inner.state.spaces.contains_key(&id) {
-            return Err(space_not_found_error());
+            return Err(space_not_running_error());
+        }
+        let power = inner.runtime.get(&id).map(|runtime| runtime.runtime.power);
+        if !matches!(power, Some(Power::Running | Power::Paused)) {
+            return Err(space_not_running_error());
         }
         let previous = inner.state.clone();
         let epoch = match inner.state.spaces.get_mut(&id) {
@@ -122,8 +128,14 @@ impl Hub {
                     if let Some(record) = inner.state.spaces.get_mut(&id) {
                         let _expired = record.lease.expire(now);
                     }
+                    let owner_changed =
+                        inner.state.spaces.get(&id).is_some_and(|record| {
+                            record.lease.owner() != Owner::AgentRequestedHuman
+                        });
+                    if owner_changed {
+                        cancel_calls_locked(&mut inner, id, &human_in_control_error());
+                    }
                     self.commit(&mut inner, previous)?;
-                    cancel_calls_locked(&mut inner, id, &human_in_control_error());
                     drop(inner);
                     self.bump();
                 }
