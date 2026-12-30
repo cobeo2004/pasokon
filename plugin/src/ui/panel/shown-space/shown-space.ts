@@ -8,7 +8,7 @@ import type { Surface } from '../../view/surface.ts'
 import { createActions } from './actions.ts'
 import type { ShownModel } from './shown-space-model.ts'
 
-export function createShownSpace(surface: Surface) {
+export function createShownSpace(surface: Surface, { under }: { under: HTMLElement }) {
   const heading = el('h2', { class: 'pk-heading pk-cut', tabIndex: -1 })
   const meta = el('p', { class: 'pk-meta' })
   const strip = createLeaseStrip(surface)
@@ -24,7 +24,8 @@ export function createShownSpace(surface: Surface) {
   )
 
   const text = el('p', { class: 'pk-empty-text' })
-  const empty = el('div', { class: 'pk-empty' }, text)
+  // `under` is what can be done about there being none.
+  const empty = el('div', { class: 'pk-empty' }, text, under)
 
   const element = el('div', null, section, empty)
 
@@ -45,12 +46,15 @@ export function createShownSpace(surface: Surface) {
         // Hiding does not always blur, and the canvas lets go of held keys when it loses focus.
         ;(surface.document.activeElement as HTMLElement).blur()
       }
+      // Start one is pressed under "no computer yet", and goes with it when the computer appears.
+      const asked = whole && empty.contains(surface.document.activeElement)
       section.hidden = !name
       meta.hidden = screen.element.hidden = actions.element.hidden = !whole
       empty.hidden = model.kind !== 'text'
       setText(heading, name)
       heading.title = name
       setText(meta, whole ? model.meta : '')
+      if (asked) heading.focus({ preventScroll: true })
       setText(text, model.kind === 'text' ? model.text : '')
       actions.update(whole ? space : null)
     }

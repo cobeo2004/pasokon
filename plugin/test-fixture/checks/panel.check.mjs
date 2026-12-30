@@ -168,15 +168,16 @@ check('not ready while the person has control: the name and the strip stay, to h
   assert.equal(count(await page.calls(), 'lease.handBack'), 1)
 })
 
-for (const [name, text] of [
-  ['empty', 'app has no computer yet.'],
-  ['not-local', 'Computers work only with workspaces on this Mac.'],
-  ['no-workspace', 'Open a workspace, or make a standalone computer.']
+for (const [name, text, offered] of [
+  ['empty', 'app has no computer yet.', ['Start one']],
+  ['not-local', 'Computers work only with workspaces on this Mac.', []],
+  ['no-workspace', 'Open a workspace, or make a standalone computer.', []]
 ]) {
-  check(`with no computer chosen, "${name}" says why, with nothing to press`, { scenario: name }, async (page) => {
+  check(`with no computer chosen, "${name}" says why, offering ${offered[0] ?? 'nothing'}`, { scenario: name }, async (page) => {
     await reads(page, '.pk-empty-text', text)
     assert.equal(await shown(page, '.pk-shown'), false)
-    assert.equal(await page.evaluate(`document.querySelectorAll('.pk-empty button').length`), 0)
+    const buttons = `[...document.querySelectorAll('.pk-empty button')].filter((n) => n.getClientRects().length).map((n) => n.textContent)`
+    assert.deepEqual(await page.evaluate(buttons), offered)
   })
 }
 
