@@ -50,6 +50,8 @@ pub struct SpaceRecord {
     pub backend: Backend,
     /// The guest operating system.
     pub guest: Guest,
+    /// Whether a person paused the Space.
+    pub paused_by_person: bool,
     /// The workspace currently bound to the Space, if any.
     #[serde(deserialize_with = "Option::deserialize")]
     pub binding: Option<Binding>,

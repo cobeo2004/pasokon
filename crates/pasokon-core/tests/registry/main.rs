@@ -10,6 +10,7 @@ fn record(number: u64, name: &str, backend: Backend) -> SpaceRecord {
         name: name.to_string(),
         backend,
         guest: Guest::Linux,
+        paused_by_person: false,
         binding: None,
         removed_workspace: None,
         lease: Lease::new(1_000),
