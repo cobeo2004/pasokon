@@ -1,6 +1,6 @@
-// The fixture's picture: 30 generated frames of 1280x800 H.264 (constrained baseline, level 4.0),
-// Annex B with access unit delimiters, made with ffmpeg for the slice 0 probe. A real recording
-// replaces it later. The still is what a JPEG or idle viewer is sent.
+// The tab's picture: 30 generated frames of 1280x800 H.264 (constrained baseline, level 4.0), Annex B
+// with access unit delimiters, made with ffmpeg for the slice 0 probe. A panel gets the recording
+// (recording.ts). The still is what a JPEG or idle viewer is sent.
 
 export const CLIP_SIZE = { width: 1280, height: 800 }
 export const STILL_SIZE = { width: 640, height: 400 }

@@ -1,5 +1,6 @@
-// Stands in for pasokon's worker: answers the contract from a named scenario and streams a looping
-// clip. It never ships. It holds no capability and logs nothing.
+// Stands in for pasokon's worker: answers the contract from a named scenario and streams looping
+// video, the recording to a panel and the generated clip to a tab. It never ships. It holds no
+// capability and logs nothing.
 
 import type { PluginRequestInput, PluginRequestOutput, PluginRequests } from 'orca'
 import type { OrcaWorkerApi, PanelRequestContext } from 'orca/worker'
@@ -16,6 +17,7 @@ import {
 } from '../src/protocol.ts'
 import { done, errorText, fail } from '../src/ui/core/result.ts'
 import { CLIP_SIZE, clipFrames, STILL_JPEG_BASE64, STILL_SIZE } from './clip.ts'
+import { recordedFrames, RECORDING_MS, RECORDING_SIZE } from './recording.ts'
 import { SCENARIOS, type ScenarioName } from './scenarios.ts'
 
 /** What `fixture.act` can be told to do, so a test or a shot can reach a state on purpose. */
@@ -67,15 +69,41 @@ type Viewer = {
   codecs: FrameCodec[]
   epoch: number
   seq: number
-  /** The clip picture to send next; 0 is its key frame. */
+  /** The stream's picture to send next; 0 is its key frame. */
   next: number
   heardAt: number
+}
+
+type Stream = {
+  codec: FrameCodec
+  size: { width: number; height: number }
+  pictures: { data: string; key: boolean }[]
+  ms: number
+  /** Each start from the key frame is a new epoch, the loop included. */
+  epochPerStart: boolean
 }
 
 let shutDown = () => {}
 
 export default function activate(orca: OrcaWorkerApi, time: Time = realTime): void {
-  const clip = clipFrames()
+  const recording = recordedFrames()
+  const streams = {
+    panel: {
+      codec: 'h264',
+      size: RECORDING_SIZE,
+      pictures: recording,
+      ms: RECORDING_MS / recording.length,
+      epochPerStart: true
+    },
+    tab: { codec: 'h264', size: CLIP_SIZE, pictures: clipFrames(), ms: VIDEO_MS, epochPerStart: false },
+    still: {
+      codec: 'jpeg',
+      size: STILL_SIZE,
+      pictures: [{ data: STILL_JPEG_BASE64, key: true }],
+      ms: STILL_MS,
+      epochPerStart: false
+    }
+  } satisfies Record<string, Stream>
   // The rev starts at the clock, so a restarted worker is still ahead of what a surface holds.
   let state: Snapshot = { ...structuredClone<Snapshot>(SCENARIOS['agent-working']), rev: time.now() }
   let calls: Call[] = []
@@ -117,7 +145,14 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
     if (viewer && find(viewer.spaceId)?.status.kind !== 'running') end('space_stopped')
   }
 
-  const isStill = (v: Viewer) => v.profile === 'idle' || !v.codecs.includes('h264')
+  const streamFor = (v: Viewer): Stream =>
+    v.profile === 'idle' || !v.codecs.includes('h264') ? streams.still : streams[v.profile]
+
+  /** Back to the key frame. */
+  function rewind(v: Viewer, newEpoch = streamFor(v).epochPerStart): void {
+    v.next = 0
+    if (newEpoch) v.epoch++
+  }
 
   function schedule(ms: number): void {
     cancel?.()
@@ -127,22 +162,23 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
   function send(): void {
     if (!viewer) return
     if (time.now() - viewer.heardAt > LIMITS.viewerSilenceMs) return end('timed_out')
-    const still = isStill(viewer)
-    const picture = still ? { data: STILL_JPEG_BASE64, key: true } : clip[viewer.next]!
+    const stream = streamFor(viewer)
+    const picture = stream.pictures[viewer.next]!
     viewer.seq++
     const frame: Frame = {
       viewerId: viewer.id,
       epoch: viewer.epoch,
       seq: viewer.seq,
-      codec: still ? 'jpeg' : 'h264',
+      codec: stream.codec,
       key: picture.key,
-      ...(still ? STILL_SIZE : CLIP_SIZE),
+      ...stream.size,
       timestampUs: Math.round(viewer.seq * VIDEO_MS * 1000),
       data: picture.data
     }
     orca.panels.post('viewer.frame', frame, { panel: viewer.panel })
-    if (!still) viewer.next = (viewer.next + 1) % clip.length
-    schedule(still ? STILL_MS : VIDEO_MS)
+    viewer.next++
+    if (viewer.next === stream.pictures.length) rewind(viewer)
+    schedule(stream.ms)
   }
 
   /** Registers a contract request, noting that the UI made it. */
@@ -261,12 +297,11 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
 
   answer('viewer.setProfile', ({ viewerId, profile }) => {
     if (viewer?.id !== viewerId) return gone()
-    const was = isStill(viewer)
+    const before = streamFor(viewer)
     viewer.profile = profile
-    if (was !== isStill(viewer)) {
+    if (streamFor(viewer) !== before) {
       // The encoder restarts at another size, so a new epoch from a key frame.
-      viewer.epoch++
-      viewer.next = 0
+      rewind(viewer, true)
       schedule(VIDEO_MS)
     }
     return done(null)
@@ -276,7 +311,7 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
     const live = viewer !== null && viewer.id === viewerId
     if (viewer && live) {
       viewer.heardAt = time.now()
-      if (needKey) viewer.next = 0
+      if (needKey) rewind(viewer)
     }
     return { rev: state.rev, viewer: live ? ('live' as const) : ('gone' as const) }
   })
@@ -343,10 +378,7 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
       if (!viewer) return gone()
       if (act.do === 'end') end(act.why)
       else if (act.do === 'skip_seq') viewer.seq++
-      else {
-        viewer.epoch++
-        viewer.next = 0
-      }
+      else rewind(viewer, true)
     }
     return done(null)
   })

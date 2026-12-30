@@ -16,8 +16,8 @@ async function start() {
   const frames = () => w.posts.filter((p) => p.event === 'viewer.frame').map((p) => p.payload as Frame)
   const ended = () => w.posts.filter((p) => p.event === 'viewer.ended').map((p) => p.payload as { viewerId: string; why: string })
   const state = () => w.request('state.get')
-  async function open(codecs: ('h264' | 'jpeg')[] = ['h264', 'jpeg']) {
-    const answer = await w.request('viewer.open', { spaceId: 'app', profile: 'panel', codecs })
+  async function open(codecs: ('h264' | 'jpeg')[] = ['h264', 'jpeg'], profile: 'panel' | 'tab' = 'panel') {
+    const answer = await w.request('viewer.open', { spaceId: 'app', profile, codecs })
     assert.ok(answer.ok)
     return answer.value.viewerId
   }
@@ -56,9 +56,11 @@ test('fixture.calls lists what the UI sent, in order, until cleared', async () =
   assert.deepEqual(await f.w.request('fixture.calls'), [])
 })
 
-test('a viewer gets the clip at 12 frames a second, sent to the asking surface only', async () => {
+const bytesOf = (data: string) => Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+
+test('the tab profile gets the generated clip at 12 frames a second, sent to the asking surface only', async () => {
   const f = await start()
-  const viewerId = await f.open()
+  const viewerId = await f.open(['h264', 'jpeg'], 'tab')
   await f.watch(viewerId, 5000)
   const frames = f.frames()
   assert.ok(frames.length >= 59 && frames.length <= 61, `${frames.length} frames in 5 s`)
@@ -67,10 +69,40 @@ test('a viewer gets the clip at 12 frames a second, sent to the asking surface o
   assert.ok(f.w.posts.filter((p) => p.event === 'viewer.frame').every((p) => p.panel === 'test-panel'))
   const first = frames[0]!
   assert.deepEqual([first.codec, first.key, first.width, first.height], ['h264', true, 1280, 800])
-  assert.equal(codecString(Uint8Array.from(atob(first.data), (c) => c.charCodeAt(0))), 'avc1.42C028')
+  assert.equal(codecString(bytesOf(first.data)), 'avc1.42C028')
   assert.equal(frames.filter((x) => x.key).length, 2, 'the clip loops back to its key frame')
   const gate = createFrameGate({ viewerId, now: f.clock.now })
   assert.ok(frames.every((x) => gate.accept(x).draw))
+})
+
+test('the panel profile gets the recording at its own pace, each loop a new epoch', async () => {
+  const f = await start()
+  const viewerId = await f.open()
+  await f.watch(viewerId, 11_000)
+  const frames = f.frames()
+  assert.ok(frames.length >= 84 && frames.length <= 87, `${frames.length} frames in 11 s`)
+  const first = frames[0]!
+  assert.deepEqual([first.codec, first.key, first.width, first.height], ['h264', true, 960, 600])
+  assert.equal(codecString(bytesOf(first.data)), 'avc1.42C01F')
+  const starts = frames.filter((x) => x.key)
+  assert.deepEqual(starts.map((x) => x.epoch), [1, 2, 3])
+  assert.deepEqual(starts.map((x) => x.seq), [1, 40, 79])
+  const gate = createFrameGate({ viewerId, now: f.clock.now })
+  assert.ok(frames.every((x) => gate.accept(x).draw))
+})
+
+test('switching between panel and tab changes the size, from a key frame in a new epoch', async () => {
+  const f = await start()
+  const viewerId = await f.open()
+  await f.watch(viewerId, 500)
+  for (const [profile, width] of [['tab', 1280], ['panel', 960]] as const) {
+    const count = f.frames().length
+    const epoch = f.frames().at(-1)!.epoch
+    await f.w.request('viewer.setProfile', { viewerId, profile })
+    await f.watch(viewerId, 500)
+    const next = f.frames()[count]!
+    assert.deepEqual([next.width, next.key, next.epoch], [width, true, epoch + 1])
+  }
 })
 
 test('fixture.act skips a sequence number, and needKey brings a key frame', async () => {
