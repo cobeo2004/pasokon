@@ -538,7 +538,7 @@ export async function launch() {
       async screenshot(out) {
         // Without a height, the panel's picture is as tall as what is on it.
         const tall =
-          height ?? page === 'tab'
+          height !== undefined || page === 'tab'
             ? size.height
             : await evaluate(`Math.ceil(Math.max(120, ...[...document.querySelectorAll('body *')].map((n) => n.getBoundingClientRect().bottom)))`)
         const { data } = await send('Page.captureScreenshot', {
