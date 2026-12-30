@@ -1,0 +1,125 @@
+/* The full tab (ui-plan section 6): the toolbar, the lease strip, then the picture filling what is
+   left. The page itself never scrolls. It is used with base.css, and takes its colours from there
+   and from Orca. */
+
+body {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  overflow: hidden;
+}
+/* With very little height the strip and its note scroll, not the page. */
+.pk-lease {
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Toolbar */
+.pk-tab-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 8px;
+}
+.pk-tab-name,
+.pk-tab-status {
+  margin: 0;
+}
+.pk-tab-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-tab-status {
+  flex: none;
+  color: var(--orca-muted-foreground);
+  font-size: 12px;
+}
+.pk-tab-status[data-tone='running'] {
+  color: var(--pk-running);
+}
+.pk-tab-status[data-tone='failed'] {
+  color: var(--orca-destructive);
+}
+.pk-tab-menus {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  margin-left: auto;
+}
+/* A long menu in a short frame scrolls by itself. */
+.pk-tab-bar .pk-menu-list {
+  max-height: calc(100vh - 44px);
+  overflow-y: auto;
+}
+
+/* The picture, and what lies over it */
+.pk-tab-stage {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+.pk-tab-question {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  overflow: auto;
+  padding: 12px;
+  pointer-events: none; /* the picture round the question stays usable */
+}
+.pk-tab-question .pk-confirm {
+  max-width: min(420px, 100%);
+  margin: auto;
+  border: 1px solid var(--orca-border);
+  border-radius: var(--orca-radius);
+  background: var(--orca-popover);
+  color: var(--orca-popover-foreground);
+  padding: 12px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+  pointer-events: auto;
+}
+.pk-tab-said {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  max-width: min(360px, calc(100% - 16px));
+  pointer-events: none;
+}
+/* Both lines stay in the page while empty, or what comes would not be announced. */
+.pk-tab-said p {
+  margin: 0;
+  padding: 0;
+}
+.pk-tab-said p:not(:empty) {
+  border: 1px solid var(--orca-border);
+  border-radius: var(--orca-radius);
+  background: var(--orca-popover);
+  padding: 4px 10px;
+  overflow-wrap: anywhere;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+}
+.pk-tab-said p:not(.pk-error) {
+  color: var(--orca-popover-foreground);
+}
+
+/* In place of all of it */
+.pk-tab-nothing {
+  margin: auto;
+  padding: 16px;
+  color: var(--orca-muted-foreground);
+  text-align: center;
+}
