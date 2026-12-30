@@ -1,24 +1,6 @@
-// The full tab of a `.pasokon` file, which names one Space: {"version":1,"spaceId":"app"}.
+import { startTab } from '../../src/ui/tab/tab.ts'
+import { el } from '../../src/ui/view/elements/el.ts'
 
-import { startPage } from './page.ts'
-
-const SPACE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
-
-function spaceIn(text: string | null | undefined): string | null {
-  if (!text) return null
-  try {
-    const { version, spaceId } = JSON.parse(text)
-    return version === 1 && typeof spaceId === 'string' && SPACE_ID.test(spaceId) ? spaceId : null
-  } catch {
-    return null
-  }
-}
-
-startPage(
-  'tab',
-  (_snapshot, _selection, file) => ({ shownId: spaceIn(file), picked: null }),
-  (file) => {
-    if (file === undefined) return 'Loading…'
-    return spaceIn(file) ? 'This computer no longer exists.' : "This file doesn't point to a computer."
-  }
-)
+startTab({ orca, document })
+// The preview waits for this mark to know that a fixture page has started.
+document.body.append(el('div', { class: 'fx-head', hidden: true }))

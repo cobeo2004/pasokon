@@ -1,7 +1,7 @@
 // The More menu's items: which there are, and why one cannot run now (ui-plan section 8). Pure.
 
 import type { Space, SpaceStatus } from '../../../protocol.ts'
-import { busyText, RESTART, RESUME, STOP } from '../words.ts'
+import { busyText, NOT_READY_WHY, RESTART, RESUME, STOP } from '../words.ts'
 
 export type MoreId = 'external' | 'restart' | 'suspend' | 'resume' | 'stop' | 'reset' | 'delete'
 export type MoreItem = { id: MoreId; label: string; detail: string | null; disabled: string | null }
@@ -27,9 +27,9 @@ const RUNS_IN: Record<MoreId, readonly SpaceStatus['kind'][]> = {
 
 /**
  * `remove: false` leaves Delete out, for a surface that offers it somewhere else. While contact with
- * pasokon is `lost`, a press cannot work, so no item can run.
+ * pasokon is `lost`, or pasokon is not `ready`, a press cannot work, so no item can run.
  */
-export function moreItems(space: Space, external: External, { remove = true, lost = false } = {}): MoreItem[] {
+export function moreItems(space: Space, external: External, { remove = true, lost = false, ready = true } = {}): MoreItem[] {
   const { status, can } = space
   const refusal = (id: MoreId) =>
     status.kind === 'busy' ? busyText(status.op) : RUNS_IN[id].includes(status.kind) ? null : NOT_RUNNING
@@ -51,5 +51,6 @@ export function moreItems(space: Space, external: External, { remove = true, los
   items.push(item('stop', `${STOP}…`))
   if (can.reset) items.push(item('reset', 'Reset…'))
   if (remove) items.push(item('delete', space.backend === 'remote' ? 'Remove…' : 'Delete…'))
-  return lost ? items.map((found) => ({ ...found, disabled: LOST_CONTACT })) : items
+  const none = lost ? LOST_CONTACT : ready ? null : NOT_READY_WHY
+  return none ? items.map((found) => ({ ...found, disabled: none })) : items
 }

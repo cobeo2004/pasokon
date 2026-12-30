@@ -2956,9 +2956,12 @@ dependencies = [
  "cua-spacesd-client",
  "cua-vmm",
  "futures-util",
+ "getrandom 0.4.4",
  "pasokon",
  "pasokon-core",
+ "tempfile",
  "tokio",
+ "tokio-util",
 ]
 
 [[package]]

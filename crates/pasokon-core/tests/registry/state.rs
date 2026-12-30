@@ -10,6 +10,7 @@ fn full_state_json() -> Value {
         "name": format!("Desk {MARKER}"),
         "backend": "docker",
         "guest": "linux",
+        "paused_by_person": false,
         "binding": {"workspace_id": "ws-1", "name": "Workspace", "path": "/work/one"},
         "removed_workspace": format!("Old {MARKER}"),
         "lease": {
@@ -106,6 +107,17 @@ fn state_new_and_json_round_trip_preserves_records_and_leases() {
         loaded.spaces.get(&id(1)).unwrap().lease.owner(),
         pasokon_core::Owner::Human
     );
+}
+
+#[test]
+fn state_round_trip_preserves_paused_by_person() {
+    let mut state = State::new();
+    let mut paused = record(1, "Paused desk", Backend::Docker);
+    paused.paused_by_person = true;
+    state.add(paused).unwrap();
+    let loaded = State::load(&state.to_json().unwrap()).unwrap();
+    let stored = loaded.spaces.get(&id(1)).unwrap();
+    assert!(stored.paused_by_person);
 }
 
 #[test]

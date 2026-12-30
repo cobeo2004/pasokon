@@ -120,6 +120,8 @@ export function actSteps({ send, evaluate, worker, held, answer }) {
     repeat: (name) => keyEvent('keyDown', name, MODIFIERS[name] ?? 0, true),
     wheel: ([x, y, deltaX, deltaY]) => mouse('mouseWheel', [x, y], { deltaX, deltaY }),
     wait: (ms) => sleep(ms),
+    /** The frame's size changes under the page. */
+    resize: ([width, height]) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }),
     /** The tab's file changes under it. */
     file: (text) => evaluate(`window.__pk.file(${JSON.stringify(text)})`),
     async fixture({ name, input }) {

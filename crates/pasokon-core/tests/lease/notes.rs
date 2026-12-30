@@ -306,6 +306,7 @@ fn notes_survive_a_save_and_load() {
         name: "Desk".to_string(),
         backend: Backend::Docker,
         guest: Guest::Linux,
+        paused_by_person: false,
         binding: None,
         removed_workspace: None,
         lease,

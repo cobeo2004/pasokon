@@ -18,6 +18,7 @@ fn record_with_lease(id: SpaceId, lease: Lease) -> SpaceRecord {
         name: "Desk".to_string(),
         backend: Backend::Docker,
         guest: Guest::Linux,
+        paused_by_person: false,
         binding: Some(Binding {
             workspace_id: "ws".to_string(),
             name: "Workspace".to_string(),

@@ -1,0 +1,95 @@
+//! Building the read-only snapshot of the hub.
+
+use pasokon_core::Power;
+
+use super::state::Hub;
+use super::types::{
+    BindingView, HubSnapshot, LeaseView, SpaceStatus, SpaceView, missing_desktop_message,
+};
+
+impl Hub {
+    /// Returns a consistent snapshot of every Space and orphan.
+    pub fn snapshot(&self) -> HubSnapshot {
+        let inner = self.lock();
+        let now = self.now();
+        let mut spaces = Vec::new();
+        let mut running = 0u32;
+        for (id, record) in &inner.state.spaces {
+            if inner
+                .runtime
+                .get(id)
+                .is_some_and(|runtime| runtime.runtime.power == Power::Running)
+            {
+                running = running.saturating_add(1);
+            }
+            let status = if let Some(op) = inner.ops.get(id) {
+                SpaceStatus::Busy {
+                    op: op.kind,
+                    detail: op.detail,
+                }
+            } else if let Some(message) = inner.failures.get(id) {
+                SpaceStatus::Failed {
+                    message: message.clone(),
+                }
+            } else if let Some(runtime) = inner.runtime.get(id) {
+                match runtime.runtime.power {
+                    Power::Running => SpaceStatus::Running,
+                    Power::Paused => SpaceStatus::Paused {
+                        by_person: record.paused_by_person,
+                    },
+                    Power::Stopped => SpaceStatus::Stopped,
+                }
+            } else if !inner.listed_once {
+                SpaceStatus::Failed {
+                    message: "Docker could not be checked yet.".to_string(),
+                }
+            } else {
+                SpaceStatus::Failed {
+                    message: missing_desktop_message().to_string(),
+                }
+            };
+            let binding = record.binding.as_ref().map(|binding| BindingView {
+                workspace_id: binding.workspace_id.clone(),
+                name: binding.name.clone(),
+                path: binding.path.clone(),
+            });
+            let lease = LeaseView {
+                owner: record.lease.owner(),
+                epoch: record.lease.epoch(),
+                since: record.lease.since(),
+                request: record.lease.request().cloned(),
+                last_agent: record.lease.last_agent().cloned(),
+                pen_holder: record.lease.pen_holder(now).map(str::to_string),
+            };
+            let memory_mb = inner
+                .runtime
+                .get(id)
+                .map_or(inner.limits.memory_mb, |runtime| runtime.memory_mb);
+            spaces.push(SpaceView {
+                id: *id,
+                name: record.name.clone(),
+                backend: record.backend,
+                guest: record.guest,
+                binding,
+                removed_workspace: record.removed_workspace.clone(),
+                lease,
+                status,
+                last_active_at: record.last_active_at,
+                memory_mb,
+            });
+        }
+        let orphans = inner
+            .orphans
+            .iter()
+            .map(|orphan| orphan.runtime.clone())
+            .collect();
+        HubSnapshot {
+            spaces,
+            orphans,
+            running,
+            max_running: inner.limits.max_running,
+            backend_error: inner.backend_error.clone(),
+            state_set_aside: inner.state_set_aside,
+        }
+    }
+}
