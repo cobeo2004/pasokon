@@ -16,7 +16,14 @@ export type Choose = (snapshot: Snapshot, selection: Selection, file: string | n
 
 export type Surface = ReturnType<typeof createSurface>
 
-const INPUT_TIMEOUT_MS = 5_000
+/**
+ * Where the default 30 s is too long. Input that takes this long is as good as lost, and nothing
+ * more goes until it is answered. The worker gives up on an open after 8 s.
+ */
+const TIMEOUTS: Partial<Record<string, { timeoutMs: number }>> = {
+  'viewer.input': { timeoutMs: 5_000 },
+  'viewer.open': { timeoutMs: 10_000 }
+}
 const IDLE_SETTING = 'idleSuspendMinutes'
 /** The picture's shape before the first frame: 16:10. */
 const BLANK = { width: 1280, height: 800 }
@@ -42,9 +49,7 @@ export function createSurface({
   const bridge = orca.plugin as unknown as {
     request(name: string, input?: unknown, options?: { timeoutMs: number }): Promise<unknown>
   }
-  // Input that takes long is as good as lost, and nothing more goes until it is answered.
-  const request = ((name: string, input?: unknown) =>
-    bridge.request(name, input, name === 'viewer.input' ? { timeoutMs: INPUT_TIMEOUT_MS } : undefined)) as Request
+  const request = ((name: string, input?: unknown) => bridge.request(name, input, TIMEOUTS[name])) as Request
   /** A request that answers a failure instead of throwing. */
   const ask = <T>(answer: Promise<Result<T>>): Promise<Result<T>> =>
     answer.catch(() => fail<T>('backend_failed', errorText('backend_failed')))
@@ -126,9 +131,8 @@ export function createSurface({
     if (!followed && space?.status.kind === 'running' && snapshot.health.state === 'ok') {
       followed = space.id
       client.open(space.id, personAsked)
+      personAsked = false // only an open uses it up: before one there may be no Snapshot, or no file
     }
-    // The tab has nothing to act on until its file is in.
-    if (kind === 'panel' || file !== undefined) personAsked = false
   }
 
   function update(): void {
@@ -318,7 +322,8 @@ export function createSurface({
     show(spaceId: string): void {
       const snapshot = store.snapshot
       if (!snapshot) return
-      personAsked = true
+      // Picking what is already on screen leaves nothing to ask for, or a later follow would take over.
+      personAsked = spaceId !== followed
       const gone = client.state.kind === 'ended' || client.state.kind === 'failed'
       selection = pickSpace(snapshot, spaceId)
       if (spaceId === followed && gone) client.open(spaceId, true)

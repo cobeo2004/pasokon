@@ -162,6 +162,8 @@ test('opening the surface takes the picture; what it follows afterwards does not
   const r = rig()
   await settle()
   assert.deepEqual(r.opens(), [['app', true]])
+  // The worker gives up on an open after 8 s; the default 30 s would leave a hung one on screen.
+  assert.deepEqual(r.calls.find((call) => call.name === 'viewer.open')!.options, { timeoutMs: 10_000 })
   assert.equal(r.surface.space!.id, 'app')
   assert.equal(r.canvas.tabIndex, 0)
   r.change('app', { status: { kind: 'stopped' } })
@@ -196,7 +198,19 @@ test('a Space that is not running, or a worker that is not ready, is not opened'
   r.change('app', { status: { kind: 'running' } })
   r.post()
   await settle()
-  assert.deepEqual(r.opens(), [['app', false]], 'by itself by now')
+  assert.deepEqual(r.opens(), [['app', true]], 'opening the surface still stands: nothing has been opened for it')
+})
+
+test('showing the Space already on screen leaves nothing asked for', async () => {
+  const r = rig()
+  await settle()
+  await r.picture()
+  r.surface.show('app')
+  await settle()
+  r.answers['state.get'] = () => snapshot(9, { spaces: [space('web')] })
+  await r.surface.store.refresh()
+  await settle()
+  assert.deepEqual(r.opens(), [['app', true], ['web', false]])
 })
 
 test('show takes the picture; showing the same live Space again does nothing; Show here takes it back', async () => {
