@@ -137,11 +137,12 @@ test('a token typed and submitted is afterwards in no field, console line or sto
       made.update()
       const find = (id: string) => element.all((node) => node.id === id)[0]!
       const button = (label: string) => buttons(element, label)[0]!
+      // Each made only when it is used, or a test that fails early leaves a rejection with no handler.
       const answers = [
-        fail('invalid_input', 'That address did not answer.'),
+        () => fail('invalid_input', 'That address did not answer.'),
         // A request that breaks, with an error that quotes what was sent.
-        Promise.reject(new Error(`could not send ${TOKEN}`)),
-        done({ spaceId: 's1' })
+        () => Promise.reject(new Error(`could not send ${TOKEN}`)),
+        () => done({ spaceId: 's1' })
       ]
       press(button('New computer'))
       find('pk-where-remote').dispatch('change')
@@ -151,7 +152,7 @@ test('a token typed and submitted is afterwards in no field, console line or sto
         find('pk-new-token').value = TOKEN
         press(button('Create'))
         assert.equal(holds(fake.document.body, TOKEN), false, 'gone as it is sent')
-        await host.answer(answer)
+        await host.answer(answer())
         assert.equal(holds(fake.document.body, TOKEN), false)
       }
       // Cancelling a form with a token typed leaves none either.
