@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use bollard::models::{PortBinding, PortMap};
 use pasokon::backend::cua::create::{DESKTOP_IMAGE, network_protected, space_options};
@@ -113,4 +114,95 @@ fn firewall_check_refuses_a_network_note_or_any_non_loopback_published_port() {
         }]),
     );
     assert!(!network_protected(None, Some(&missing_ip)));
+}
+
+#[test]
+fn creating_refuses_a_second_create_and_frees_the_id_on_drop() {
+    use pasokon::backend::cua::creating::Creating;
+    let creating = Creating::default();
+    let space = SpaceId::from_bytes([2; 8]);
+    let (guard, cancelled) = creating.enter(space).unwrap();
+    assert!(!*cancelled.borrow());
+    let error = match creating.enter(space) {
+        Ok(_) => panic!("second create must be refused"),
+        Err(error) => error,
+    };
+    assert_eq!(error.code, pasokon_core::ErrorCode::InvalidInput);
+    assert_eq!(error.message, "This desktop is already being created.");
+    drop(guard);
+    let (guard, _) = creating.enter(space).unwrap();
+    drop(guard);
+}
+
+#[test]
+fn creating_finish_is_the_final_locked_cancel_check() {
+    use pasokon::backend::cua::creating::Creating;
+    let creating = Creating::default();
+    let space = SpaceId::from_bytes([3; 8]);
+    let (guard, cancelled) = creating.enter(space).unwrap();
+    creating.cancel(space);
+    assert!(*cancelled.borrow());
+    assert!(!creating.finish_if_not_cancelled(space, &cancelled));
+    let error = match creating.enter(space) {
+        Ok(_) => panic!("cancelled create must stay entered during cleanup"),
+        Err(error) => error,
+    };
+    assert_eq!(error.code, pasokon_core::ErrorCode::InvalidInput);
+    drop(guard);
+    let (next, _) = creating.enter(space).unwrap();
+    drop(next);
+}
+
+#[test]
+fn an_old_guard_does_not_remove_a_new_create_with_the_same_id() {
+    use pasokon::backend::cua::creating::Creating;
+    let creating = Creating::default();
+    let space = SpaceId::from_bytes([4; 8]);
+    let (old, old_cancelled) = creating.enter(space).unwrap();
+    assert!(creating.finish_if_not_cancelled(space, &old_cancelled));
+    let (new, new_cancelled) = creating.enter(space).unwrap();
+    drop(old);
+    creating.cancel(space);
+    assert!(*new_cancelled.borrow());
+    assert!(!creating.finish_if_not_cancelled(space, &new_cancelled));
+    drop(new);
+}
+
+#[tokio::test]
+async fn cancel_until_done_repeats_cancel_until_create_ends() {
+    use pasokon::backend::cua::creating::cancel_until_done;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::Duration;
+    use tokio::sync::watch;
+
+    let calls = Arc::new(AtomicUsize::new(0));
+    let (tx, mut rx) = watch::channel(false);
+    let cancel_calls = calls.clone();
+    let cancel = move || {
+        let calls = cancel_calls.clone();
+        let tx = tx.clone();
+        async move {
+            let count = calls.fetch_add(1, Ordering::SeqCst) + 1;
+            if count >= 2 {
+                let _ = tx.send(true);
+            }
+        }
+    };
+    let create = async move {
+        while !*rx.borrow() {
+            if rx.changed().await.is_err() {
+                break;
+            }
+        }
+        "done"
+    };
+    tokio::pin!(create);
+    let result = tokio::time::timeout(
+        Duration::from_secs(2),
+        cancel_until_done(create.as_mut(), cancel, Duration::from_millis(5)),
+    )
+    .await
+    .expect("cancel must repeat until the create ends");
+    assert_eq!(result, "done");
+    assert!(calls.load(Ordering::SeqCst) >= 2);
 }

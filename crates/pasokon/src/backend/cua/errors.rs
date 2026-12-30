@@ -20,9 +20,7 @@ pub fn from_cua(error: &CuaError) -> CoreError {
             CoreError::new(ErrorCode::InvalidInput, "The request is not valid.")
         }
         CuaError::NotFound(_) => CoreError::new(ErrorCode::SpaceNotFound, "Space not found."),
-        CuaError::Cancelled(_) => {
-            CoreError::new(ErrorCode::BackendFailed, "The create was cancelled.")
-        }
+        CuaError::Cancelled(_) => create_cancelled(),
         CuaError::Timeout(_) => {
             CoreError::new(ErrorCode::BackendFailed, "The operation timed out.")
         }
@@ -105,6 +103,10 @@ pub fn inspect_failure(error: &DockerError) -> InspectFailure {
     } else {
         InspectFailure::Fail
     }
+}
+
+pub(crate) fn create_cancelled() -> CoreError {
+    CoreError::new(ErrorCode::BackendFailed, "The create was cancelled.")
 }
 
 pub(crate) fn docker_not_running() -> CoreError {

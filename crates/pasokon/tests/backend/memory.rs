@@ -1,11 +1,14 @@
 use std::collections::HashMap;
 
 use pasokon::backend::cua::memory::{
-    counts_for_others, space_memory_mb, sum_mb_up, total_mb, usage_bytes,
+    counts_for_others, list_space_memory_mb, missing_usage_holds_memory, space_memory_mb,
+    sum_mb_up, total_mb, usage_bytes,
 };
+use pasokon_core::ErrorCode;
 
 const MIB: u64 = 1024 * 1024;
 const HOME: &str = "0123456789ab";
+const NAME: &str = "pasokon-0123456789abcdef";
 
 fn labels(home: &str, kind: &str) -> HashMap<String, String> {
     let mut map = HashMap::new();
@@ -38,32 +41,108 @@ fn cache_larger_than_usage_never_goes_below_zero() {
 fn no_limit_counts_as_dockers_total() {
     assert_eq!(space_memory_mb(0, 7777), 7777);
     assert_eq!(space_memory_mb(-1, 7777), 7777);
+    assert_eq!(list_space_memory_mb(0, Some(7777)).unwrap(), 7777);
+    assert_eq!(list_space_memory_mb(2048 * MIB as i64, None).unwrap(), 2048);
+    let error = list_space_memory_mb(0, None).unwrap_err();
+    assert_eq!(error.code, ErrorCode::BackendFailed);
+    assert!(error.message.contains("total memory"));
 }
 
 #[test]
 fn our_sandbox_is_left_out_while_helpers_and_other_containers_count() {
     let running = "running";
-    assert!(!counts_for_others(running, &labels(HOME, "sandbox"), HOME));
-    assert!(counts_for_others(running, &labels(HOME, "helper"), HOME));
-    assert!(counts_for_others(running, &labels(HOME, "sidecar"), HOME));
+    assert!(!counts_for_others(
+        running,
+        NAME,
+        &labels(HOME, "sandbox"),
+        HOME
+    ));
     assert!(counts_for_others(
         running,
+        "not-a-space",
+        &labels(HOME, "sandbox"),
+        HOME
+    ));
+    assert!(counts_for_others(
+        running,
+        "pasokon-nothex",
+        &labels(HOME, "sandbox"),
+        HOME
+    ));
+    assert!(counts_for_others(
+        running,
+        NAME,
+        &labels(HOME, "helper"),
+        HOME
+    ));
+    assert!(counts_for_others(
+        running,
+        "other",
+        &labels(HOME, "helper"),
+        HOME
+    ));
+    assert!(counts_for_others(
+        running,
+        NAME,
+        &labels(HOME, "sidecar"),
+        HOME
+    ));
+    assert!(counts_for_others(
+        running,
+        NAME,
         &labels("other-home", "sandbox"),
         HOME
     ));
     let mut missing_kind = HashMap::new();
     missing_kind.insert("ai.cua.home".to_string(), HOME.to_string());
-    assert!(counts_for_others(running, &missing_kind, HOME));
+    assert!(counts_for_others(running, NAME, &missing_kind, HOME));
 }
 
 #[test]
-fn paused_containers_count_and_stopped_containers_do_not() {
+fn every_state_except_created_exited_and_dead_is_sampled() {
     let helper = labels(HOME, "helper");
-    assert!(counts_for_others("paused", &helper, HOME));
-    assert!(counts_for_others("restarting", &helper, HOME));
-    assert!(!counts_for_others("exited", &helper, HOME));
-    assert!(!counts_for_others("created", &helper, HOME));
-    assert!(!counts_for_others("dead", &helper, HOME));
-    assert!(!counts_for_others("removing", &helper, HOME));
-    assert!(!counts_for_others("paused", &labels(HOME, "sandbox"), HOME));
+    for state in [
+        "running",
+        "paused",
+        "restarting",
+        "stopping",
+        "removing",
+        "weird",
+        "",
+    ] {
+        assert!(
+            counts_for_others(state, "other", &helper, HOME),
+            "state {state:?}"
+        );
+    }
+    for state in ["created", "exited", "dead"] {
+        assert!(
+            !counts_for_others(state, "other", &helper, HOME),
+            "state {state:?}"
+        );
+    }
+    assert!(!counts_for_others(
+        "paused",
+        NAME,
+        &labels(HOME, "sandbox"),
+        HOME
+    ));
+}
+
+#[test]
+fn missing_usage_holds_memory_only_when_running_paused_or_unknown() {
+    assert!(missing_usage_holds_memory(Some("running")));
+    assert!(missing_usage_holds_memory(Some("paused")));
+    assert!(missing_usage_holds_memory(None));
+    for state in [
+        "created",
+        "exited",
+        "dead",
+        "restarting",
+        "stopping",
+        "removing",
+        "",
+    ] {
+        assert!(!missing_usage_holds_memory(Some(state)), "state {state:?}");
+    }
 }

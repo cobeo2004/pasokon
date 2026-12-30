@@ -7,7 +7,7 @@ use cua_sdk::{Cua, CuaConfig};
 use cua_spacesd_client::SpacesdClient;
 use pasokon_core::{Backend, CoreError, DockerMemory, SpaceId};
 
-use super::{create, errors, home::CuaHome, list, memory, power};
+use super::{create, creating::Creating, errors, home::CuaHome, list, memory, power};
 use crate::backend::space_backend::SpaceBackend;
 use crate::backend::types::{CreateRequest, ProgressSink, SpaceRuntime};
 
@@ -16,6 +16,7 @@ use crate::backend::types::{CreateRequest, ProgressSink, SpaceRuntime};
 pub struct DockerBackend {
     home: CuaHome,
     cua: Arc<Cua>,
+    creating: Creating,
 }
 
 impl DockerBackend {
@@ -28,7 +29,11 @@ impl DockerBackend {
             ..Default::default()
         };
         let cua = Cua::embedded(config).map_err(|error| errors::from_cua(&error))?;
-        Ok(Self { home, cua })
+        Ok(Self {
+            home,
+            cua,
+            creating: Creating::default(),
+        })
     }
 }
 
@@ -51,11 +56,21 @@ impl SpaceBackend for DockerBackend {
         request: CreateRequest,
         progress: ProgressSink,
     ) -> Result<SpaceRuntime, CoreError> {
-        create::create(&self.cua, &self.home, request, progress).await
+        let (_guard, cancelled) = self.creating.enter(request.id)?;
+        create::create(
+            &self.cua,
+            &self.home,
+            &self.creating,
+            request,
+            progress,
+            cancelled,
+        )
+        .await
     }
 
     async fn cancel_create(&self, id: SpaceId) -> Result<(), CoreError> {
-        create::cancel_create(&self.cua, id).await
+        self.creating.cancel(id);
+        Ok(())
     }
 
     async fn start(&self, id: SpaceId) -> Result<(), CoreError> {

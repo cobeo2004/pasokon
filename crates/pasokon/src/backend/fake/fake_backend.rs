@@ -6,9 +6,10 @@ use async_trait::async_trait;
 use cua_spacesd_client::SpacesdClient;
 use pasokon_core::{Backend, CoreError, DockerMemory, Power, Runtime, SpaceId};
 use tokio::sync::Notify;
+use tokio::task::yield_now;
 
 use super::controls::Op;
-use super::state::{SpaceEntry, State, failed, space_not_running};
+use super::state::{FakeCreateGuard, SpaceEntry, State, failed, space_not_running};
 use crate::backend::space_backend::SpaceBackend;
 use crate::backend::types::{
     CreatePhase, CreateProgress, CreateRequest, ProgressSink, SpaceRuntime,
@@ -82,21 +83,32 @@ impl SpaceBackend for FakeBackend {
         let id = request.id;
         self.begin(Op::Create, Some(id))?;
         let name = id.container_name();
-        let held = {
-            let mut state = self.lock();
-            state.begin_create(id, &name)?
-        };
+        let held = self.lock().begin_create(id, &name)?;
+        let mut guard = FakeCreateGuard::new(self.state.clone(), id);
         progress(CreateProgress::new(CreatePhase::Preparing, None));
+        yield_now().await;
+        self.lock().check_cancel(id)?;
         progress(CreateProgress::new(CreatePhase::Pulling, Some(0.35)));
+        yield_now().await;
+        self.lock().check_cancel(id)?;
+        self.lock().show_creating(id, request.memory_mb);
         progress(CreateProgress::new(CreatePhase::Creating, Some(0.6)));
+        yield_now().await;
         self.wait_hold(id, held).await?;
         self.lock().check_cancel(id)?;
         progress(CreateProgress::new(CreatePhase::Booting, Some(0.75)));
+        yield_now().await;
+        self.lock().check_cancel(id)?;
+        self.lock().set_create_power(id, Power::Running);
         progress(CreateProgress::new(
             CreatePhase::WaitingForServices,
             Some(0.85),
         ));
+        yield_now().await;
+        self.lock().check_cancel(id)?;
         progress(CreateProgress::new(CreatePhase::Connecting, Some(0.95)));
+        yield_now().await;
+        self.lock().check_cancel(id)?;
         let client = dummy_client().await?;
         let runtime = Runtime {
             runtime_id: format!("fake-{id}"),
@@ -107,6 +119,7 @@ impl SpaceBackend for FakeBackend {
         let created = self
             .lock()
             .finish_create(id, runtime, request.memory_mb, client)?;
+        guard.disarm();
         progress(CreateProgress::new(CreatePhase::Ready, Some(1.0)));
         Ok(created)
     }

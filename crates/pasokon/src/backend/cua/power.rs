@@ -18,17 +18,24 @@ const STOP_LIMIT_SECS: i32 = 10;
 
 pub(crate) async fn start(cua: &Cua, home_tag: &str, id: SpaceId) -> Result<(), CoreError> {
     let docker = engine::connect().await?;
-    let (_, power) = locate(&docker, home_tag, id).await?;
-    if power == Power::Running {
-        return Ok(());
-    }
+    locate(&docker, home_tag, id).await?;
+    // Cua leaves a running Space as it is, but learns its current port.
     let name = id.container_name();
-    cua.spaces()
-        .start(name)
-        .await
-        .map_err(|error| from_cua(&error))?;
-    let client = open_client(cua, id).await?;
-    wait_ready(&client).await
+    let spaces = cua.spaces();
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(WAIT_READY_SECS);
+    loop {
+        spaces
+            .start(name.clone())
+            .await
+            .map_err(|error| from_cua(&error))?;
+        match try_open_client(cua, id).await {
+            Ok(client) => return wait_ready(&client).await,
+            Err(error) if transient(&error) && tokio::time::Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
+            Err(error) => return Err(from_cua(&error)),
+        }
+    }
 }
 
 pub(crate) async fn pause(cua: &Cua, home_tag: &str, id: SpaceId) -> Result<(), CoreError> {
@@ -54,7 +61,8 @@ pub(crate) async fn stop(home_tag: &str, id: SpaceId) -> Result<(), CoreError> {
     }
     // Cua's Spaces::stop only pauses a container and frees no memory, so stop
     // the container with our own Docker client after the ownership check.
-    if power == Power::Paused {
+    let was_paused = power == Power::Paused;
+    if was_paused {
         docker
             .unpause_container(&full_id)
             .await
@@ -64,10 +72,12 @@ pub(crate) async fn stop(home_tag: &str, id: SpaceId) -> Result<(), CoreError> {
         signal: None,
         t: Some(STOP_LIMIT_SECS),
     };
-    docker
-        .stop_container(&full_id, Some(options))
-        .await
-        .map_err(|error| from_docker(&error))?;
+    if let Err(error) = docker.stop_container(&full_id, Some(options)).await {
+        if was_paused {
+            let _ = docker.pause_container(&full_id).await;
+        }
+        return Err(from_docker(&error));
+    }
     let inspected = docker
         .inspect_container(&full_id, None)
         .await
@@ -133,13 +143,23 @@ pub(crate) async fn connect(
 }
 
 pub(crate) async fn open_client(cua: &Cua, id: SpaceId) -> Result<SpacesdClient, CoreError> {
-    let spaces = cua.spaces();
-    let space = spaces
-        .space(id.container_name())
+    try_open_client(cua, id)
         .await
-        .map_err(|error| from_cua(&error))?;
-    let spacesd = space.spacesd().map_err(|error| from_cua(&error))?;
+        .map_err(|error| from_cua(&error))
+}
+
+async fn try_open_client(cua: &Cua, id: SpaceId) -> Result<SpacesdClient, CuaError> {
+    let spaces = cua.spaces();
+    let space = spaces.space(id.container_name()).await?;
+    let spacesd = space.spacesd()?;
     Ok(spacesd.inner().clone())
+}
+
+fn transient(error: &CuaError) -> bool {
+    matches!(
+        error,
+        CuaError::SpacesdNotAvailable(_) | CuaError::Transport(_) | CuaError::Timeout(_)
+    )
 }
 
 pub(crate) async fn wait_ready(client: &SpacesdClient) -> Result<(), CoreError> {

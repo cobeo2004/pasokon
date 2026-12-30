@@ -5,7 +5,9 @@ use std::sync::Arc;
 use bollard::models::PortMap;
 use cua_sdk::{Cua, SpaceCreateListener, SpaceCreateOptions, SpaceCreateProgress};
 use pasokon_core::{CoreError, ErrorCode, Power, Runtime, SpaceId};
+use tokio::sync::watch;
 
+use super::creating::{Creating, cancel_or, race_create};
 use super::{engine, errors, home::CuaHome, list, owned, power};
 use crate::backend::types::{
     CreatePhase, CreateProgress, CreateRequest, ProgressSink, SpaceRuntime,
@@ -71,8 +73,10 @@ impl SpaceCreateListener for Forward {
 pub(crate) async fn create(
     cua: &Cua,
     home: &CuaHome,
+    creating: &Creating,
     request: CreateRequest,
     progress: ProgressSink,
+    mut cancelled: watch::Receiver<bool>,
 ) -> Result<SpaceRuntime, CoreError> {
     let space_id = request.id;
     let name = space_id.container_name();
@@ -87,22 +91,40 @@ pub(crate) async fn create(
             "A Space with this id already exists.",
         ));
     }
+    if *cancelled.borrow() {
+        return Err(errors::create_cancelled());
+    }
     let options = space_options(&request);
     let listener: Arc<dyn SpaceCreateListener> = Arc::new(Forward {
         sink: progress.clone(),
     });
-    let created = cua
-        .spaces()
-        .create_with_progress(options, listener)
-        .await
-        .map_err(|error| errors::from_cua(&error))?;
+    let spaces = cua.spaces();
+    let future = spaces.create_with_progress(options, listener);
+    tokio::pin!(future);
+    let result = race_create(&spaces, &name, &mut cancelled, future).await;
+    let created = match result {
+        Ok(created) if !*cancelled.borrow() => created,
+        Ok(_) => {
+            let first = errors::create_cancelled();
+            return Err(cleanup_after_failure(cua, home, space_id, first).await);
+        }
+        Err(_) if *cancelled.borrow() => {
+            let first = errors::create_cancelled();
+            return Err(cleanup_after_failure(cua, home, space_id, first).await);
+        }
+        Err(error) => {
+            let first = errors::from_cua(&error);
+            return Err(cleanup_after_failure(cua, home, space_id, first).await);
+        }
+    };
     let info = match created.space {
         Some(info) => info,
         None => {
-            return Err(CoreError::new(
+            let first = CoreError::new(
                 ErrorCode::BackendFailed,
                 "Cua did not return the new Space.",
-            ));
+            );
+            return Err(cleanup_after_failure(cua, home, space_id, first).await);
         }
     };
     let network_note = info.network_note.clone();
@@ -110,28 +132,29 @@ pub(crate) async fn create(
         .ok()
         .filter(|seconds| *seconds > 0)
         .map(|seconds| seconds.saturating_mul(1000));
-    let ours = match list::fetch_our_rows(&docker, home.tag()).await {
+    let ours = match cancel_or(&mut cancelled, list::fetch_our_rows(&docker, home.tag())).await {
         Ok(rows) => rows,
-        Err(error) => {
-            return Err(cleanup_after_failure(cua, home, space_id, error).await);
-        }
+        Err(error) => return Err(cleanup_after_failure(cua, home, space_id, error).await),
     };
     let full_id = match owned::find_one(&ours, &name, home.tag()) {
         Ok(id) => id,
-        Err(error) => {
-            return Err(cleanup_after_failure(cua, home, space_id, error).await);
-        }
+        Err(error) => return Err(cleanup_after_failure(cua, home, space_id, error).await),
     };
-    let inspected = match docker.inspect_container(&full_id, None).await {
+    let inspected = match cancel_or(&mut cancelled, async {
+        docker
+            .inspect_container(&full_id, None)
+            .await
+            .map_err(|error| errors::from_docker(&error))
+    })
+    .await
+    {
         Ok(value) => value,
-        Err(error) => {
-            let first = errors::from_docker(&error);
-            return Err(cleanup_after_failure(cua, home, space_id, first).await);
-        }
+        Err(error) => return Err(cleanup_after_failure(cua, home, space_id, error).await),
     };
     let port_bindings = inspected
         .host_config
         .and_then(|config| config.port_bindings);
+    // Cua itself removes a container it cannot protect; this is our second check.
     if !network_protected(network_note.as_deref(), port_bindings.as_ref()) {
         let first = CoreError::new(
             ErrorCode::BackendFailed,
@@ -139,16 +162,15 @@ pub(crate) async fn create(
         );
         return Err(cleanup_after_failure(cua, home, space_id, first).await);
     }
-    let ready = async {
+    let ready = cancel_or(&mut cancelled, async {
         let client = power::open_client(cua, space_id).await?;
         power::wait_ready(&client).await
-    }
+    })
     .await;
     if let Err(first) = ready {
         return Err(cleanup_after_failure(cua, home, space_id, first).await);
     }
-    progress(CreateProgress::new(CreatePhase::Ready, Some(1.0)));
-    Ok(SpaceRuntime {
+    let runtime = SpaceRuntime {
         runtime: Runtime {
             runtime_id: full_id,
             name,
@@ -156,15 +178,14 @@ pub(crate) async fn create(
             created_at,
         },
         memory_mb: request.memory_mb,
-    })
-}
-
-pub(crate) async fn cancel_create(cua: &Cua, id: SpaceId) -> Result<(), CoreError> {
-    cua.spaces()
-        .cancel_create(id.container_name())
-        .await
-        .map(|_| ())
-        .map_err(|error| errors::from_cua(&error))
+    };
+    if creating.finish_if_not_cancelled(space_id, &cancelled) {
+        progress(CreateProgress::new(CreatePhase::Ready, Some(1.0)));
+        Ok(runtime)
+    } else {
+        let first = errors::create_cancelled();
+        Err(cleanup_after_failure(cua, home, space_id, first).await)
+    }
 }
 
 async fn cleanup_after_failure(

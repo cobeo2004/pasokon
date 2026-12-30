@@ -52,7 +52,27 @@ pub fn live_home() -> CuaHome {
             resolved_home.display()
         );
     }
+    ensure_empty_or_marked(checked.home());
     checked
+}
+
+const MARKER: &str = ".pasokon-live-test";
+
+fn ensure_empty_or_marked(home: &Path) {
+    let entries: Vec<PathBuf> = match std::fs::read_dir(home) {
+        Ok(entries) => entries.flatten().map(|entry| entry.path()).collect(),
+        Err(_) => panic!("CUA_HOME must be an empty folder or hold only {MARKER}"),
+    };
+    if entries.is_empty() {
+        std::fs::write(home.join(MARKER), b"pasokon live Docker tests\n")
+            .unwrap_or_else(|error| panic!("cannot write {MARKER} in CUA_HOME: {error}"));
+        return;
+    }
+    let marker = home.join(MARKER);
+    if std::fs::symlink_metadata(&marker).is_ok_and(|meta| meta.file_type().is_file()) {
+        return;
+    }
+    panic!("CUA_HOME must be empty or hold our {MARKER} marker; refusing to use it");
 }
 
 type Snapshot = BTreeMap<PathBuf, (u64, Option<SystemTime>)>;

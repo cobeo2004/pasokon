@@ -1,6 +1,7 @@
 //! The Cua-backed Docker Space backend.
 
 pub mod create;
+pub mod creating;
 mod docker_backend;
 mod engine;
 pub mod errors;
@@ -11,5 +12,5 @@ pub mod owned;
 mod power;
 
 pub use docker_backend::DockerBackend;
-pub use engine::connect as connect_docker;
+pub use engine::{check_engine, connect as connect_docker};
 pub use home::CuaHome;

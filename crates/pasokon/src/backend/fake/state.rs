@@ -83,13 +83,39 @@ impl State {
         id: SpaceId,
         name: &str,
     ) -> Result<Option<u64>, CoreError> {
-        if self.spaces.iter().any(|entry| entry.runtime.name == name)
-            || self.creating.contains_key(&id)
-        {
+        if self.creating.contains_key(&id) {
+            return Err(invalid("This desktop is already being created."));
+        }
+        if self.spaces.iter().any(|entry| entry.runtime.name == name) {
             return Err(invalid("A Space with this id already exists."));
         }
         self.creating.insert(id, false);
         Ok(self.hold)
+    }
+
+    pub(super) fn show_creating(&mut self, id: SpaceId, memory_mb: u64) {
+        let name = id.container_name();
+        if self.spaces.iter().any(|entry| entry.runtime.name == name) {
+            return;
+        }
+        self.spaces.push(SpaceEntry {
+            runtime: Runtime {
+                runtime_id: format!("fake-{id}"),
+                name,
+                power: Power::Stopped,
+                created_at: Some(0),
+            },
+            memory_mb,
+        });
+    }
+
+    pub(super) fn set_create_power(&mut self, id: SpaceId, power: Power) {
+        let name = id.container_name();
+        if let Ok(index) = self.position(&name)
+            && let Some(entry) = self.spaces.get_mut(index)
+        {
+            entry.runtime.power = power;
+        }
     }
 
     pub(super) fn check_cancel(&mut self, id: SpaceId) -> Result<(), CoreError> {
@@ -112,13 +138,20 @@ impl State {
             return Err(cancelled());
         }
         self.creating.remove(&id);
-        self.clients.insert(id, client);
-        let runtime = SpaceRuntime { runtime, memory_mb };
-        self.spaces.push(SpaceEntry {
-            runtime: runtime.runtime.clone(),
-            memory_mb,
-        });
-        Ok(runtime)
+        self.clients.entry(id).or_insert(client);
+        let name = id.container_name();
+        if let Ok(index) = self.position(&name)
+            && let Some(entry) = self.spaces.get_mut(index)
+        {
+            entry.runtime = runtime.clone();
+            entry.memory_mb = memory_mb;
+        } else {
+            self.spaces.push(SpaceEntry {
+                runtime: runtime.clone(),
+                memory_mb,
+            });
+        }
+        Ok(SpaceRuntime { runtime, memory_mb })
     }
 
     pub(super) fn take_cancelled(&mut self, id: SpaceId) -> bool {
@@ -127,6 +160,40 @@ impl State {
             self.creating.remove(&id);
         }
         cancelled
+    }
+
+    pub(super) fn abort_create(&mut self, id: SpaceId) {
+        self.creating.remove(&id);
+        let name = id.container_name();
+        self.spaces.retain(|entry| entry.runtime.name != name);
+    }
+}
+
+pub(super) struct FakeCreateGuard {
+    state: Arc<Mutex<State>>,
+    id: SpaceId,
+    armed: bool,
+}
+
+impl FakeCreateGuard {
+    pub(super) fn new(state: Arc<Mutex<State>>, id: SpaceId) -> Self {
+        Self {
+            state,
+            id,
+            armed: true,
+        }
+    }
+
+    pub(super) fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for FakeCreateGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            State::lock_of(&self.state).abort_create(self.id);
+        }
     }
 }
 

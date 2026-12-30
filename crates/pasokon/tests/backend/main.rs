@@ -1,8 +1,10 @@
 #[path = "../support/contract.rs"]
 mod contract;
 mod create;
+mod engine;
 mod errors;
 mod fake;
+mod fake_create;
 mod home;
 mod memory;
 mod owned;

@@ -194,3 +194,74 @@ fn refuses_a_dot_dot_path_into_the_persons_cua_folder() {
     assert_refused(&home, &user_home, &env, "CUA_HOME");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn refuses_every_runtime_override_variable_when_set() {
+    let root = temp_root("runtime");
+    let user_home = root.join("user");
+    std::fs::create_dir_all(&user_home).unwrap();
+    let home = root.join("cua");
+    std::fs::create_dir_all(&home).unwrap();
+    for name in [
+        "CUA_RUNTIME_CONTAINER",
+        "CUA_RUNTIME_LINUX",
+        "CUA_RUNTIME_CONTAINER_PATH",
+        "CUA_RUNTIME_LINUX_PATH",
+    ] {
+        let mut env = good_env(&home);
+        env.insert(name.to_string(), OsString::from("SECRET_RUNTIME_VALUE"));
+        assert_refused(&home, &user_home, &env, name);
+        env.insert(name.to_string(), OsString::from(""));
+        assert_refused(&home, &user_home, &env, name);
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn refuses_any_dot_dot_even_when_the_result_is_safe() {
+    let root = temp_root("dotdot-safe");
+    let user_home = root.join("user");
+    let first = root.join("first");
+    let second = root.join("second");
+    std::fs::create_dir_all(&user_home).unwrap();
+    std::fs::create_dir_all(&first).unwrap();
+    std::fs::create_dir_all(&second).unwrap();
+    let home = first.join("..").join("second");
+    let env = good_env(&home);
+    let error = assert_refused(&home, &user_home, &env, "CUA_HOME");
+    assert!(error.message.contains(".."));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn refuses_a_dangling_symlink_at_any_level() {
+    let root = temp_root("dangling");
+    let user_home = root.join("user");
+    let user_cua = user_home.join(".cua");
+    std::fs::create_dir_all(&user_cua).unwrap();
+    let link = root.join("dangling");
+    std::os::unix::fs::symlink(user_cua.join("later"), &link).unwrap();
+    let env = good_env(&link);
+    assert_refused(&link, &user_home, &env, "CUA_HOME");
+
+    let dir_link = root.join("missing-dir");
+    std::os::unix::fs::symlink(root.join("no-target"), &dir_link).unwrap();
+    let below = dir_link.join("child");
+    let env = good_env(&below);
+    assert_refused(&below, &user_home, &env, "CUA_HOME");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn refuses_the_local_cua_folder_and_anything_inside_it() {
+    let root = temp_root("cua-local");
+    let user_home = root.join("user");
+    let local = user_home.join(".cua-local");
+    let nested = local.join("nested");
+    std::fs::create_dir_all(&nested).unwrap();
+    for home in [&local, &nested] {
+        let env = good_env(home);
+        assert_refused(home, &user_home, &env, "CUA_HOME");
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}

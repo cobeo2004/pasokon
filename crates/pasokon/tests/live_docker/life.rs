@@ -1,3 +1,4 @@
+use std::process::Command;
 use std::sync::Arc;
 
 use pasokon::backend::cua::{DockerBackend, connect_docker};
@@ -153,6 +154,65 @@ async fn life_real_desktops_pass_contract_keep_files_and_limits() {
                 .iter()
                 .any(|space| space.runtime.name == id.container_name())
         );
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs Docker and a private CUA_HOME"]
+async fn start_after_plain_docker_stop_start_waits_and_connects() {
+    setup::with_live(|env| async move {
+        let id = contract::random_space_id();
+        let sink: ProgressSink = Arc::new(|_| {});
+        env.backend
+            .create(
+                CreateRequest {
+                    id,
+                    memory_mb: MEMORY_MB,
+                },
+                sink,
+            )
+            .await
+            .expect("create desktop");
+        let listed = env.backend.list().await.expect("list desktop");
+        let runtime = listed
+            .iter()
+            .find(|space| space.runtime.name == id.container_name())
+            .cloned()
+            .expect("created desktop must be listed");
+        for args in [
+            vec!["stop", "-t", "10", runtime.runtime.runtime_id.as_str()],
+            vec!["start", runtime.runtime.runtime_id.as_str()],
+        ] {
+            let output = Command::new("docker")
+                .args(&args)
+                .output()
+                .expect("run docker cli");
+            assert!(
+                output.status.success(),
+                "docker {args:?} failed: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+        env.backend
+            .start(id)
+            .await
+            .expect("backend start after plain docker stop/start");
+        let client = env
+            .backend
+            .connect(id)
+            .await
+            .expect("connect after backend start");
+        let readiness = client
+            .desktop_readiness()
+            .await
+            .expect("desktop readiness after start");
+        assert!(
+            readiness.ready,
+            "start must wait until the desktop is ready: {}",
+            readiness.detail
+        );
+        env.backend.delete(id).await.expect("delete desktop");
     })
     .await;
 }

@@ -106,7 +106,7 @@ pub(crate) async fn list(home_tag: &str) -> Result<Vec<SpaceRuntime>, CoreError>
     let total_mb = info
         .mem_total
         .and_then(|bytes| u64::try_from(bytes).ok())
-        .map_or(0, memory::total_mb);
+        .map(memory::total_mb);
     let tasks = rows.into_iter().map(|row| {
         let docker_ref = &docker;
         async move {
@@ -129,7 +129,7 @@ pub(crate) async fn list(home_tag: &str) -> Result<Vec<SpaceRuntime>, CoreError>
                 .host_config
                 .and_then(|config| config.memory)
                 .map_or(0, |bytes| bytes);
-            let memory_mb = memory::space_memory_mb(memory_bytes, total_mb);
+            let memory_mb = memory::list_space_memory_mb(memory_bytes, total_mb)?;
             Ok(Some(SpaceRuntime {
                 runtime: Runtime {
                     runtime_id: row.id.clone(),
