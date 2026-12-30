@@ -1,0 +1,31 @@
+// How handlers and the UI build and explain the contract's results.
+import type { ErrorCode, Result } from '../../protocol.ts'
+
+export function done<T>(value: T): Result<T> {
+  return { ok: true, value }
+}
+
+export function fail<T = never>(code: ErrorCode, message: string): Result<T> {
+  return { ok: false, error: { code, message } }
+}
+
+// A Record, so a code without a sentence fails tsc.
+const TEXT: Record<ErrorCode, string> = {
+  not_ready: "pasokon isn't ready yet.",
+  space_not_found: 'This computer no longer exists.',
+  space_not_running: "This computer isn't running.",
+  space_busy: 'Something else is already running on this computer.',
+  space_limit_reached: 'Too many computers are already running.',
+  not_enough_memory: "There isn't enough memory to start this computer.",
+  stale_lease: 'Control of this computer has changed.',
+  viewer_gone: 'The picture was closed.',
+  no_local_workspace: 'Open a workspace on this computer first.',
+  not_supported: "This computer can't do that.",
+  invalid_input: "pasokon couldn't understand that request.",
+  too_large: 'That is too large to send.',
+  backend_failed: 'Something went wrong with this computer.'
+}
+
+export function errorText(code: ErrorCode): string {
+  return TEXT[code]
+}
