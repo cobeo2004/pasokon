@@ -41,8 +41,8 @@ impl Hub {
     {
         let mut receiver = self.changes.subscribe();
         let busy_limit = Duration::from_secs(30);
+        let busy_deadline = tokio::time::Instant::now() + busy_limit;
         let mut human_deadline: Option<tokio::time::Instant> = None;
-        let mut busy_deadline: Option<tokio::time::Instant> = None;
         let mut attempted_start = false;
         loop {
             let _ = *receiver.borrow_and_update();
@@ -76,20 +76,11 @@ impl Hub {
                         if op.kind == Operation::Delete {
                             return Err(space_not_found_error());
                         }
-                        let deadline = match busy_deadline {
-                            Some(deadline) => deadline,
-                            None => {
-                                let deadline = tokio::time::Instant::now() + busy_limit;
-                                busy_deadline = Some(deadline);
-                                deadline
-                            }
-                        };
-                        if tokio::time::Instant::now() >= deadline {
+                        if tokio::time::Instant::now() >= busy_deadline {
                             return Err(space_busy_error());
                         }
-                        Action::Wait(deadline)
+                        Action::Wait(busy_deadline)
                     } else {
-                        busy_deadline = None;
                         let power = inner.runtime.get(&id).map(|runtime| runtime.runtime.power);
                         match power {
                             None | Some(Power::Stopped) => {
@@ -148,26 +139,21 @@ impl Hub {
                     }
                 }
                 Action::StartIdle => {
-                    let deadline = match busy_deadline {
-                        Some(deadline) => deadline,
-                        None => {
-                            let deadline = tokio::time::Instant::now() + busy_limit;
-                            busy_deadline = Some(deadline);
-                            deadline
-                        }
-                    };
-                    let started = match tokio::time::timeout_at(deadline, self.start(id)).await {
+                    if tokio::time::Instant::now() >= busy_deadline {
+                        return Err(space_busy_error());
+                    }
+                    let started = match tokio::time::timeout_at(busy_deadline, self.start(id)).await
+                    {
                         Ok(result) => result,
                         Err(_) => Err(space_busy_error()),
                     };
                     match started {
                         Ok(handle) => {
                             attempted_start = true;
-                            match wait_for_start(self, id, handle, &mut receiver, deadline).await? {
-                                StartWait::Continued => {
-                                    busy_deadline = None;
-                                    continue;
-                                }
+                            match wait_for_start(self, id, handle, &mut receiver, busy_deadline)
+                                .await?
+                            {
+                                StartWait::Continued => continue,
                                 StartWait::OwnerChanged => continue,
                                 StartWait::TimedOut => return Err(space_busy_error()),
                                 StartWait::Failed(error) => {

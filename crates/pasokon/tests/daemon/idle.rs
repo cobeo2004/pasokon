@@ -233,3 +233,43 @@ async fn agent_call_start_gate_wait_counts_toward_the_30s_limit() {
     }
     panic!("start did not continue in the background");
 }
+
+#[tokio::test(start_paused = true)]
+async fn agent_call_30s_limit_is_set_once_and_not_reset_by_another_wait() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let backend = Arc::new(TestBackend::new(fake));
+    let hub = open_with_backend(backend.clone(), &dir, limits(3), clock).await;
+    let id = create_desk(&hub, "Desk").await;
+    let pause_hold = backend.hold_next(Op::Pause);
+    let pause = hub.pause(id, false).await.unwrap();
+    pause_hold.entered().await;
+    let start_hold = backend.hold_next(Op::Start);
+    let started = tokio::time::Instant::now();
+    let call = {
+        let hub = Arc::clone(&hub);
+        tokio::spawn(async move {
+            hub.run_call(id, agent("A"), CallKind::Read, |_ctx| async { Ok(()) })
+                .await
+        })
+    };
+    tokio::time::sleep(Duration::from_secs(20)).await;
+    pause_hold.release();
+    pause.wait().await.unwrap();
+    start_hold.entered().await;
+    let outcome = tokio::time::timeout(Duration::from_secs(15), call)
+        .await
+        .expect("call returns at the 30 second limit")
+        .unwrap();
+    assert_eq!(outcome.unwrap_err().code, ErrorCode::SpaceBusy);
+    assert_eq!(started.elapsed(), Duration::from_secs(30));
+    start_hold.release();
+    for _ in 0..500 {
+        if status(&hub, id) == SpaceStatus::Running {
+            return;
+        }
+        tokio::task::yield_now().await;
+    }
+    panic!("start did not continue in the background");
+}
