@@ -1,5 +1,6 @@
 import { afterEach, assert, mountWorker, test, type TestWorker } from 'orca/testing'
 import type { PluginRequests } from 'orca'
+import type { PanelRequestContext } from 'orca/worker'
 import type { Frame, Snapshot } from '../src/protocol.ts'
 import { codecString } from '../src/ui/core/avc.ts'
 import { createFrameGate } from '../src/ui/core/frame-gate.ts'
@@ -11,9 +12,22 @@ import activate, { deactivate } from './worker.ts'
 let worker: TestWorker | undefined
 afterEach(() => worker?.deactivate())
 
+type Orca = Parameters<typeof activate>[0]
+/**
+ * Orca gives each open panel its own id. The test host gives every caller `test-panel` and takes
+ * the caller's name as its contribution, so use that as the id.
+ */
+function withPanelIds(orca: Orca): Orca {
+  const handle = (name: string, run: (input: unknown, context: PanelRequestContext) => unknown) =>
+    orca.panels.handle(name as 'x', (input, context) =>
+      run(input, { ...context, panel: { ...context.panel, id: context.panel.contributionId } })
+    )
+  return { ...orca, panels: { post: orca.panels.post, handle: handle as Orca['panels']['handle'] } }
+}
+
 async function start() {
   const clock = fakeClock(1_000_000)
-  worker = await mountWorker({ default: (orca) => activate(orca, clock), deactivate })
+  worker = await mountWorker({ default: (orca) => activate(withPanelIds(orca), clock), deactivate })
   const w = worker
   const frames = () => w.posts.filter((p) => p.event === 'viewer.frame').map((p) => p.payload as Frame)
   const ended = () => w.posts.filter((p) => p.event === 'viewer.ended').map((p) => p.payload as { viewerId: string; why: string })
@@ -67,8 +81,8 @@ test('the tab profile gets the generated clip at 12 frames a second, sent to the
   const frames = f.frames()
   assert.ok(frames.length >= 59 && frames.length <= 61, `${frames.length} frames in 5 s`)
   assert.deepEqual(frames.map((x) => x.seq), frames.map((_, i) => i + 1))
-  // The test host gives every caller the id `test-panel`; a broadcast would have none.
-  assert.ok(f.w.posts.filter((p) => p.event === 'viewer.frame').every((p) => p.panel === 'test-panel'))
+  // A caller with no name is the panel. A broadcast would name nobody.
+  assert.ok(f.w.posts.filter((p) => p.event === 'viewer.frame').every((p) => p.panel === 'panel'))
   const first = frames[0]!
   assert.deepEqual([first.codec, first.key, first.width, first.height], ['h264', true, 1280, 800])
   assert.equal(codecString(bytesOf(first.data)), 'avc1.42C028')
@@ -143,31 +157,47 @@ test('fixture.act ends a viewer, and its heartbeat then answers gone', async () 
   assert.equal(f.frames().length, count)
 })
 
-test('opening another viewer displaces the first', async () => {
+const ask = (w: TestWorker, takeOver: boolean, panel: 'panel' | 'tab' = 'tab') =>
+  w.request('viewer.open', { spaceId: 'app', profile: 'tab', codecs: ['h264'], takeOver }, { panel })
+const idOf = (answer: Awaited<ReturnType<typeof ask>>) => {
+  assert.ok(answer.ok)
+  return answer.value.viewerId
+}
+
+test('opening a viewer from another surface displaces the first, and only that surface is told', async () => {
   const f = await start()
-  const first = await f.open()
-  const second = await f.open()
+  const first = idOf(await ask(f.w, true, 'panel'))
+  const second = idOf(await ask(f.w, true, 'tab'))
   assert.notEqual(first, second)
   assert.deepEqual(f.ended().map((e) => [e.viewerId, e.why]), [[first, 'displaced']])
-  assert.equal(f.w.posts.find((p) => p.event === 'viewer.ended')!.panel, 'test-panel')
+  assert.equal(f.w.posts.find((p) => p.event === 'viewer.ended')!.panel, 'panel')
 })
 
-const ask = (w: TestWorker, takeOver: boolean) =>
-  w.request('viewer.open', { spaceId: 'app', profile: 'tab', codecs: ['h264'], takeOver })
-
-test('an open that does not take over is refused while another viewer is live', async () => {
+test('an open replaces a viewer of its own surface without a word, whatever takeOver says', async () => {
   const f = await start()
-  const first = await f.open()
-  const refused = await ask(f.w, false)
+  for (const takeOver of [true, false]) {
+    const first = idOf(await ask(f.w, true, 'panel'))
+    const second = idOf(await ask(f.w, takeOver, 'panel'))
+    assert.notEqual(first, second)
+    const beat = await f.w.request('viewer.heartbeat', { viewerId: first, lastSeq: 0, needKey: false }, { panel: 'panel' })
+    assert.equal(beat.viewer, 'gone')
+  }
+  assert.deepEqual(f.ended(), [])
+})
+
+test('an open that does not take over is refused while another surface is live', async () => {
+  const f = await start()
+  const first = idOf(await ask(f.w, true, 'panel'))
+  const refused = await ask(f.w, false, 'tab')
   assert.equal(!refused.ok && refused.error.code, 'viewer_elsewhere')
   assert.deepEqual(f.ended(), [])
-  const beat = await f.w.request('viewer.heartbeat', { viewerId: first, lastSeq: 0, needKey: false })
+  const beat = await f.w.request('viewer.heartbeat', { viewerId: first, lastSeq: 0, needKey: false }, { panel: 'panel' })
   assert.equal(beat.viewer, 'live')
 })
 
-test('the slot is claimed as it is asked for: of two opens at once, one is let in', async () => {
+test('the slot is claimed as it is asked for: of two surfaces opening at once, one is let in', async () => {
   const f = await start()
-  const [a, b] = await Promise.all([ask(f.w, false), ask(f.w, false)])
+  const [a, b] = await Promise.all([ask(f.w, false, 'panel'), ask(f.w, false, 'tab')])
   assert.deepEqual([a.ok, b.ok], [true, false])
 })
 
@@ -175,27 +205,28 @@ test('a viewer silent for viewerSilenceMs does not hold the slot', async () => {
   let at = 1000
   // No timer runs, so nothing but the open itself can notice the silence.
   worker = await mountWorker({
-    default: (orca) => activate(orca, { now: () => at, setTimer: () => () => {} }),
+    default: (orca) => activate(withPanelIds(orca), { now: () => at, setTimer: () => () => {} }),
     deactivate
   })
-  assert.ok((await ask(worker, false)).ok)
+  assert.ok((await ask(worker, false, 'panel')).ok)
   at += 6999
-  assert.equal((await ask(worker, false)).ok, false)
+  assert.equal((await ask(worker, false, 'tab')).ok, false)
   at += 1
-  assert.ok((await ask(worker, false)).ok)
-  assert.deepEqual(worker.posts.filter((p) => p.event === 'viewer.ended').map((p) => (p.payload as { why: string }).why), ['timed_out'])
+  assert.ok((await ask(worker, false, 'tab')).ok)
+  const whys = worker.posts.filter((p) => p.event === 'viewer.ended').map((p) => (p.payload as { why: string }).why)
+  assert.deepEqual(whys, ['timed_out'])
 })
 
 test('closing frees the slot, closing again is ok, and a refused open claims nothing', async () => {
   const f = await start()
-  const first = await f.open()
+  const first = idOf(await ask(f.w, true, 'panel'))
   assert.ok((await f.w.request('viewer.close', { viewerId: first })).ok)
   assert.ok((await f.w.request('viewer.close', { viewerId: first })).ok)
   await f.w.request('fixture.set', { name: 'status-stopped' })
-  const down = await ask(f.w, true)
+  const down = await ask(f.w, true, 'panel')
   assert.equal(!down.ok && down.error.code, 'space_not_running')
   await f.w.request('fixture.set', { name: 'status-running' })
-  assert.ok((await ask(f.w, false)).ok)
+  assert.ok((await ask(f.w, false, 'tab')).ok)
 })
 
 /** A panel and a tab, each with its viewer client, on one fixture worker. */
@@ -203,23 +234,32 @@ async function surfaces() {
   const f = await start()
   const clients: ReturnType<typeof createViewerClient>[] = []
   let delivered = 0
+  let muted = false
   async function run(ms: number) {
     for (let t = 0; t < ms; t += 100) {
       await f.clock.advance(100)
       for (; delivered < f.w.posts.length; delivered++) {
-        const { event, payload } = f.w.posts[delivered]!
-        for (const client of clients) {
-          if (event === 'viewer.frame') client.frame(payload as Frame)
-          if (event === 'viewer.ended') client.ended(payload as Parameters<typeof client.ended>[0])
-        }
+        const { event, payload, panel } = f.w.posts[delivered]!
+        // `viewer.frame` and `viewer.ended` go to one surface only.
+        const client = clients[panel === 'panel' ? 0 : 1]!
+        if (event === 'viewer.frame' && !muted) client.frame(payload as Frame)
+        if (event === 'viewer.ended') client.ended(payload as Parameters<typeof client.ended>[0])
       }
       await settle()
     }
   }
   function surface(kind: 'panel' | 'tab') {
     let asleep = false
-    const request = (name: string, input: unknown) =>
-      asleep && name === 'viewer.heartbeat' ? new Promise(() => {}) : f.w.request(name as 'state.get', input as never)
+    const limited = new Set<string>()
+    const asked: boolean[] = []
+    const request = (name: string, input: unknown) => {
+      if (asleep && name === 'viewer.heartbeat') return new Promise(() => {})
+      if (name === 'viewer.open') asked.push((input as { takeOver: boolean }).takeOver)
+      if (limited.delete(name)) {
+        return Promise.reject(Object.assign(new Error('slow down'), { code: 'rate_limited', retryAfterMs: 1000 }))
+      }
+      return f.w.request(name as 'state.get', input as never, { panel: kind })
+    }
     const client = createViewerClient({
       request: request as unknown as Request,
       now: f.clock.now,
@@ -233,6 +273,10 @@ async function surfaces() {
     clients.push(client)
     return {
       client,
+      /** The `takeOver` of each open. */
+      asked,
+      /** The next call of each of these names is rate limited. */
+      limit: (...names: string[]) => names.forEach((name) => limited.add(name)),
       shows: () => (client.state.kind === 'ended' ? client.state.why : client.state.kind),
       /** Hidden so hard that even its heartbeats stop, or back again. */
       sleep(on: boolean) {
@@ -241,7 +285,7 @@ async function surfaces() {
       }
     }
   }
-  return { f, run, panel: surface('panel'), tab: surface('tab') }
+  return { f, run, mute: (on: boolean) => (muted = on), panel: surface('panel'), tab: surface('tab') }
 }
 
 test('a panel that timed out while hidden does not take the picture back from the tab; Show here does', async () => {
@@ -391,4 +435,18 @@ test('every request in the contract is answered, and nothing sent is logged', as
   for (const [name, input] of Object.entries(EVERY)) await f.w.request(name as 'state.get', (input ?? undefined) as never)
   assert.ok(f.w.logs.every((line) => !line.includes('SECRET')), f.w.logs.join('\n'))
   assert.deepEqual(f.w.refusals, [])
+})
+
+test('a lost close does not keep the panel from its own picture', async () => {
+  const { run, mute, panel } = await surfaces()
+  panel.client.open('app', true)
+  await run(1000)
+  mute(true) // no frame reaches it: silent for 10 s by 11 s in
+  await run(9500)
+  panel.limit('viewer.close', 'viewer.open')
+  await run(1000)
+  mute(false)
+  await run(5000)
+  assert.equal(panel.shows(), 'live')
+  assert.deepEqual(panel.asked, [true, false, false])
 })

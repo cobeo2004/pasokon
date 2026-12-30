@@ -736,35 +736,67 @@ test('viewer_elsewhere is a displacement: no retry, and not a second failure', a
   assert.equal(r.opens(), 2)
 })
 
-test('an open that does not take over waits for our own unanswered one, so we do not refuse ourselves', async () => {
-  const r = rig()
-  // The worker's slot: claimed as the open arrives, freed as the close does.
-  let live: string | null = null
-  let claimed = 0
-  r.answers['viewer.open'] = ({ takeOver }) => {
-    if (live && !takeOver) return fail('viewer_elsewhere', 'Showing elsewhere.')
-    live = `s${++claimed}`
-    return done({ viewerId: live })
+test('a second open while the first hangs goes live at once, and a late answer to the first is closed and ignored', async () => {
+  for (const late of [done({ viewerId: 'v1' }), fail<{ viewerId: string }>('viewer_gone', 'Replaced.')]) {
+    const r = rig()
+    const slow = deferred<Result<{ viewerId: string }>>()
+    r.answers['viewer.open'] = () => slow.promise
+    await r.open('app', false)
+    r.answers['viewer.open'] = () => done({ viewerId: 'v2' })
+    await r.open('app', false)
+    assert.equal(r.opens(), 2)
+    await r.picture(1)
+    assert.equal(r.state().kind, 'live')
+    const changes = r.states.length
+    slow.resolve(late)
+    await settle()
+    assert.deepEqual(r.sent('viewer.close'), late.ok ? [{ viewerId: 'v1' }] : [])
+    assert.equal(r.client.viewerId, 'v2')
+    assert.equal(r.states.length, changes)
+    assert.equal(r.opens(), 2)
   }
-  r.answers['viewer.close'] = ({ viewerId }) => {
-    if (viewerId === live) live = null
-    return done(null)
+})
+
+test('an open a person asked for that fails is retried as asked, so one passing error does not lose it', async () => {
+  const passing = [
+    () => fail('backend_failed', 'Once.'),
+    () => Promise.reject(Object.assign(new Error('slow'), { code: 'timeout' }))
+  ]
+  for (const failure of passing) {
+    for (const takeOver of [true, false]) {
+      const r = rig()
+      const open = r.answers['viewer.open']!
+      r.answers['viewer.open'] = () => {
+        r.answers['viewer.open'] = open
+        return failure()
+      }
+      await r.open('app', takeOver)
+      assert.deepEqual(tookOver(r), [takeOver, takeOver])
+    }
   }
-  const claim = r.answers['viewer.open']!
-  const slow = deferred<null>()
-  r.answers['viewer.open'] = (input) => {
-    const answer = claim(input)
-    r.answers['viewer.open'] = claim
-    return slow.promise.then(() => answer)
+})
+
+test('a refused profile change goes back to the last profile the worker accepted', async () => {
+  const r = rig({ surface: 'tab' })
+  await r.open()
+  await r.picture(1)
+  const waiting: ReturnType<typeof deferred<Result>>[] = []
+  r.answers['viewer.setProfile'] = () => {
+    waiting.push(deferred<Result>())
+    return waiting.at(-1)!.promise
   }
-  await r.open('app', false)
-  await r.open('web', false) // the panel followed focus before the first answer
-  assert.equal(r.opens(), 1)
-  slow.resolve(null)
+  r.client.setVisible(false)
+  await r.clock.advance(2000) // asks for idle
+  r.client.setVisible(true) // asks for tab again before that is answered
   await settle()
-  assert.equal(r.opens(), 2)
-  assert.equal(r.client.viewerId, 's2')
-  assert.equal(r.state().kind, 'connecting')
+  for (const answer of waiting) answer.resolve(fail('backend_failed', 'no'))
+  await settle()
+  await r.clock.advance(6000)
+  assert.deepEqual(
+    r.sent('viewer.setProfile').map((input) => input.profile),
+    ['idle', 'tab'],
+    'the worker still has the tab profile, so there is nothing more to ask'
+  )
 })
 
 test('dispose closes the viewer and stops the heartbeats', async () => {

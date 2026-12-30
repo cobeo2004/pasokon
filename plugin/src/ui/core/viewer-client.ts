@@ -38,7 +38,10 @@ type Viewer = {
   /** Null until `viewer.open` answers. */
   id: string | null
   gate: ReturnType<typeof createFrameGate> | null
+  /** The profile last asked for. */
   profile: Profile
+  /** The profile the worker is known to hold. */
+  accepted: Profile
   /** H.264 was offered, so a key frame can be asked for. */
   video: boolean
   lastSeq: number
@@ -77,8 +80,6 @@ export function createViewerClient({
   let state: ViewerState = { kind: 'closed' }
   let spaceId = ''
   let viewer: Viewer | null = null
-  /** Settles when our latest `viewer.open` has been answered and, if nobody wants it, closed. */
-  let opening: Promise<unknown> = Promise.resolve()
   let failures = 0
   let goneReopenAt = -Infinity
   /** A reopen that waits: to be visible, or for a Snapshot other than `rev` with the Space running. */
@@ -128,16 +129,16 @@ export function createViewerClient({
     const mine = viewer
     if (!mine?.id) return
     const want = profile()
-    const before = mine.profile
-    if (want === before || now() < mine.profileAt) return
+    if (want === mine.profile || now() < mine.profileAt) return
     mine.profile = want
     const refused = () => {
       if (mine.profile !== want) return
-      mine.profile = before // so a later tick tries again
+      mine.profile = mine.accepted // so a later tick tries again
       mine.profileAt = now() + PROFILE_AGAIN_MS
     }
     request('viewer.setProfile', { viewerId: mine.id, profile: want }).then((answer) => {
       if (!answer.ok) return refused()
+      mine.accepted = want
       if (viewer !== mine) return
       // The encoder restarts at another size, so the picture gets its full time again. A refusal
       // must not do this, or refusals would hide a dead picture for ever.
@@ -163,11 +164,14 @@ export function createViewerClient({
     cancelWatch = setTimer(watch, (mayAsk ? ASK_KEY_MS : SILENT_MS) - quiet)
   }
 
-  /** No picture to be had. The first time reopens at once; the second in a row stays. */
-  function failure(message: string | null): void {
+  /**
+   * No picture to be had. The first time reopens at once; the second in a row stays. `takeOver` is
+   * what a person asked of an open that never gave a viewer, so one passing error does not lose it.
+   */
+  function failure(message: string | null, takeOver = false): void {
     drop()
     if (++failures >= 2) setState({ kind: 'failed', spaceId, message })
-    else void connect(false, true)
+    else void connect(takeOver, true)
   }
 
   /** `takeOver` is true only when a person asked: nothing we do by ourselves takes the picture back. */
@@ -178,6 +182,7 @@ export function createViewerClient({
       id: null,
       gate: null,
       profile: surface,
+      accepted: surface,
       video: false,
       lastSeq: 0,
       heardAt: 0,
@@ -190,21 +195,12 @@ export function createViewerClient({
     setState({ kind: 'connecting', spaceId, stalled })
     try {
       const offered = await codecs()
-      // Our own unanswered open holds the slot: asking over it without taking over would be refused.
-      if (!takeOver) await opening
       if (viewer !== mine) return
       mine.video = offered.includes('h264')
-      mine.profile = profile()
+      mine.profile = mine.accepted = profile()
       // A Snapshot that lands while this is in flight is news about a refusal.
       const sentRev = snapshot?.rev
-      let answered!: () => void
-      opening = new Promise<void>((resolve) => (answered = resolve))
-      let answer
-      try {
-        answer = await request('viewer.open', { spaceId, profile: mine.profile, codecs: offered, takeOver })
-      } finally {
-        answered() // whoever waits runs after the lines below, so an unwanted viewer is closed first
-      }
+      const answer = await request('viewer.open', { spaceId, profile: mine.profile, codecs: offered, takeOver })
       // Closed or replaced while it was opening.
       if (viewer !== mine) return answer.ok ? closeOnWorker(answer.value.viewerId) : undefined
       if (!answer.ok) {
@@ -213,7 +209,7 @@ export function createViewerClient({
           drop(false)
           return setState({ kind: 'ended', spaceId, why: 'displaced', message: answer.error.message })
         }
-        if (!NOT_UP.includes(answer.error.code)) return failure(answer.error.message)
+        if (!NOT_UP.includes(answer.error.code)) return failure(answer.error.message, takeOver)
         drop(false)
         waitingFor = { rev: sentRev, refused: true }
         setState({ kind: 'failed', spaceId, message: answer.error.message })
@@ -230,7 +226,7 @@ export function createViewerClient({
     } catch (error) {
       if (viewer !== mine) return
       const { code, retryAfterMs } = error as { code?: string; retryAfterMs?: number }
-      if (code !== 'rate_limited') return failure(null)
+      if (code !== 'rate_limited') return failure(null, takeOver && mine.id === null)
       cancelRetry = setTimer(() => void connect(takeOver, stalled), retryAfterMs ?? RETRY_MS)
     }
   }

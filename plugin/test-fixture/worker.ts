@@ -289,6 +289,8 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
     const space = find(spaceId)
     if (!space) return unknown()
     if (space.status.kind !== 'running') return fail('space_not_running', errorText('space_not_running'))
+    // A surface's open always replaces its own viewer, and it is not told: it asked.
+    if (viewer?.panel === panel.id) stop()
     const silent = viewer !== null && time.now() - viewer.heardAt >= LIMITS.viewerSilenceMs
     if (viewer && !silent && !takeOver) return fail('viewer_elsewhere', errorText('viewer_elsewhere'))
     end(silent ? 'timed_out' : 'displaced')
