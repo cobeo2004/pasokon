@@ -132,6 +132,19 @@ check('opening a menu lets go of what is held', { page: 'tab' }, async (page) =>
   await until('the release', has('ShiftLeft-'))
 })
 
+check('Enter held on Send keys opens the menu and sends nothing', { page: 'tab' }, async (page) => {
+  await control(page)
+  await page.evaluate(`(${button('Send keys')}).focus()`)
+  await page.clearCalls()
+  await page.act({ down: 'Enter' })
+  for (let i = 0; i < 6; i++) await page.act({ repeat: 'Enter' })
+  await page.act({ up: 'Enter' })
+  await sleep(400)
+  assert.equal(await openList(page), true)
+  assert.equal(await focused(page), 'Ctrl+W')
+  assert.equal(count(await page.calls(), 'viewer.input'), 0)
+})
+
 check('a result goes after four seconds', { page: 'tab' }, async (page) => {
   await control(page)
   await choose(page, 'Clipboard', SEND)
