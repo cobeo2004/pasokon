@@ -133,3 +133,12 @@ test('a press held while the question changes does nothing', () => {
   keep.dispatch('click', { detail: 1 })
   assert.deepEqual(r.calls, [])
 })
+
+test('the question about deleting goes with its computer’s row, and its yes then sends nothing', () => {
+  const r = setUp()
+  press(r.button('Delete…'))
+  const { yes } = r.question()!
+  r.next([space('app')])
+  press(yes)
+  assert.deepEqual([r.question(), r.calls], [null, []])
+})
