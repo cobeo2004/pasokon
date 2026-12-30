@@ -54,6 +54,8 @@ export function createComputers(onShow: (spaceId: string) => void) {
     focus(): void {
       heading.focus()
     },
+    /** The row of a computer, its button first. */
+    rowOf: (spaceId: string): HTMLLIElement | null => rows.get(spaceId)?.element ?? null,
     update(model: ReturnType<typeof computersModel> | null): void {
       element.hidden = !model
       if (!model) return
@@ -71,7 +73,7 @@ export function createComputers(onShow: (spaceId: string) => void) {
       // A row that changed place was taken out and put back, which drops its focus.
       if (had && focused?.isConnected && element.ownerDocument.activeElement !== focused) {
         focused.focus({ preventScroll: true })
-      }
+      } else if (had && focused && !focused.isConnected) heading.focus({ preventScroll: true })
     }
   }
 }
