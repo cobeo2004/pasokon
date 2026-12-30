@@ -1,5 +1,7 @@
 # pasokon B0 findings
 
+The spike's code was removed in slice B2; it is in Git history at 917d044.
+
 Tested 30 Dec 2026 on macOS Apple Silicon, Docker Desktop 29.10.2, Cua SDK 0.36.21, image
 `ghcr.io/trycua/linux:24.04@sha256:ba25cc7555f4d8e84f4df46244ff50ed376c83de27bed8eeec04a586af7ade26`.
 All Cua runs used a private `CUA_HOME` under `$TMPDIR` and `DO_NOT_TRACK=1 CUA_TELEMETRY=0`.
