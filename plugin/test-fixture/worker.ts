@@ -246,7 +246,7 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
     if (!space) return unknown()
     const no = refused()
     if (no) return no
-    if ((op === 'start' || op === 'resume' || op === 'restart') && !isUp(space) && atLimit())
+    if ((op === 'start' || op === 'resume' || op === 'restart' || op === 'reset') && !isUp(space) && atLimit())
       return fail('space_limit_reached', AT_LIMIT)
     if (op === 'delete') state.spaces = state.spaces.filter((s) => s !== space)
     else if (op === 'keep') space.removedWorkspace = null

@@ -2,11 +2,25 @@
 // (plan section 8). Pure.
 
 import type { ErrorCode, Failure, Snapshot, Space } from '../../../protocol.ts'
-import { leaseText, RESUME, START } from '../../view/words.ts'
+import type { SpaceRun } from '../../view/screen/screen.ts'
+import { leaseText, RESTART, RESUME, START } from '../../view/words.ts'
+
+/** What can be asked of a computer and refused for room. */
+export type RoomOp = Extract<SpaceRun, 'start' | 'resume' | 'restart' | 'reset'>
+
+/** What the button that tries again reads. Reset asks its question first, so it ends in …. */
+const AGAIN: Record<RoomOp, (name: string) => string> = {
+  start: (name) => `${START} ${name}`,
+  resume: (name) => `${RESUME} ${name}`,
+  restart: (name) => `${RESTART} ${name}`,
+  reset: (name) => `Reset ${name}…`
+}
+
+export const isRoomOp = (op: SpaceRun): op is RoomOp => Object.hasOwn(AGAIN, op)
 
 /** What was asked for. */
 export type Asked =
-  | { kind: 'run'; spaceId: string; op: 'start' | 'resume' }
+  | { kind: 'run'; spaceId: string; op: RoomOp }
   | { kind: 'start-one'; workspace: { id: string; name: string }; again: () => Promise<boolean> }
   | { kind: 'form' }
 
@@ -37,12 +51,16 @@ export type NoRoomModel = {
 
 export const isRoomError = (code: ErrorCode): boolean => code === 'space_limit_reached' || code === 'not_enough_memory'
 
-/** True when what was refused no longer needs room made for it. */
-export function overtaken(refusal: Refusal, { spaces }: Snapshot): boolean {
+/**
+ * True when what was refused no longer needs room made for it. Restart and Reset can be refused to a
+ * computer that runs, so running settles those only once it has been seen not to: `down`.
+ */
+export function overtaken(refusal: Refusal, { spaces }: Snapshot, down = false): boolean {
   if (refusal.kind === 'form') return false
   if (refusal.kind === 'start-one') return spaces.some((space) => space.workspace?.id === refusal.workspace.id)
   const found = spaces.find((space) => space.id === refusal.spaceId)
-  return !found || found.status.kind === 'running'
+  if (!found) return true
+  return found.status.kind === 'running' && (refusal.op === 'start' || refusal.op === 'resume' || down)
 }
 
 export function noRoomModel({
@@ -86,14 +104,16 @@ export function noRoomModel({
     }
   }
 
+  const own = spaces.find((space) => space.id === refused)
   const repeatLabel = () => {
     if (refusal.kind === 'form') return null
     if (refusal.kind === 'start-one') return `${START} ${refusal.workspace.name}`
-    const name = spaces.find((space) => space.id === refusal.spaceId)?.name ?? ''
-    return `${refusal.op === 'start' ? START : RESUME} ${name}`
+    return AGAIN[refusal.op](own?.name ?? '')
   }
   const label = repeatLabel()
-  const full = limit && running.count >= running.max
+  // One that is being restarted may already hold a place, which it does not have to wait for.
+  const held = own?.status.kind === 'running' || own?.status.kind === 'busy' ? 1 : 0
+  const full = limit && running.count - held >= running.max
 
   return {
     heading: !limit

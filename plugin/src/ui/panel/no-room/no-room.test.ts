@@ -163,6 +163,77 @@ test('Start one is asked for again through what asked, and closes once it works'
   assert.equal(seen(r.element), false)
 })
 
+const refuseRunning = (r: ReturnType<typeof setUp>, op: 'restart' | 'reset') =>
+  r.made.offer({ kind: 'run', spaceId: 'web', op }, short)
+
+test('a restart refused to a running computer stays listed until it has gone down and come back', () => {
+  const r = setUp()
+  refuseRunning(r, 'restart')
+  r.next([app, web, bot])
+  assert.equal(seen(r.element), true)
+  r.next([app, { ...web, status: { kind: 'busy', op: 'restarting' } }, bot])
+  assert.equal(seen(r.element), true)
+  r.next([app, web, bot])
+  assert.equal(seen(r.element), false)
+})
+
+test('Restart is tried again at once', async () => {
+  const r = setUp()
+  refuseRunning(r, 'restart')
+  press(r.button('Restart web'))
+  assert.deepEqual(r.calls, [['space.run', { spaceId: 'web', op: 'restart' }]])
+  await r.answer(done(null))
+  assert.equal(seen(r.element), false)
+})
+
+test('Reset asks its question again before it is tried again', async () => {
+  const r = setUp()
+  refuseRunning(r, 'reset')
+  press(r.button('Reset web…'))
+  assert.equal(r.question()!.text, 'Reset web? Everything on it is erased and it starts fresh.')
+  assert.equal(fake.document.activeElement, r.question()!.no)
+  press(r.question()!.no)
+  assert.equal(fake.document.activeElement, r.button('Reset web…'))
+  assert.deepEqual(r.calls, [])
+  press(r.button('Reset web…'))
+  press(r.question()!.yes)
+  assert.deepEqual(r.calls, [['space.run', { spaceId: 'web', op: 'reset' }]])
+  await r.answer(done(null))
+  assert.equal(seen(r.element), false)
+})
+
+test('the Reset question goes without contact, when its place is taken and with a newer refusal', () => {
+  const r = setUp()
+  r.made.offer({ kind: 'run', spaceId: 'app', op: 'reset' }, full)
+  r.next([app, web, bot], 1)
+  press(r.button('Reset app…'))
+  r.next([app, web, bot], 2)
+  assert.equal(r.question(), null, 'the place was taken')
+  r.next([app, web, bot], 1)
+  press(r.button('Reset app…'))
+  r.store.lost = true
+  r.made.update()
+  assert.equal(r.question(), null, 'contact was lost')
+  r.store.lost = false
+  r.made.update()
+  press(r.button('Reset app…'))
+  r.refuseStart(short)
+  assert.equal(r.question(), null, 'another refusal took over')
+  assert.deepEqual(r.calls, [])
+})
+
+test('one question is open at a time: a row’s takes the place of Reset’s, and back', () => {
+  const r = setUp()
+  refuseRunning(r, 'reset')
+  press(r.button('Reset web…'))
+  press(buttons(r.element, 'Stop…')[0]!)
+  assert.equal(r.question()!.text, 'Stop bot? Its files are kept, but open apps close and unsaved work is lost.')
+  press(r.button('Reset web…'))
+  assert.match(r.question()!.text, /^Reset web\?/)
+  assert.equal(withClass(r.element, 'pk-confirm').length, 1)
+  assert.deepEqual(r.calls, [])
+})
+
 test('the form has no repeat, and its list closes when the form makes one', () => {
   const r = setUp()
   r.made.offer({ kind: 'form' }, full)

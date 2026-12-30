@@ -278,6 +278,20 @@ test('a surface can take a refusal over; one it leaves is said by the menu as be
   assert.equal(offered.length, 2)
 })
 
+test('a refused Restart and a refused Reset are offered too, Reset after its question', async () => {
+  const offered: string[] = []
+  // A failed computer can be restarted and reset, and asks for no viewer address first.
+  const on = space('app', { status: { kind: 'failed', message: 'x' } })
+  const menu = setUp({ on, onRefused: (_spaceId, op, error) => (offered.push(`${op} ${error.code}`), true) })
+  menu.choose('Restart')
+  await menu.answer(fail('not_enough_memory', 'Short.'))
+  menu.choose('Reset…')
+  menu.say(true)
+  await menu.answer(fail('space_limit_reached', 'Full.'))
+  assert.deepEqual(offered, ['restart not_enough_memory', 'reset space_limit_reached'])
+  assert.equal(menu.failure.textContent, '')
+})
+
 test('a refusal that another press has overtaken is offered to nobody', async () => {
   const offered: string[] = []
   const menu = setUp({ on: paused(), onRefused: (_spaceId, op) => (offered.push(op), true) })

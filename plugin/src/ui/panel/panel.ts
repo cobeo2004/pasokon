@@ -16,6 +16,7 @@ import { needsYouModel } from './needs-you/needs-you-model.ts'
 import { createNeedsYou } from './needs-you/needs-you.ts'
 import { createNewComputer } from './new-computer/new-computer.ts'
 import { createStartOne } from './new-computer/start-one.ts'
+import { isRoomOp } from './no-room/no-room-model.ts'
 import { createNoRoom } from './no-room/no-room.ts'
 import { createSetup } from './setup/setup.ts'
 import { shownModel } from './shown-space/shown-space-model.ts'
@@ -42,9 +43,8 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     say: news.say,
     onClosed: () => (surface.space ? shown.focus() : computers.focus())
   })
-  /** Only starting and resuming are refused for room. */
-  const onRefused: Refused = (spaceId, op, error) =>
-    (op === 'start' || op === 'resume') && noRoom.offer({ kind: 'run', spaceId, op }, error)
+  /** Some of what a computer is asked can be refused for room. */
+  const onRefused: Refused = (spaceId, op, error) => isRoomOp(op) && noRoom.offer({ kind: 'run', spaceId, op }, error)
   const startOne = createStartOne(surface, {
     onStarted: (spaceId) => {
       noRoom.made('start-one')

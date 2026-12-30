@@ -118,6 +118,73 @@ both('a refused form stays, and No room says to press Create again', { scenario:
   await page.waitFor(`document.querySelector('.pk-room').hidden`)
 })
 
+const choose = async (page, label) => {
+  await page.act({ click: '.pk-menu > button' })
+  await page.evaluate(`[...document.querySelectorAll('.pk-menu-item')].find((n) => n.firstElementChild.textContent === ${JSON.stringify(label)}).click()`)
+}
+const ran = (op) => ['space.run', { spaceId: 'app', op }]
+const CODES = [
+  ['space_limit_reached', LIMIT],
+  ['not_enough_memory', MEMORY]
+]
+
+for (const [code, heading] of CODES) {
+  both(`${code}: Restart over the picture opens No room, and Restart app sends it once`, { scenario: 'failed-space' }, async (page) => {
+    await reads(page, '.pk-meta', 'Docker · Failed')
+    await page.act(refuse(code, MEMORY))
+    await click(page, '.pk-overlay', 'Restart')
+    await reads(page, HEADING, heading)
+    assert.equal(await shown(page, '.pk-overlay .pk-error'), false)
+    await page.clearCalls()
+    await click(page, '.pk-room', 'Restart app')
+    await reads(page, '.pk-meta', 'Docker · Running')
+    await page.waitFor(`document.querySelector('.pk-room').hidden`)
+    assert.deepEqual(await asked(page), [ran('restart')])
+  })
+
+  both(`${code}: Restart in More on a running computer opens No room, which stays`, {}, async (page) => {
+    await reads(page, '.pk-meta', 'Docker · Running')
+    await page.act(refuse(code, MEMORY))
+    await choose(page, 'Restart')
+    await reads(page, HEADING, heading)
+    await page.act(scenario('agent-working'))
+    await sleep(300)
+    assert.equal(await shown(page, '.pk-room'), true)
+    await page.clearCalls()
+    await click(page, '.pk-room', 'Restart app')
+    await page.waitFor(`document.querySelector('.pk-room').hidden`)
+    assert.deepEqual(await asked(page), [ran('restart')])
+  })
+
+  both(`${code}: Reset in More opens No room, and Reset app… asks before it is sent again`, {}, async (page) => {
+    await reads(page, '.pk-meta', 'Docker · Running')
+    await page.act(refuse(code, MEMORY))
+    await choose(page, 'Reset…')
+    await click(page, '.pk-shown .pk-actions-box', 'Reset')
+    await reads(page, HEADING, heading)
+    await leftUnanswered(page)
+    await click(page, '.pk-room', 'Reset app…')
+    await click(page, '.pk-room .pk-confirm', 'Reset')
+    await page.waitFor(`document.querySelector('.pk-room').hidden`)
+    assert.deepEqual(await asked(page), [ran('reset')])
+  })
+}
+
+/** Leaves the question about Reset both ways, and checks that nothing went. */
+async function leftUnanswered(page) {
+  await page.clearCalls()
+  for (const leave of ['Cancel', { key: 'Escape' }]) {
+    await click(page, '.pk-room', 'Reset app…')
+    assert.equal(await textOf(page, '.pk-room .pk-confirm p'), 'Reset app? Everything on it is erased and it starts fresh.')
+    assert.equal(await active(page), 'Cancel')
+    if (leave === 'Cancel') await click(page, '.pk-room .pk-confirm', 'Cancel')
+    else await page.act(leave)
+    assert.equal(await active(page), 'Reset app…')
+  }
+  await sleep(200)
+  assert.deepEqual(await asked(page), [])
+}
+
 const resume = ['space.run', { spaceId: 'app', op: 'resume' }]
 const take = ['lease.take', { spaceId: 'app' }]
 /** Takes the paused `app`, with the fixture refusing to start it. */

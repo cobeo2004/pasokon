@@ -1,14 +1,14 @@
 import { assert, test } from 'orca/testing'
 import type { Snapshot, Space } from '../../../protocol.ts'
 import { agentLease, askingLease, humanLease, snapshot, space } from '../../testing/snapshots.ts'
-import { isRoomError, noRoomModel, overtaken, type Refusal } from './no-room-model.ts'
+import { isRoomError, isRoomOp, noRoomModel, overtaken, type Refusal, type RoomOp } from './no-room-model.ts'
 
 const full = { code: 'space_limit_reached' as const, message: 'Too many.' }
 const short = { code: 'not_enough_memory' as const, message: 'This needs 2 GB more memory.' }
 const paused = { kind: 'suspended', why: 'person' } as const
 const off = { kind: 'stopped' } as const
 
-const run = (error: Refusal['error'] = full, over: { spaceId?: string; op?: 'start' | 'resume' } = {}): Refusal => ({
+const run = (error: Refusal['error'] = full, over: { spaceId?: string; op?: RoomOp } = {}): Refusal => ({
   kind: 'run',
   spaceId: 'app',
   op: 'start',
@@ -93,6 +93,22 @@ test('the button that tries again is named for what was refused; the form has a 
   assert.equal(model(run(), everything).note, null)
 })
 
+test('starting, resuming, restarting and resetting can be refused for room; nothing else can', () => {
+  const ops = ['start', 'resume', 'restart', 'reset', 'suspend', 'stop', 'delete', 'keep'] as const
+  assert.deepEqual(ops.filter(isRoomOp), ['start', 'resume', 'restart', 'reset'])
+})
+
+test('Restart and Reset are tried again under their own names, Reset as something that asks', () => {
+  const label = (op: RoomOp) => model(run(short, { op, spaceId: 'broken' }), everything).repeat?.label
+  assert.deepEqual([label('restart'), label('reset')], ['Restart broken', 'Reset broken…'])
+})
+
+test('a running computer that was refused takes its own place, so it does not wait for one more', () => {
+  const again = (count: number) =>
+    noRoomModel({ refusal: run(full, { op: 'restart', spaceId: 'c-bot' }), snapshot: at(everything, { running: { count, max: 3 } }), ...nothing }).repeat!
+  assert.deepEqual([again(3).disabled, again(4).disabled], [false, true])
+})
+
 test('at the limit it waits for a place; for memory it can be tried at once', () => {
   const repeat = (refusal: Refusal, count: number) =>
     noRoomModel({ refusal, snapshot: at(everything, { running: { count, max: 3 } }), ...nothing }).repeat!
@@ -118,6 +134,16 @@ test('a refusal shows under its row, and under the button that tries again', () 
   const shown = model(run(short), everything, { failures: new Map([['paused', 'It would not stop.']]), repeatRefused: 'No.' })
   assert.deepEqual(shown.rows.map((row) => row.failure), [null, 'It would not stop.', null])
   assert.equal(shown.repeat!.refused, 'No.')
+})
+
+test('Restart and Reset of a running computer stay until it has gone down and come back', () => {
+  for (const op of ['restart', 'reset'] as const) {
+    const refusal = run(short, { op })
+    assert.equal(overtaken(refusal, at([space('app')])), false, op)
+    assert.equal(overtaken(refusal, at([space('app')]), true), true, op)
+    assert.equal(overtaken(refusal, at([space('app', { status: off })]), true), false, op)
+    assert.equal(overtaken(refusal, at([])), true, op)
+  }
 })
 
 test('it is over when the refused computer is gone or runs, or its workspace has one', () => {

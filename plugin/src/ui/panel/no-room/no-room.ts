@@ -27,10 +27,12 @@ export function createNoRoom(
   const list = el('ul', { class: 'pk-list' })
   const tail = el('p', { class: 'pk-room-tail' })
   const note = el('p', { class: 'pk-room-note' })
-  const again: HTMLButtonElement = pressButton('', { target: () => target(), run: () => void repeat() })
+  const again: HTMLButtonElement = pressButton('', { target: () => target(), run: () => tryAgain() })
   const close = pressButton('Close', { target: () => 'close', run: shut })
   const againRefused = el('p', { class: 'pk-error pk-refused' })
   const confirm = createConfirm()
+  /** Where the question about trying again sits. */
+  const asked = el('div')
   const element = el(
     'section',
     { class: 'pk-part pk-room', hidden: true },
@@ -40,6 +42,7 @@ export function createNoRoom(
     tail,
     note,
     el('div', { class: 'pk-actions' }, again, close),
+    asked,
     againRefused
   )
 
@@ -51,6 +54,10 @@ export function createNoRoom(
   let repeatRefused: string | null = null
   /** The row a question is about. */
   let asking: string | null = null
+  /** True while Reset asks before it is tried again. */
+  let askingAgain = false
+  /** True once the refused computer has been seen not running. */
+  let down = false
   const pending = new Set<string>()
   const failures = new Map<string, string>()
   const rows = new Map<string, ReturnType<typeof createRoomRow>>()
@@ -110,6 +117,25 @@ export function createNoRoom(
     asking = spaceId
   }
 
+  /** Reset erases the computer, so it is asked about again. */
+  function tryAgain(): void {
+    if (refusal?.kind !== 'run' || refusal.op !== 'reset') return void repeat()
+    const { spaceId } = refusal
+    const space = surface.store.snapshot?.spaces.find((found) => found.id === spaceId)
+    if (!space) return
+    asked.append(confirm.element)
+    confirm.ask({
+      ...confirmText('reset', space),
+      opener: again,
+      onAnswer: (yes) => {
+        askingAgain = false
+        if (yes) void repeat()
+      }
+    })
+    // Set afterwards: asking first answers any question still open, which clears this.
+    askingAgain = true
+  }
+
   async function repeat(): Promise<void> {
     const now = refusal
     if (!now || now.kind === 'form') return
@@ -141,7 +167,12 @@ export function createNoRoom(
 
   function update(): void {
     const { snapshot, lost } = surface.store
-    if (refusal && snapshot && overtaken(refusal, snapshot)) return shut()
+    if (refusal?.kind === 'run') {
+      const { spaceId } = refusal
+      const status = snapshot?.spaces.find((found) => found.id === spaceId)?.status.kind
+      if (status && status !== 'running') down = true
+    }
+    if (refusal && snapshot && overtaken(refusal, snapshot, down)) return shut()
     keepingFocus(element, heading, () => {
       element.hidden = !refusal
       if (!refusal || !snapshot) return
@@ -149,6 +180,8 @@ export function createNoRoom(
       // Nothing can be asked about a computer that has left the list, or without contact.
       const about = model.rows.find((next) => next.id === asking)
       if (asking && (lost || !about || about.act !== 'stop' || pending.has(asking))) confirm.cancel()
+      // Nor can Reset be asked about while it cannot be tried.
+      if (askingAgain && model.repeat?.disabled !== false) confirm.cancel()
       setText(heading, model.heading)
       lead.hidden = !model.lead
       setText(lead, model.lead ?? '')
@@ -182,12 +215,13 @@ export function createNoRoom(
      * Lists what could make room, if that is why this was refused, and says whether it did. With
      * `focus: false` the focus stays where it is, and the list is announced instead.
      */
-    offer(asked: Asked, error: Failure, { focus = true }: { focus?: boolean } = {}): boolean {
+    offer(what: Asked, error: Failure, { focus = true }: { focus?: boolean } = {}): boolean {
       if (!isRoomError(error.code)) return false
       const active = surface.document.activeElement as HTMLElement | null
       if (!refusal || !element.contains(active)) opener = active
       reset()
-      refusal = { ...asked, error }
+      down = false
+      refusal = { ...what, error }
       update()
       if (!refusal) return true
       if (focus) heading.focus()
