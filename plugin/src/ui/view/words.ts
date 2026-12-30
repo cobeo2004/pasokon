@@ -1,14 +1,129 @@
+// Every sentence both surfaces share (ui-plan sections 4, 5, 7 and 8). Pure.
+
 import type { Lease, Space, SpaceOp, SpaceStatus } from '../../protocol.ts'
 import type { ViewerState } from '../core/viewer-client.ts'
 
-export const busyText = (_op: SpaceOp): string => ''
-export const idleText = (_minutes: number | null): string => ''
-export const statusText = (_status: SpaceStatus, _idleMinutes: number | null): string | null => ''
-export const viewerText = (_viewer: ViewerState, _kind: 'panel' | 'tab'): string | null => ''
-export const leaseText = (_lease: Lease): string => ''
-export const waitsUntil = (_expiresAt: number, _locale: string): string => ''
-export const pasteNotice = (_kind: 'panel' | 'tab'): string => ''
-export const confirmText = (
-  _what: 'stop' | 'reset' | 'delete' | 'deleteOrphan',
-  _space?: Pick<Space, 'name' | 'backend'>
-): { question: string; yes: string } => ({ question: '', yes: '' })
+type Surface = 'panel' | 'tab'
+
+export const TAKE_CONTROL = 'Take Control'
+export const TAKING = 'Taking control…'
+export const HAND_BACK = 'Hand Back'
+export const HAND_BACK_TO_AGENT = 'Hand Back to Agent'
+export const HANDING_BACK = 'Handing back…'
+export const CANCEL = 'Cancel'
+export const TAKE_HINT = 'Click to take control'
+export const LEAVE_HINT = 'Press Control+Option to leave the desktop'
+export const LOST = 'Lost contact with pasokon. Trying again…'
+export const NOTE_LABEL = 'Note for the agent (optional)'
+export const EXTERNAL_CLOSES = 'This also closes the external viewer.'
+export const DESKTOP_LABEL = 'Desktop'
+export const SHOW_HERE = 'Show here'
+export const TRY_AGAIN = 'Try again'
+export const START = 'Start'
+export const STOP = 'Stop'
+export const RESUME = 'Resume'
+export const RESTART = 'Restart'
+export const LOGS = 'Logs'
+
+const BUSY: Record<SpaceOp, string> = {
+  creating: 'Creating…',
+  starting: 'Starting…',
+  restarting: 'Restarting…',
+  suspending: 'Suspending…',
+  resuming: 'Resuming…',
+  stopping: 'Stopping…',
+  resetting: 'Resetting…',
+  deleting: 'Deleting…'
+}
+
+export const busyText = (op: SpaceOp): string => BUSY[op]
+
+const KEEPS = 'Apps stay open and it still uses memory.'
+
+/** `minutes` is the idle setting, or null when it cannot be read. */
+export function idleText(minutes: number | null): string {
+  const after = minutes === null ? 'a while' : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`
+  return `Paused after ${after} without use. ${KEEPS}`
+}
+
+/** What a Space that is not running says over its picture; null when it is running. */
+export function statusText(status: SpaceStatus, idleMinutes: number | null): string | null {
+  switch (status.kind) {
+    case 'running':
+      return null
+    case 'suspended':
+      return status.why === 'idle' ? idleText(idleMinutes) : `Suspended. ${KEEPS}`
+    case 'stopped':
+      return 'This computer is off. Its files are kept.'
+    case 'busy':
+      return busyText(status.op)
+    case 'failed':
+      return status.message
+  }
+}
+
+const CONNECTING = 'Connecting to the desktop…'
+
+/** What the picture of a running Space says while the viewer is not showing it; null when it is. */
+export function viewerText(viewer: ViewerState, surface: Surface): string | null {
+  switch (viewer.kind) {
+    case 'live':
+      return null
+    case 'closed':
+      return CONNECTING
+    case 'connecting':
+      return viewer.stalled ? 'The picture has stopped. Reconnecting…' : CONNECTING
+    case 'failed':
+      return "Can't show the desktop right now."
+    case 'ended':
+      if (viewer.why === 'displaced') return surface === 'panel' ? 'Live in the full tab' : 'Live in another view'
+      if (viewer.why === 'timed_out' || viewer.why === 'stream_failed') return CONNECTING
+      return viewer.message
+  }
+}
+
+export function leaseText(lease: Lease): string {
+  if (lease.owner === 'agent') {
+    return lease.agent ? `${lease.agent.label} is in control` : 'No agent is using this computer'
+  }
+  if (lease.owner === 'agent_requested_human') return `${lease.agent.label} needs you`
+  if (!lease.request) return "You're in control. Agents can't click or type until you hand back"
+  const { agentLabel, reason, waiting } = lease.request
+  return waiting ? `You're in control. ${agentLabel} asked: ${reason}` : `You're in control. ${agentLabel} stopped waiting`
+}
+
+export function waitsUntil(expiresAt: number, locale: string): string {
+  const clock: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' }
+  let format: Intl.DateTimeFormat
+  try {
+    format = new Intl.DateTimeFormat(locale, clock)
+  } catch {
+    format = new Intl.DateTimeFormat(undefined, clock) // a tag this browser does not know
+  }
+  return `Waits until ${format.format(expiresAt)}`
+}
+
+/** Command+V pastes the computer's own clipboard, so this says how to paste the Mac's. */
+export function pasteNotice(surface: Surface): string {
+  const how = surface === 'tab' ? 'use Send my clipboard' : 'open the full tab and use Send my clipboard'
+  return `That pasted this computer's clipboard. To paste from your Mac, ${how}.`
+}
+
+export function confirmText(
+  what: 'stop' | 'reset' | 'delete' | 'deleteOrphan',
+  space?: Pick<Space, 'name' | 'backend'>
+): { question: string; yes: string } {
+  const name = space?.name ?? 'this computer'
+  switch (what) {
+    case 'stop':
+      return { question: `Stop ${name}? Its files are kept, but open apps close and unsaved work is lost.`, yes: STOP }
+    case 'reset':
+      return { question: `Reset ${name}? Everything on it is erased and it starts fresh.`, yes: 'Reset' }
+    case 'delete':
+      return space?.backend === 'remote'
+        ? { question: 'This removes it from pasokon. The remote computer keeps running.', yes: 'Remove' }
+        : { question: `Delete ${name}? Its files are gone for good.`, yes: 'Delete' }
+    case 'deleteOrphan':
+      return { question: 'Delete this leftover computer? Its files are gone for good.', yes: 'Delete' }
+  }
+}

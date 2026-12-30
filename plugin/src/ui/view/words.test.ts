@@ -5,10 +5,16 @@ import { agentLease, askingLease, humanLease, space } from '../testing/snapshots
 import {
   busyText,
   confirmText,
+  EXTERNAL_CLOSES,
   idleText,
+  LEAVE_HINT,
   leaseText,
+  LOST,
+  NOTE_LABEL,
   pasteNotice,
   statusText,
+  TAKE_HINT,
+  TAKING,
   viewerText,
   waitsUntil
 } from './words.ts'
@@ -49,7 +55,7 @@ test('what the picture says while the viewer is not showing', () => {
   const ended = (why: 'displaced' | 'timed_out' | 'sidecar_lost') =>
     ({ kind: 'ended', why, message: 'pasokon stopped answering.', ...at }) as const
   assert.equal(say(ended('displaced')), 'Live in the full tab')
-  assert.equal(say(ended('displaced'), 'tab'), 'Live in the sidebar')
+  assert.equal(say(ended('displaced'), 'tab'), 'Live in another view')
   assert.equal(say(ended('timed_out')), 'Connecting to the desktop…')
   assert.equal(say(ended('sidecar_lost')), 'pasokon stopped answering.')
 })
@@ -102,4 +108,13 @@ test('the confirmations', () => {
     question: 'Delete this leftover computer? Its files are gone for good.',
     yes: 'Delete'
   })
+})
+
+test('the sentences around the strip and the picture', () => {
+  assert.equal(TAKING, 'Taking control…')
+  assert.equal(TAKE_HINT, 'Click to take control')
+  assert.equal(LEAVE_HINT, 'Press Control+Option to leave the desktop')
+  assert.equal(LOST, 'Lost contact with pasokon. Trying again…')
+  assert.equal(EXTERNAL_CLOSES, 'This also closes the external viewer.')
+  assert.equal(NOTE_LABEL, 'Note for the agent (optional)')
 })
