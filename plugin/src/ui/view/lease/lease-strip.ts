@@ -2,6 +2,7 @@
 
 import { LIMITS } from '../../../protocol.ts'
 import { el, setText } from '../elements/el.ts'
+import { onPress } from '../elements/press.ts'
 import type { Surface } from '../surface.ts'
 import { CANCEL, EXTERNAL_CLOSES, HAND_BACK_TO_AGENT, HANDING_BACK, NOTE_LABEL } from '../words.ts'
 import { announcement, stripModel, type StripButton } from './lease-model.ts'
@@ -103,10 +104,15 @@ export function createLeaseStrip(surface: Surface) {
     render()
   }
 
-  take.addEventListener('click', () => {
+  const shown = () => surface.space?.id ?? null
+  /** A hand back is of one lease, so a press held while it moves does nothing. */
+  const leaseOf = (of: { spaceId: string; epoch: number }) => `${of.spaceId}:${of.epoch}`
+
+  onPress(take, shown, () => {
     if (!blocked()) void surface.takeControl()
   })
-  handBack.addEventListener('click', () => {
+  const lease = () => surface.space && leaseOf({ spaceId: surface.space.id, epoch: surface.space.lease.epoch })
+  onPress(handBack, lease, () => {
     const space = surface.space
     if (!space || blocked()) return
     writing = { spaceId: space.id, epoch: space.lease.epoch }
@@ -119,7 +125,7 @@ export function createLeaseStrip(surface: Surface) {
     render()
     handBack.focus()
   })
-  send.addEventListener('click', () => void submit())
+  onPress(send, () => writing && leaseOf(writing), () => void submit())
   note.addEventListener('keydown', (event) => {
     if (!event.metaKey || event.key !== 'Enter') return
     event.preventDefault()
