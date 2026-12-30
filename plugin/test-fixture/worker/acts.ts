@@ -1,0 +1,83 @@
+// The `fixture.*` requests: what a test or a shot tells the stand-in to do, and reads back.
+
+import type { OrcaWorkerApi } from 'orca/worker'
+import type { Result, ViewerEnd } from '../../src/protocol.ts'
+import { done, fail } from '../../src/ui/core/result.ts'
+import { SCENARIOS, type ScenarioName } from '../scenarios.ts'
+import type { ScriptedAct } from '../scripted.ts'
+import { SIDEBAR_SCENARIOS } from '../sidebar-scenarios.ts'
+import type { Call, Requests } from './requests.ts'
+import { gone, type State } from './state.ts'
+import type { Streams } from './stream.ts'
+import type { registerViewer } from './viewer.ts'
+
+const ALL = { ...SCENARIOS, ...SIDEBAR_SCENARIOS }
+
+/** What `fixture.act` can be told to do, so a test or a shot can reach a state on purpose. */
+export type Act =
+  | { do: 'skip_seq' | 'new_epoch' }
+  /** No pictures, for the viewer there is and any later one, until `resume`. */
+  | { do: 'stall' | 'resume' }
+  /** Every request fails, heartbeats included, and nothing is posted, until `online`. */
+  | { do: 'offline' | 'online' }
+  | { do: 'end'; why: ViewerEnd }
+  | { do: 'rate_limited'; times?: number; retryAfterMs?: number }
+  | { do: 'stale_lease'; times?: number }
+  | ScriptedAct
+  /** pasokon's health becomes that scenario's, and nothing else changes. */
+  | { do: 'health'; like: ScenarioName }
+
+declare module 'orca' {
+  interface PluginRequests {
+    'fixture.set': { input: { name: string }; output: Result }
+    /** Every request the UI made, oldest first. */
+    'fixture.calls': { output: Call[] }
+    'fixture.clear': { output: Result }
+    'fixture.act': { input: Act; output: Result }
+  }
+}
+
+export function registerActs(
+  orca: OrcaWorkerApi,
+  state: State,
+  streams: Streams,
+  viewers: ReturnType<typeof registerViewer>,
+  requests: Requests
+): void {
+  orca.panels.handle('fixture.set', ({ name }) => {
+    if (!Object.hasOwn(ALL, name)) return fail('invalid_input', `There is no scenario ${name}.`)
+    state.load(ALL[name as keyof typeof ALL])
+    viewers.clearRateLimit()
+    streams.unstall()
+    streams.watchable()
+    state.publish()
+    return done(null)
+  })
+  orca.panels.handle('fixture.calls', () => requests.calls())
+  orca.panels.handle('fixture.clear', () => {
+    requests.clear()
+    return done(null)
+  })
+  orca.panels.handle('fixture.act', (act) => {
+    if (act.do === 'refuse' || act.do === 'logs') {
+      state.script.set(act)
+    } else if (act.do === 'stall' || act.do === 'resume') {
+      streams.stall(act.do === 'stall')
+    } else if (act.do === 'offline' || act.do === 'online') {
+      state.setOffline(act.do === 'offline')
+    } else if (act.do === 'rate_limited') {
+      viewers.rateLimit(act.times ?? 1, act.retryAfterMs ?? 2000)
+    } else if (act.do === 'stale_lease') {
+      state.staleFor(act.times ?? 1)
+    } else if (act.do === 'health') {
+      state.setHealth(act.like)
+      state.publish()
+    } else {
+      if (!streams.current()) return gone()
+      if (act.do === 'end') streams.end(act.why)
+      else if (act.do === 'skip_seq') streams.skipSeq()
+      else streams.newEpoch()
+    }
+    return done(null)
+  })
+}
