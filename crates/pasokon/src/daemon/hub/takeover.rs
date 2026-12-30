@@ -61,10 +61,19 @@ impl Hub {
         let deadline = tokio::time::Instant::now() + wait;
         let mut receiver = self.changes.subscribe();
         let mut asked_while_human = None;
+        let mut beginning_epoch = None;
         loop {
             let _ = *receiver.borrow_and_update();
             let now = self.now();
-            match self.evaluate_takeover(id, agent_id, now)? {
+            let (evaluation, epoch) = self.evaluate_takeover(id, agent_id, now)?;
+            let beginning = *beginning_epoch.get_or_insert(epoch);
+            if epoch != beginning {
+                return Ok(match evaluation {
+                    Evaluation::Return(state) => state,
+                    Evaluation::Wait { expires_at } => TakeoverState::Waiting { expires_at },
+                });
+            }
+            match evaluation {
                 Evaluation::Return(state) => {
                     let working = state == TakeoverState::HumanInControl { timed_out: false };
                     if !*asked_while_human.get_or_insert(working)
@@ -105,10 +114,10 @@ impl Hub {
         id: SpaceId,
         agent_id: &str,
         now: u64,
-    ) -> Result<Evaluation, CoreError> {
+    ) -> Result<(Evaluation, u64), CoreError> {
         let mut inner = self.lock();
-        let owner = match inner.state.spaces.get(&id) {
-            Some(record) => record.lease.owner(),
+        let (owner, epoch) = match inner.state.spaces.get(&id) {
+            Some(record) => (record.lease.owner(), record.lease.epoch()),
             None => return Err(space_not_found_error()),
         };
         let request = inner.state.spaces.get(&id).and_then(|record| {
@@ -129,7 +138,10 @@ impl Hub {
                     drop(inner);
                     self.bump();
                 }
-                Ok(Evaluation::Return(TakeoverState::AgentInControl { notes }))
+                Ok((
+                    Evaluation::Return(TakeoverState::AgentInControl { notes }),
+                    epoch,
+                ))
             }
             Owner::AgentRequestedHuman => {
                 let mut waiting = false;
@@ -139,7 +151,7 @@ impl Hub {
                     expires_at = at;
                 }
                 if waiting && now < expires_at {
-                    return Ok(Evaluation::Wait { expires_at });
+                    return Ok((Evaluation::Wait { expires_at }, epoch));
                 }
                 if waiting {
                     let previous = inner.state.clone();
@@ -154,12 +166,22 @@ impl Hub {
                         cancel_calls_locked(&mut inner, id, &human_in_control_error());
                     }
                     self.commit(&mut inner, previous)?;
+                    let epoch = inner
+                        .state
+                        .spaces
+                        .get(&id)
+                        .map_or(epoch, |record| record.lease.epoch());
                     drop(inner);
                     self.bump();
+                    return Ok((
+                        Evaluation::Return(TakeoverState::HumanInControl { timed_out: true }),
+                        epoch,
+                    ));
                 }
-                Ok(Evaluation::Return(TakeoverState::HumanInControl {
-                    timed_out: true,
-                }))
+                Ok((
+                    Evaluation::Return(TakeoverState::HumanInControl { timed_out: true }),
+                    epoch,
+                ))
             }
             Owner::Human => {
                 let mut waiting = false;
@@ -174,16 +196,23 @@ impl Hub {
                         let _expired = record.lease.expire(now);
                     }
                     self.commit(&mut inner, previous)?;
+                    let epoch = inner
+                        .state
+                        .spaces
+                        .get(&id)
+                        .map_or(epoch, |record| record.lease.epoch());
                     drop(inner);
                     self.bump();
-                    return Ok(Evaluation::Return(TakeoverState::HumanInControl {
-                        timed_out: true,
-                    }));
+                    return Ok((
+                        Evaluation::Return(TakeoverState::HumanInControl { timed_out: true }),
+                        epoch,
+                    ));
                 }
                 let timed_out = request.is_some_and(|(waiting, _)| !waiting);
-                Ok(Evaluation::Return(TakeoverState::HumanInControl {
-                    timed_out,
-                }))
+                Ok((
+                    Evaluation::Return(TakeoverState::HumanInControl { timed_out }),
+                    epoch,
+                ))
             }
         }
     }
