@@ -28,6 +28,7 @@ pub(crate) struct OpState {
     pub(crate) kind: Operation,
     pub(crate) detail: Option<CreateProgress>,
     pub(crate) by_person: bool,
+    pub(crate) paused_before: Option<bool>,
     pub(crate) serial: u64,
     pub(crate) gate_accepted: bool,
 }

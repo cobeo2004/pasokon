@@ -53,12 +53,14 @@ impl Hub {
             return Err(space_busy_error());
         }
         let by_person = kind == Operation::Pause && paused == Some(true);
+        let mut paused_before = None;
         if by_person {
             let current = inner
                 .state
                 .spaces
                 .get(&id)
                 .is_some_and(|record| record.paused_by_person);
+            paused_before = Some(current);
             if !current {
                 let previous = inner.state.clone();
                 if let Some(record) = inner.state.spaces.get_mut(&id) {
@@ -69,6 +71,7 @@ impl Hub {
         }
         let mut op = self.new_op(&mut inner, kind);
         op.by_person = by_person;
+        op.paused_before = paused_before;
         let serial = op.serial;
         inner.ops.insert(id, op);
         touch_op_version(&mut inner, id);
@@ -165,7 +168,24 @@ impl Hub {
                 drop(inner);
                 OpEnd::FinishKeepFailure(Ok(()))
             }
-            Err(error) => OpEnd::Finish(Err(error)),
+            Err(error) => {
+                // It may have paused the desktop before failing, so look again.
+                self.refresh().await;
+                let mut inner = self.lock();
+                if inner.backend_error.is_some() {
+                    if let Some(op) = inner.ops.get_mut(&id) {
+                        op.paused_before = None;
+                    }
+                    drop(inner);
+                    return OpEnd::Finish(Err(error));
+                }
+                let paused = inner
+                    .runtime
+                    .get(&id)
+                    .is_some_and(|runtime| runtime.runtime.power == Power::Paused);
+                drop(inner);
+                OpEnd::Finish(if paused { Ok(()) } else { Err(error) })
+            }
         }
     }
 

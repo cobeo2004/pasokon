@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pasokon_core::{AgentRef, CallKind, CoreError, ErrorCode, Owner, Power, SpaceId};
+use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::daemon::hub::{
@@ -41,8 +42,9 @@ impl Hub {
     {
         let mut receiver = self.changes.subscribe();
         let busy_limit = Duration::from_secs(30);
-        let mut human_deadline: Option<tokio::time::Instant> = None;
         let mut busy_deadline: Option<tokio::time::Instant> = None;
+        let mut human_deadline: Option<tokio::time::Instant> = None;
+        let mut human_since: Option<tokio::time::Instant> = None;
         let mut attempted_start = false;
         loop {
             let _ = *receiver.borrow_and_update();
@@ -52,11 +54,13 @@ impl Hub {
                     return Err(daemon_not_running_error());
                 }
                 let now = self.now();
+                let instant = tokio::time::Instant::now();
                 let owner = match inner.state.spaces.get(&id) {
                     Some(record) => record.lease.owner(),
                     None => return Err(space_not_found_error()),
                 };
                 if owner != Owner::Agent {
+                    human_since.get_or_insert(instant);
                     let human_wait = Duration::from_secs(u64::from(inner.limits.human_wait_s));
                     if human_wait.is_zero() {
                         return Err(human_in_control_error());
@@ -64,35 +68,33 @@ impl Hub {
                     let deadline = match human_deadline {
                         Some(deadline) => deadline,
                         None => {
-                            let deadline = tokio::time::Instant::now() + human_wait;
+                            let deadline = instant + human_wait;
                             human_deadline = Some(deadline);
                             deadline
                         }
                     };
-                    if tokio::time::Instant::now() >= deadline {
+                    if instant >= deadline {
                         return Err(human_in_control_error());
                     }
                     Action::Wait(deadline)
                 } else {
+                    if let Some(since) = human_since.take() {
+                        let waited = instant.saturating_duration_since(since);
+                        if let Some(deadline) = busy_deadline.as_mut() {
+                            *deadline += waited;
+                        }
+                    }
                     human_deadline = None;
                     if let Some(op) = inner.ops.get(&id) {
                         if op.kind == Operation::Delete {
                             return Err(space_not_found_error());
                         }
-                        let deadline = match busy_deadline {
-                            Some(deadline) => deadline,
-                            None => {
-                                let deadline = tokio::time::Instant::now() + busy_limit;
-                                busy_deadline = Some(deadline);
-                                deadline
-                            }
-                        };
-                        if tokio::time::Instant::now() >= deadline {
+                        let deadline = *busy_deadline.get_or_insert(instant + busy_limit);
+                        if instant >= deadline {
                             return Err(space_busy_error());
                         }
                         Action::Wait(deadline)
                     } else {
-                        busy_deadline = None;
                         let power = inner.runtime.get(&id).map(|runtime| runtime.runtime.power);
                         match power {
                             None | Some(Power::Stopped) => {
@@ -151,26 +153,23 @@ impl Hub {
                     }
                 }
                 Action::StartIdle => {
-                    let deadline = match busy_deadline {
-                        Some(deadline) => deadline,
-                        None => {
-                            let deadline = tokio::time::Instant::now() + busy_limit;
-                            busy_deadline = Some(deadline);
-                            deadline
-                        }
-                    };
-                    let started = match tokio::time::timeout_at(deadline, self.start(id)).await {
-                        Ok(result) => result,
-                        Err(_) => Err(space_busy_error()),
+                    let deadline =
+                        *busy_deadline.get_or_insert(tokio::time::Instant::now() + busy_limit);
+                    if tokio::time::Instant::now() >= deadline {
+                        return Err(space_busy_error());
+                    }
+                    let starting = self.start(id);
+                    tokio::pin!(starting);
+                    let started = tokio::select! {
+                        result = &mut starting => result,
+                        _ = wait_human_takeover(self, id, &mut receiver) => continue,
+                        _ = tokio::time::sleep_until(deadline) => return Err(space_busy_error()),
                     };
                     match started {
                         Ok(handle) => {
                             attempted_start = true;
                             match wait_for_start(self, id, handle, &mut receiver, deadline).await? {
-                                StartWait::Continued => {
-                                    busy_deadline = None;
-                                    continue;
-                                }
+                                StartWait::Continued => continue,
                                 StartWait::OwnerChanged => continue,
                                 StartWait::TimedOut => return Err(space_busy_error()),
                                 StartWait::Failed(error) => {
@@ -242,4 +241,12 @@ fn owner_is_agent(hub: &Hub, id: SpaceId) -> bool {
         .spaces
         .get(&id)
         .is_some_and(|record| record.lease.owner() == Owner::Agent)
+}
+
+async fn wait_human_takeover(hub: &Hub, id: SpaceId, receiver: &mut watch::Receiver<u64>) {
+    while owner_is_agent(hub, id) {
+        if receiver.changed().await.is_err() {
+            return;
+        }
+    }
 }
