@@ -1,6 +1,7 @@
 //! Creating a Docker Space through Cua, with progress and failure cleanup.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use bollard::models::PortMap;
 use cua_sdk::{Cua, SpaceCreateListener, SpaceCreateOptions, SpaceCreateProgress};
@@ -80,8 +81,8 @@ pub(crate) async fn create(
 ) -> Result<SpaceRuntime, CoreError> {
     let space_id = request.id;
     let name = space_id.container_name();
-    let docker = engine::connect().await?;
-    let existing = list::fetch_all_rows(&docker).await?;
+    let docker = cancel_or(&mut cancelled, engine::connect()).await?;
+    let existing = cancel_or(&mut cancelled, list::fetch_all_rows(&docker)).await?;
     if existing
         .iter()
         .any(|row| owned::normalize_name(&row.name) == name)
@@ -112,6 +113,7 @@ pub(crate) async fn create(
             let first = errors::create_cancelled();
             return Err(cleanup_after_failure(cua, home, space_id, first).await);
         }
+        // Cua can answer InvalidArgument after the container exists, so clean up here too.
         Err(error) => {
             let first = errors::from_cua(&error);
             return Err(cleanup_after_failure(cua, home, space_id, first).await);
@@ -164,7 +166,7 @@ pub(crate) async fn create(
     }
     let ready = cancel_or(&mut cancelled, async {
         let client = power::open_client(cua, space_id).await?;
-        power::wait_ready(&client).await
+        power::wait_ready(&client, Duration::from_secs(power::WAIT_READY_SECS)).await
     })
     .await;
     if let Err(first) = ready {
@@ -204,5 +206,39 @@ async fn cleanup_after_failure(
                 first.message
             ),
         ),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::future::pending;
+    use std::time::Duration;
+
+    use pasokon_core::{CoreError, ErrorCode};
+    use tokio::sync::watch;
+
+    use super::super::creating::cancel_or;
+
+    #[tokio::test]
+    async fn cancel_or_stops_a_first_call_that_never_ends() {
+        let (sender, mut receiver) = watch::channel(false);
+        let _cancel = tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            let _ = sender.send(true);
+        });
+        let result = tokio::time::timeout(
+            Duration::from_secs(1),
+            cancel_or(&mut receiver, pending::<Result<(), CoreError>>()),
+        )
+        .await
+        .map_err(|_| ())
+        .map(|inner| inner.map_err(|error| (error.code, error.message)));
+        assert_eq!(
+            result,
+            Ok(Err((
+                ErrorCode::BackendFailed,
+                "The create was cancelled.".to_string()
+            )))
+        );
     }
 }
