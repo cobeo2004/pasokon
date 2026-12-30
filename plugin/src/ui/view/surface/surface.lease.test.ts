@@ -157,3 +157,47 @@ test('the external viewer note goes when the shown Space changes, whoever holds 
   r.surface.show('web')
   assert.equal(r.surface.externalOpened, false)
 })
+
+/** What a lease request is answered with only when the test says so. */
+function late(r: ReturnType<typeof rig>, name: 'lease.take' | 'lease.handBack') {
+  let answer!: (value: unknown) => void
+  r.answers[name] = () => new Promise((resolve) => (answer = resolve))
+  return (value: unknown) => answer(value)
+}
+
+test('Take Control answered after the surface closed asks for nothing more, and focuses nothing', async () => {
+  const answers = [
+    done({ lease: humanLease(2) }),
+    done({ lease: humanLease(2), startError: { code: 'backend_failed', message: 'It did not start.' } }),
+    fail('backend_failed', 'The computer did not answer.')
+  ]
+  for (const value of answers) {
+    const r = rig()
+    await settle()
+    await r.picture()
+    const answer = late(r, 'lease.take')
+    const taking = r.surface.takeControl()
+    await settle()
+    r.surface.dispose()
+    const asked = r.calls.length
+    answer(value)
+    await taking
+    await settle()
+    assert.equal(r.calls.length, asked)
+    assert.equal(r.focused(), 0)
+  }
+})
+
+test('a hand back answered after the surface closed asks for nothing more', async () => {
+  const r = rig()
+  await r.control()
+  const answer = late(r, 'lease.handBack')
+  const back = r.surface.handBack('')
+  await settle()
+  r.surface.dispose()
+  const asked = r.calls.length
+  answer(done({ lease: agentLease(3) }))
+  await back
+  await settle()
+  assert.equal(r.calls.length, asked)
+})
