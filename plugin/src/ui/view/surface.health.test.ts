@@ -176,3 +176,21 @@ test('what is typed the moment pasokon is ready again arrives, after what was ow
   assert.deepEqual(it.sent, ['left-', 'KeyC-', 'ShiftLeft-', 'KeyA+', 'KeyA-'])
   assert.equal(it.surface.inputError, null)
 })
+
+test('a Command held as pasokon stops being ready does not join the next key', async () => {
+  const it = await rig()
+  const command = (side: 'Left' | 'Right') => ({ ...key('Meta', `Meta${side}`), metaKey: true })
+  it.surface.keyDown(command('Left'))
+  await it.host.wait(1000)
+  it.host.setHealth('blocked')
+  await it.host.wait(1000)
+  it.surface.keyUp(command('Left')) // let go while no key is taken
+  it.host.setHealth('ok')
+  await it.host.wait(1000)
+  it.sent.length = 0
+  it.surface.keyDown(command('Right'))
+  it.surface.keyUp(command('Right'))
+  await it.host.wait(1000)
+  // Were the left one still remembered, this would go as the right Control.
+  assert.deepEqual(it.sent, ['MetaRight+', 'MetaRight-'])
+})
