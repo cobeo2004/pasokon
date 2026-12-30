@@ -8,12 +8,15 @@ import type { Surface } from '../../view/surface.ts'
 import { createActions } from './actions.ts'
 import type { ShownModel } from './shown-space-model.ts'
 
-export function createShownSpace(surface: Surface, { under, onRefused }: { under: HTMLElement; onRefused: Refused }) {
+export function createShownSpace(
+  surface: Surface,
+  { under, onRefused, onLogs }: { under: HTMLElement; onRefused: Refused; onLogs: (spaceId: string) => void }
+) {
   const heading = el('h2', { class: 'pk-heading pk-cut', tabIndex: -1 })
   const meta = el('p', { class: 'pk-meta' })
   const strip = createLeaseStrip(surface)
-  const screen = createScreen(surface, { onRefused })
-  const actions = createActions(surface, { onRefused })
+  const screen = createScreen(surface, { onRefused, onLogs })
+  const actions = createActions(surface, { onRefused, onLogs })
   const section = el(
     'section',
     { class: 'pk-shown', hidden: true },

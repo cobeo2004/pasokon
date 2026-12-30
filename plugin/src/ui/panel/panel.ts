@@ -9,6 +9,7 @@ import { createSurface } from '../view/surface.ts'
 import { computersModel } from './computers/computers-model.ts'
 import { createAnnouncer } from './controls/announcer.ts'
 import { createLeftOver } from './left-over/left-over.ts'
+import { createLogs } from './logs/logs.ts'
 import { createComputers } from './computers/computers.ts'
 import { createRemovedQuestions } from './computers/removed-questions.ts'
 import { needsYouModel } from './needs-you/needs-you-model.ts'
@@ -62,7 +63,8 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     say: news.say
   })
   const setup = createSetup(surface, { say: news.say })
-  const shown = createShownSpace(surface, { under: startOne.element, onRefused })
+  const logs = createLogs(surface, { say: news.say, onToggle: () => render(), onClosed: () => computers.focus() })
+  const shown = createShownSpace(surface, { under: startOne.element, onRefused, onLogs: logs.open })
   const needsYou = createNeedsYou((spaceId) => {
     show(spaceId)
     // The row has gone, and its button with it: the focus goes to what was asked for.
@@ -83,7 +85,8 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     startOne.update()
     newComputer.update()
     noRoom.update()
-    computers.update(snapshot ? computersModel(snapshot, space) : null)
+    logs.update()
+    computers.update(snapshot && !logs.showing ? computersModel(snapshot, space) : null)
     removed.update()
     leftOver.update()
   }
@@ -101,6 +104,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
       setup.element,
       noRoom.element,
       computers.element,
+      logs.element,
       leftOver.element,
       newComputer.element,
       needsYou.live
