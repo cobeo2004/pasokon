@@ -757,6 +757,25 @@ test('a second open while the first hangs goes live at once, and a late answer t
   }
 })
 
+test('an open a person asked for that fails is retried as asked, so one passing error does not lose it', async () => {
+  const passing = [
+    () => fail('backend_failed', 'Once.'),
+    () => Promise.reject(Object.assign(new Error('slow'), { code: 'timeout' }))
+  ]
+  for (const failure of passing) {
+    for (const takeOver of [true, false]) {
+      const r = rig()
+      const open = r.answers['viewer.open']!
+      r.answers['viewer.open'] = () => {
+        r.answers['viewer.open'] = open
+        return failure()
+      }
+      await r.open('app', takeOver)
+      assert.deepEqual(tookOver(r), [takeOver, takeOver])
+    }
+  }
+})
+
 test('dispose closes the viewer and stops the heartbeats', async () => {
   const r = rig()
   await r.open()

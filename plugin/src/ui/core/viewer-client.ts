@@ -161,11 +161,14 @@ export function createViewerClient({
     cancelWatch = setTimer(watch, (mayAsk ? ASK_KEY_MS : SILENT_MS) - quiet)
   }
 
-  /** No picture to be had. The first time reopens at once; the second in a row stays. */
-  function failure(message: string | null): void {
+  /**
+   * No picture to be had. The first time reopens at once; the second in a row stays. `takeOver` is
+   * what a person asked of an open that never gave a viewer, so one passing error does not lose it.
+   */
+  function failure(message: string | null, takeOver = false): void {
     drop()
     if (++failures >= 2) setState({ kind: 'failed', spaceId, message })
-    else void connect(false, true)
+    else void connect(takeOver, true)
   }
 
   /** `takeOver` is true only when a person asked: nothing we do by ourselves takes the picture back. */
@@ -202,7 +205,7 @@ export function createViewerClient({
           drop(false)
           return setState({ kind: 'ended', spaceId, why: 'displaced', message: answer.error.message })
         }
-        if (!NOT_UP.includes(answer.error.code)) return failure(answer.error.message)
+        if (!NOT_UP.includes(answer.error.code)) return failure(answer.error.message, takeOver)
         drop(false)
         waitingFor = { rev: sentRev, refused: true }
         setState({ kind: 'failed', spaceId, message: answer.error.message })
@@ -219,7 +222,7 @@ export function createViewerClient({
     } catch (error) {
       if (viewer !== mine) return
       const { code, retryAfterMs } = error as { code?: string; retryAfterMs?: number }
-      if (code !== 'rate_limited') return failure(null)
+      if (code !== 'rate_limited') return failure(null, takeOver && mine.id === null)
       cancelRetry = setTimer(() => void connect(takeOver, stalled), retryAfterMs ?? RETRY_MS)
     }
   }
