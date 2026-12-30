@@ -64,6 +64,9 @@ export class FakeElement {
       this.className = [...names].join(' ')
     }
   }
+  get parentElement(): FakeElement | null {
+    return this.parent
+  }
   get lastElementChild(): FakeElement | null {
     return this.children.at(-1) ?? null
   }
