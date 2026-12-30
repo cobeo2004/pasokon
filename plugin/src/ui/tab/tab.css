@@ -13,6 +13,21 @@ body {
   min-height: 0;
   overflow: auto;
 }
+/* The strip's buttons stay in what is seen of it, over the words that scroll. */
+.pk-lease .pk-strip > .pk-actions {
+  position: sticky;
+  bottom: 0;
+  margin-block: -4px;
+  background: inherit;
+  padding-block: 4px;
+}
+/* Two buttons take a line of their own this narrow: all of it, so no word runs into them. */
+@media (width < 360px) {
+  .pk-lease .pk-strip > .pk-actions:has(> :not([hidden]) ~ :not([hidden])) {
+    flex-basis: 100%;
+    justify-content: flex-end;
+  }
+}
 
 /* Toolbar */
 .pk-tab-bar {
