@@ -45,13 +45,13 @@ export function createSpaceMenu(surface: Surface, { remove }: { remove: boolean 
 
   /**
    * One press of a button on this Space: what failed before is cleared, and if this answer is a
-   * refusal it is said, unless another press has followed. Nothing to wait for: pass null.
+   * refusal it is said, unless another request has followed. Nothing to wait for: pass null.
    */
   async function press(spaceId: string, answer: Promise<Result<unknown>> | null): Promise<void> {
-    const mine = ++presses
     failed = null
     render()
     if (!answer) return
+    const mine = ++presses
     const result = await answer.catch(() => fail('backend_failed', errorText('backend_failed')))
     if (result.ok || mine !== presses) return
     failed = { spaceId, message: result.error.message }

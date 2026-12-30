@@ -133,6 +133,15 @@ test('while contact is lost every item is off, and an open question is withdrawn
   assert.deepEqual(menu.ran(), [])
 })
 
+test('a press with nothing to wait for does not lose a later refusal', async () => {
+  const menu = setUp()
+  menu.choose('Suspend')
+  menu.waiting.shift() // the address, still on its way
+  await menu.made.press('app', null) // as a Clipboard press does
+  await menu.answer(fail('backend_failed', 'It would not suspend.'))
+  assert.equal(menu.failure.textContent, 'It would not suspend.')
+})
+
 test('opening the menu without contact asks for no address', () => {
   const menu = setUp({ on: null })
   menu.surface.store.lost = true
