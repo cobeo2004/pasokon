@@ -36,37 +36,13 @@ pub enum Op {
     Connect,
 }
 
-/// One call made to the fake backend.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Call {
-    /// `list`.
-    List,
-    /// `memory`.
-    Memory,
-    /// `create` for an id.
-    Create(SpaceId),
-    /// `cancel_create` for an id.
-    CancelCreate(SpaceId),
-    /// `start` for an id.
-    Start(SpaceId),
-    /// `pause` for an id.
-    Pause(SpaceId),
-    /// `stop` for an id.
-    Stop(SpaceId),
-    /// `delete` for an id.
-    Delete(SpaceId),
-    /// `connect` for an id.
-    Connect(SpaceId),
-}
+/// One call made to the fake backend: an operation and an optional Space id.
+pub type Call = (Op, Option<SpaceId>);
 
-struct Inner {
+#[derive(Default)]
+struct State {
     total_mb: u64,
     used_by_others_mb: u64,
-    state: Mutex<State>,
-    notify: Notify,
-}
-
-struct State {
     spaces: Vec<SpaceEntry>,
     creating: BTreeMap<SpaceId, bool>,
     clients: BTreeMap<SpaceId, SpacesdClient>,
@@ -90,29 +66,50 @@ impl SpaceEntry {
     }
 }
 
-impl Inner {
-    fn lock(&self) -> MutexGuard<'_, State> {
-        match self.state.lock() {
+impl State {
+    fn lock_of(state: &Arc<Mutex<State>>) -> MutexGuard<'_, State> {
+        match state.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         }
     }
 
-    fn wake(&self) {
-        self.notify.notify_waiters();
-        self.notify.notify_one();
+    fn position(&self, name: &str) -> Result<usize, CoreError> {
+        let indices: Vec<usize> = self
+            .spaces
+            .iter()
+            .enumerate()
+            .filter_map(|(index, entry)| (entry.runtime.name == name).then_some(index))
+            .collect();
+        match indices.as_slice() {
+            [] => Err(space_not_found()),
+            [index] => Ok(*index),
+            _ => Err(failed("More than one container has this name.")),
+        }
+    }
+
+    fn entry(&self, id: SpaceId) -> Result<&SpaceEntry, CoreError> {
+        let index = self.position(&id.container_name())?;
+        self.spaces.get(index).ok_or_else(space_not_found)
+    }
+
+    fn entry_mut(&mut self, id: SpaceId) -> Result<&mut SpaceEntry, CoreError> {
+        let index = self.position(&id.container_name())?;
+        self.spaces.get_mut(index).ok_or_else(space_not_found)
     }
 }
 
 /// An in-memory Space backend with injected memory totals and failures.
 #[derive(Clone)]
 pub struct FakeBackend {
-    inner: Arc<Inner>,
+    state: Arc<Mutex<State>>,
+    notify: Arc<Notify>,
 }
 
 /// A guard that holds the next create after `Creating` until released or cancelled.
 pub struct CreateHoldGuard {
-    inner: Arc<Inner>,
+    state: Arc<Mutex<State>>,
+    notify: Arc<Notify>,
     hold: u64,
 }
 
@@ -125,12 +122,14 @@ impl CreateHoldGuard {
 
 impl Drop for CreateHoldGuard {
     fn drop(&mut self) {
-        let mut state = self.inner.lock();
-        if state.hold == Some(self.hold) {
-            state.hold = None;
+        {
+            let mut state = State::lock_of(&self.state);
+            if state.hold == Some(self.hold) {
+                state.hold = None;
+            }
         }
-        drop(state);
-        self.inner.wake();
+        self.notify.notify_waiters();
+        self.notify.notify_one();
     }
 }
 
@@ -138,27 +137,18 @@ impl FakeBackend {
     /// Creates a fake backend reporting the given Docker memory totals.
     pub fn new(total_mb: u64, used_by_others_mb: u64) -> Self {
         Self {
-            inner: Arc::new(Inner {
+            state: Arc::new(Mutex::new(State {
                 total_mb,
                 used_by_others_mb,
-                state: Mutex::new(State {
-                    spaces: Vec::new(),
-                    creating: BTreeMap::new(),
-                    clients: BTreeMap::new(),
-                    hold: None,
-                    next_hold: 0,
-                    fail: BTreeMap::new(),
-                    calls: Vec::new(),
-                }),
-                notify: Notify::new(),
-            }),
+                ..Default::default()
+            })),
+            notify: Arc::new(Notify::new()),
         }
     }
 
     /// Adds a ready-made or orphan runtime without a client.
     pub fn add(&self, space: SpaceRuntime) {
-        let mut state = self.inner.lock();
-        state.spaces.push(SpaceEntry {
+        self.lock().spaces.push(SpaceEntry {
             runtime: space.runtime,
             memory_mb: space.memory_mb,
         });
@@ -166,72 +156,104 @@ impl FakeBackend {
 
     /// Makes the next call of `op` fail with `error`.
     pub fn fail_next(&self, op: Op, error: CoreError) {
-        let mut state = self.inner.lock();
-        state.fail.entry(op).or_default().push_back(error);
+        self.lock().fail.entry(op).or_default().push_back(error);
     }
 
     /// Makes creates wait after `Creating` until the guard is released or cancelled.
     pub fn hold_create(&self) -> CreateHoldGuard {
-        let mut state = self.inner.lock();
-        let hold = state.next_hold;
-        state.next_hold = state.next_hold.wrapping_add(1);
-        state.hold = Some(hold);
-        drop(state);
+        let hold = {
+            let mut state = self.lock();
+            let hold = state.next_hold;
+            state.next_hold = state.next_hold.wrapping_add(1);
+            state.hold = Some(hold);
+            hold
+        };
         CreateHoldGuard {
-            inner: self.inner.clone(),
+            state: self.state.clone(),
+            notify: self.notify.clone(),
             hold,
         }
     }
 
     /// Sets the client `connect` returns for a Space.
     pub fn set_client(&self, id: SpaceId, client: SpacesdClient) {
-        let mut state = self.inner.lock();
-        state.clients.insert(id, client);
+        self.lock().clients.insert(id, client);
     }
 
     /// Returns the calls made so far, oldest first.
     pub fn calls(&self) -> Vec<Call> {
-        self.inner.lock().calls.clone()
+        self.lock().calls.clone()
     }
 
-    fn begin(&self, call: Call, op: Op) -> Result<(), CoreError> {
-        let mut state = self.inner.lock();
-        state.calls.push(call);
-        let failure = state.fail.get_mut(&op).and_then(|queue| queue.pop_front());
-        match failure {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        State::lock_of(&self.state)
+    }
+
+    fn wake(&self) {
+        self.notify.notify_waiters();
+        self.notify.notify_one();
+    }
+
+    fn begin(&self, op: Op, id: Option<SpaceId>) -> Result<(), CoreError> {
+        let mut state = self.lock();
+        state.calls.push((op, id));
+        match state.fail.get_mut(&op).and_then(|queue| queue.pop_front()) {
             Some(error) => Err(error),
             None => Ok(()),
         }
     }
 
-    fn position(state: &State, name: &str) -> Result<usize, CoreError> {
-        let mut found = None;
-        let mut count = 0usize;
-        for (index, entry) in state.spaces.iter().enumerate() {
-            if entry.runtime.name == name {
-                count += 1;
-                if found.is_none() {
-                    found = Some(index);
-                }
-            }
+    fn transition(
+        &self,
+        id: SpaceId,
+        change: impl FnOnce(Power) -> Result<Power, CoreError>,
+    ) -> Result<(), CoreError> {
+        let mut state = self.lock();
+        let entry = state.entry_mut(id)?;
+        entry.runtime.power = change(entry.runtime.power)?;
+        Ok(())
+    }
+
+    fn begin_create(&self, id: SpaceId, name: &str) -> Result<Option<u64>, CoreError> {
+        let mut state = self.lock();
+        if state.spaces.iter().any(|entry| entry.runtime.name == name)
+            || state.creating.contains_key(&id)
+        {
+            return Err(invalid("A Space with this id already exists."));
         }
-        match (count, found) {
-            (0, _) => Err(space_not_found()),
-            (1, Some(index)) => Ok(index),
-            _ => Err(CoreError::new(
-                ErrorCode::BackendFailed,
-                "More than one container has this name.",
-            )),
+        state.creating.insert(id, false);
+        Ok(state.hold)
+    }
+
+    fn check_cancel(&self, id: SpaceId) -> Result<(), CoreError> {
+        let mut state = self.lock();
+        if take_cancelled(&mut state, id) {
+            Err(cancelled())
+        } else {
+            state.creating.insert(id, false);
+            Ok(())
         }
     }
 
-    fn take_cancelled(state: &mut State, id: SpaceId) -> bool {
-        if state.creating.get(&id).is_some_and(|cancelled| *cancelled) {
-            state.creating.remove(&id);
-            true
-        } else {
-            false
+    fn finish_create(
+        &self,
+        id: SpaceId,
+        runtime: Runtime,
+        memory_mb: u64,
+        client: SpacesdClient,
+    ) -> Result<SpaceRuntime, CoreError> {
+        let mut state = self.lock();
+        if take_cancelled(&mut state, id) {
+            return Err(cancelled());
         }
+        state.creating.remove(&id);
+        state.clients.insert(id, client);
+        let runtime = SpaceRuntime { runtime, memory_mb };
+        state.spaces.push(SpaceEntry {
+            runtime: runtime.runtime.clone(),
+            memory_mb,
+        });
+        Ok(runtime)
     }
 
     async fn wait_hold(&self, id: SpaceId, held: Option<u64>) -> Result<(), CoreError> {
@@ -239,10 +261,10 @@ impl FakeBackend {
             return Ok(());
         };
         loop {
-            let notified = self.inner.notify.notified();
+            let notified = self.notify.notified();
             {
-                let mut state = self.inner.lock();
-                if Self::take_cancelled(&mut state, id) {
+                let mut state = self.lock();
+                if take_cancelled(&mut state, id) {
                     return Err(cancelled());
                 }
                 if state.hold != Some(held) {
@@ -261,16 +283,17 @@ impl SpaceBackend for FakeBackend {
     }
 
     async fn list(&self) -> Result<Vec<SpaceRuntime>, CoreError> {
-        self.begin(Call::List, Op::List)?;
-        let state = self.inner.lock();
+        self.begin(Op::List, None)?;
+        let state = self.lock();
         Ok(state.spaces.iter().map(SpaceEntry::as_runtime).collect())
     }
 
     async fn memory(&self) -> Result<Option<DockerMemory>, CoreError> {
-        self.begin(Call::Memory, Op::Memory)?;
+        self.begin(Op::Memory, None)?;
+        let state = self.lock();
         Ok(Some(DockerMemory {
-            total_mb: self.inner.total_mb,
-            used_by_others_mb: self.inner.used_by_others_mb,
+            total_mb: state.total_mb,
+            used_by_others_mb: state.used_by_others_mb,
         }))
     }
 
@@ -280,32 +303,14 @@ impl SpaceBackend for FakeBackend {
         progress: ProgressSink,
     ) -> Result<SpaceRuntime, CoreError> {
         let id = request.id;
-        self.begin(Call::Create(id), Op::Create)?;
+        self.begin(Op::Create, Some(id))?;
         let name = id.container_name();
-        let held = {
-            let mut state = self.inner.lock();
-            if state.spaces.iter().any(|entry| entry.runtime.name == name)
-                || state.creating.contains_key(&id)
-            {
-                return Err(CoreError::new(
-                    ErrorCode::InvalidInput,
-                    "A Space with this id already exists.",
-                ));
-            }
-            state.creating.insert(id, false);
-            state.hold
-        };
+        let held = self.begin_create(id, &name)?;
         progress(CreateProgress::new(CreatePhase::Preparing, None));
         progress(CreateProgress::new(CreatePhase::Pulling, Some(0.35)));
         progress(CreateProgress::new(CreatePhase::Creating, Some(0.6)));
         self.wait_hold(id, held).await?;
-        {
-            let mut state = self.inner.lock();
-            if Self::take_cancelled(&mut state, id) {
-                return Err(cancelled());
-            }
-            state.creating.insert(id, false);
-        }
+        self.check_cancel(id)?;
         progress(CreateProgress::new(CreatePhase::Booting, Some(0.75)));
         progress(CreateProgress::new(
             CreatePhase::WaitingForServices,
@@ -315,114 +320,95 @@ impl SpaceBackend for FakeBackend {
         let client = dummy_client().await?;
         let runtime = Runtime {
             runtime_id: format!("fake-{id}"),
-            name: name.clone(),
+            name,
             power: Power::Running,
             created_at: Some(0),
         };
-        {
-            let mut state = self.inner.lock();
-            if Self::take_cancelled(&mut state, id) {
-                return Err(cancelled());
-            }
-            state.creating.remove(&id);
-            state.clients.insert(id, client);
-            state.spaces.push(SpaceEntry {
-                runtime: runtime.clone(),
-                memory_mb: request.memory_mb,
-            });
-        }
+        let created = self.finish_create(id, runtime, request.memory_mb, client)?;
         progress(CreateProgress::new(CreatePhase::Ready, Some(1.0)));
-        Ok(SpaceRuntime {
-            runtime,
-            memory_mb: request.memory_mb,
-        })
+        Ok(created)
     }
 
     async fn cancel_create(&self, id: SpaceId) -> Result<(), CoreError> {
-        self.begin(Call::CancelCreate(id), Op::CancelCreate)?;
-        let mut state = self.inner.lock();
-        if let Some(cancelled) = state.creating.get_mut(&id) {
-            *cancelled = true;
-            drop(state);
-            self.inner.wake();
+        self.begin(Op::CancelCreate, Some(id))?;
+        {
+            let mut state = self.lock();
+            if let Some(cancelled) = state.creating.get_mut(&id) {
+                *cancelled = true;
+            } else {
+                return Ok(());
+            }
         }
+        self.wake();
         Ok(())
     }
 
     async fn start(&self, id: SpaceId) -> Result<(), CoreError> {
-        self.begin(Call::Start(id), Op::Start)?;
-        let name = id.container_name();
-        let mut state = self.inner.lock();
-        let index = Self::position(&state, &name)?;
-        let entry = state.spaces.get_mut(index).ok_or_else(space_not_found)?;
-        if entry.runtime.power != Power::Running {
-            entry.runtime.power = Power::Running;
-        }
-        Ok(())
+        self.begin(Op::Start, Some(id))?;
+        self.transition(id, |_| Ok(Power::Running))
     }
 
     async fn pause(&self, id: SpaceId) -> Result<(), CoreError> {
-        self.begin(Call::Pause(id), Op::Pause)?;
-        let name = id.container_name();
-        let mut state = self.inner.lock();
-        let index = Self::position(&state, &name)?;
-        let entry = state.spaces.get_mut(index).ok_or_else(space_not_found)?;
-        match entry.runtime.power {
-            Power::Running => {
-                entry.runtime.power = Power::Paused;
-                Ok(())
-            }
-            Power::Paused => Ok(()),
+        self.begin(Op::Pause, Some(id))?;
+        self.transition(id, |power| match power {
+            Power::Running | Power::Paused => Ok(Power::Paused),
             Power::Stopped => Err(space_not_running()),
-        }
+        })
     }
 
     async fn stop(&self, id: SpaceId) -> Result<(), CoreError> {
-        self.begin(Call::Stop(id), Op::Stop)?;
-        let name = id.container_name();
-        let mut state = self.inner.lock();
-        let index = Self::position(&state, &name)?;
-        let entry = state.spaces.get_mut(index).ok_or_else(space_not_found)?;
-        entry.runtime.power = Power::Stopped;
-        Ok(())
+        self.begin(Op::Stop, Some(id))?;
+        self.transition(id, |_| Ok(Power::Stopped))
     }
 
     async fn delete(&self, id: SpaceId) -> Result<(), CoreError> {
-        self.begin(Call::Delete(id), Op::Delete)?;
-        let name = id.container_name();
-        let mut state = self.inner.lock();
-        let index = Self::position(&state, &name)?;
+        self.begin(Op::Delete, Some(id))?;
+        let mut state = self.lock();
+        let index = state.position(&id.container_name())?;
         state.spaces.remove(index);
         state.clients.remove(&id);
         Ok(())
     }
 
     async fn connect(&self, id: SpaceId) -> Result<SpacesdClient, CoreError> {
-        self.begin(Call::Connect(id), Op::Connect)?;
-        let name = id.container_name();
-        let state = self.inner.lock();
-        let index = Self::position(&state, &name)?;
-        let entry = state.spaces.get(index).ok_or_else(space_not_found)?;
+        self.begin(Op::Connect, Some(id))?;
+        let state = self.lock();
+        let entry = state.entry(id)?;
         if entry.runtime.power != Power::Running {
             return Err(space_not_running());
         }
-        state.clients.get(&id).cloned().ok_or_else(|| {
-            CoreError::new(
-                ErrorCode::BackendFailed,
-                "No client was set for this Space.",
-            )
-        })
+        state
+            .clients
+            .get(&id)
+            .cloned()
+            .ok_or_else(|| failed("No client was set for this Space."))
     }
+}
+
+fn take_cancelled(state: &mut State, id: SpaceId) -> bool {
+    let cancelled = matches!(state.creating.get(&id), Some(true));
+    if cancelled {
+        state.creating.remove(&id);
+    }
+    cancelled
 }
 
 async fn dummy_client() -> Result<SpacesdClient, CoreError> {
     let options = cua_spacesd_client::ConnectOptions::parse("http://127.0.0.1:3211")
-        .map_err(|_| CoreError::new(ErrorCode::BackendFailed, "The client could not be built."))?
+        .map_err(|_| failed("The client could not be built."))?
         .probe(false)
         .transport(cua_spacesd_client::TransportPreference::Native);
     SpacesdClient::connect(options)
         .await
-        .map_err(|_| CoreError::new(ErrorCode::BackendFailed, "The client could not be built."))
+        .map_err(|_| failed("The client could not be built."))
+}
+
+fn failed(message: &str) -> CoreError {
+    CoreError::new(ErrorCode::BackendFailed, message)
+}
+
+fn invalid(message: &str) -> CoreError {
+    CoreError::new(ErrorCode::InvalidInput, message)
 }
 
 fn space_not_found() -> CoreError {

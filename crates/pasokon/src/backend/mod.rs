@@ -1,5 +1,6 @@
 //! Space backends and their shared contract.
 
+pub mod cua;
 #[cfg(feature = "testing")]
 pub mod fake;
 pub mod space_backend;
