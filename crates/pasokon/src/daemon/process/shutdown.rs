@@ -17,32 +17,43 @@ use crate::daemon::log;
 pub struct Signals {
     interrupt: Signal,
     terminate: Signal,
-    stdin_closed: oneshot::Receiver<()>,
+    stdin_closed: Option<oneshot::Receiver<()>>,
 }
 
 impl Signals {
-    /// Installs SIGINT, SIGTERM and a plain-thread stdin EOF watcher.
+    /// Installs the SIGINT and SIGTERM handlers.
     pub fn new() -> Result<Self, CoreError> {
         let interrupt = signal(SignalKind::interrupt()).map_err(|_| signal_error())?;
         let terminate = signal(SignalKind::terminate()).map_err(|_| signal_error())?;
+        Ok(Self {
+            interrupt,
+            terminate,
+            stdin_closed: None,
+        })
+    }
+
+    /// Starts a plain thread that reports when stdin reaches end of file.
+    pub fn watch_stdin(&mut self) {
         let (sender, receiver) = oneshot::channel();
+        self.stdin_closed = Some(receiver);
         std::thread::spawn(move || {
             drain_stdin();
             let _ = sender.send(());
         });
-        Ok(Self {
-            interrupt,
-            terminate,
-            stdin_closed: receiver,
-        })
     }
 
     /// Waits for the first signal or for stdin to close.
     pub async fn first_event(&mut self) {
-        tokio::select! {
-            _ = self.interrupt.recv() => {}
-            _ = self.terminate.recv() => {}
-            _ = &mut self.stdin_closed => {}
+        match self.stdin_closed.as_mut() {
+            Some(stdin) => tokio::select! {
+                _ = self.interrupt.recv() => {}
+                _ = self.terminate.recv() => {}
+                _ = &mut *stdin => {}
+            },
+            None => tokio::select! {
+                _ = self.interrupt.recv() => {}
+                _ = self.terminate.recv() => {}
+            },
         }
     }
 

@@ -78,6 +78,76 @@ fn symlink_and_file_data_folders_are_refused() {
 }
 
 #[test]
+fn symlink_data_folders_with_slash_or_dot_are_refused() {
+    for suffix in ["/", "/."] {
+        let mut dirs = dirs();
+        let real = dirs.temp.path().join("real");
+        std::fs::create_dir_all(&real).expect("real dir");
+        let link = dirs.data_dir.clone();
+        symlink(&real, &link).expect("symlink");
+        dirs.data_dir = format!("{}{suffix}", link.display()).into();
+        let mut daemon = Daemon::spawn(&dirs, &[], &dirs.docker_host);
+        daemon.send_line(VALID_LINE);
+        let value = read_json(&daemon.read_line(READY_TIMEOUT));
+        assert_eq!(value["ready"], false, "suffix {suffix}: {value:?}");
+        assert_eq!(value["error"]["code"], "backend_failed", "suffix {suffix}");
+        let outcome = daemon.finish(EXIT_TIMEOUT);
+        assert_eq!(
+            outcome.code,
+            Some(1),
+            "suffix {suffix}; stderr: {}",
+            outcome.stderr
+        );
+    }
+}
+
+#[test]
+fn an_old_daemon_json_is_gone_after_a_start_that_fails_on_its_first_line() {
+    let dirs = dirs();
+    std::fs::create_dir_all(&dirs.data_dir).expect("data dir");
+    let stale = dirs.data_dir.join("daemon.json");
+    std::fs::write(&stale, br#"{"pid":999999,"token":"old"}"#).expect("stale daemon.json");
+    let mut daemon = Daemon::spawn(&dirs, &[], &dirs.docker_host);
+    daemon.send_raw("{\"protocol\":1,");
+    daemon.send_raw("\n");
+    let value = read_json(&daemon.read_line(READY_TIMEOUT));
+    assert_eq!(value["ready"], false, "{value:?}");
+    let outcome = daemon.finish(EXIT_TIMEOUT);
+    assert_eq!(outcome.code, Some(1), "stderr: {}", outcome.stderr);
+    assert!(!stale.exists(), "stale daemon.json must be removed");
+}
+
+#[test]
+fn cua_api_key_with_the_marker_set_is_refused() {
+    let dirs = dirs();
+    let cua_home = dirs.data_dir.join("cua").to_string_lossy().into_owned();
+    let extra = [
+        ("PASOKON_DAEMON_ENV", "1"),
+        ("CUA_HOME", cua_home.as_str()),
+        ("CUA_TELEMETRY", "0"),
+        ("DO_NOT_TRACK", "1"),
+        ("CUA_API_KEY", "secret-api-key"),
+    ];
+    let mut daemon = Daemon::spawn(&dirs, &extra, &dirs.docker_host);
+    daemon.send_line(VALID_LINE);
+    let line = daemon.read_line(READY_TIMEOUT);
+    assert_eq!(
+        read_json(&line),
+        json!({
+            "ready": false,
+            "error": {
+                "code": "backend_failed",
+                "message": "Only the daemon may set its CUA environment."
+            }
+        }),
+        "line: {line}"
+    );
+    let outcome = daemon.finish(EXIT_TIMEOUT);
+    assert_eq!(outcome.code, Some(1), "stderr: {}", outcome.stderr);
+    assert!(outcome.extra_stdout.is_empty());
+}
+
+#[test]
 fn bad_daemon_usage_exits_two_with_one_usage_line() {
     for args in [
         vec!["daemon"],

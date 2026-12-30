@@ -4,38 +4,115 @@
 import type { OrcaFrameApi } from 'orca/frame'
 import { selectSpace } from '../core/state/store.ts'
 import { el } from '../view/elements/el.ts'
-import { createSurface } from '../view/surface.ts'
+import type { Refused } from '../view/screen/screen.ts'
+import { createSurface } from '../view/surface/surface.ts'
 import { computersModel } from './computers/computers-model.ts'
+import { createAnnouncer } from './controls/announcer.ts'
+import { createLeftOver } from './left-over/left-over.ts'
+import { createLogs } from './logs/logs.ts'
 import { createComputers } from './computers/computers.ts'
+import { createRemovedQuestions } from './computers/removed-questions.ts'
 import { needsYouModel } from './needs-you/needs-you-model.ts'
 import { createNeedsYou } from './needs-you/needs-you.ts'
+import { createNewComputer } from './new-computer/new-computer.ts'
+import { createStartOne } from './new-computer/start-one.ts'
+import { isRoomOp } from './no-room/no-room-model.ts'
+import { createNoRoom } from './no-room/no-room.ts'
+import { createFixes } from './setup/fixes.ts'
+import { createSetup } from './setup/setup.ts'
 import { shownModel } from './shown-space/shown-space-model.ts'
+import { createShowWish } from './shown-space/show-wish.ts'
 import { createShownSpace } from './shown-space/shown-space.ts'
 
 export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: Document }): void {
-  const surface = createSurface({ kind: 'panel', orca, document, choose: selectSpace })
-  const shown = createShownSpace(surface)
-  const needsYou = createNeedsYou((spaceId) => {
+  const surface = createSurface({
+    kind: 'panel',
+    orca,
+    document,
+    choose: selectSpace,
+    // Control has been given and the canvas has the focus, so the list is announced and takes none.
+    onStartRefused: (spaceId, error) => noRoom.offer({ kind: 'run', spaceId, op: 'resume' }, error, { focus: false })
+  })
+  const news = createAnnouncer()
+  const wish = createShowWish(surface, { say: news.say })
+  /** The person picked a computer, which ends the wait to show another. */
+  const show = (spaceId: string) => {
+    wish.drop()
     surface.show(spaceId)
+  }
+  const noRoom = createNoRoom(surface, {
+    say: news.say,
+    onClosed: () => (surface.space ? shown.focus() : toList())
+  })
+  /** Logs stand where the computers do while they are open. */
+  const toList = () => (logs.showing ? logs.focus() : computers.focus())
+  /** Some of what a computer is asked can be refused for room. */
+  const onRefused: Refused = (spaceId, op, error) => isRoomOp(op) && noRoom.offer({ kind: 'run', spaceId, op }, error)
+  const startOne = createStartOne(surface, {
+    onStarted: (_, workspaceId) => noRoom.made('start-one', workspaceId),
+    onAsk: wish.ask,
+    onRefused: (workspace, error) =>
+      noRoom.offer({ kind: 'start-one', workspace, again: () => startOne.ask(workspace) }, error),
+    say: news.say
+  })
+  const newComputer = createNewComputer(surface, {
+    onStarted: () => noRoom.made('form'),
+    onAsk: wish.ask,
+    onLeft: () => noRoom.made('form'),
+    onClosed: () => setup.focus(),
+    onRefused: (error) => noRoom.offer({ kind: 'form' }, error, { form: newComputer.element }),
+    say: news.say
+  })
+  const setup = createSetup(surface, { say: news.say, onGone: () => (surface.space ? shown.focus() : toList()) })
+  const fixes = createFixes(surface, { say: news.say, onGone: toList })
+  const logs = createLogs(surface, { say: news.say, onToggle: () => render(), onClosed: () => computers.focus() })
+  const shown = createShownSpace(surface, { under: startOne.element, onRefused, onLogs: logs.open })
+  const needsYou = createNeedsYou((spaceId) => {
+    show(spaceId)
     // The row has gone, and its button with it: the focus goes to what was asked for.
     if (needsYou.element.hidden) shown.focus()
   })
-  const computers = createComputers((spaceId) => surface.show(spaceId))
+  const computers = createComputers(show)
+  const removed = createRemovedQuestions(surface, { rowOf: computers.rowOf, say: news.say })
+  const leftOver = createLeftOver(surface, { onAttach: wish.ask, onGone: toList, say: news.say })
 
   function render(): void {
+    // Showing the computer that was waited for draws everything again.
+    if (wish.check()) return
     const { snapshot, lost } = surface.store
     const space = surface.space
     needsYou.update(snapshot ? needsYouModel(snapshot.spaces, space?.id ?? null) : null)
     shown.update(shownModel({ snapshot, lost, space }), space)
-    computers.update(snapshot ? computersModel(snapshot, space) : null)
+    setup.update()
+    startOne.update()
+    newComputer.update()
+    noRoom.update()
+    logs.update()
+    computers.update(snapshot && !logs.showing ? computersModel(snapshot, space) : null)
+    fixes.update()
+    removed.update()
+    leftOver.update()
   }
 
-  // Slice 4 adds, around the list: the limit lists, logs (in place of the list), the removed
-  // workspace question in its row, and below it the left-over computers and New computer.
   // The live regions are outside what gets hidden, or their first words go unheard. The lease's come
   // first and the row's last.
   document.body.append(
-    el('main', { class: 'pk-panel' }, ...shown.announcers, needsYou.element, shown.element, computers.element, needsYou.live)
+    el(
+      'main',
+      { class: 'pk-panel' },
+      ...shown.announcers,
+      news.element,
+      needsYou.element,
+      shown.element,
+      setup.element,
+      noRoom.element,
+      computers.element,
+      logs.element,
+      leftOver.element,
+      newComputer.element,
+      fixes.element,
+      needsYou.live
+    )
   )
   surface.onChange(render)
   render()

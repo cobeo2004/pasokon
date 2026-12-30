@@ -44,30 +44,51 @@ fn start(parsed: args::DaemonArgs) -> Result<(), CoreError> {
     log::start();
     folder::ensure_dirs(&data_dir)?;
     let _lock = lock::acquire(&data_dir.join("daemon.lock"))?;
+    auth::remove(&data_dir);
     let limits = parent::read_startup()?;
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
         .map_err(|_| runtime_error())?;
-    runtime.block_on(serve(data_dir, limits, cua_home))
+    // Only now: until here SIGTERM keeps its default action and ends the waits above at once.
+    let mut signals = runtime.block_on(async { shutdown::Signals::new() })?;
+    signals.watch_stdin();
+    run_runtime(runtime, serve(data_dir, limits, cua_home, signals))
 }
 
-async fn serve(data_dir: PathBuf, limits: Limits, cua_home: CuaHome) -> Result<(), CoreError> {
+fn run_runtime<F>(runtime: tokio::runtime::Runtime, future: F) -> F::Output
+where
+    F: std::future::Future,
+{
+    let output = runtime.block_on(future);
+    // A blocked thread, such as a path on a dead mount, must not keep the lock.
+    runtime.shutdown_timeout(std::time::Duration::from_secs(1));
+    output
+}
+
+async fn serve(
+    data_dir: PathBuf,
+    limits: Limits,
+    cua_home: CuaHome,
+    mut signals: shutdown::Signals,
+) -> Result<(), CoreError> {
     let pid = std::process::id();
     let backend = DockerBackend::open(cua_home)?;
     let store = Store::new(data_dir.join("state.json"));
-    let hub = Hub::open(
+    let opening = Hub::open(
         Arc::new(backend),
         store,
         limits,
         Arc::new(SystemClock::new()),
-    )
-    .await?;
+    );
+    let hub = tokio::select! {
+        hub = opening => hub?,
+        _ = signals.first_event() => return Ok(()),
+    };
     let shutdown_token = CancellationToken::new();
     let _timers = tokio::spawn(run_timers(Arc::clone(&hub), shutdown_token.clone()));
     let server =
         RunningServer::start_with_shutdown(Arc::clone(&hub), shutdown_token.clone()).await?;
-    let mut signals = shutdown::Signals::new()?;
     let version = env!("CARGO_PKG_VERSION");
     let info = auth::DaemonInfo {
         port: server.port(),
@@ -90,13 +111,15 @@ async fn serve(data_dir: PathBuf, limits: Limits, cua_home: CuaHome) -> Result<(
     }
     log::ready();
     signals.first_event().await;
-    let stopping = shutdown::stop(&hub, &shutdown_token, &data_dir, pid);
+    let stopping = async {
+        shutdown::stop(&hub, &shutdown_token, &data_dir, pid).await;
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(2), server.wait()).await;
+    };
     tokio::pin!(stopping);
     tokio::select! {
         _ = &mut stopping => {}
         _ = signals.second_signal() => std::process::exit(1),
     }
-    let _ = tokio::time::timeout(std::time::Duration::from_secs(2), server.wait()).await;
     Ok(())
 }
 
@@ -161,4 +184,33 @@ fn print_error() -> CoreError {
         ErrorCode::BackendFailed,
         "The ready line could not be written.",
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn a_blocked_task_does_not_hold_up_the_end_by_more_than_two_seconds() {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build();
+        let Ok(runtime) = runtime else {
+            return;
+        };
+        let started = Instant::now();
+        super::run_runtime(runtime, async {
+            let blocked = tokio::task::spawn_blocking(|| {
+                std::thread::sleep(Duration::from_secs(10));
+            });
+            tokio::time::sleep(Duration::from_millis(20)).await;
+            drop(blocked);
+        });
+        assert!(
+            started.elapsed() < Duration::from_secs(2),
+            "ending took {:?}",
+            started.elapsed()
+        );
+    }
 }

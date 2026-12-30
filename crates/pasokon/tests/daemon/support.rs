@@ -93,7 +93,11 @@ impl TestBackend {
     }
 
     pub fn panic_next(&self, op: Op) {
-        *self.panic_on.lock().unwrap() = Some((op, Duration::ZERO));
+        self.panic_next_after(op, Duration::ZERO);
+    }
+
+    pub fn panic_next_after(&self, op: Op, delay: Duration) {
+        *self.panic_on.lock().unwrap() = Some((op, delay));
     }
 
     pub fn leak_next_create_error(&self, error: CoreError) {

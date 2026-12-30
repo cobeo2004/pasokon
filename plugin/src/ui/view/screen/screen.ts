@@ -1,19 +1,28 @@
 // The canvas with everything on it (ui-plan sections 4 and 5): the picture states and their
 // buttons, and the lines under the picture.
 
-import { errorText } from '../../core/result.ts'
+import type { PluginRequestInput } from 'orca'
+import type { Failure } from '../../../protocol.ts'
+import { errorText, fail } from '../../core/result.ts'
 import { createConfirm } from '../elements/confirm.ts'
 import { el, setChildren, setText } from '../elements/el.ts'
 import { onPress } from '../elements/press.ts'
-import type { Surface } from '../surface.ts'
+import type { Surface } from '../surface/surface.ts'
 import { confirmText, DESKTOP_HELD_LABEL, DESKTOP_LABEL, DESKTOP_TAKE_LABEL, LEAVE_HINT, pasteNotice, TAKE_HINT } from '../words.ts'
 import { createScreenInput } from './screen-input.ts'
 import { canTake, pictureModel, type Action, type ActionId, type Run } from './screen-model.ts'
 
+export type SpaceRun = PluginRequestInput<'space.run'>['op']
+/** Offered each refusal of `space.run`. True means the surface shows it itself. */
+export type Refused = (spaceId: string, op: SpaceRun, error: Failure) => boolean
+
 /** The Command+V notice is shown once for each page. */
 let pasteSaid = false
 
-export function createScreen(surface: Surface, { onLogs }: { onLogs?: (spaceId: string) => void } = {}) {
+export function createScreen(
+  surface: Surface,
+  { onLogs, onRefused }: { onLogs?: (spaceId: string) => void; onRefused?: Refused } = {}
+) {
   const canvas = surface.canvas
   const text = el('p', { class: 'pk-overlay-text' })
   const detail = el('p', { class: 'pk-overlay-detail' })
@@ -52,9 +61,9 @@ export function createScreen(surface: Surface, { onLogs }: { onLogs?: (spaceId: 
     pending.set(spaceId, op)
     failed.delete(spaceId)
     render()
-    const result = await surface.request('space.run', { spaceId, op }).catch(() => null)
+    const result = await surface.request('space.run', { spaceId, op }).catch(() => fail('backend_failed', errorText('backend_failed')))
     pending.delete(spaceId)
-    if (!result?.ok) failed.set(spaceId, { status, message: result?.error.message ?? errorText('backend_failed') })
+    if (!result.ok && !onRefused?.(spaceId, op, result.error)) failed.set(spaceId, { status, message: result.error.message })
     render()
   }
 

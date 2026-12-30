@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 use std::io::{BufRead, BufReader, Write};
+use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::mpsc::Receiver;
@@ -9,8 +10,11 @@ use std::time::{Duration, Instant};
 
 use tempfile::TempDir;
 
-pub const VALID_LINE: &str = "{\"protocol\":1,\"settings\":{}}";
+#[path = "slots.rs"]
+mod slots;
+use slots::{SlotGuard, acquire_slot};
 
+pub const VALID_LINE: &str = "{\"protocol\":1,\"settings\":{}}";
 pub struct Dirs {
     pub temp: TempDir,
     pub data_dir: PathBuf,
@@ -37,6 +41,7 @@ pub fn dirs() -> Dirs {
 
 pub struct Outcome {
     pub code: Option<i32>,
+    pub signal: Option<i32>,
     pub extra_stdout: Vec<String>,
     pub stderr: String,
 }
@@ -49,6 +54,7 @@ pub struct Daemon {
     stdout_thread: Option<JoinHandle<()>>,
     stderr_text: Arc<Mutex<String>>,
     stderr_thread: Option<JoinHandle<()>>,
+    _slot: SlotGuard,
 }
 
 pub fn spawn_at(
@@ -57,6 +63,7 @@ pub fn spawn_at(
     docker_host: Option<&str>,
     extra_env: &[(&str, &str)],
 ) -> Daemon {
+    let slot = acquire_slot();
     let mut command = Command::new(env!("CARGO_BIN_EXE_pasokon"));
     command
         .arg("daemon")
@@ -66,17 +73,15 @@ pub fn spawn_at(
         .env("HOME", home)
         .env_remove("DOCKER_HOST")
         .env_remove("PASOKON_DAEMON_ENV")
-        .env_remove("CUA_HOME")
         .env_remove("DO_NOT_TRACK")
-        .env_remove("CUA_TELEMETRY")
-        .env_remove("CUA_SECURE_DEFAULT")
-        .env_remove("CUA_RUNTIME_CONTAINER")
-        .env_remove("CUA_RUNTIME_LINUX")
-        .env_remove("CUA_RUNTIME_CONTAINER_PATH")
-        .env_remove("CUA_RUNTIME_LINUX_PATH")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
+    for (name, _) in std::env::vars_os() {
+        if name.as_encoded_bytes().starts_with(b"CUA_") {
+            command.env_remove(name);
+        }
+    }
     if let Some(docker_host) = docker_host {
         command.env("DOCKER_HOST", docker_host);
     }
@@ -124,6 +129,7 @@ pub fn spawn_at(
         stdout_thread: Some(stdout_thread),
         stderr_text,
         stderr_thread: Some(stderr_thread),
+        _slot: slot,
     }
 }
 
@@ -210,8 +216,10 @@ impl Daemon {
             Err(poisoned) => poisoned.into_inner().clone(),
         };
         let code = status.code();
+        let signal = status.signal();
         Outcome {
             code,
+            signal,
             extra_stdout,
             stderr,
         }

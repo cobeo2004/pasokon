@@ -9,7 +9,7 @@ use pasokon_core::{CoreError, ErrorCode};
 /// Re-executes the executable once with only the daemon's own Cua environment.
 pub fn ensure(data_dir: &Path) -> Result<(), CoreError> {
     if std::env::var_os("PASOKON_DAEMON_ENV").as_deref() == Some(OsStr::new("1")) {
-        return Ok(());
+        return check_marked_environment();
     }
     let executable = std::env::current_exe().map_err(|_| exec_error())?;
     let mut command = Command::new(executable);
@@ -33,6 +33,25 @@ pub fn ensure(data_dir: &Path) -> Result<(), CoreError> {
         let _ = command;
     }
     Err(exec_error())
+}
+
+fn check_marked_environment() -> Result<(), CoreError> {
+    for (name, _) in std::env::vars_os() {
+        if name.as_encoded_bytes().starts_with(b"CUA_")
+            && name.as_os_str() != OsStr::new("CUA_HOME")
+            && name.as_os_str() != OsStr::new("CUA_TELEMETRY")
+        {
+            return Err(env_error());
+        }
+    }
+    Ok(())
+}
+
+fn env_error() -> CoreError {
+    CoreError::new(
+        ErrorCode::BackendFailed,
+        "Only the daemon may set its CUA environment.",
+    )
 }
 
 fn exec_error() -> CoreError {
