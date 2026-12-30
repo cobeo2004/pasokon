@@ -222,25 +222,25 @@ async fn take_during_reset_sends_no_down() {
         .op("POST", &format!("/v1/operator/spaces/{id}/take"), "{}")
         .await;
     assert_eq!(take.status, 200, "body: {}", take.text());
-    assert!(
-        !harness
-            .observed_pointer()
-            .iter()
-            .any(|item| item.contains("Down("))
-    );
-    proxy.hold_replies(false);
     let response = task.await.expect("drag task");
     assert_json(
         &response,
         409,
         &error_body("human_in_control", "Human is in control."),
     );
-    wait_until(
-        || async { (harness.observed_keyboard().len() >= 4).then_some(()) },
-        Duration::from_secs(3),
-    )
-    .await;
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    let at_pointer = harness.observed_pointer().len();
+    let at_keyboard = harness.observed_keyboard().len();
+    assert!(at_pointer <= 1, "at most the first reset Up: {at_pointer}");
+    assert_eq!(at_keyboard, 0, "no reset key Up before the reply");
+    proxy.hold_replies(false);
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(
+        harness.observed_pointer().len(),
+        at_pointer,
+        "nothing arrives after take answered: {:?}",
+        harness.observed_pointer()
+    );
+    assert_eq!(harness.observed_keyboard().len(), at_keyboard);
     assert!(
         !harness
             .observed_pointer()

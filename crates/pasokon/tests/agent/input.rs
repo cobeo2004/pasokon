@@ -399,21 +399,28 @@ async fn take_answers_within_500ms_when_release_cannot_finish() {
         ),
     );
     wait_for_drag_started(&harness).await;
-    proxy.set(Fault::Latency(Duration::from_millis(800)));
+    proxy.set(Fault::Latency(Duration::from_millis(1_500)));
     let started = Instant::now();
-    let outcome = tokio::time::timeout(Duration::from_secs(1), harness.hub.take(id))
+    let outcome = tokio::time::timeout(Duration::from_millis(600), harness.hub.take(id))
         .await
         .expect("take stays bounded by its release limit")
         .expect("take succeeds");
     assert!(
-        started.elapsed() < Duration::from_secs(1),
+        started.elapsed() < Duration::from_millis(600),
         "take took {:?}",
         started.elapsed()
     );
     assert!(outcome.epoch > 1);
-    task.abort();
-    let _ = task.await;
     proxy.set(Fault::Pass);
+    let response = tokio::time::timeout(Duration::from_millis(250), task)
+        .await
+        .expect("drag also ends once take is answered")
+        .expect("drag task");
+    assert_json(
+        &response,
+        409,
+        &error_body("human_in_control", "Human is in control."),
+    );
 }
 
 #[tokio::test]
