@@ -108,9 +108,14 @@ export function createStore({
         else if (wasLost) onChange()
         if (forceWanted) return refresh()
       },
-      () => {
+      (error: { code?: string; retryAfterMs?: number }) => {
         loading = null
         if (stopped) return
+        if (error?.code === 'rate_limited') {
+          // Says nothing about the worker, so it neither shows lost contact nor clears it.
+          cancelRetry = setTimer(() => void refresh(), error.retryAfterMs ?? RETRY_MS[0]!)
+          return
+        }
         lost = true
         const wait = RETRY_MS[Math.min(failures, RETRY_MS.length - 1)]!
         failures++

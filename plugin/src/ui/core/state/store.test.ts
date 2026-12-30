@@ -19,8 +19,8 @@ function server() {
       waiting.shift()!.resolve(value)
       await settle()
     },
-    async refuse() {
-      waiting.shift()!.reject(new Error('gone'))
+    async refuse(error = new Error('gone')) {
+      waiting.shift()!.reject(error)
       await settle()
     }
   }
@@ -93,6 +93,26 @@ test('a failed refresh keeps the old Snapshot and retries after 1, 2, 4, then ev
     assert.equal(orca.calls.length, calls, `no retry after ${wait} ms`)
     await orca.refuse()
   }
+})
+
+test('a rate limit says nothing about contact, and the refresh goes again after the wait it names', async () => {
+  const { clock, orca, store, changes } = setUp()
+  const limited = (retryAfterMs?: number) => Object.assign(new Error('slow down'), { code: 'rate_limited', retryAfterMs })
+  void store.refresh()
+  await orca.refuse(limited(3000))
+  assert.equal(store.lost, false)
+  assert.equal(changes(), 0)
+  await clock.advance(2999)
+  assert.equal(orca.calls.length, 1)
+  await clock.advance(1)
+  assert.equal(orca.calls.length, 2)
+  await orca.refuse()
+  assert.equal(store.lost, true)
+  await clock.advance(1000)
+  await orca.refuse(limited())
+  assert.equal(store.lost, true, 'nor does it say contact is back')
+  await clock.advance(1000) // no wait named
+  assert.equal(orca.calls.length, 4)
 })
 
 test('a success clears lost and starts the waits again from 1 s', async () => {

@@ -24,12 +24,13 @@ export function createScreenInput(
 ) {
   const canvas = surface.canvas
   const down = new Set<(typeof BUTTONS)[number][0]>()
-  /** The Enter that took control, until it is let go: it is not for the Space. */
-  let takingKey: string | null = null
+  /** The press now on the canvas began where and when it could take control, so its click may. */
+  let pressTakes = false
 
   const rect = () => drawnRect(canvas.getBoundingClientRect(), canvas)
   const over = (event: MouseEvent) => inside(event.clientX, event.clientY, rect())
   const at = (event: MouseEvent) => toPoint(event.clientX, event.clientY, rect())
+  const takes = (event: MouseEvent) => taking() && over(event)
 
   function sendButton(event: PointerEvent, name: (typeof BUTTONS)[number][0], pressed: boolean): void {
     if (pressed) down.add(name)
@@ -57,9 +58,10 @@ export function createScreenInput(
   ) => canvas.addEventListener(type, handler, { ...options, signal: events.signal })
 
   on('click', (event) => {
-    if (!surface.controlling && taking() && over(event)) void surface.takeControl()
+    if (pressTakes && takes(event)) void surface.takeControl()
   })
   on('pointerdown', (event) => {
+    pressTakes = takes(event)
     if (!surface.controlling || (down.size === 0 && !over(event))) return
     event.preventDefault() // no text selection or autoscroll; this also stops the focus, so:
     canvas.focus({ preventScroll: true })
@@ -89,7 +91,6 @@ export function createScreenInput(
     if (surface.controlling) event.preventDefault()
   })
   on('keydown', (event) => {
-    if (event.code === takingKey) return event.preventDefault()
     if (surface.controlling) {
       event.preventDefault()
       if (event.metaKey && event.code === 'KeyV') onPaste()
@@ -97,20 +98,14 @@ export function createScreenInput(
     }
     if (event.key !== 'Enter' || event.repeat || !taking()) return
     event.preventDefault()
-    takingKey = event.code
     void surface.takeControl()
   })
   on('keyup', (event) => {
-    if (event.code === takingKey) {
-      takingKey = null
-      return event.preventDefault()
-    }
     if (!surface.controlling) return
     event.preventDefault()
     if (surface.keyUp(event).leave) canvas.blur()
   })
   on('blur', () => {
-    takingKey = null
     down.clear()
     surface.releaseAll()
   })

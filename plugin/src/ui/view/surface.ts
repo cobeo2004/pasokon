@@ -68,8 +68,11 @@ export function createSurface({
   let selection = NO_SELECTION
   /** The Space the viewer client was last opened for. */
   let followed: string | null = null
-  /** Opening the surface and picking a Space are a person asking; what follows by itself is not. */
-  let personAsked = true
+  /**
+   * Opening the surface and picking a Space are a person asking; what follows by itself is not. When
+   * the ask not yet acted on was made: the viewer client says how long one holds.
+   */
+  let askedAt: number | null = now()
   /** A lease answer that the Snapshot has not caught up with. */
   let answered: { spaceId: string; lease: Lease } | null = null
   let busy: 'taking' | 'handing' | null = null
@@ -78,8 +81,11 @@ export function createSurface({
   let leaseError: string | null = null
   let idleMinutes: number | null = null
   let file: string | null | undefined
+  let boundSpace: Space | null = null
   let boundLease = ''
   let boundInput = ''
+  /** True while what is held is owed to the Space, until it can be sent. */
+  let paused = false
   let wasLost = false
   let keys = createKeys('linux')
   let disposed = false
@@ -95,29 +101,43 @@ export function createSurface({
     return newer ? { ...found, lease: answered!.lease } : found
   }
 
+  /** False while contact is lost or the Space is not running: nothing may be sent to it. */
+  const reachable = () => !store.lost && shownSpace()?.status.kind === 'running'
+
   /**
-   * Input belongs to one lease and one viewer. When either moves on, or contact is lost, what waits
-   * and what is held go: the backend has released it, and none of it may arrive under a later epoch.
+   * Input belongs to one lease and one viewer. When either moves on, what waits and what is held go:
+   * the backend has released it, and none of it may arrive under a later epoch. While the same lease
+   * and viewer cannot be reached the Space still holds what it held, so its release is owed.
    */
   function bind(): void {
     const space = shownSpace()
     const lease = space ? `${space.id}:${space.lease.owner}:${space.lease.epoch}` : ''
     if (lease !== boundLease) {
+      // The external viewer closes when the person's control ends, not when it begins.
+      if (space?.id !== boundSpace?.id || boundSpace?.lease.owner === 'human') externalOpened = false
+      boundSpace = space
       boundLease = lease
       keys = createKeys(space?.guest ?? 'linux')
-      externalOpened = false
       inputError = null
       leaseError = null
     }
-    const input = `${lease}:${client.viewerId}:${store.lost}`
-    if (input === boundInput) return
-    boundInput = input
-    queue.clear()
-    keys.reset()
+    const input = `${lease}:${client.viewerId}`
+    const cut = !reachable()
+    if (input !== boundInput) {
+      boundInput = input
+      paused = cut
+      queue.clear()
+      keys.reset()
+    } else if (cut !== paused) {
+      paused = cut
+      keys.reset()
+      if (cut) queue.pause()
+      else if (busy !== 'handing') queue.releaseAll()
+    }
   }
 
   const controlling = () =>
-    !store.lost && busy !== 'handing' && client.state.kind === 'live' && shownSpace()?.lease.owner === 'human'
+    reachable() && busy !== 'handing' && client.state.kind === 'live' && shownSpace()?.lease.owner === 'human'
 
   /** Watches the chosen Space. The client itself reopens one that stops and starts again. */
   function follow(): void {
@@ -134,11 +154,11 @@ export function createSurface({
     const space = shownSpace()
     if (!followed && space?.status.kind === 'running' && snapshot.health.state === 'ok') {
       followed = space.id
-      client.open(space.id, personAsked)
+      client.open(space.id, askedAt !== null, askedAt ?? undefined)
     }
     // An ask is for this moment only, or a Space that starts much later would take the picture from
     // another surface. The tab's moment is when its file is in.
-    if (kind === 'panel' || file !== undefined) personAsked = false
+    if (kind === 'panel' || file !== undefined) askedAt = null
   }
 
   function update(): void {
@@ -152,8 +172,9 @@ export function createSurface({
   }
 
   /** A stale lease says nothing: the next Snapshot shows who has control. */
-  function refused<T>(result: Result<T>): void {
-    if (!result.ok && result.error.code !== 'stale_lease') leaseError = result.error.message
+  function refused<T>(spaceId: string, result: Result<T>): void {
+    // One Space's failure is not said on another.
+    if (!result.ok && result.error.code !== 'stale_lease' && selection.shownId === spaceId) leaseError = result.error.message
   }
 
   /** A lease answer counts at once. A fresh `state.get` then has the last word. */
@@ -335,7 +356,7 @@ export function createSurface({
     show(spaceId: string): void {
       const snapshot = store.snapshot
       if (!snapshot) return
-      personAsked = true
+      askedAt = now()
       const gone = client.state.kind === 'ended' || client.state.kind === 'failed'
       selection = pickSpace(snapshot, spaceId)
       if (spaceId === followed && gone) client.open(spaceId, true)
@@ -358,7 +379,7 @@ export function createSurface({
         accept(space.id, result.value.lease)
         if (selection.shownId === space.id) canvas.focus({ preventScroll: true })
       } else {
-        refused(result)
+        refused(space.id, result)
         update()
       }
       return result
@@ -370,17 +391,20 @@ export function createSurface({
       busy = 'handing' // no more input from here on
       leaseError = null
       changed()
-      queue.releaseAll()
+      if (reachable()) queue.releaseAll()
       keys.reset()
       // Hand back even if this does not drain: the backend releases what is held when the lease moves.
       await queue.drain().catch(() => {})
+      queue.pause() // nothing more may leave once it is asked for, a release being tried again included
       const result = await ask(request('lease.handBack', { spaceId: space.id, epoch: space.lease.epoch, note }))
       busy = null
       if (result.ok) accept(space.id, result.value.lease)
       else {
         if (result.error.code === 'stale_lease') void store.refresh()
-        refused(result)
+        refused(space.id, result)
         update()
+        // The person still has the Space, unless the lease moved, so what is owed goes now.
+        if (reachable() && result.error.code !== 'stale_lease') queue.releaseAll()
       }
       return result
     },
@@ -402,10 +426,10 @@ export function createSurface({
     pointer(event: InputEvent): void {
       if (open()) queue.push(event)
     },
-    /** For blur: lets go of everything held. */
+    /** For blur: lets go of everything held, now or, where it cannot go yet, when it can. */
     releaseAll(): void {
       bind()
-      queue.releaseAll()
+      if (reachable() && busy !== 'handing') queue.releaseAll()
       keys.reset()
     },
 

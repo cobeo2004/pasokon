@@ -34,3 +34,21 @@ check('a stalled picture says so, then offers Try again', {}, async (page) => {
   await page.waitFor(LIVE)
   assert.deepEqual(takeOvers(await page.calls()), [true, false, true])
 })
+
+check('a Start in flight stays with its Space', { page: 'tab' }, async (page) => {
+  const button = '.pk-overlay .pk-actions button'
+  const show = (spaceId) => page.act({ file: JSON.stringify({ version: 1, spaceId }) })
+  await page.waitFor(LIVE)
+  for (const spaceId of ['app', 'docs']) await page.act({ fixture: { name: 'space.run', input: { spaceId, op: 'stop' } } })
+  await reads(page, button, 'Start')
+  await page.act({ hold: 'space.run' })
+  await page.act({ click: button })
+  await reads(page, button, 'Starting…')
+  await show('docs')
+  await reads(page, button, 'Start')
+  await page.act({ click: button })
+  await reads(page, button, 'Starting…')
+  await show('app')
+  await reads(page, button, 'Starting…')
+  await page.act({ release: 'space.run' })
+})

@@ -60,7 +60,8 @@ export function createLeaseStrip(surface: Surface) {
   function render(): void {
     const space = surface.space
     const news = announcement(heard, space)
-    if (news) setText(news.urgent ? urgent : polite, news.text)
+    // Always a new text node, or the same words asked a second time are not spoken.
+    if (news) (news.urgent ? urgent : polite).replaceChildren(news.text)
     const { busy, locale, store } = surface
     const model = stripModel({ space, busy, locale, noteOpen: writing !== null, lost: store.lost })
     const moved = writing && (writing.spaceId !== space?.id || writing.epoch !== space.lease.epoch || !model?.handBack)

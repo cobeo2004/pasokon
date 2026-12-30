@@ -39,20 +39,21 @@ export function createScreen(surface: Surface, { onLogs }: { onLogs?: (spaceId: 
   )
 
   const made = new Map<ActionId, HTMLButtonElement>()
-  let pending: { spaceId: string; run: Run } | null = null
-  let failed: { spaceId: string; status: string; message: string } | null = null
+  /** The request in flight, and why the last one failed, for each Space. */
+  const pending = new Map<string, Run>()
+  const failed = new Map<string, { status: string; message: string }>()
   let confirming: { spaceId: string; status: string } | null = null
   /** The epoch in which this screen showed the paste notice. */
   let pastedAt: number | null = null
 
   async function run(spaceId: string, op: Run): Promise<void> {
     const status = surface.space?.status.kind ?? ''
-    pending = { spaceId, run: op }
-    failed = null
+    pending.set(spaceId, op)
+    failed.delete(spaceId)
     render()
     const result = await surface.request('space.run', { spaceId, op }).catch(() => null)
-    pending = null
-    if (!result?.ok) failed = { spaceId, status, message: result?.error.message ?? errorText('backend_failed') }
+    pending.delete(spaceId)
+    if (!result?.ok) failed.set(spaceId, { status, message: result?.error.message ?? errorText('backend_failed') })
     render()
   }
 
@@ -99,7 +100,7 @@ export function createScreen(surface: Surface, { onLogs }: { onLogs?: (spaceId: 
       lost: surface.store.lost,
       kind: surface.kind,
       idleMinutes: surface.idleMinutes,
-      pending: pending && pending.spaceId === space?.id ? pending.run : null,
+      pending: (space && pending.get(space.id)) ?? null,
       hasLogs: onLogs !== undefined
     })
     overlay.hidden = model.text === null
@@ -109,9 +110,10 @@ export function createScreen(surface: Surface, { onLogs }: { onLogs?: (spaceId: 
     setText(detail, model.detail ?? '')
     setChildren(actions, model.actions.map(button))
     actions.hidden = confirm.open || model.actions.length === 0
-    const stillFailed = failed && failed.spaceId === space?.id && failed.status === space.status.kind
-    failure.hidden = !stillFailed
-    setText(failure, stillFailed ? failed!.message : '')
+    const last = space && failed.get(space.id)
+    const why = last && last.status === space.status.kind ? last.message : ''
+    failure.hidden = !why
+    setText(failure, why)
 
     const takeable = taking()
     const held = surface.controlling

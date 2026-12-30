@@ -120,6 +120,20 @@ test('Command+C leaves nothing held, though the browser gives no keyup for C', (
   }
 })
 
+test('a repeat of a press that was never sent is ignored: it began before control did', () => {
+  const keys = createKeys('linux')
+  const repeat = on('Enter', 'Enter', [], true)
+  assert.deepEqual(keys.down(repeat), [])
+  assert.deepEqual(keys.up(on('Enter')).events, [])
+  assert.equal(keys.down(on('Enter')).length, 1)
+  assert.equal(keys.down(repeat).length, 1)
+  keys.up(on('Enter'))
+  assert.deepEqual(keys.down(repeat), [], 'let go since')
+  keys.down(on('Enter'))
+  keys.reset()
+  assert.deepEqual(keys.down(repeat), [], 'forgotten since')
+})
+
 test('while Command is down every press and repeat is a whole tap, and a late keyup is ignored', () => {
   const keys = createKeys('linux')
   keys.down(leftDown())

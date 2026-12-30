@@ -55,7 +55,7 @@ export function actSteps({ send, evaluate, worker, held, answer }) {
     return found
   }
 
-  function keyEvent(type, name, modifiers) {
+  function keyEvent(type, name, modifiers, autoRepeat = false) {
     const { text, ...key } = describeKey(name)
     // With Control, Command or Option held a key types nothing.
     const types = text && !(modifiers & (MODIFIERS.Alt | MODIFIERS.Control | MODIFIERS.Meta))
@@ -63,6 +63,7 @@ export function actSteps({ send, evaluate, worker, held, answer }) {
     return send('Input.dispatchKeyEvent', {
       ...key,
       modifiers,
+      autoRepeat,
       type: down ? (types ? 'keyDown' : 'rawKeyDown') : 'keyUp',
       ...(down && types ? { text, unmodifiedText: text } : {})
     })
@@ -90,6 +91,12 @@ export function actSteps({ send, evaluate, worker, held, answer }) {
       await mouse('mouseReleased', at, { button: 'right', buttons: 0, clickCount: 1 })
     },
     hover: async (target) => mouse('mouseMoved', await point(target)),
+    async mousedown(target) {
+      const at = await point(target)
+      await mouse('mouseMoved', at)
+      await mouse('mousePressed', at, { button: 'left', buttons: 1, clickCount: 1 })
+    },
+    mouseup: async (target) => mouse('mouseReleased', await point(target), { button: 'left', buttons: 0, clickCount: 1 }),
     async drag([x1, y1, x2, y2]) {
       await mouse('mouseMoved', [x1, y1])
       await mouse('mousePressed', [x1, y1], { button: 'left', buttons: 1, clickCount: 1 })
@@ -109,8 +116,12 @@ export function actSteps({ send, evaluate, worker, held, answer }) {
     key: press,
     down: (name) => keyEvent('keyDown', name, MODIFIERS[name] ?? 0),
     up: (name) => keyEvent('keyUp', name, 0),
+    /** What a key held down sends again. */
+    repeat: (name) => keyEvent('keyDown', name, MODIFIERS[name] ?? 0, true),
     wheel: ([x, y, deltaX, deltaY]) => mouse('mouseWheel', [x, y], { deltaX, deltaY }),
     wait: (ms) => sleep(ms),
+    /** The tab's file changes under it. */
+    file: (text) => evaluate(`window.__pk.file(${JSON.stringify(text)})`),
     async fixture({ name, input }) {
       const answered = await worker.request(name, input)
       if (answered && answered.ok === false) throw new Error(`${name}: ${answered.error.message}`)

@@ -287,6 +287,25 @@ export function createInputQueue({
       pump()
     },
 
+    /**
+     * Nothing more may go for now, though the Space may still hold keys. Drops what waits, stops
+     * trying again, and owes a release of all it may have down: `releaseAll` sends those.
+     */
+    pause(): void {
+      generation++ // what is in flight has left; what becomes of it no longer matters
+      queue.length = 0
+      resend = null
+      stopWaiting()
+      lapsed = false
+      held.clear()
+      buttons = 0
+      for (const [id, release] of onSpace) {
+        hold(id, release)
+        owed.add(id)
+      }
+      pump()
+    },
+
     /** Resolves when nothing is queued or in flight; rejects after 2 s. */
     drain(): Promise<void> {
       if (!inFlight && !resend && queue.length === 0) return Promise.resolve()

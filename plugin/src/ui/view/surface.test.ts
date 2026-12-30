@@ -4,7 +4,8 @@ import { done, fail } from '../core/result.ts'
 import { selectSpace } from '../core/state/store.ts'
 import { fakeClock, settle } from '../testing/fake-clock.ts'
 import { frame } from '../testing/frames.ts'
-import { agentLease, humanLease, snapshot, space } from '../testing/snapshots.ts'
+import { short } from '../testing/fake-space.ts'
+import { agentLease, askingLease, humanLease, snapshot, space } from '../testing/snapshots.ts'
 import { createSurface, type Choose } from './surface.ts'
 
 type Call = { name: string; input: any; options: unknown; at: number }
@@ -359,7 +360,7 @@ test('an Enter waiting on the rate limit is not sent to a later viewer', async (
   assert.equal(r.sent('viewer.input').length, 1)
 })
 
-test('lost contact stops input and forgets what is held; the lease stays as last known', async () => {
+test('lost contact stops input; the lease stays as last known', async () => {
   const r = rig()
   await r.control()
   r.surface.keyDown(press('ShiftLeft'))
@@ -525,15 +526,32 @@ test('a failed send is shown until input works again or the lease moves', async 
   assert.equal(r.surface.inputError, null)
 })
 
-test('the external viewer note is forgotten when the lease moves', async () => {
+test('the external viewer note stays while control comes to the person, and goes when it leaves them', async () => {
   const r = rig()
-  await r.control()
-  r.surface.externalOpened = true
+  await settle()
   await r.picture()
-  assert.equal(r.surface.externalOpened, true)
-  r.change('app', { lease: agentLease(3) })
+  r.surface.externalOpened = true // opened to watch, before taking control
+  r.change('app', { lease: askingLease(2) })
+  r.post()
+  await r.surface.takeControl()
+  await settle()
+  assert.equal(r.surface.space!.lease.owner, 'human')
+  assert.equal(r.surface.externalOpened, true, 'hand back will close it, so the note box says so')
+  r.change('app', { lease: agentLease(4) })
   r.post()
   assert.equal(r.surface.externalOpened, false)
+
+  // A Snapshot that skips the time someone else had it still says control left the person.
+  await r.surface.takeControl()
+  await settle()
+  r.surface.externalOpened = true
+  r.change('app', { lease: humanLease(7) })
+  r.post()
+  assert.equal(r.surface.externalOpened, false)
+
+  r.surface.externalOpened = true
+  r.surface.show('web')
+  assert.equal(r.surface.externalOpened, false, 'another Space')
 })
 
 test('openExternal reaches Orca in the same tick as the press', async () => {
@@ -589,5 +607,153 @@ test('why a lease change failed is kept for the strip until the next try; a stal
   const taking = r.surface.takeControl()
   assert.equal(r.surface.leaseError, null, 'cleared by the next try')
   await taking
+  assert.equal(r.surface.leaseError, null)
+})
+
+/** The events of every `viewer.input`, as `KeyA+` and `left-`. */
+const keysSent = (r: ReturnType<typeof rig>) => r.sent('viewer.input').flatMap((input) => input.events.map(short))
+const hold = (r: ReturnType<typeof rig>) => {
+  r.surface.keyDown(press('ShiftLeft'))
+  r.surface.pointer({ kind: 'button', button: 'left', down: true, x: 0.5, y: 0.5, mods: [] })
+}
+/** Answers with `value` after `ms` on the fake clock. */
+const after = <T>(r: ReturnType<typeof rig>, ms: number, value: () => T) =>
+  new Promise<T>((resolve) => r.clock.setTimer(() => resolve(value()), ms))
+/** How many `viewer.input` calls came after `lease.handBack` was asked. */
+const sentAfterHandBack = (r: ReturnType<typeof rig>) =>
+  r.calls.slice(r.calls.findIndex((call) => call.name === 'lease.handBack') + 1).filter((call) => call.name === 'viewer.input').length
+const rateLimit = (retryAfterMs: number) => () =>
+  Promise.reject(Object.assign(new Error('slow down'), { code: 'rate_limited', retryAfterMs }))
+
+test('what is held through a short loss of contact is let go when it returns', async () => {
+  const r = rig()
+  await r.control()
+  hold(r)
+  await r.clock.advance(500)
+  const get = r.answers['state.get']!
+  r.answers['state.get'] = () => Promise.reject(new Error('gone'))
+  await r.surface.store.refresh()
+  await settle()
+  assert.equal(r.surface.store.lost, true)
+  r.surface.releaseAll() // the window loses focus meanwhile: nothing can go yet
+  await r.clock.advance(500)
+  assert.deepEqual(keysSent(r), ['ShiftLeft+', 'left+'])
+  r.answers['state.get'] = get
+  await r.clock.advance(1000)
+  assert.equal(r.surface.store.lost, false)
+  assert.deepEqual(keysSent(r), ['ShiftLeft+', 'left+', 'left-', 'ShiftLeft-'])
+})
+
+test('a new lease or viewer met while contact is lost still clears what is held', async () => {
+  for (const moved of ['lease', 'viewer']) {
+    const r = rig()
+    await r.control()
+    hold(r)
+    await r.clock.advance(500)
+    const get = r.answers['state.get']!
+    r.answers['state.get'] = () => Promise.reject(new Error('gone'))
+    await r.surface.store.refresh()
+    await settle()
+    if (moved === 'lease') {
+      r.change('app', { lease: humanLease(9) })
+      r.post()
+    } else await r.ended('timed_out')
+    r.answers['state.get'] = get
+    await r.clock.advance(1000)
+    await r.picture()
+    assert.deepEqual(keysSent(r), ['ShiftLeft+', 'left+'], moved)
+  }
+})
+
+test('nothing goes to a Space that is not running, and what it holds is let go when it runs again', async () => {
+  const r = rig()
+  await r.control()
+  hold(r)
+  await r.clock.advance(500)
+  r.change('app', { status: { kind: 'busy', op: 'starting' } })
+  r.post()
+  assert.equal(r.surface.controlling, false)
+  r.surface.keyDown(press('KeyA'))
+  r.surface.releaseAll()
+  await r.clock.advance(500)
+  assert.deepEqual(keysSent(r), ['ShiftLeft+', 'left+'])
+  r.change('app', { status: { kind: 'running' } })
+  r.post()
+  await r.clock.advance(500)
+  assert.deepEqual(keysSent(r), ['ShiftLeft+', 'left+', 'left-', 'ShiftLeft-'])
+})
+
+test('nothing leaves once the hand back is asked for, though the queue did not drain; a failed one pays', async () => {
+  const r = rig()
+  await r.control()
+  r.surface.keyDown(press('ShiftLeft'))
+  await r.clock.advance(500)
+  r.answers['viewer.input'] = rateLimit(5000)
+  r.surface.keyDown(press('KeyA'))
+  r.answers['lease.handBack'] = () => after(r, 8000, () => fail('backend_failed', 'The computer did not answer.'))
+  const back = r.surface.handBack('')
+  await r.clock.advance(2000)
+  assert.equal(r.sent('lease.handBack').length, 1)
+  r.answers['viewer.input'] = () => done(null)
+  r.surface.releaseAll() // the window loses focus while the answer is awaited
+  await r.clock.advance(4000)
+  await r.picture() // or a silent picture is opened again, and a new viewer owes nothing
+  await r.clock.advance(3900)
+  assert.equal(sentAfterHandBack(r), 0)
+  await r.clock.advance(200)
+  assert.equal((await back).ok, false)
+  await settle()
+  assert.deepEqual(keysSent(r).slice(-2), ['KeyA-', 'ShiftLeft-'])
+})
+
+test('a release still being retried does not go out after the hand back is asked for', async () => {
+  const r = rig()
+  await r.control()
+  r.surface.keyDown(press('ShiftLeft'))
+  await r.clock.advance(500)
+  r.answers['viewer.input'] = () => fail('backend_failed', 'The link dropped.')
+  r.answers['lease.handBack'] = () => after(r, 4000, () => done({ lease: agentLease(3) }))
+  const back = r.surface.handBack('')
+  await r.clock.advance(5000)
+  assert.equal((await back).ok, true)
+  assert.equal(sentAfterHandBack(r), 0)
+})
+
+test('what the person asked for by opening the surface lasts 2 s, however late the first answer is', async () => {
+  for (const [late, takes] of [[1900, true], [3000, false]] as const) {
+    const r = rig()
+    const get = r.answers['state.get']!
+    r.answers['state.get'] = () => after(r, late, () => get(undefined))
+    await r.clock.advance(late)
+    await settle()
+    assert.deepEqual(r.opens(), [['app', takes]], `answered at ${late} ms`)
+  }
+  const tab = rig({ kind: 'tab', choose: (_snapshot, _selection, file) => ({ shownId: file ? 'app' : null, picked: null }) })
+  await tab.clock.advance(2500)
+  await tab.file('{}')
+  assert.deepEqual(tab.opens(), [['app', false]], 'the tab counts from when it was made')
+})
+
+test('a retried open counts the 2 s from when the person asked, not from the first try', async () => {
+  const r = rig()
+  const get = r.answers['state.get']!
+  r.answers['state.get'] = () => after(r, 1500, () => get(undefined))
+  r.answers['viewer.open'] = rateLimit(1000)
+  await r.clock.advance(1500)
+  r.answers['viewer.open'] = () => done({ viewerId: 'v1' })
+  await r.clock.advance(1000)
+  assert.deepEqual(r.opens(), [['app', true], ['app', false]])
+})
+
+test('why a take or hand back failed is not shown on another Space', async () => {
+  const r = rig()
+  await settle()
+  await r.picture()
+  r.answers['lease.take'] = () => after(r, 500, () => fail('backend_failed', 'The computer did not answer.'))
+  const taking = r.surface.takeControl()
+  r.surface.show('web')
+  await r.clock.advance(500)
+  await taking
+  assert.equal(r.surface.space!.id, 'web')
   assert.equal(r.surface.leaseError, null)
 })
