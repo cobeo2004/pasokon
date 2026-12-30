@@ -1,12 +1,12 @@
 // The panel's surface: which Space it stays on while a Snapshot is behind, and when lost typing is said.
 
 import { assert, test } from 'orca/testing'
-import type { Result, Snapshot, Space } from '../../protocol.ts'
-import { done, fail } from '../core/result.ts'
-import { selectSpace } from '../core/state/store.ts'
-import { fakeClock, settle } from '../testing/fake-clock.ts'
-import { frame } from '../testing/frames.ts'
-import { agentLease, humanLease, snapshot, space } from '../testing/snapshots.ts'
+import type { Result, Snapshot, Space } from '../../../protocol.ts'
+import { done, fail } from '../../core/result.ts'
+import { selectSpace } from '../../core/state/store.ts'
+import { fakeClock, settle } from '../../testing/fake-clock.ts'
+import { frame } from '../../testing/frames.ts'
+import { agentLease, humanLease, snapshot, space } from '../../testing/snapshots.ts'
 import { createSurface } from './surface.ts'
 
 const inWorkspace = (id: string) => space(id, { workspace: { id: `ws-${id}`, name: id } })

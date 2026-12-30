@@ -1,7 +1,7 @@
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import type { Space } from '../../../protocol.ts'
 import { done, fail } from '../../core/result.ts'
-import type { Surface } from '../../view/surface.ts'
+import type { Surface } from '../../view/surface/surface.ts'
 import { useFakeDocument, type FakeElement } from '../../testing/fake-dom.ts'
 import { buttons, fakeSurface, off, press, read, seen, withClass } from '../../testing/fake-surface.ts'
 import { settle } from '../../testing/fake-clock.ts'

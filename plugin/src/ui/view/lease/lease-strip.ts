@@ -3,7 +3,7 @@
 import { LIMITS } from '../../../protocol.ts'
 import { el, setText } from '../elements/el.ts'
 import { onPress } from '../elements/press.ts'
-import type { Surface } from '../surface.ts'
+import type { Surface } from '../surface/surface.ts'
 import { CANCEL, EXTERNAL_CLOSES, HAND_BACK_TO_AGENT, HANDING_BACK, NOTE_LABEL } from '../words.ts'
 import { announcement, stripModel, type StripButton } from './lease-model.ts'
 

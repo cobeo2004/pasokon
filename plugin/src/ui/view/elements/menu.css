@@ -1,0 +1,45 @@
+/* Menu */
+.pk-menu {
+  position: relative;
+  display: inline-block;
+}
+.pk-menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 0;
+  z-index: 10;
+  width: max-content;
+  max-width: min(260px, 90vw);
+  border: 1px solid var(--orca-border);
+  border-radius: var(--orca-radius);
+  background: var(--orca-popover);
+  color: var(--orca-popover-foreground);
+  padding: 4px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+}
+.pk-menu-item {
+  display: block;
+  width: 100%;
+  border: 0;
+  border-radius: var(--orca-radius);
+  background: none;
+  color: inherit;
+  padding: 4px 8px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.pk-menu-item:hover,
+.pk-menu-item:focus {
+  background: var(--orca-accent);
+  color: var(--orca-accent-foreground);
+}
+.pk-menu-item[aria-disabled='true'] {
+  color: var(--orca-muted-foreground);
+  cursor: default;
+}
+.pk-menu-item small {
+  display: block;
+  font-size: 11px;
+  opacity: 0.8;
+}

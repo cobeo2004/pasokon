@@ -15,7 +15,7 @@ mkdirSync(join(out, 'test-fixture'), { recursive: true })
 cpSync(join(plugin, 'src/protocol.ts'), join(out, 'src/protocol.ts'))
 cpSync(join(plugin, 'src/ui'), join(out, 'src/ui'), { recursive: true })
 // The preview and the checks drive a browser from Node, and are not part of the plugin.
-for (const folder of ['', 'pages', 'media']) {
+for (const folder of ['', 'pages', 'media', 'worker']) {
   for (const name of readdirSync(join(fixture, folder))) {
     if (/\.(ts|html|h264)$/.test(name)) cpSync(join(fixture, folder, name), join(out, 'test-fixture', folder, name))
   }

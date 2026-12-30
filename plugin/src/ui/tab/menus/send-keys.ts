@@ -2,7 +2,7 @@
 
 import type { Space } from '../../../protocol.ts'
 import { createMenu, type MenuItem } from '../../view/elements/menu.ts'
-import type { Surface } from '../../view/surface.ts'
+import type { Surface } from '../../view/surface/surface.ts'
 import { sendKeyItems } from './send-keys-model.ts'
 
 export function createSendKeys(surface: Surface) {

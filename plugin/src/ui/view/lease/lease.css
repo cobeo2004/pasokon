@@ -1,0 +1,58 @@
+/* The lease strip */
+.pk-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border-block: 1px solid var(--orca-border);
+  padding: 8px;
+}
+.pk-strip[data-tone='muted'] {
+  background: var(--orca-muted);
+  color: var(--orca-muted-foreground);
+}
+.pk-strip[data-tone='warning'] {
+  background: var(--pk-warning-bg);
+  color: var(--pk-warning-fg);
+}
+.pk-strip[data-tone='primary'] {
+  background: var(--orca-primary);
+  color: var(--orca-primary-foreground);
+}
+.pk-strip-words {
+  flex: 1 1 110px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pk-strip-words p {
+  margin: 0;
+}
+.pk-strip .pk-actions {
+  margin-left: auto;
+}
+/* Room for "Taking control…", so the picture below does not move when the label changes. */
+.pk-strip .pk-take {
+  min-width: 10em;
+}
+.pk-note {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+}
+.pk-note p {
+  margin: 0;
+}
+.pk-note textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--orca-input);
+  border-radius: var(--orca-radius);
+  background: var(--orca-background);
+  color: var(--orca-foreground);
+  padding: 6px;
+  font: inherit;
+}
+.pk-note .pk-actions {
+  justify-content: flex-end;
+}

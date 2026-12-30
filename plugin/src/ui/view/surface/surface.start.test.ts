@@ -1,11 +1,11 @@
 // Taking a paused Space also starts it, and that start can be refused while control is given.
 
 import { assert, test } from 'orca/testing'
-import type { ErrorCode, Failure, Snapshot, Space } from '../../protocol.ts'
-import { done, fail } from '../core/result.ts'
-import { selectSpace } from '../core/state/store.ts'
-import { fakeClock, settle } from '../testing/fake-clock.ts'
-import { agentLease, humanLease, snapshot, space } from '../testing/snapshots.ts'
+import type { ErrorCode, Failure, Snapshot, Space } from '../../../protocol.ts'
+import { done, fail } from '../../core/result.ts'
+import { selectSpace } from '../../core/state/store.ts'
+import { fakeClock, settle } from '../../testing/fake-clock.ts'
+import { agentLease, humanLease, snapshot, space } from '../../testing/snapshots.ts'
 import { createSurface } from './surface.ts'
 
 const WHY: Failure = { code: 'space_limit_reached', message: '3 computers are already running.' }

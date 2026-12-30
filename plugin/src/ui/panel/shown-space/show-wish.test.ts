@@ -1,5 +1,5 @@
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
-import type { Surface } from '../../view/surface.ts'
+import type { Surface } from '../../view/surface/surface.ts'
 import { useFakeDocument } from '../../testing/fake-dom.ts'
 import { fakeSurface } from '../../testing/fake-surface.ts'
 import { snapshot, space } from '../../testing/snapshots.ts'

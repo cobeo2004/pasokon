@@ -5,7 +5,7 @@ import { el } from '../../view/elements/el.ts'
 import { onPress } from '../../view/elements/press.ts'
 import type { Refused } from '../../view/screen/screen.ts'
 import { createSpaceMenu } from '../../view/space/space-menu.ts'
-import type { Surface } from '../../view/surface.ts'
+import type { Surface } from '../../view/surface/surface.ts'
 
 export function createActions(
   surface: Surface,

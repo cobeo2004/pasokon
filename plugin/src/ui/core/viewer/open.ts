@@ -1,0 +1,102 @@
+// One try at `viewer.open`: what its answer, a refusal or a failure leads to.
+
+import type { ErrorCode, FrameCodec, Profile } from '../../../protocol.ts'
+import type { Request } from '../state/store.ts'
+import { createFrameGate } from './frame-gate.ts'
+import type { Ended, Viewer } from './viewer.ts'
+
+/** Answers to `viewer.open` that only a change to the Space can mend. */
+const NOT_UP: readonly ErrorCode[] = ['space_not_running', 'space_busy', 'not_ready']
+const RETRY_MS = 1_000 // used when a rate_limited error names no wait
+
+export function createOpenTry({
+  request,
+  now,
+  codecs,
+  current,
+  spaceId,
+  rev,
+  wanted,
+  close,
+  drop,
+  setState,
+  failure,
+  ended,
+  refused,
+  rerun,
+  retryIn,
+  again,
+  watch,
+  sync
+}: {
+  request: Request
+  now: () => number
+  codecs: () => Promise<FrameCodec[]>
+  /** The viewer now held: a try for any other has been replaced. */
+  current: () => Viewer | null
+  spaceId: () => string
+  /** The rev of the Snapshot held. */
+  rev: () => number | undefined
+  wanted: () => Profile
+  /** Closes a viewer on the worker. */
+  close: (viewerId: string) => void
+  drop: (tell: boolean) => void
+  setState: (
+    state:
+      | { kind: 'ended'; spaceId: string; why: 'displaced'; message: string }
+      | { kind: 'failed'; spaceId: string; message: string }
+  ) => void
+  failure: (message: string | null, takeOver: boolean) => void
+  ended: (event: Ended) => void
+  /** Waits for news since `rev`. */
+  refused: (rev: number | undefined) => void
+  rerun: () => void
+  retryIn: (run: () => void, ms: number) => void
+  /** Opens again after a rate limit. */
+  again: (takeOver: boolean, stalled: boolean) => void
+  /** Starts the silence watch. */
+  watch: () => void
+  /** Asks for the wanted profile if it is another. */
+  sync: () => void
+}) {
+  return async function tryOpen(mine: Viewer, takeOver: boolean, stalled: boolean): Promise<void> {
+    try {
+      const offered = await codecs()
+      if (current() !== mine) return
+      mine.video = offered.includes('h264')
+      mine.profile = mine.accepted = wanted()
+      // A Snapshot that lands while this is in flight is news about a refusal.
+      const sentRev = rev()
+      const answer = await request('viewer.open', { spaceId: spaceId(), profile: mine.profile, codecs: offered, takeOver })
+      // Closed or replaced while it was opening.
+      if (current() !== mine) return answer.ok ? close(answer.value.viewerId) : undefined
+      if (!answer.ok) {
+        if (answer.error.code === 'viewer_elsewhere') {
+          // Not a failure: a person put the picture elsewhere, and only a person brings it here.
+          drop(false)
+          return setState({ kind: 'ended', spaceId: spaceId(), why: 'displaced', message: answer.error.message })
+        }
+        // Replaced, so another surface may have the picture by now: that retry does not take over.
+        const asAsked = takeOver && answer.error.code !== 'viewer_gone'
+        if (!NOT_UP.includes(answer.error.code)) return failure(answer.error.message, asAsked)
+        drop(false)
+        refused(sentRev)
+        setState({ kind: 'failed', spaceId: spaceId(), message: answer.error.message })
+        return rerun()
+      }
+      const { viewerId } = answer.value
+      mine.id = viewerId
+      mine.gate = createFrameGate({ viewerId, now })
+      mine.heardAt = now()
+      const over = mine.early.find((event) => event.viewerId === viewerId)
+      if (over) return ended(over)
+      watch()
+      sync()
+    } catch (error) {
+      if (current() !== mine) return
+      const { code, retryAfterMs } = error as { code?: string; retryAfterMs?: number }
+      if (code !== 'rate_limited') return failure(null, takeOver && mine.id === null)
+      retryIn(() => again(takeOver, stalled), retryAfterMs ?? RETRY_MS)
+    }
+  }
+}
