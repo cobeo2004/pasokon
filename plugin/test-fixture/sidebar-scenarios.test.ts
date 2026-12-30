@@ -4,7 +4,9 @@ import { SCENARIOS } from './scenarios.ts'
 
 test('the sidebar scenarios count their running computers, never past the limit, under new names', () => {
   for (const [name, s] of Object.entries(SIDEBAR_SCENARIOS)) {
-    const running = s.spaces.filter((x) => x.status.kind === 'running' || x.status.kind === 'busy').length
+    // A remote computer takes no place.
+    const local = s.spaces.filter((x) => x.backend !== 'remote')
+    const running = local.filter((x) => x.status.kind === 'running' || x.status.kind === 'busy').length
     assert.equal(s.running.count, running, name)
     assert.ok(running <= s.running.max, name)
     assert.ok(!Object.hasOwn(SCENARIOS, name), name)

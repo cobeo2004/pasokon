@@ -136,13 +136,15 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
 
   const find = (id: string) => state.spaces.find((s) => s.id === id)
   const isUp = (s: Space) => s.status.kind === 'running' || s.status.kind === 'busy'
-  const atLimit = () => state.spaces.filter(isUp).length >= state.running.max
+  /** A remote computer takes no place: it is not counted, or refused for the limit. */
+  const running = () => state.spaces.filter((s) => isUp(s) && s.backend !== 'remote').length
+  const full = (backend: Space['backend']) => backend !== 'remote' && running() >= state.running.max
   const unknown = () => fail('space_not_found', errorText('space_not_found'))
   const gone = () => fail('viewer_gone', errorText('viewer_gone'))
   const stale = () => fail('stale_lease', errorText('stale_lease'))
 
   function publish(): void {
-    state.running.count = state.spaces.filter(isUp).length
+    state.running.count = running()
     state.rev++
     orca.panels.post('state.changed', state)
   }
@@ -225,7 +227,7 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
   answer('space.create', ({ name, workspaceId, source }) => {
     const no = refused()
     if (no) return no
-    if (atLimit()) return fail('space_limit_reached', AT_LIMIT)
+    if (full(source.kind)) return fail('space_limit_reached', AT_LIMIT)
     const id = `new-${state.spaces.length + 1}`
     state.spaces.push({
       id,
@@ -248,7 +250,7 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
     if (!space) return unknown()
     const no = refused()
     if (no) return no
-    if ((op === 'start' || op === 'resume' || op === 'restart' || op === 'reset') && !isUp(space) && atLimit())
+    if ((op === 'start' || op === 'resume' || op === 'restart' || op === 'reset') && !isUp(space) && full(space.backend))
       return fail('space_limit_reached', AT_LIMIT)
     if (op === 'delete') state.spaces = state.spaces.filter((s) => s !== space)
     else if (op === 'keep') space.removedWorkspace = null
@@ -299,7 +301,7 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
     // Taking a paused computer also starts it. A refused start leaves the person in control of it.
     let startError: Failure | null = null
     if (space.status.kind === 'suspended') {
-      startError = script.refusal() ?? (atLimit() ? { code: 'space_limit_reached', message: AT_LIMIT } : null)
+      startError = script.refusal() ?? (full(space.backend) ? { code: 'space_limit_reached', message: AT_LIMIT } : null)
       if (!startError) {
         space.status = { kind: 'running' }
         publish()

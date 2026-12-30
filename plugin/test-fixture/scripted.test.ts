@@ -67,3 +67,13 @@ test('logs sets what space.logs answers', async () => {
     value: { lines: ['one', '<b>two</b>'], truncated: true }
   })
 })
+
+test('a remote computer takes no place: it is not counted, or refused for the limit', async () => {
+  const some = await start('with-remote')
+  await some.w.request('space.run', { spaceId: 'bot', op: 'resume' })
+  assert.equal((await some.w.request('state.get')).running.count, 2)
+  const full = await start('paused-while-full')
+  const source = { kind: 'remote', url: 'https://box.example', token: 't' } as const
+  assert.ok((await full.w.request('space.create', { name: 'Box', workspaceId: null, source })).ok)
+  assert.equal((await full.w.request('state.get')).running.count, 3)
+})
