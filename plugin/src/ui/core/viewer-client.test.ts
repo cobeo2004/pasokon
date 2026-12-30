@@ -1,0 +1,527 @@
+import { assert, test } from 'orca/testing'
+import type { FrameCodec, Lease, Result, Snapshot, ViewerEnd } from '../../protocol.ts'
+import { fakeClock, settle } from '../testing/fake-clock.ts'
+import { frame } from '../testing/frames.ts'
+import { agentLease, humanLease, snapshot, space } from '../testing/snapshots.ts'
+import { done, fail } from './result.ts'
+import type { Request } from './store.ts'
+import { createViewerClient, type ViewerState } from './viewer-client.ts'
+
+type Beat = { viewerId: string | null; lastSeq: number; needKey: boolean }
+
+/** A client on a fake clock, with a worker that says yes to everything unless a test changes it. */
+function rig({
+  surface = 'panel' as 'panel' | 'tab',
+  codecs = ['h264', 'jpeg'] as FrameCodec[]
+} = {}) {
+  const clock = fakeClock(1000)
+  const calls: { name: string; input: any }[] = []
+  const states: ViewerState[] = []
+  const drawn: number[] = []
+  const revs: [number, number][] = []
+  let opened = 0
+  const answers: Record<string, (input: any) => unknown> = {
+    'viewer.open': () => done({ viewerId: `v${++opened}` }),
+    'viewer.heartbeat': () => ({ rev: 1, viewer: 'live' }),
+    'viewer.close': () => done(null),
+    'viewer.setProfile': () => done(null)
+  }
+  const request = (name: string, input: unknown) => {
+    calls.push({ name, input })
+    return Promise.resolve().then(() => answers[name]!(input))
+  }
+  const client = createViewerClient({
+    request: request as unknown as Request,
+    now: clock.now,
+    setTimer: clock.setTimer,
+    surface,
+    codecs: async () => codecs,
+    onFrame: (f) => drawn.push(f.seq),
+    onState: (s) => states.push(s),
+    onRev: (rev, sentAt) => revs.push([rev, sentAt])
+  })
+  const sent = (name: string) => calls.filter((call) => call.name === name).map((call) => call.input)
+
+  return {
+    clock,
+    client,
+    answers,
+    states,
+    drawn,
+    revs,
+    sent,
+    opens: () => sent('viewer.open').length,
+    asks: () => (sent('viewer.heartbeat') as Beat[]).filter((beat) => beat.needKey).length,
+    state: () => client.state,
+    async open(spaceId = 'app') {
+      client.open(spaceId)
+      await settle()
+    },
+    /** A frame for whichever viewer is open now. */
+    async picture(seq: number, over: Parameters<typeof frame>[1] = {}) {
+      client.frame(frame(seq, { viewerId: client.viewerId!, key: true, ...over }))
+      await settle()
+    },
+    async ended(why: ViewerEnd, viewerId = client.viewerId!) {
+      client.ended({ viewerId, why, message: `ended: ${why}` })
+      await settle()
+    },
+    async see(next: Snapshot) {
+      client.onSnapshot(next)
+      await settle()
+    },
+    /** A still every 2 s for this long, as the idle profile sends. */
+    async stills(ms: number) {
+      for (let passed = 0, seq = clock.now(); passed < ms; passed += 2000) {
+        client.frame(frame(++seq, { viewerId: client.viewerId!, codec: 'jpeg', key: true }))
+        await clock.advance(2000)
+      }
+    }
+  }
+}
+
+const shown = (rev: number, status: 'running' | 'stopped' = 'running', health: 'ok' | 'blocked' = 'ok', lease?: Lease) =>
+  snapshot(rev, {
+    health: { state: health, checks: [] },
+    spaces: [space('app', { status: { kind: status }, lease: lease ?? agentLease() })]
+  })
+
+/** A promise a test settles when it likes. */
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((r) => (resolve = r))
+  return { promise, resolve }
+}
+
+test('opens with its profile and codecs, and is live from the first picture', async () => {
+  const r = rig()
+  await r.open()
+  assert.deepEqual(r.sent('viewer.open'), [{ spaceId: 'app', profile: 'panel', codecs: ['h264', 'jpeg'] }])
+  assert.deepEqual(r.state(), { kind: 'connecting', spaceId: 'app', stalled: false })
+  assert.equal(r.client.viewerId, 'v1')
+  await r.picture(1)
+  assert.deepEqual(r.state(), { kind: 'live', spaceId: 'app' })
+  assert.deepEqual(r.drawn, [1])
+})
+
+test('the tab asks for the tab profile', async () => {
+  const r = rig({ surface: 'tab', codecs: ['jpeg'] })
+  await r.open()
+  assert.deepEqual(r.sent('viewer.open'), [{ spaceId: 'app', profile: 'tab', codecs: ['jpeg'] }])
+})
+
+test('heartbeats every 2 s, with or without a viewer, and reports the rev with its send time', async () => {
+  const r = rig()
+  await r.clock.advance(4000)
+  assert.deepEqual(r.sent('viewer.heartbeat'), [
+    { viewerId: null, lastSeq: 0, needKey: false },
+    { viewerId: null, lastSeq: 0, needKey: false }
+  ])
+  assert.deepEqual(r.revs, [[1, 3000], [1, 5000]])
+  await r.open()
+  await r.picture(7)
+  await r.clock.advance(2000)
+  assert.deepEqual(r.sent('viewer.heartbeat').at(-1), { viewerId: 'v1', lastSeq: 7, needKey: false })
+})
+
+test('a gap, or a lost decoder, asks for a key frame at once and at most once a second', async () => {
+  const r = rig()
+  await r.open()
+  await r.picture(1)
+  await r.picture(3, { key: false })
+  assert.equal(r.asks(), 1)
+  await r.picture(5, { key: false })
+  r.client.needKey()
+  await settle()
+  assert.equal(r.asks(), 1)
+  await r.clock.advance(1000)
+  r.client.needKey()
+  await settle()
+  assert.equal(r.asks(), 2)
+  assert.deepEqual(r.drawn, [1])
+})
+
+test('frames of another viewer are ignored', async () => {
+  const r = rig()
+  await r.open()
+  r.client.frame(frame(1, { viewerId: 'old', key: true }))
+  assert.deepEqual(r.drawn, [])
+  assert.equal(r.state().kind, 'connecting')
+})
+
+test('close closes the viewer, and an open answer that comes late is closed too', async () => {
+  const r = rig()
+  await r.open()
+  r.client.close()
+  await settle()
+  assert.deepEqual(r.sent('viewer.close'), [{ viewerId: 'v1' }])
+  assert.deepEqual(r.state(), { kind: 'closed' })
+
+  const late = deferred<Result<{ viewerId: string }>>()
+  r.answers['viewer.open'] = () => late.promise
+  await r.open()
+  r.client.close()
+  late.resolve(done({ viewerId: 'late' }))
+  await settle()
+  assert.deepEqual(r.sent('viewer.close').at(-1), { viewerId: 'late' })
+  assert.equal(r.client.viewerId, null)
+  assert.deepEqual(r.state(), { kind: 'closed' })
+})
+
+test('opening another Space closes the old viewer first, and a replaced answer is closed', async () => {
+  const r = rig()
+  await r.open('app')
+  await r.open('web')
+  assert.deepEqual(r.sent('viewer.close'), [{ viewerId: 'v1' }])
+  assert.equal(r.client.viewerId, 'v2')
+
+  const late = deferred<Result<{ viewerId: string }>>()
+  r.answers['viewer.open'] = () => late.promise
+  await r.open('one')
+  r.answers['viewer.open'] = () => done({ viewerId: 'two' })
+  await r.open('two')
+  late.resolve(done({ viewerId: 'one' }))
+  await settle()
+  assert.equal(r.client.viewerId, 'two')
+  assert.deepEqual(r.sent('viewer.close').at(-1), { viewerId: 'one' })
+})
+
+test('a displaced viewer never reopens by itself', async () => {
+  const r = rig()
+  await r.open()
+  await r.picture(1)
+  await r.ended('displaced')
+  assert.deepEqual(r.state(), { kind: 'ended', spaceId: 'app', why: 'displaced', message: 'ended: displaced' })
+  assert.equal(r.client.viewerId, null)
+  r.client.setVisible(false)
+  await r.clock.advance(60_000)
+  r.client.setVisible(true)
+  await r.see(shown(5))
+  await r.clock.advance(60_000)
+  assert.equal(r.opens(), 1)
+  assert.deepEqual(r.sent('viewer.close'), [], 'it is gone already')
+  await r.open()
+  assert.equal(r.opens(), 2, 'Show here')
+})
+
+test('a displacement posted before the open answers is still honoured', async () => {
+  const r = rig()
+  const slow = deferred<Result<{ viewerId: string }>>()
+  r.answers['viewer.open'] = () => slow.promise
+  await r.open()
+  await r.ended('displaced', 'v1')
+  slow.resolve(done({ viewerId: 'v1' }))
+  await settle()
+  assert.equal(r.state().kind, 'ended')
+  r.answers['viewer.heartbeat'] = () => ({ rev: 1, viewer: 'gone' })
+  await r.clock.advance(60_000)
+  assert.equal(r.opens(), 1)
+})
+
+test('a viewer that timed out reopens, once visible', async () => {
+  const r = rig()
+  await r.open()
+  await r.picture(1)
+  await r.ended('timed_out')
+  assert.equal(r.opens(), 2)
+
+  r.client.setVisible(false)
+  await r.ended('timed_out')
+  await r.clock.advance(60_000)
+  assert.equal(r.opens(), 2)
+  assert.equal(r.state().kind, 'ended')
+  r.client.setVisible(true)
+  await settle()
+  assert.equal(r.opens(), 3)
+})
+
+test('gone after a worker restart reopens once', async () => {
+  const r = rig()
+  await r.open()
+  await r.picture(1)
+  r.answers['viewer.heartbeat'] = (beat: Beat) => ({ rev: 1, viewer: beat.viewerId === 'v1' ? 'gone' : 'live' })
+  await r.clock.advance(2000)
+  assert.equal(r.opens(), 2)
+  assert.equal(r.client.viewerId, 'v2')
+  await r.picture(1)
+  assert.equal(r.state().kind, 'live')
+})
+
+test('a second gone within 30 s ends as failed; a later one reopens again', async () => {
+  const gone = (beat: Beat) => ({ rev: 1, viewer: beat.viewerId ? 'gone' : 'live' })
+  const r = rig()
+  await r.open()
+  r.answers['viewer.heartbeat'] = gone
+  await r.clock.advance(4000)
+  assert.equal(r.opens(), 2)
+  assert.equal(r.state().kind, 'failed')
+
+  const later = rig()
+  await later.open()
+  later.answers['viewer.heartbeat'] = gone
+  await later.clock.advance(2000)
+  later.answers['viewer.heartbeat'] = () => ({ rev: 1, viewer: 'live' })
+  await later.stills(32_000)
+  later.answers['viewer.heartbeat'] = gone
+  await later.clock.advance(2000)
+  assert.equal(later.opens(), 3)
+  assert.equal(later.state().kind, 'connecting')
+})
+
+test('an answer about an older viewer is ignored', async () => {
+  const r = rig()
+  await r.open()
+  const slow = deferred<{ rev: number; viewer: 'gone' }>()
+  r.answers['viewer.heartbeat'] = () => slow.promise
+  await r.clock.advance(2000)
+  await r.open('web')
+  slow.resolve({ rev: 1, viewer: 'gone' })
+  await settle()
+  assert.equal(r.client.viewerId, 'v2')
+  assert.equal(r.opens(), 2)
+})
+
+test('a still screen for 60 s with key frames answered never fails', async () => {
+  const r = rig()
+  await r.open()
+  await r.picture(1)
+  let seq = 1
+  r.answers['viewer.heartbeat'] = (beat: Beat) => {
+    if (beat.needKey) r.clock.setTimer(() => void r.picture(++seq), 8)
+    return { rev: 1, viewer: 'live' }
+  }
+  await r.clock.advance(60_000)
+  assert.equal(r.state().kind, 'live')
+  assert.equal(r.opens(), 1)
+  assert.equal(r.asks(), 11)
+})
+
+test('5 s of silence asks for a key frame, 10 s reopens, and the second failure in a row stays', async () => {
+  const r = rig()
+  await r.open()
+  await r.picture(1)
+  await r.clock.advance(4999)
+  assert.equal(r.asks(), 0)
+  await r.clock.advance(1)
+  assert.equal(r.asks(), 1)
+  await r.clock.advance(4999)
+  assert.equal(r.opens(), 1)
+  await r.clock.advance(1)
+  assert.equal(r.opens(), 2)
+  assert.deepEqual(r.state(), { kind: 'connecting', spaceId: 'app', stalled: true })
+  assert.deepEqual(r.sent('viewer.close'), [{ viewerId: 'v1' }])
+  await r.clock.advance(10_000)
+  assert.deepEqual(r.state(), { kind: 'failed', spaceId: 'app', message: null })
+  assert.deepEqual(r.sent('viewer.close'), [{ viewerId: 'v1' }, { viewerId: 'v2' }])
+  await r.clock.advance(60_000)
+  assert.equal(r.opens(), 2)
+  await r.open()
+  assert.equal(r.opens(), 3, 'Try again')
+  await r.clock.advance(10_000)
+  assert.equal(r.opens(), 4, 'and the count starts afresh')
+})
+
+test('a picture resets the count of failures', async () => {
+  const r = rig()
+  await r.open()
+  await r.clock.advance(10_000)
+  await r.picture(1)
+  assert.equal(r.state().kind, 'live')
+  await r.clock.advance(10_000)
+  assert.equal(r.opens(), 3)
+  assert.equal(r.state().kind, 'connecting')
+})
+
+test('a JPEG viewer waits 10 s and asks for nothing', async () => {
+  const r = rig({ codecs: ['jpeg'] })
+  await r.open()
+  await r.picture(1, { codec: 'jpeg' })
+  await r.clock.advance(9999)
+  assert.equal(r.asks(), 0)
+  assert.equal(r.opens(), 1)
+  await r.clock.advance(1)
+  assert.equal(r.opens(), 2)
+  assert.equal(r.asks(), 0)
+})
+
+test('a refused open and a failed stream count as failures', async () => {
+  const refused = rig()
+  refused.answers['viewer.open'] = () => fail('backend_failed', 'The stream did not start.')
+  await refused.open()
+  assert.equal(refused.opens(), 2)
+  assert.deepEqual(refused.state(), { kind: 'failed', spaceId: 'app', message: 'The stream did not start.' })
+
+  const thrown = rig()
+  thrown.answers['viewer.open'] = () => Promise.reject(new Error('boom'))
+  await thrown.open()
+  assert.equal(thrown.opens(), 2)
+  assert.equal(thrown.state().kind, 'failed')
+
+  const broken = rig()
+  await broken.open()
+  await broken.ended('stream_failed')
+  assert.equal(broken.opens(), 2)
+  await broken.ended('stream_failed')
+  assert.deepEqual(broken.state(), { kind: 'failed', spaceId: 'app', message: 'ended: stream_failed' })
+  assert.equal(broken.opens(), 2)
+})
+
+test('a rate limited open is retried after the wait and is not a failure', async () => {
+  const r = rig()
+  let refusals = 3
+  const open = r.answers['viewer.open']!
+  r.answers['viewer.open'] = (input) =>
+    refusals-- > 0 ? Promise.reject(Object.assign(new Error('slow down'), { code: 'rate_limited', retryAfterMs: 3000 })) : open(input)
+  await r.open()
+  await r.clock.advance(2999)
+  assert.equal(r.opens(), 1)
+  await r.clock.advance(6001)
+  assert.equal(r.opens(), 4)
+  assert.equal(r.state().kind, 'connecting')
+  assert.equal(r.client.viewerId, 'v1')
+})
+
+test('the silence clock does not run while hidden', async () => {
+  const r = rig()
+  await r.open()
+  await r.picture(1)
+  r.client.setVisible(false)
+  await r.clock.advance(60_000)
+  assert.equal(r.opens(), 1)
+  assert.equal(r.asks(), 0)
+  r.client.setVisible(true)
+  await r.clock.advance(9999)
+  assert.equal(r.opens(), 1)
+  await r.clock.advance(1)
+  assert.equal(r.opens(), 2)
+})
+
+test('hidden for 2 s uses the idle profile, and visible restores it', async () => {
+  const r = rig({ surface: 'tab' })
+  await r.open()
+  await r.picture(1)
+  r.client.setVisible(false)
+  await r.clock.advance(1999)
+  r.client.setVisible(true)
+  await r.clock.advance(5000)
+  assert.deepEqual(r.sent('viewer.setProfile'), [], 'a short look away changes nothing')
+  r.client.setVisible(false)
+  await r.clock.advance(1999)
+  assert.deepEqual(r.sent('viewer.setProfile'), [])
+  await r.clock.advance(1)
+  assert.deepEqual(r.sent('viewer.setProfile'), [{ viewerId: 'v1', profile: 'idle' }])
+  r.client.setVisible(true)
+  await settle()
+  assert.deepEqual(r.sent('viewer.setProfile').at(-1), { viewerId: 'v1', profile: 'tab' })
+})
+
+test('a viewer opened while long hidden starts idle', async () => {
+  const r = rig()
+  r.client.setVisible(false)
+  await r.clock.advance(2000)
+  await r.open()
+  assert.equal(r.sent('viewer.open')[0].profile, 'idle')
+})
+
+test('a panel left alone for 5 minutes goes idle until it is used', async () => {
+  const r = rig()
+  await r.open()
+  await r.stills(298_000)
+  assert.deepEqual(r.sent('viewer.setProfile'), [])
+  await r.stills(4000)
+  assert.deepEqual(r.sent('viewer.setProfile'), [{ viewerId: 'v1', profile: 'idle' }])
+  r.client.activity()
+  await settle()
+  assert.deepEqual(r.sent('viewer.setProfile').at(-1), { viewerId: 'v1', profile: 'panel' })
+})
+
+test('a lease change wakes an idle panel', async () => {
+  const r = rig()
+  await r.see(shown(1))
+  await r.open()
+  await r.stills(302_000)
+  await r.see(shown(2))
+  assert.equal(r.sent('viewer.setProfile').length, 1, 'the same lease is no change')
+  await r.see(shown(3, 'running', 'ok', agentLease(2)))
+  assert.deepEqual(r.sent('viewer.setProfile').at(-1), { viewerId: 'v1', profile: 'panel' })
+})
+
+test('a panel never goes idle while the person controls the Space, and the tab never', async () => {
+  const panel = rig()
+  await panel.see(shown(1, 'running', 'ok', humanLease()))
+  await panel.open()
+  await panel.stills(600_000)
+  assert.deepEqual(panel.sent('viewer.setProfile'), [])
+
+  const tab = rig({ surface: 'tab' })
+  await tab.open()
+  await tab.stills(600_000)
+  assert.deepEqual(tab.sent('viewer.setProfile'), [])
+})
+
+test('a refused profile change is sent again with the next heartbeat', async () => {
+  const r = rig()
+  await r.open()
+  await r.picture(1)
+  r.answers['viewer.setProfile'] = () => Promise.reject(new Error('no'))
+  r.client.setVisible(false)
+  await r.clock.advance(2000)
+  const tries = r.sent('viewer.setProfile').length
+  r.answers['viewer.setProfile'] = () => done(null)
+  await r.clock.advance(4000)
+  assert.equal(r.sent('viewer.setProfile').length, tries + 1)
+})
+
+test('a Space that stops and starts again reopens once', async () => {
+  const r = rig()
+  await r.see(shown(1))
+  await r.open()
+  await r.picture(1)
+  await r.ended('space_stopped')
+  assert.deepEqual(r.state(), { kind: 'ended', spaceId: 'app', why: 'space_stopped', message: 'ended: space_stopped' })
+  await r.see(shown(1))
+  assert.equal(r.opens(), 1, 'the Snapshot held when it ended is not news')
+  await r.see(shown(2, 'stopped'))
+  assert.equal(r.opens(), 1)
+  await r.see(shown(3))
+  assert.equal(r.opens(), 2)
+  await r.see(shown(4))
+  assert.equal(r.opens(), 2)
+})
+
+test('after the sidecar is lost it reopens once health is ok, whatever the rev', async () => {
+  const r = rig()
+  await r.see(shown(9000))
+  await r.open()
+  await r.ended('sidecar_lost')
+  await r.see(shown(9001, 'running', 'blocked'))
+  assert.equal(r.opens(), 1)
+  await r.see(shown(5)) // the worker's clock was set back
+  assert.equal(r.opens(), 2)
+})
+
+test('close forgets a reopen that was waiting', async () => {
+  const r = rig()
+  await r.see(shown(1))
+  await r.open()
+  r.client.setVisible(false)
+  await r.ended('timed_out')
+  r.client.close()
+  r.client.setVisible(true)
+  await settle()
+  await r.open('app')
+  await r.ended('space_stopped')
+  r.client.close()
+  await r.see(shown(2))
+  assert.equal(r.opens(), 2)
+})
+
+test('dispose closes the viewer and stops the heartbeats', async () => {
+  const r = rig()
+  await r.open()
+  r.client.dispose()
+  await r.clock.advance(20_000)
+  assert.deepEqual(r.sent('viewer.close'), [{ viewerId: 'v1' }])
+  assert.deepEqual(r.sent('viewer.heartbeat'), [])
+  assert.equal(r.clock.pending(), 0)
+})

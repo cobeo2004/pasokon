@@ -1,0 +1,326 @@
+// One surface's viewer: opening, heartbeats, and getting a lost picture back (ui-plan section 4).
+// The surface feeds in what the worker posts and what the person does.
+
+import { LIMITS, type Frame, type FrameCodec, type Profile, type Snapshot, type ViewerEnd } from '../../protocol.ts'
+import { createFrameGate } from './frame-gate.ts'
+import type { Request } from './store.ts'
+
+const ASK_KEY_MS = 5_000
+const SILENT_MS = 10_000
+const GONE_AGAIN_MS = 30_000
+const HIDDEN_MS = 2_000
+const LEFT_ALONE_MS = 5 * 60_000
+const RETRY_MS = 1_000 // used when a rate_limited error names no wait
+
+export type ViewerState =
+  | { kind: 'closed' }
+  | { kind: 'connecting'; spaceId: string; stalled: boolean }
+  | { kind: 'live'; spaceId: string }
+  | { kind: 'ended'; spaceId: string; why: ViewerEnd; message: string }
+  | { kind: 'failed'; spaceId: string; message: string | null }
+
+type Ended = { viewerId: string; why: ViewerEnd; message: string }
+
+type Viewer = {
+  /** Null until `viewer.open` answers. */
+  id: string | null
+  gate: ReturnType<typeof createFrameGate> | null
+  profile: Profile
+  /** H.264 was offered, so a key frame can be asked for. */
+  video: boolean
+  lastSeq: number
+  /** When a frame last came, or the silence clock was restarted. */
+  heardAt: number
+  askedKey: boolean
+  /** `viewer.ended` posts that came before the id was known. */
+  early: Ended[]
+}
+
+export function createViewerClient({
+  request,
+  now,
+  setTimer,
+  surface,
+  codecs,
+  onFrame,
+  onState,
+  onRev
+}: {
+  request: Request
+  now: () => number
+  setTimer: (run: () => void, ms: number) => () => void
+  surface: 'panel' | 'tab'
+  /** `player.codecs`. */
+  codecs: () => Promise<FrameCodec[]>
+  onFrame: (frame: Frame) => void
+  onState: (state: ViewerState) => void
+  /** For `store.noteRev`. */
+  onRev: (rev: number, sentAt: number) => void
+}) {
+  let state: ViewerState = { kind: 'closed' }
+  let spaceId = ''
+  let viewer: Viewer | null = null
+  let failures = 0
+  let goneReopenAt = -Infinity
+  /** A reopen that waits: to be visible, or for the Space to run again. */
+  let waitingFor: 'visible' | 'gone' | { rev: number | undefined } | null = null
+  let hiddenAt: number | null = null
+  let usedAt = now()
+  let snapshot: Snapshot | null = null
+  let lease = ''
+  let disposed = false
+  let cancelBeat: (() => void) | undefined
+  let cancelWatch: (() => void) | undefined
+  let cancelRetry: (() => void) | undefined
+  let cancelHidden: (() => void) | undefined
+
+  const viewed = () => snapshot?.spaces.find((space) => space.id === spaceId)
+  const leaseKey = () => {
+    const held = viewed()?.lease
+    return held ? `${held.owner}:${held.epoch}` : ''
+  }
+
+  function setState(next: ViewerState): void {
+    state = next
+    onState(next)
+  }
+
+  function closeOnWorker(viewerId: string): void {
+    request('viewer.close', { viewerId }).catch(() => {}) // a viewer we miss times out by itself
+  }
+
+  /** Forgets the current viewer. `tell` is false when the worker has ended it already. */
+  function drop(tell = true): void {
+    cancelWatch?.()
+    cancelRetry?.()
+    const id = viewer?.id
+    viewer = null
+    if (tell && id) closeOnWorker(id)
+  }
+
+  function profile(): Profile {
+    const hidden = hiddenAt !== null && now() - hiddenAt >= HIDDEN_MS
+    const leftAlone = surface === 'panel' && viewed()?.lease.owner !== 'human' && now() - usedAt >= LEFT_ALONE_MS
+    return hidden || leftAlone ? 'idle' : surface
+  }
+
+  function syncProfile(): void {
+    const mine = viewer
+    if (!mine?.id) return
+    const want = profile()
+    const before = mine.profile
+    if (want === before) return
+    mine.profile = want
+    const refused = () => {
+      if (mine.profile === want) mine.profile = before // so the next tick tries again
+    }
+    request('viewer.setProfile', { viewerId: mine.id, profile: want }).then((answer) => {
+      if (!answer.ok) refused()
+    }, refused)
+  }
+
+  /** Runs when the silence reaches its next mark. Frames only move `heardAt`. */
+  function watch(): void {
+    cancelWatch?.()
+    const mine = viewer
+    if (!mine?.id || hiddenAt !== null) return
+    const quiet = now() - mine.heardAt
+    if (quiet >= SILENT_MS) return failure(null)
+    const mayAsk = mine.video && mine.profile !== 'idle' && !mine.askedKey
+    if (mayAsk && quiet >= ASK_KEY_MS) {
+      mine.askedKey = true
+      void beat(true)
+      return watch()
+    }
+    cancelWatch = setTimer(watch, (mayAsk ? ASK_KEY_MS : SILENT_MS) - quiet)
+  }
+
+  /** No picture to be had. The first time reopens at once; the second in a row stays. */
+  function failure(message: string | null): void {
+    drop()
+    if (++failures >= 2) setState({ kind: 'failed', spaceId, message })
+    else void connect(true)
+  }
+
+  async function connect(stalled = false): Promise<void> {
+    drop()
+    waitingFor = null
+    const mine: Viewer = {
+      id: null,
+      gate: null,
+      profile: surface,
+      video: false,
+      lastSeq: 0,
+      heardAt: 0,
+      askedKey: false,
+      early: []
+    }
+    viewer = mine
+    setState({ kind: 'connecting', spaceId, stalled })
+    try {
+      const offered = await codecs()
+      if (viewer !== mine) return
+      mine.video = offered.includes('h264')
+      mine.profile = profile()
+      const answer = await request('viewer.open', { spaceId, profile: mine.profile, codecs: offered })
+      // Closed or replaced while it was opening.
+      if (viewer !== mine) return answer.ok ? closeOnWorker(answer.value.viewerId) : undefined
+      if (!answer.ok) return failure(answer.error.message)
+      const { viewerId } = answer.value
+      mine.id = viewerId
+      mine.gate = createFrameGate({ viewerId, now })
+      mine.heardAt = now()
+      const over = mine.early.find((event) => event.viewerId === viewerId)
+      if (over) return ended(over)
+      watch()
+      syncProfile()
+    } catch (error) {
+      if (viewer !== mine) return
+      const { code, retryAfterMs } = error as { code?: string; retryAfterMs?: number }
+      if (code !== 'rate_limited') return failure(null)
+      cancelRetry = setTimer(() => void connect(stalled), retryAfterMs ?? RETRY_MS)
+    }
+  }
+
+  function ended(event: Ended): void {
+    const mine = viewer
+    if (!mine) return
+    if (mine.id === null) return void mine.early.push(event)
+    if (mine.id !== event.viewerId) return
+    drop(false)
+    if (event.why === 'stream_failed') return failure(event.message)
+    setState({ kind: 'ended', spaceId, why: event.why, message: event.message })
+    if (event.why === 'timed_out') {
+      if (hiddenAt === null) void connect()
+      else waitingFor = 'visible'
+    }
+    if (event.why === 'space_stopped' || event.why === 'sidecar_lost') waitingFor = { rev: snapshot?.rev }
+    // `displaced` waits for the person.
+  }
+
+  function reopenAfterGone(): void {
+    goneReopenAt = now()
+    void connect()
+  }
+
+  /** The worker no longer knows the viewer and never said why: it may have restarted. */
+  function gone(): void {
+    drop(false)
+    if (now() - goneReopenAt < GONE_AGAIN_MS) return setState({ kind: 'failed', spaceId, message: null })
+    setState({ kind: 'ended', spaceId, why: 'timed_out', message: '' })
+    if (hiddenAt === null) reopenAfterGone()
+    else waitingFor = 'gone'
+  }
+
+  async function beat(needKey = false): Promise<void> {
+    const viewerId = viewer?.id ?? null
+    const lastSeq = viewerId ? viewer!.lastSeq : 0
+    const sentAt = now()
+    try {
+      const answer = await request('viewer.heartbeat', { viewerId, lastSeq, needKey })
+      if (disposed) return
+      onRev(answer.rev, sentAt)
+      if (answer.viewer === 'gone' && viewerId && viewer?.id === viewerId) gone()
+    } catch {
+      // The next heartbeat is 2 s away.
+    }
+  }
+
+  function tick(): void {
+    void beat()
+    syncProfile()
+    cancelBeat = setTimer(tick, LIMITS.heartbeatMs)
+  }
+  cancelBeat = setTimer(tick, LIMITS.heartbeatMs)
+
+  function close(): void {
+    waitingFor = null
+    drop()
+    if (state.kind !== 'closed') setState({ kind: 'closed' })
+  }
+
+  return {
+    get state() {
+      return state
+    },
+    get viewerId() {
+      return viewer?.id ?? null
+    },
+    /** Also Try again and Show here: the failures counted so far are forgotten. */
+    open(id: string): void {
+      spaceId = id
+      failures = 0
+      goneReopenAt = -Infinity
+      usedAt = now()
+      lease = leaseKey()
+      void connect()
+    },
+    close,
+    dispose(): void {
+      close()
+      disposed = true
+      cancelBeat?.()
+      cancelHidden?.()
+    },
+    /** A `viewer.frame` post. */
+    frame(next: Frame): void {
+      const mine = viewer
+      if (!mine?.gate || mine.id !== next.viewerId) return
+      mine.heardAt = now()
+      mine.askedKey = false
+      mine.lastSeq = next.seq
+      const { draw, needKey } = mine.gate.accept(next)
+      if (needKey) void beat(true)
+      if (!draw) return
+      failures = 0
+      if (state.kind !== 'live') setState({ kind: 'live', spaceId })
+      onFrame(next)
+    },
+    /** A `viewer.ended` post. */
+    ended,
+    onSnapshot(next: Snapshot): void {
+      snapshot = next
+      const key = leaseKey()
+      if (key !== lease) {
+        lease = key
+        usedAt = now()
+      }
+      syncProfile()
+      const rerun =
+        typeof waitingFor === 'object' &&
+        waitingFor !== null &&
+        next.rev !== waitingFor.rev &&
+        next.health.state === 'ok' &&
+        viewed()?.status.kind === 'running'
+      if (rerun) void connect()
+    },
+    setVisible(visible: boolean): void {
+      if (visible === (hiddenAt === null)) return
+      cancelHidden?.()
+      if (!visible) {
+        hiddenAt = now()
+        cancelWatch?.() // a hidden frame may get nothing for a while, and that is fine
+        cancelHidden = setTimer(syncProfile, HIDDEN_MS)
+        return
+      }
+      hiddenAt = null
+      if (viewer) {
+        viewer.heardAt = now()
+        viewer.askedKey = false
+      }
+      syncProfile()
+      watch()
+      if (waitingFor === 'gone') reopenAfterGone()
+      else if (waitingFor === 'visible') void connect()
+    },
+    /** A pointer or key event on this surface. */
+    activity(): void {
+      usedAt = now()
+      syncProfile()
+    },
+    /** The player lost its place. */
+    needKey(): void {
+      if (viewer?.gate?.requestKey()) void beat(true)
+    }
+  }
+}
