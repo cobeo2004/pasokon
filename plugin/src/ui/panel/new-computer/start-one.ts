@@ -11,10 +11,13 @@ export function createStartOne(
   surface: Surface,
   {
     onStarted,
+    onAsk,
     onRefused,
     say
   }: {
     onStarted: (spaceId: string) => void
+    /** Called as it is sent; what it answers is told the computer that came. */
+    onAsk?: () => (spaceId: string) => void
     /** True when the refusal is shown somewhere else. */
     onRefused: (workspace: StartOne['workspace'], error: Failure) => boolean
     say: (text: string) => void
@@ -33,6 +36,7 @@ export function createStartOne(
   /** Asks for the workspace's computer, and answers whether it is on its way. */
   async function start(workspace: StartOne['workspace']): Promise<boolean> {
     if (pending.has(workspace.id)) return false
+    const came = onAsk?.()
     pending.add(workspace.id)
     failed.delete(workspace.id)
     update()
@@ -40,8 +44,10 @@ export function createStartOne(
       surface.request('space.create', { name: workspace.name, workspaceId: workspace.id, source: { kind: 'docker' } })
     )
     pending.delete(workspace.id)
-    if (result.ok) onStarted(result.value.spaceId)
-    else if (!onRefused(workspace, result.error)) {
+    if (result.ok) {
+      onStarted(result.value.spaceId)
+      came?.(result.value.spaceId)
+    } else if (!onRefused(workspace, result.error)) {
       failed.set(workspace.id, result.error.message)
       say(result.error.message)
     }

@@ -69,3 +69,19 @@ test('it is dropped when the person shows another, and a newer wish replaces it'
   arrive('old', 'new')
   assert.deepEqual(shown, ['new'])
 })
+
+test('what was asked for is shown only if nothing was picked while the answer was awaited', () => {
+  const plain = setUp()
+  plain.wish.ask()('new')
+  plain.arrive('new')
+  assert.deepEqual(plain.shown, ['new'])
+  const picked = setUp()
+  const came = picked.wish.ask()
+  picked.wish.drop()
+  came('new')
+  picked.arrive('new')
+  assert.deepEqual(picked.shown, [])
+  // What is asked for after the pick is shown again.
+  picked.wish.ask()('new')
+  assert.deepEqual(picked.shown, ['new'])
+})

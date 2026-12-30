@@ -15,10 +15,13 @@ export function createNewComputer(
   surface: Surface,
   {
     onStarted,
+    onAsk,
     onRefused,
     say
   }: {
     onStarted: (spaceId: string) => void
+    /** Called as it is sent; what it answers is told the computer that came. */
+    onAsk?: () => (spaceId: string) => void
     /** True when the refusal is also listed somewhere that is heard by itself. */
     onRefused: (error: Failure) => boolean
     say: (text: string) => void
@@ -78,6 +81,7 @@ export function createNewComputer(
     const remote = values.where === 'remote'
     pending = true
     why = ''
+    const came = onAsk?.()
     // The token is taken from its field in the request itself, so nothing here holds it.
     const answer = surface.request('space.create', {
       name: values.name.trim(),
@@ -93,7 +97,8 @@ export function createNewComputer(
       const here = active === surface.document.body || element.contains(active)
       close()
       if (here) open.focus()
-      return onStarted(result.value.spaceId)
+      onStarted(result.value.spaceId)
+      return came?.(result.value.spaceId)
     }
     why = remote ? `${result.error.message} ${TOKEN_AGAIN}` : result.error.message
     update()

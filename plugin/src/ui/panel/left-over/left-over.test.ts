@@ -17,7 +17,7 @@ function setUp(orphans = [old, scratch]) {
   const host = fakeSurface(fake.document, snapshot(1, { orphans }))
   const attached: string[] = []
   const said: string[] = []
-  const made = createLeftOver(host.surface, { onAttached: (id) => void attached.push(id), say: (text) => void said.push(text) })
+  const made = createLeftOver(host.surface, { onAttach: () => (id) => void attached.push(id), say: (text) => void said.push(text) })
   const element = made.element as unknown as FakeElement
   fake.document.body.append(element)
   made.update()

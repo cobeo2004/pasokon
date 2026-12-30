@@ -47,19 +47,15 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
   /** Some of what a computer is asked can be refused for room. */
   const onRefused: Refused = (spaceId, op, error) => isRoomOp(op) && noRoom.offer({ kind: 'run', spaceId, op }, error)
   const startOne = createStartOne(surface, {
-    onStarted: (spaceId) => {
-      noRoom.made('start-one')
-      wish.want(spaceId)
-    },
+    onStarted: () => noRoom.made('start-one'),
+    onAsk: wish.ask,
     onRefused: (workspace, error) =>
       noRoom.offer({ kind: 'start-one', workspace, again: () => startOne.start(workspace) }, error),
     say: news.say
   })
   const newComputer = createNewComputer(surface, {
-    onStarted: (spaceId) => {
-      noRoom.made('form')
-      wish.want(spaceId)
-    },
+    onStarted: () => noRoom.made('form'),
+    onAsk: wish.ask,
     onRefused: (error) => noRoom.offer({ kind: 'form' }, error),
     say: news.say
   })
@@ -78,7 +74,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
   })
   const computers = createComputers(show)
   const removed = createRemovedQuestions(surface, { rowOf: computers.rowOf, say: news.say })
-  const leftOver = createLeftOver(surface, { onAttached: wish.want, say: news.say })
+  const leftOver = createLeftOver(surface, { onAttach: wish.ask, say: news.say })
 
   function render(): void {
     // Showing the computer that was waited for draws everything again.

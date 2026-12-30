@@ -11,7 +11,14 @@ import { createOrphanRow } from './orphan-row.ts'
 
 export function createLeftOver(
   surface: Surface,
-  { onAttached, say }: { onAttached: (spaceId: string) => void; say: (text: string) => void }
+  {
+    onAttach,
+    say
+  }: {
+    /** Called as re-attach is sent; what it answers is told the computer that came. */
+    onAttach: () => (spaceId: string) => void
+    say: (text: string) => void
+  }
 ) {
   const heading = el('h2', { class: 'pk-part-heading', tabIndex: -1 }, 'Left over')
   const list = el('ul', { class: 'pk-list' })
@@ -29,6 +36,7 @@ export function createLeftOver(
   let asking: { id: string; op: 'stop' | 'delete' } | null = null
 
   async function send(runtimeId: string, op: 'reattach' | 'stop' | 'delete'): Promise<void> {
+    const came = op === 'reattach' ? onAttach() : null
     pending.add(runtimeId)
     refused.delete(runtimeId)
     update()
@@ -37,7 +45,7 @@ export function createLeftOver(
     if (!result.ok) {
       refused.set(runtimeId, result.error.message)
       say(result.error.message)
-    } else if (op === 'reattach' && result.value.spaceId !== null) onAttached(result.value.spaceId)
+    } else if (result.value.spaceId !== null) came?.(result.value.spaceId)
     update()
   }
 
