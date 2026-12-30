@@ -1,3 +1,4 @@
+mod early_signal;
 mod failures;
 #[path = "../support/http.rs"]
 mod http;

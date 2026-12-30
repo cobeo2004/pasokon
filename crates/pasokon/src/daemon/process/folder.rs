@@ -98,3 +98,21 @@ fn folder_error() -> CoreError {
         "The data folder could not be used.",
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use pasokon_core::ErrorCode;
+
+    use super::resolve_data_dir;
+
+    #[test]
+    fn resolve_data_dir_refuses_parent_dir() {
+        let refused = match resolve_data_dir(Some(PathBuf::from("/tmp/pasokon/../data"))) {
+            Ok(_) => false,
+            Err(error) => error.code == ErrorCode::BackendFailed,
+        };
+        assert!(refused);
+    }
+}

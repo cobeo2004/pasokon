@@ -102,21 +102,6 @@ fn symlink_data_folders_with_slash_or_dot_are_refused() {
 }
 
 #[test]
-fn a_data_folder_with_dotdot_is_refused() {
-    let mut dirs = dirs();
-    let sub = dirs.temp.path().join("sub");
-    std::fs::create_dir_all(&sub).expect("sub dir");
-    dirs.data_dir = sub.join("..").join("data");
-    let mut daemon = Daemon::spawn(&dirs, &[], &dirs.docker_host);
-    daemon.send_line(VALID_LINE);
-    let value = read_json(&daemon.read_line(READY_TIMEOUT));
-    assert_eq!(value["ready"], false, "{value:?}");
-    assert_eq!(value["error"]["code"], "backend_failed");
-    let outcome = daemon.finish(EXIT_TIMEOUT);
-    assert_eq!(outcome.code, Some(1), "stderr: {}", outcome.stderr);
-}
-
-#[test]
 fn an_old_daemon_json_is_gone_after_a_start_that_fails_on_its_first_line() {
     let dirs = dirs();
     std::fs::create_dir_all(&dirs.data_dir).expect("data dir");
@@ -144,12 +129,22 @@ fn cua_api_key_with_the_marker_set_is_refused() {
         ("CUA_API_KEY", "secret-api-key"),
     ];
     let mut daemon = Daemon::spawn(&dirs, &extra, &dirs.docker_host);
-    daemon.close_stdin();
+    daemon.send_line(VALID_LINE);
     let line = daemon.read_line(READY_TIMEOUT);
-    let value = read_json(&line);
-    assert_eq!(value["ready"], false, "line: {line}");
+    assert_eq!(
+        read_json(&line),
+        json!({
+            "ready": false,
+            "error": {
+                "code": "backend_failed",
+                "message": "Only the daemon may set its CUA environment."
+            }
+        }),
+        "line: {line}"
+    );
     let outcome = daemon.finish(EXIT_TIMEOUT);
     assert_eq!(outcome.code, Some(1), "stderr: {}", outcome.stderr);
+    assert!(outcome.extra_stdout.is_empty());
 }
 
 #[test]
