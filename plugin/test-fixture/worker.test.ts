@@ -2,10 +2,10 @@ import { afterEach, assert, mountWorker, test, type TestWorker } from 'orca/test
 import type { PluginRequests } from 'orca'
 import type { PanelRequestContext } from 'orca/worker'
 import type { Frame, Snapshot } from '../src/protocol.ts'
-import { codecString } from '../src/ui/core/avc.ts'
-import { createFrameGate } from '../src/ui/core/frame-gate.ts'
-import type { Request } from '../src/ui/core/store.ts'
-import { createViewerClient } from '../src/ui/core/viewer-client.ts'
+import { codecString } from '../src/ui/core/viewer/avc.ts'
+import { createFrameGate } from '../src/ui/core/viewer/frame-gate.ts'
+import type { Request } from '../src/ui/core/state/store.ts'
+import { createViewerClient } from '../src/ui/core/viewer/viewer-client.ts'
 import { fakeClock, settle } from '../src/ui/testing/fake-clock.ts'
 import activate, { deactivate } from './worker.ts'
 
@@ -251,12 +251,13 @@ async function surfaces() {
   function surface(kind: 'panel' | 'tab') {
     let asleep = false
     const limited = new Set<string>()
+    let wait = 1000
     const asked: boolean[] = []
     const request = (name: string, input: unknown) => {
       if (asleep && name === 'viewer.heartbeat') return new Promise(() => {})
       if (name === 'viewer.open') asked.push((input as { takeOver: boolean }).takeOver)
       if (limited.delete(name)) {
-        return Promise.reject(Object.assign(new Error('slow down'), { code: 'rate_limited', retryAfterMs: 1000 }))
+        return Promise.reject(Object.assign(new Error('slow down'), { code: 'rate_limited', retryAfterMs: wait }))
       }
       return f.w.request(name as 'state.get', input as never, { panel: kind })
     }
@@ -268,7 +269,8 @@ async function surfaces() {
       codecs: async () => ['h264', 'jpeg'],
       onFrame() {},
       onState() {},
-      onRev() {}
+      onRev() {},
+      onUnanswered() {}
     })
     clients.push(client)
     return {
@@ -277,6 +279,8 @@ async function surfaces() {
       asked,
       /** The next call of each of these names is rate limited. */
       limit: (...names: string[]) => names.forEach((name) => limited.add(name)),
+      /** How long those rate limits say to wait. */
+      limitFor: (ms: number) => (wait = ms),
       shows: () => (client.state.kind === 'ended' ? client.state.why : client.state.kind),
       /** Hidden so hard that even its heartbeats stop, or back again. */
       sleep(on: boolean) {
@@ -334,6 +338,44 @@ test('a viewer nobody has heard from for 7 s times out', async () => {
   await f.open()
   await f.clock.advance(7500)
   assert.deepEqual(f.ended().map((e) => e.why), ['timed_out'])
+})
+
+test('fixture.act stalls the picture of this viewer and any later one, until resume', async () => {
+  const f = await start()
+  assert.ok((await f.w.request('fixture.act', { do: 'stall' })).ok, 'no viewer is needed')
+  const viewerId = await f.open()
+  await f.watch(viewerId, 9000)
+  assert.equal(f.frames().length, 0)
+  assert.deepEqual(f.ended(), [], 'a stalled picture is not a silent surface')
+  await f.w.request('fixture.act', { do: 'resume' })
+  await f.watch(viewerId, 500)
+  assert.equal(f.frames()[0]!.key, true)
+  await f.w.request('fixture.act', { do: 'stall' })
+  await f.w.request('fixture.set', { name: 'agent-working' })
+  const count = f.frames().length
+  await f.watch(viewerId, 500)
+  assert.ok(f.frames().length > count, 'a new scenario starts clean')
+})
+
+test('fixture.act goes offline: every request fails, heartbeats included, and nothing is posted until online', async () => {
+  const f = await start()
+  const viewerId = await f.open()
+  await f.watch(viewerId, 500)
+  assert.ok((await f.w.request('fixture.act', { do: 'offline' })).ok)
+  const posted = f.w.posts.length
+  await f.w.request('fixture.clear')
+  for (const request of [
+    () => f.state(),
+    () => f.w.request('viewer.heartbeat', { viewerId, lastSeq: 0, needKey: false }),
+    () => f.w.request('viewer.open', { spaceId: 'app', profile: 'panel', codecs: ['jpeg'], takeOver: true }),
+    () => f.w.request('lease.take', { spaceId: 'app' })
+  ])
+    await assert.rejects(request(), (error) => String(error).includes('offline'))
+  await f.clock.advance(20_000)
+  assert.equal(f.w.posts.length, posted, 'neither pictures nor the end of one')
+  assert.equal((await f.w.request('fixture.calls')).length, 4, 'what the UI tried is still listed')
+  await f.w.request('fixture.act', { do: 'online' })
+  assert.ok((await f.state()).rev)
 })
 
 test('a jpeg viewer gets a still every 2 s', async () => {
@@ -449,4 +491,20 @@ test('a lost close does not keep the panel from its own picture', async () => {
   await run(5000)
   assert.equal(panel.shows(), 'live')
   assert.deepEqual(panel.asked, [true, false, false])
+})
+
+test('a Show here held 5 s by a rate limit does not take the picture from the tab chosen meanwhile', async () => {
+  const { run, panel, tab } = await surfaces()
+  panel.client.open('app', true)
+  await run(500)
+  tab.client.open('app', true)
+  await run(500)
+  panel.limitFor(5000)
+  panel.limit('viewer.open')
+  panel.client.open('app', true) // Show here
+  await run(1000)
+  tab.client.open('app', true) // and back to the tab after all
+  await run(6000)
+  assert.deepEqual([panel.shows(), tab.shows()], ['displaced', 'live'])
+  assert.deepEqual(panel.asked, [true, true, false])
 })

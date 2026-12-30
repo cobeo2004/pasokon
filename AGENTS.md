@@ -32,6 +32,19 @@ Needs Docker; run when `src/backend` changes:
 H=$(mktemp -d) && env CUA_HOME="$H" DO_NOT_TRACK=1 CUA_TELEMETRY=0 cargo test -p pasokon --test live_docker --locked -- --ignored --test-threads=1
 ```
 
+The plugin's checks, from the repo root:
+
+```sh
+orca plugin types plugin                         # writes plugin/.orca/types, which Git ignores
+(cd plugin && npx -p typescript tsc -p .)        # type check
+orca plugin test plugin
+node plugin/test-fixture/build.mjs               # builds the fixture plugin in test-fixture/.build
+orca plugin validate plugin/test-fixture/.build
+orca plugin test plugin/test-fixture/.build
+orca plugin check plugin/test-fixture/.build
+node plugin/test-fixture/checks/run.mjs          # page checks in headless Chrome
+```
+
 ## Rules
 
 - `pasokon-core` never depends on Cua, the network or the file system.

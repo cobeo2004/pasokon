@@ -2,13 +2,13 @@
 
 import { assert, test } from 'orca/testing'
 import type { Failure, InputEvent, Result } from '../protocol.ts'
-import { createInputQueue } from './core/input-queue.ts'
-import { createKeys } from './core/keys.ts'
+import { createInputQueue } from './core/input/input-queue.ts'
+import { createKeys } from './core/input/keys.ts'
 import { done, fail } from './core/result.ts'
 import { fakeClock, settle } from './testing/fake-clock.ts'
 import { frame } from './testing/frames.ts'
 import { fakeWebCodecs } from './testing/webcodecs.ts'
-import { createPlayer, type PlayerDeps } from './view/player.ts'
+import { createPlayer, type PlayerDeps } from './view/screen/player.ts'
 
 const TYPED = 'Tr0ub4dor&3'
 const METHODS = ['log', 'info', 'warn', 'error', 'debug', 'trace', 'dir', 'table'] as const
