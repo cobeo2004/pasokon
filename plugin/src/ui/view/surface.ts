@@ -1,0 +1,388 @@
+// Wires one surface together: the store, the viewer client, the player, the input queue and the keys
+// (ui-plan sections 3 to 5). This is the only place that touches `orca`. The panel and the full tab
+// build on what it returns.
+
+import type { OrcaFrameApi, SaveAsOptions } from 'orca/frame'
+import type { InputEvent, Lease, Result, Snapshot, Space } from '../../protocol.ts'
+import { createInputQueue } from '../core/input-queue.ts'
+import { createKeys, type KeyPress } from '../core/keys.ts'
+import { errorText, fail } from '../core/result.ts'
+import { createStore, NO_SELECTION, pickSpace, type Request, type Selection } from '../core/store.ts'
+import { createViewerClient } from '../core/viewer-client.ts'
+import { createPlayer } from './player.ts'
+
+/** Which Space to show. `file` is the full tab's document: undefined until it arrives. */
+export type Choose = (snapshot: Snapshot, selection: Selection, file: string | null | undefined) => Selection
+
+export type Surface = ReturnType<typeof createSurface>
+
+const INPUT_TIMEOUT_MS = 5_000
+const IDLE_SETTING = 'idleSuspendMinutes'
+/** The picture's shape before the first frame: 16:10. */
+const BLANK = { width: 1280, height: 800 }
+const USE_EVENTS = ['pointermove', 'pointerdown', 'keydown']
+
+export function createSurface({
+  kind,
+  orca,
+  document,
+  choose
+}: {
+  kind: 'panel' | 'tab'
+  orca: OrcaFrameApi
+  document: Document
+  choose: Choose
+}) {
+  const view = document.defaultView!
+  const now = () => view.performance.now()
+  const setTimer = (run: () => void, ms: number) => {
+    const timer = view.setTimeout(run, ms)
+    return () => view.clearTimeout(timer)
+  }
+  const bridge = orca.plugin as unknown as {
+    request(name: string, input?: unknown, options?: { timeoutMs: number }): Promise<unknown>
+  }
+  // Input that takes long is as good as lost, and nothing more goes until it is answered.
+  const request = ((name: string, input?: unknown) =>
+    bridge.request(name, input, name === 'viewer.input' ? { timeoutMs: INPUT_TIMEOUT_MS } : undefined)) as Request
+  /** A request that answers a failure instead of throwing. */
+  const ask = <T>(answer: Promise<Result<T>>): Promise<Result<T>> =>
+    answer.catch(() => fail<T>('backend_failed', errorText('backend_failed')))
+
+  const canvas = document.createElement('canvas')
+  canvas.width = BLANK.width
+  canvas.height = BLANK.height
+  canvas.tabIndex = 0
+  canvas.className = 'pk-canvas'
+
+  const listeners = new Set<() => void>()
+  const subscriptions: { dispose(): void }[] = []
+  let selection = NO_SELECTION
+  /** The Space the viewer client was last opened for. */
+  let followed: string | null = null
+  /** Opening the surface and picking a Space are a person asking; what follows by itself is not. */
+  let personAsked = true
+  /** A lease answer that the Snapshot has not caught up with. */
+  let answered: { spaceId: string; lease: Lease } | null = null
+  let busy: 'taking' | 'handing' | null = null
+  let externalOpened = false
+  let inputError: string | null = null
+  let idleMinutes: number | null = null
+  let file: string | null | undefined
+  let boundLease = ''
+  let boundInput = ''
+  let keys = createKeys('linux')
+  let disposed = false
+
+  function changed(): void {
+    for (const listener of listeners) listener()
+  }
+
+  function shownSpace(): Space | null {
+    const found = store.snapshot?.spaces.find((space) => space.id === selection.shownId)
+    if (!found) return null
+    const newer = answered?.spaceId === found.id && answered.lease.epoch > found.lease.epoch
+    return newer ? { ...found, lease: answered!.lease } : found
+  }
+
+  /**
+   * Input belongs to one lease and one viewer. When either moves on, or contact is lost, what waits
+   * and what is held go: the backend has released it, and none of it may arrive under a later epoch.
+   */
+  function bind(): void {
+    const space = shownSpace()
+    const lease = space ? `${space.id}:${space.lease.owner}:${space.lease.epoch}` : ''
+    if (lease !== boundLease) {
+      boundLease = lease
+      keys = createKeys(space?.guest ?? 'linux')
+      externalOpened = false
+      inputError = null
+    }
+    const input = `${lease}:${client.viewerId}:${store.lost}`
+    if (input === boundInput) return
+    boundInput = input
+    queue.clear()
+    keys.reset()
+  }
+
+  const controlling = () =>
+    !store.lost && busy !== 'handing' && client.state.kind === 'live' && shownSpace()?.lease.owner === 'human'
+
+  /** Watches the chosen Space. The client itself reopens one that stops and starts again. */
+  function follow(): void {
+    const snapshot = store.snapshot
+    if (!snapshot) return
+    selection = choose(snapshot, selection, file)
+    if (followed !== null && selection.shownId !== followed) {
+      followed = null
+      client.close()
+      canvas.width = BLANK.width // also clears the old picture
+      canvas.height = BLANK.height
+    }
+    client.onSnapshot(snapshot)
+    const space = shownSpace()
+    if (!followed && space?.status.kind === 'running' && snapshot.health.state === 'ok') {
+      followed = space.id
+      client.open(space.id, personAsked)
+    }
+    // The tab has nothing to act on until its file is in.
+    if (kind === 'panel' || file !== undefined) personAsked = false
+  }
+
+  function update(): void {
+    if (disposed) return
+    follow()
+    bind()
+    changed()
+  }
+
+  /** A lease answer counts at once. A fresh `state.get` then has the last word. */
+  function accept(spaceId: string, lease: Lease): void {
+    const mine = { spaceId, lease }
+    answered = mine
+    update()
+    request('state.get').then(
+      (snapshot) => {
+        if (disposed) return
+        if (answered === mine) answered = null
+        store.apply(snapshot)
+        update()
+      },
+      () => {} // the answer stands until a Snapshot with its epoch arrives
+    )
+  }
+
+  const store = createStore({ request, now, setTimer, onChange: update })
+
+  const player = createPlayer({
+    canvas,
+    VideoDecoder: view.VideoDecoder,
+    EncodedVideoChunk: view.EncodedVideoChunk,
+    createImageBitmap: (blob) => view.createImageBitmap(blob),
+    requestAnimationFrame: (run) => view.requestAnimationFrame(run),
+    now,
+    onNeedKey: () => client.needKey(),
+    onJpegOnly: () => {
+      if (followed) client.open(followed, false)
+    }
+  })
+
+  const client = createViewerClient({
+    request,
+    now,
+    setTimer,
+    surface: kind,
+    codecs: () => player.codecs(),
+    onFrame: (frame) => player.push(frame),
+    onState: (state) => {
+      if (state.kind !== 'live') player.stop() // the canvas keeps its last picture
+      bind()
+      changed()
+    },
+    onRev: (rev, sentAt) => store.noteRev(rev, sentAt)
+  })
+
+  const queue = createInputQueue({
+    now,
+    setTimer,
+    send: async (events) => {
+      const viewerId = client.viewerId
+      const lease = shownSpace()?.lease
+      // `bind` empties the queue when either moves, so these are what the events were made under.
+      if (!viewerId || lease?.owner !== 'human') return fail('stale_lease', errorText('stale_lease'))
+      const result = await request('viewer.input', { viewerId, epoch: lease.epoch, events })
+      if (result.ok && inputError !== null) {
+        inputError = null
+        changed()
+      }
+      return result
+    },
+    onError: (failure) => {
+      inputError = failure.message
+      changed()
+    }
+  })
+
+  /** True when input may be sent now. Always asked before anything joins the queue. */
+  function open(): boolean {
+    bind()
+    return controlling()
+  }
+
+  function readIdle(): void {
+    const apply = (value: unknown) => {
+      const next = typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null
+      if (next === idleMinutes || disposed) return
+      idleMinutes = next
+      changed()
+    }
+    // Without the capability the sentence does not name a time.
+    orca.settings.get(IDLE_SETTING).then(apply, () => apply(null))
+  }
+
+  const seen = () => client.setVisible(document.visibilityState !== 'hidden')
+  const used = () => client.activity()
+
+  function dispose(): void {
+    if (disposed) return
+    disposed = true
+    listeners.clear()
+    for (const subscription of subscriptions) subscription.dispose()
+    document.removeEventListener('visibilitychange', seen)
+    for (const type of USE_EVENTS) view.removeEventListener(type, used)
+    view.removeEventListener('pagehide', dispose)
+    queue.clear()
+    client.dispose()
+    player.stop()
+    store.stop()
+  }
+
+  subscriptions.push(
+    orca.plugin.on('state.changed', (snapshot) => store.apply(snapshot)),
+    orca.plugin.on('viewer.frame', (frame) => client.frame(frame)),
+    orca.plugin.on('viewer.ended', (event) => client.ended(event))
+  )
+  subscriptions.push(orca.settings.onDidChange(readIdle))
+  if (kind === 'tab' && orca.document) {
+    subscriptions.push(
+      orca.document.onDidChange((next) => {
+        file = next.content.kind === 'text' ? next.content.text : null
+        update()
+      })
+    )
+  }
+  document.addEventListener('visibilitychange', seen)
+  for (const type of USE_EVENTS) view.addEventListener(type, used)
+  view.addEventListener('pagehide', dispose)
+  seen()
+  readIdle()
+  void store.refresh()
+
+  return {
+    kind,
+    document,
+    canvas,
+    /** Orca's UI language. */
+    locale: orca.locale,
+    store,
+    request,
+    onChange(listener: () => void): () => void {
+      listeners.add(listener)
+      return () => void listeners.delete(listener)
+    },
+    /** The shown Space with the newest lease known. */
+    get space() {
+      return shownSpace()
+    },
+    get viewer() {
+      return client.state
+    },
+    get busy() {
+      return busy
+    },
+    /** True while keys and the pointer go to the Space. */
+    get controlling() {
+      return controlling()
+    },
+    /** Why input last failed to arrive, until it works again or the lease moves. */
+    get inputError() {
+      return inputError
+    },
+    get idleMinutes() {
+      return idleMinutes
+    },
+    get file() {
+      return file
+    },
+    /** Set by a surface that opens the external viewer; forgotten when the lease moves. */
+    get externalOpened() {
+      return externalOpened
+    },
+    set externalOpened(opened: boolean) {
+      externalOpened = opened
+      changed()
+    },
+
+    /** The person picked a Space. */
+    show(spaceId: string): void {
+      const snapshot = store.snapshot
+      if (!snapshot) return
+      personAsked = true
+      const gone = client.state.kind === 'ended' || client.state.kind === 'failed'
+      selection = pickSpace(snapshot, spaceId)
+      if (spaceId === followed && gone) client.open(spaceId, true)
+      update()
+    },
+    /** Show here, and Try again: the person asks for the picture. */
+    showHere(): void {
+      if (followed) client.open(followed, true)
+    },
+
+    async takeControl(): Promise<Result<{ lease: Lease }>> {
+      const space = shownSpace()
+      if (!space || busy) return fail('space_busy', errorText('space_busy'))
+      busy = 'taking'
+      changed()
+      const result = await ask(request('lease.take', { spaceId: space.id }))
+      busy = null
+      if (result.ok) {
+        accept(space.id, result.value.lease)
+        if (selection.shownId === space.id) canvas.focus({ preventScroll: true })
+      } else update()
+      return result
+    },
+
+    async handBack(note: string): Promise<Result<{ lease: Lease }>> {
+      const space = shownSpace()
+      if (!space || busy || space.lease.owner === 'agent') return fail('space_busy', errorText('space_busy'))
+      busy = 'handing' // no more input from here on
+      changed()
+      queue.releaseAll()
+      keys.reset()
+      // Hand back even if this does not drain: the backend releases what is held when the lease moves.
+      await queue.drain().catch(() => {})
+      const result = await ask(request('lease.handBack', { spaceId: space.id, epoch: space.lease.epoch, note }))
+      busy = null
+      if (result.ok) accept(space.id, result.value.lease)
+      else {
+        if (result.error.code === 'stale_lease') void store.refresh()
+        update()
+      }
+      return result
+    },
+
+    keyDown(event: KeyPress): void {
+      if (open()) for (const next of keys.down(event)) queue.push(next)
+    },
+    /** `leave` says Control+Option was let go alone: give the keyboard back to Orca. */
+    keyUp(event: KeyPress): { leave: boolean } {
+      if (!open()) return { leave: false }
+      const { events, leave } = keys.up(event)
+      for (const next of events) queue.push(next)
+      return { leave }
+    },
+    /** The modifiers of a pointer event, as the Space should see them. */
+    mods(flags: Parameters<typeof keys.mods>[0]) {
+      return keys.mods(flags)
+    },
+    pointer(event: InputEvent): void {
+      if (open()) queue.push(event)
+    },
+    /** For blur: lets go of everything held. */
+    releaseAll(): void {
+      bind()
+      queue.releaseAll()
+      keys.reset()
+    },
+
+    /** Nothing is awaited first: Orca refuses a call that no longer comes from the person's press. */
+    openExternal(url: string) {
+      return orca.shell ? orca.shell.openExternal(url) : Promise.reject(new Error('not_supported'))
+    },
+    saveFile(options: SaveAsOptions) {
+      return orca.files ? orca.files.saveAs(options) : Promise.reject(new Error('not_supported'))
+    },
+
+    dispose
+  }
+}

@@ -1,0 +1,441 @@
+import { assert, test } from 'orca/testing'
+import type { Snapshot, Space } from '../../protocol.ts'
+import { done, fail } from '../core/result.ts'
+import { selectSpace } from '../core/store.ts'
+import { fakeClock, settle } from '../testing/fake-clock.ts'
+import { frame } from '../testing/frames.ts'
+import { agentLease, humanLease, snapshot, space } from '../testing/snapshots.ts'
+import { createSurface, type Choose } from './surface.ts'
+
+type Call = { name: string; input: any; options: unknown }
+
+/** A surface on a fake browser and a worker that does what a test tells it. */
+function rig({ kind = 'panel' as 'panel' | 'tab', choose = selectSpace as Choose, spaces = [space('app'), space('web')] } = {}) {
+  const clock = fakeClock(1000)
+  const calls: Call[] = []
+  const posted: Record<string, (payload: any) => void> = {}
+  const listeners = new Map<string, Set<() => void>>()
+  const events = {
+    addEventListener(type: string, run: () => void) {
+      listeners.set(type, (listeners.get(type) ?? new Set()).add(run))
+    },
+    removeEventListener(type: string, run: () => void) {
+      listeners.get(type)?.delete(run)
+    }
+  }
+  let focused = 0
+  const canvas = {
+    width: 0,
+    height: 0,
+    tabIndex: -1,
+    className: '',
+    setAttribute() {},
+    focus: () => void focused++,
+    getContext: () => ({ drawImage() {} })
+  }
+  const view = {
+    ...events,
+    performance: { now: clock.now },
+    setTimeout: (run: () => void, ms: number) => clock.setTimer(run, ms),
+    clearTimeout: (cancel: () => void) => cancel(),
+    requestAnimationFrame: (run: () => void) => run(),
+    createImageBitmap: async () => ({ width: 640, height: 400, close() {} })
+  }
+  const document = { ...events, visibilityState: 'visible', defaultView: view, createElement: () => canvas }
+
+  let state: Snapshot = snapshot(1, { spaces })
+  let viewers = 0
+  let seq = 0
+  let rev = 1
+  const find = (id: string) => state.spaces.find((s) => s.id === id)!
+  /** Changes the worker's Snapshot; `post` sends it, as the worker does unless a post is dropped. */
+  function change(id: string, over: Partial<Space>): void {
+    state = { ...state, rev: ++rev, spaces: state.spaces.map((s) => (s.id === id ? { ...s, ...over } : s)) }
+  }
+  const post = () => posted['state.changed']!(state)
+  const answers: Record<string, (input: any) => unknown> = {
+    'state.get': () => state,
+    'viewer.open': () => done({ viewerId: `v${++viewers}` }),
+    'viewer.heartbeat': () => ({ rev: state.rev, viewer: 'live' }),
+    'viewer.close': () => done(null),
+    'viewer.setProfile': () => done(null),
+    'viewer.input': () => done(null),
+    'lease.take': ({ spaceId }) => {
+      change(spaceId, { lease: humanLease(find(spaceId).lease.epoch + 1) })
+      return done({ lease: find(spaceId).lease })
+    },
+    'lease.handBack': ({ spaceId }) => {
+      change(spaceId, { lease: agentLease(find(spaceId).lease.epoch + 1) })
+      return done({ lease: find(spaceId).lease })
+    }
+  }
+  const external: string[] = []
+  let document_: ((doc: unknown) => void) | undefined
+  let settings: unknown = undefined
+  let settingsChanged: (() => void) | undefined
+  const orca = {
+    locale: 'en-AU',
+    plugin: {
+      request(name: string, input?: unknown, options?: unknown) {
+        calls.push({ name, input, options })
+        return Promise.resolve().then(() => answers[name]!(input))
+      },
+      on(event: string, handler: (payload: any) => void) {
+        posted[event] = handler
+        return { dispose: () => delete posted[event] }
+      }
+    },
+    settings: {
+      get: async () => {
+        if (settings === undefined) throw Object.assign(new Error('no'), { code: 'capability_denied' })
+        return settings
+      },
+      onDidChange(listener: () => void) {
+        settingsChanged = listener
+        return { dispose() {} }
+      }
+    },
+    shell: { openExternal: (url: string) => (external.push(url), Promise.resolve({ opened: true })) },
+    document: {
+      onDidChange(handler: (doc: unknown) => void) {
+        document_ = handler
+        return { dispose() {} }
+      }
+    }
+  }
+
+  const surface = createSurface({ kind, orca: orca as never, document: document as never, choose })
+  let changes = 0
+  surface.onChange(() => changes++)
+  const sent = (name: string) => calls.filter((call) => call.name === name).map((call) => call.input)
+
+  const r = {
+    clock,
+    surface,
+    calls,
+    sent,
+    answers,
+    canvas,
+    external,
+    change,
+    post,
+    listeners,
+    changes: () => changes,
+    focused: () => focused,
+    opens: () => sent('viewer.open').map((input) => [input.spaceId, input.takeOver]),
+    /** The events of every `viewer.input`, flattened to short names. */
+    typed: () =>
+      sent('viewer.input').flatMap((input) =>
+        input.events.map((e: any) => (e.kind === 'key' ? `${e.code}${e.down ? '+' : '-'}` : `${e.kind}@${input.epoch}`))
+      ),
+    async picture() {
+      posted['viewer.frame']!(frame(++seq, { viewerId: `v${viewers}`, codec: 'jpeg', key: true }))
+      await settle()
+    },
+    async ended(why: string) {
+      posted['viewer.ended']!({ viewerId: `v${viewers}`, why, message: why })
+      await settle()
+    },
+    async file(text: string) {
+      document_!({ content: { kind: 'text', text } })
+      await settle()
+    },
+    async setting(value: unknown) {
+      settings = value
+      settingsChanged!()
+      await settle()
+    },
+    /** Takes control and gets a picture, so input goes out. */
+    async control() {
+      await settle()
+      await surface.takeControl()
+      await settle()
+      await r.picture()
+    }
+  }
+  return r
+}
+
+const press = (code: string) => ({ key: code, code, repeat: false, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false })
+
+test('opening the surface takes the picture; what it follows afterwards does not', async () => {
+  const r = rig()
+  await settle()
+  assert.deepEqual(r.opens(), [['app', true]])
+  assert.equal(r.surface.space!.id, 'app')
+  assert.equal(r.canvas.tabIndex, 0)
+  r.change('app', { status: { kind: 'stopped' } })
+  r.post()
+  r.answers['state.get'] = () => snapshot(9, { spaces: [space('web')] })
+  await r.surface.store.refresh()
+  await settle()
+  assert.deepEqual(r.opens().at(-1), ['web', false])
+})
+
+test('the tab waits for its file, and opening it still takes the picture', async () => {
+  const r = rig({
+    kind: 'tab',
+    choose: (_snapshot, _selection, file) => ({ shownId: file ? JSON.parse(file).spaceId : null, picked: null })
+  })
+  await settle()
+  assert.equal(r.surface.file, undefined)
+  assert.deepEqual(r.opens(), [])
+  await r.file('{"version":1,"spaceId":"web"}')
+  assert.equal(r.surface.file, '{"version":1,"spaceId":"web"}')
+  assert.deepEqual(r.opens(), [['web', true]])
+})
+
+test('a Space that is not running, or a worker that is not ready, is not opened', async () => {
+  const r = rig({
+    spaces: [space('app', { status: { kind: 'stopped' } })],
+    choose: () => ({ shownId: 'app', picked: null })
+  })
+  await settle()
+  assert.deepEqual(r.opens(), [])
+  assert.equal(r.surface.space!.id, 'app')
+  r.change('app', { status: { kind: 'running' } })
+  r.post()
+  await settle()
+  assert.deepEqual(r.opens(), [['app', false]], 'by itself by now')
+})
+
+test('show takes the picture; showing the same live Space again does nothing; Show here takes it back', async () => {
+  const r = rig()
+  await settle()
+  await r.picture()
+  r.surface.show('web')
+  await settle()
+  assert.deepEqual(r.opens(), [['app', true], ['web', true]])
+  assert.deepEqual(r.sent('viewer.close'), [{ viewerId: 'v1' }])
+  await r.picture()
+  r.surface.show('web')
+  await settle()
+  assert.equal(r.opens().length, 2)
+  await r.ended('displaced')
+  r.surface.showHere()
+  await settle()
+  assert.deepEqual(r.opens().at(-1), ['web', true])
+  await r.ended('displaced')
+  r.surface.show('web') // picking it again is asking for it
+  await settle()
+  assert.equal(r.opens().length, 4)
+})
+
+test('take control waits for the answer, then holds it, focuses the canvas and takes input', async () => {
+  const r = rig()
+  await settle()
+  await r.picture()
+  let answer!: (value: unknown) => void
+  r.answers['lease.take'] = () => new Promise((resolve) => (answer = resolve))
+  const taking = r.surface.takeControl()
+  await settle()
+  assert.equal(r.surface.busy, 'taking')
+  assert.equal(r.surface.space!.lease.owner, 'agent', 'nothing is assumed')
+  assert.equal(r.surface.controlling, false)
+  assert.equal(r.focused(), 0)
+  answer(done({ lease: humanLease(2) }))
+  assert.equal((await taking).ok, true)
+  await settle()
+  assert.equal(r.surface.busy, null)
+  assert.equal(r.focused(), 1)
+})
+
+test('a lease answer counts before any Snapshot says so, and a later Snapshot wins', async () => {
+  const r = rig()
+  await settle()
+  await r.picture()
+  r.answers['lease.take'] = () => done({ lease: humanLease(2) }) // the worker's Snapshot lags behind
+  r.answers['state.get'] = () => Promise.reject(new Error('gone'))
+  await r.surface.takeControl()
+  await settle()
+  assert.equal(r.surface.space!.lease.owner, 'human')
+  r.change('app', { lease: agentLease(3) })
+  r.post()
+  assert.equal(r.surface.space!.lease.owner, 'agent')
+})
+
+test('nothing is sent until the lease is held, and each call carries its epoch and a 5 s timeout', async () => {
+  const r = rig()
+  await settle()
+  await r.picture()
+  r.surface.keyDown(press('KeyA'))
+  r.surface.pointer({ kind: 'move', x: 0.5, y: 0.5, mods: [] })
+  await r.clock.advance(1000)
+  assert.deepEqual(r.sent('viewer.input'), [])
+  await r.control()
+  r.surface.keyDown(press('KeyA'))
+  r.surface.keyUp(press('KeyA'))
+  await r.clock.advance(1000)
+  assert.deepEqual(r.typed(), ['KeyA+', 'KeyA-'])
+  assert.deepEqual(r.sent('viewer.input')[0], {
+    viewerId: 'v1',
+    epoch: 2,
+    events: [{ kind: 'key', key: 'KeyA', code: 'KeyA', down: true, repeat: false, mods: [] }]
+  })
+  assert.deepEqual(r.calls.find((call) => call.name === 'viewer.input')!.options, { timeoutMs: 5000 })
+})
+
+const rateLimited = () => Promise.reject(Object.assign(new Error('slow down'), { code: 'rate_limited', retryAfterMs: 8000 }))
+
+test('an Enter waiting on the rate limit is not sent under a later epoch', async () => {
+  const r = rig()
+  await r.control()
+  r.answers['viewer.input'] = rateLimited
+  r.surface.keyDown(press('Enter'))
+  await r.clock.advance(1000)
+  r.answers['viewer.input'] = () => done(null)
+  r.change('app', { lease: humanLease(4) }) // handed back and taken again elsewhere
+  r.post()
+  await r.clock.advance(5000)
+  await r.picture()
+  await r.clock.advance(5000)
+  assert.equal(r.sent('viewer.input').length, 1)
+})
+
+test('an Enter waiting on the rate limit is not sent to a later viewer', async () => {
+  const r = rig()
+  await r.control()
+  r.answers['viewer.input'] = rateLimited
+  r.surface.keyDown(press('Enter'))
+  await r.clock.advance(1000)
+  r.answers['viewer.input'] = () => done(null)
+  await r.ended('timed_out') // reopens at once
+  await r.picture()
+  await r.clock.advance(8000)
+  assert.equal(r.sent('viewer.input').length, 1)
+})
+
+test('lost contact stops input and forgets what is held; the lease stays as last known', async () => {
+  const r = rig()
+  await r.control()
+  r.surface.keyDown(press('ShiftLeft'))
+  await r.clock.advance(500)
+  r.answers['state.get'] = () => Promise.reject(new Error('gone'))
+  await r.surface.store.refresh()
+  await settle()
+  assert.equal(r.surface.store.lost, true)
+  assert.equal(r.surface.controlling, false)
+  assert.equal(r.surface.space!.lease.owner, 'human')
+  r.surface.keyDown(press('KeyA'))
+  r.surface.releaseAll()
+  await r.clock.advance(100)
+  assert.deepEqual(r.typed(), ['ShiftLeft+'])
+})
+
+test('hand back sends the releases before lease.handBack, with the note and the epoch', async () => {
+  const r = rig()
+  await r.control()
+  r.surface.keyDown(press('ShiftLeft'))
+  r.surface.pointer({ kind: 'button', button: 'left', down: true, x: 0.5, y: 0.5, mods: [] })
+  await r.clock.advance(500)
+  r.surface.externalOpened = true
+  const back = r.surface.handBack('signed in')
+  assert.equal(r.surface.controlling, false, 'no more input')
+  r.surface.keyDown(press('KeyZ'))
+  assert.equal((await back).ok, true)
+  await settle()
+  assert.deepEqual(r.typed(), ['ShiftLeft+', 'button@2', 'button@2', 'ShiftLeft-'])
+  const names = r.calls.map((call) => call.name)
+  assert.ok(names.lastIndexOf('viewer.input') < names.indexOf('lease.handBack'))
+  assert.deepEqual(r.sent('lease.handBack'), [{ spaceId: 'app', epoch: 2, note: 'signed in' }])
+  assert.equal(r.surface.space!.lease.owner, 'agent')
+  assert.equal(r.surface.externalOpened, false)
+})
+
+test('hand back goes ahead when the releases do not drain in time', async () => {
+  const r = rig()
+  await r.control()
+  r.answers['viewer.input'] = () => new Promise(() => {})
+  r.surface.keyDown(press('ShiftLeft'))
+  const back = r.surface.handBack('')
+  await r.clock.advance(2000)
+  assert.equal((await back).ok, true)
+  assert.equal(r.sent('lease.handBack').length, 1)
+})
+
+test('a failed hand back answers why, and can be tried again', async () => {
+  const r = rig()
+  await r.control()
+  r.answers['lease.handBack'] = () => fail('backend_failed', 'The computer did not answer.')
+  const first = await r.surface.handBack('note')
+  assert.deepEqual(first, fail('backend_failed', 'The computer did not answer.'))
+  assert.equal(r.surface.busy, null)
+  assert.equal(r.surface.space!.lease.owner, 'human')
+  r.answers['lease.handBack'] = () => Promise.reject(new Error('timeout'))
+  const second = await r.surface.handBack('note')
+  assert.equal(!second.ok && second.error.code, 'backend_failed')
+})
+
+test('a failed send is shown until input works again or the lease moves', async () => {
+  const r = rig()
+  await r.control()
+  const broken = () => fail('backend_failed', 'The computer did not answer.')
+  r.answers['viewer.input'] = broken
+  r.surface.keyDown(press('KeyA'))
+  await r.clock.advance(500)
+  assert.equal(r.surface.inputError, 'The computer did not answer.')
+  r.answers['viewer.input'] = () => done(null)
+  r.surface.keyDown(press('KeyB'))
+  await r.clock.advance(500)
+  assert.equal(r.surface.inputError, null)
+  r.answers['viewer.input'] = broken
+  r.surface.keyDown(press('KeyC'))
+  await r.clock.advance(500)
+  r.change('app', { lease: agentLease(3) })
+  r.post()
+  assert.equal(r.surface.inputError, null)
+})
+
+test('the external viewer note is forgotten when the lease moves', async () => {
+  const r = rig()
+  await r.control()
+  r.surface.externalOpened = true
+  await r.picture()
+  assert.equal(r.surface.externalOpened, true)
+  r.change('app', { lease: agentLease(3) })
+  r.post()
+  assert.equal(r.surface.externalOpened, false)
+})
+
+test('openExternal reaches Orca in the same tick as the press', async () => {
+  const r = rig()
+  void r.surface.openExternal('http://127.0.0.1:9/x')
+  assert.deepEqual(r.external, ['http://127.0.0.1:9/x'])
+})
+
+test('the idle minutes come from the setting, and are unknown when it cannot be read', async () => {
+  const r = rig()
+  await settle()
+  assert.equal(r.surface.idleMinutes, null)
+  await r.setting(45)
+  assert.equal(r.surface.idleMinutes, 45)
+  for (const wrong of [0, 1.5, '30']) {
+    await r.setting(wrong)
+    assert.equal(r.surface.idleMinutes, null)
+  }
+})
+
+test('onChange is told of a new Snapshot and of the picture, not of every frame', async () => {
+  const r = rig()
+  await settle()
+  await r.picture()
+  const before = r.changes()
+  await r.picture()
+  await r.picture()
+  assert.equal(r.changes(), before)
+  r.change('app', { name: 'renamed' })
+  r.post()
+  assert.ok(r.changes() > before)
+})
+
+test('leaving the page closes the viewer and stops everything', async () => {
+  const r = rig()
+  await settle()
+  await r.picture()
+  for (const run of r.listeners.get('pagehide')!) run()
+  await r.clock.advance(60_000)
+  assert.deepEqual(r.sent('viewer.close'), [{ viewerId: 'v1' }])
+  assert.equal(r.sent('viewer.heartbeat').length, 0)
+  assert.equal(r.clock.pending(), 0)
+  assert.deepEqual([...r.listeners.values()].map((set) => set.size).filter(Boolean), [])
+})
