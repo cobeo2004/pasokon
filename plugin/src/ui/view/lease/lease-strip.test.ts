@@ -3,6 +3,7 @@
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import type { Space } from '../../../protocol.ts'
 import { useFakeDocument, type FakeElement } from '../../testing/fake-dom.ts'
+import { settle } from '../../testing/fake-clock.ts'
 import { agentLease, askingLease, humanLease, space } from '../../testing/snapshots.ts'
 import type { Surface } from '../surface/surface.ts'
 import { createLeaseStrip } from './lease-strip.ts'
@@ -23,7 +24,8 @@ function setUp(first: Space) {
     locale: 'en-AU',
     store: { lost: false },
     externalOpened: false,
-    leaseError: null,
+    leaseError: null as string | null,
+    inputError: null as string | null,
     onChange: (run: () => void) => ((changed = run), () => {}),
     handBack: (note: string) => (handedBack.push(note), new Promise(() => {}))
   }
@@ -33,7 +35,19 @@ function setUp(first: Space) {
   const [handBack] = element.all((node) => node.className.includes('pk-hand-back'))
   const [note] = element.all((node) => node.tagName === 'textarea')
   const [take] = element.all((node) => node.className.includes('pk-take'))
+  const [inNote, inStrip] = element.all((node) => node.className === 'pk-error')
+  /** Which reason was brought into view, each time. */
+  const scrolled: string[] = []
+  inNote!.scrollIntoView = () => void scrolled.push('note')
+  inStrip!.scrollIntoView = () => void scrolled.push('strip')
   return {
+    scrolled,
+    /** What the surface says of the last try, and of input, then lets what waits on it run. */
+    async say(over: { leaseError?: string | null; inputError?: string | null }) {
+      Object.assign(surface, over)
+      changed()
+      await settle()
+    },
     handedBack,
     note: note!,
     /** Hand Back pressed with a key: its click has `detail` 0. */
@@ -144,3 +158,43 @@ test('Take Control is disabled and takes nothing while pasokon is not ready', ()
   strip.press()
   assert.equal(strip.takes(), 1)
 })
+
+const WHY = 'The computer did not answer.'
+const LOST = 'Something went wrong with this computer.'
+
+/** A strip with the person at it: in the open note, or on Take Control. */
+function atStrip(where: 'note' | 'strip') {
+  const strip = setUp(where === 'note' ? space('app', { lease: humanLease(2) }) : asks)
+  if (where === 'note') strip.openNote()
+  else strip.press()
+  return strip
+}
+
+for (const where of ['note', 'strip'] as const) {
+  test(`why it failed is brought into view in the ${where}, once the lines that come with it are there`, async () => {
+    const strip = atStrip(where)
+    const said = strip.say({ leaseError: WHY })
+    assert.deepEqual(strip.scrolled, [], 'not while the others are still to draw')
+    await said
+    assert.deepEqual(strip.scrolled, [where])
+    await strip.say({})
+    assert.deepEqual(strip.scrolled, [where], 'nothing new, nothing moved')
+  })
+
+  test(`why it failed is brought into view again when the line about lost typing comes under the ${where}`, async () => {
+    const strip = atStrip(where)
+    await strip.say({ leaseError: WHY })
+    await strip.say({ inputError: LOST })
+    assert.deepEqual(strip.scrolled, [where, where])
+    await strip.say({})
+    assert.deepEqual(strip.scrolled, [where, where], 'the line is not new twice')
+  })
+
+  test(`with the focus outside the strip, the reason in the ${where} moves nothing`, async () => {
+    const strip = atStrip(where)
+    fake.document.activeElement = fake.document.body
+    await strip.say({ leaseError: WHY })
+    await strip.say({ inputError: LOST })
+    assert.deepEqual(strip.scrolled, [])
+  })
+}

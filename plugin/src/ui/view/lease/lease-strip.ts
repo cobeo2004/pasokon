@@ -49,6 +49,8 @@ export function createLeaseStrip(surface: Surface) {
   let writing: { spaceId: string; epoch: number } | null = null
   /** The Enter that opened the note may still be down: it has not been let go. */
   let heldOver = false
+  /** Whether the line about lost typing was up at the last render. */
+  let saidLost = false
 
   function closeNote(): void {
     writing = null
@@ -60,6 +62,20 @@ export function createLeaseStrip(surface: Surface) {
     button.hidden = !model
     setText(button, model?.label ?? '')
     button.setAttribute('aria-disabled', String(model?.disabled ?? false))
+  }
+
+  /**
+   * Shows why something failed, and brings it into view where it is new or `covered` again: on a short
+   * tab it would come up behind the strip's buttons. Only with the person at the strip, or what they
+   * are at elsewhere would be scrolled away.
+   */
+  function sayWhy(line: HTMLElement, words: string, covered: boolean): void {
+    const news = line.hidden
+    line.hidden = !words
+    setText(line, words)
+    // Scrolled once the other lines are drawn, as they take their height from this one.
+    if (words && (news || covered) && element.contains(element.ownerDocument.activeElement))
+      queueMicrotask(() => line.scrollIntoView({ block: 'nearest' }))
   }
 
   function render(): void {
@@ -100,13 +116,12 @@ export function createLeaseStrip(surface: Surface) {
     send.setAttribute('aria-disabled', String(busy !== null || store.lost))
     external.hidden = !surface.externalOpened
     const why = surface.leaseError ?? ''
-    const unsaid = noteFailure.hidden
-    noteFailure.hidden = !writing || !why
-    setText(noteFailure, writing ? why : '')
-    // On a short tab it would come up behind the note's own buttons.
-    if (unsaid && !noteFailure.hidden) noteFailure.scrollIntoView({ block: 'nearest' })
-    failure.hidden = Boolean(writing) || !why
-    setText(failure, writing ? '' : why)
+    // The line about lost typing, which the picture draws, takes its height from the strip.
+    const typingLost = surface.inputError !== null
+    const covered = typingLost && !saidLost
+    saidLost = typingLost
+    sayWhy(noteFailure, writing ? why : '', covered)
+    sayWhy(failure, writing ? '' : why, covered)
     if (focusLeaves) take.focus()
   }
 
