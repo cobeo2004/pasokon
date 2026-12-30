@@ -58,15 +58,23 @@ export function createSpaceMenu(surface: Surface, { remove }: { remove: boolean 
     render()
   }
 
+  /** A lease that has moved has closed the viewer, unless it moved by the person taking control. */
+  function stillOpen(on: Space): boolean {
+    if (space?.id !== on.id) return false
+    const moves = space.lease.epoch - on.lease.epoch
+    return moves === 0 || (moves === 1 && space.lease.owner === 'human' && on.lease.owner !== 'human')
+  }
+
   function openExternal(on: Space): void {
     const url = external.take(keyOf(on))
     // Nothing is awaited before this: Orca refuses a link that does not come from the press.
     const opening = url === null ? null : surface.openExternal(url)
     const refused = () => fail('backend_failed', NO_BROWSER)
     const answer = opening?.then((result) => {
-      if (!result.opened) return refused()
-      // The Space may have been left while Orca was asking.
-      if (space?.id === on.id) surface.externalOpened = true
+      // The person's own no is not a failure.
+      if (!result.opened) return result.reason === 'cancelled' ? done(null) : refused()
+      // Orca may have been asking for a while.
+      if (stillOpen(on)) surface.externalOpened = true
       return done(null)
     }, refused)
     void press(on.id, answer ?? null)
