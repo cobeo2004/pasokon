@@ -6,7 +6,12 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
 ## Layout
 
 - `Cargo.toml`, `rust-toolchain.toml` (Rust 1.97.1), `Cargo.lock`
-- `crates/pasokon-core/` types, lease, limits, idle, registry, errors (no network, no Cua)
+- `crates/pasokon-core/` pure rules (no network, no Cua):
+  - `src/shared/` errors and the private string wrapper
+  - `src/lease/` takeover lease, requests, writer pen and notes
+  - `src/limits/` settings, start gate, file size check and idle rule
+  - `src/registry/` space ids, saved state, workspaces, resolution and reconciliation
+  - `tests/{shared,lease,limits,registry}/` tests grouped by the same topics
 - `crates/pasokon/` the `pasokon` binary (`src/backend/`, `src/daemon/`, `src/cli/`, `src/mcp/`, `tests/`)
 - `crates/b0-spike/` throwaway proofs of the Cua assumptions on a real desktop
 - `plugin/` Orca plugin manifest, worker, UI and shared protocol
@@ -22,6 +27,7 @@ cargo test --workspace --locked
 ## Rules
 
 - `pasokon-core` never depends on Cua, the network or the file system.
+- Group code into folders by topic, with one job per file. Aim for at most 250 lines per source file; mod.rs holds only modules and re-exports.
 - Pin Cua versions with `=` and commit `Cargo.lock`.
 - Never log input, clipboard, notes, reasons, screenshots or tokens.
 - Tests never touch `~/.cua` or containers they did not create.
