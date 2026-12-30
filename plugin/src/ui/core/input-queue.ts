@@ -64,6 +64,8 @@ export function createInputQueue({
   const payments = new WeakSet<InputEvent>()
   let tries = 0
   let cancelRelease: (() => void) | null = null
+  /** True after a try has failed, until what is owed is sent again. */
+  let lapsed = false
   let buttons = 0
   let pointer: Point = { x: 0, y: 0 }
   let inFlight = false
@@ -86,7 +88,8 @@ export function createInputQueue({
     held.clear()
     onSpace.clear()
     owed.clear()
-    cancelRelease?.()
+    stopWaiting()
+    lapsed = false
     buttons = 0
     resend = null
   }
@@ -104,22 +107,36 @@ export function createInputQueue({
     add(up)
   }
 
+  function stopWaiting(): void {
+    cancelRelease?.()
+    cancelRelease = null
+  }
+
   /** Lets go of everything still owed, newest first. */
   function pay(): void {
+    lapsed = false
     for (const [id, release] of [...onSpace].reverse()) if (owed.has(id)) letGo(id, release)
   }
 
   /**
    * A batch that failed may still have reached the Space, or its ups may be lost. Drops what waits
    * and owes the Space a release of all it may have down, sent at once. When the releases fail too
-   * they go again each second, up to 5 more times; after that blur and hand back can still try.
+   * they go again each second, up to 5 more times. After that they wait for the next send that gets
+   * through, the next press, blur or hand back.
    */
   function recover(releasesFailed: boolean): void {
+    // What the person did behind the failed batch is dropped with it, so an up in there is owed too.
+    for (const { event } of queue) {
+      const changed = change(event)
+      if (changed?.release) owed.delete(changed.id)
+      else if (changed && onSpace.has(changed.id)) owed.add(changed.id)
+    }
     queue.length = 0
     held.clear()
     buttons = 0
     for (const [id, release] of onSpace) hold(id, release)
-    cancelRelease?.()
+    stopWaiting()
+    lapsed = releasesFailed
     if (!releasesFailed) {
       tries = 0
       for (const id of onSpace.keys()) owed.add(id)
@@ -127,6 +144,7 @@ export function createInputQueue({
     } else if (tries < RELEASE_TRIES && owed.size > 0) {
       tries++
       cancelRelease = setTimer(() => {
+        cancelRelease = null
         pay()
         pump()
       }, RELEASE_AGAIN_MS)
@@ -212,9 +230,11 @@ export function createInputQueue({
       // Moves are no loss; anything else the person did, sent or still waiting, is.
       const payment = (event: InputEvent) => event.kind === 'move' || payments.has(event)
       const releasesOnly = events.some((e) => payments.has(e)) && events.every(payment)
-      const nothingLost = releasesOnly && queue.every((item) => payment(item.event))
+      // Movement lost while releases are owed changes nothing: the tries go on as they were.
+      const onlyMoves = owed.size > 0 && events.every((e) => e.kind === 'move')
+      const nothingLost = (releasesOnly || onlyMoves) && queue.every((item) => payment(item.event))
       if (failure.code === 'stale_lease' || failure.code === 'viewer_gone') forget()
-      else recover(releasesOnly)
+      else if (!onlyMoves) recover(releasesOnly)
       // A stale lease means someone else has control now: the next Snapshot says so.
       if (failure.code !== 'stale_lease' && !nothingLost) onError(failure)
     } else if (!resend) {
@@ -226,7 +246,12 @@ export function createInputQueue({
           owed.delete(changed.id)
         }
       }
-      if (owed.size === 0) cancelRelease?.()
+      if (owed.size === 0) stopWaiting()
+      else if (lapsed && !cancelRelease) {
+        // Something got through, so the Space answers again: pay now, though the tries are spent.
+        tries = 0
+        pay()
+      }
     }
     pump()
   }
@@ -236,12 +261,19 @@ export function createInputQueue({
       // Pressed or released by the person again: that key or button is theirs, and no longer owed.
       const changed = change(event)
       if (changed) owed.delete(changed.id)
+      if (changed?.release && lapsed) {
+        // A press must not land while an old Shift or Control is still down there.
+        stopWaiting()
+        pay()
+      }
       add(event)
       pump()
     },
 
     /** Queues an up for everything held, newest first. For blur and before handing back. */
     releaseAll(): void {
+      stopWaiting() // what is owed is held too, so it goes out here
+      lapsed = false
       for (const [id, release] of [...held].reverse()) letGo(id, release)
       pump()
     },
