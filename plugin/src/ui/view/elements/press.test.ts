@@ -108,3 +108,12 @@ test('a pointer press during a key press leaves the key what it began on', () =>
   button.click(0) // Space is let go: it began on app
   assert.deepEqual(button.ran, ['bot'])
 })
+
+test('a key’s click spends the key: a click with no press after it goes by what is there', () => {
+  const button = setUp()
+  button.send(keyEvent('keydown', 'Enter'))
+  button.click(0) // the key's own
+  button.move('bot')
+  button.click(0) // a screen reader
+  assert.deepEqual(button.ran, ['app', 'bot'])
+})
