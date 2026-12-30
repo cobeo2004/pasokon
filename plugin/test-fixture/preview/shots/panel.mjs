@@ -100,6 +100,13 @@ const PARTS = [
       ...press('.pk-shown .pk-actions-box .pk-button--danger'),
       ...press('.pk-room .pk-actions button:nth-child(1)')
     ]
+  ],
+  ['42-fixes-closed', 'needs-fixing'],
+  ['43-fixes-open', 'needs-fixing', press('.pk-fixes > button')],
+  [
+    '44-fixes-downloading',
+    'needs-fixing',
+    [...press('.pk-fixes > button'), { fixture: { name: 'fixture.set', input: { name: 'fixing' } } }, { wait: 300 }]
   ]
 ]
 
