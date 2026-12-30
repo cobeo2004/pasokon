@@ -58,7 +58,8 @@ export function createScreenInput(
   ) => canvas.addEventListener(type, handler, { ...options, signal: events.signal })
 
   on('click', (event) => {
-    if (pressTakes && takes(event)) void surface.takeControl()
+    // A screen reader clicks with no press, and so no place to judge: `detail` is then 0.
+    if (event.detail === 0 ? taking() : pressTakes && takes(event)) void surface.takeControl()
   })
   on('pointerdown', (event) => {
     pressTakes = takes(event)

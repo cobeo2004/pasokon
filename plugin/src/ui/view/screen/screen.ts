@@ -93,7 +93,9 @@ export function createScreen(surface: Surface, { onLogs }: { onLogs?: (spaceId: 
 
   function render(): void {
     const space = surface.space
-    if (confirming && (space?.id !== confirming.spaceId || space.status.kind !== confirming.status)) confirm.cancel()
+    // Nor can it be answered while contact is lost: what it asks about may have changed.
+    if (confirming && (surface.store.lost || space?.id !== confirming.spaceId || space.status.kind !== confirming.status))
+      confirm.cancel()
     const model = pictureModel({
       space,
       viewer: surface.viewer,

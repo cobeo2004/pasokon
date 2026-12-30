@@ -113,8 +113,12 @@ export function createSurface({
     const space = shownSpace()
     const lease = space ? `${space.id}:${space.lease.owner}:${space.lease.epoch}` : ''
     if (lease !== boundLease) {
-      // The external viewer closes when the person's control ends, not when it begins.
-      if (space?.id !== boundSpace?.id || boundSpace?.lease.owner === 'human') externalOpened = false
+      // The external viewer closes on a hand back: of the person's control, or of an agent's request
+      // that nobody took. Not when control comes to the person.
+      const handedBack =
+        boundSpace?.lease.owner === 'human' ||
+        (boundSpace?.lease.owner === 'agent_requested_human' && space?.lease.owner === 'agent')
+      if (space?.id !== boundSpace?.id || handedBack) externalOpened = false
       boundSpace = space
       boundLease = lease
       keys = createKeys(space?.guest ?? 'linux')
@@ -236,7 +240,8 @@ export function createSurface({
       // `bind` empties the queue when either moves, so these are what the events were made under.
       if (!viewerId || lease?.owner !== 'human') return fail('stale_lease', errorText('stale_lease'))
       const result = await request('viewer.input', { viewerId, epoch: lease.epoch, events })
-      if (result.ok && inputError !== null) {
+      // A release getting through, which may be one we owed, says nothing of what was lost before it.
+      if (result.ok && inputError !== null && events.some((event) => !('down' in event) || event.down)) {
         inputError = null
         changed()
       }
@@ -395,12 +400,15 @@ export function createSurface({
       keys.reset()
       // Hand back even if this does not drain: the backend releases what is held when the lease moves.
       await queue.drain().catch(() => {})
-      queue.pause() // nothing more may leave once it is asked for, a release being tried again included
+      // Nothing more may leave once it is asked for, a release being tried again included.
+      const dropped = queue.pause()
       const result = await ask(request('lease.handBack', { spaceId: space.id, epoch: space.lease.epoch, note }))
       busy = null
       if (result.ok) accept(space.id, result.value.lease)
       else {
         if (result.error.code === 'stale_lease') void store.refresh()
+        // What was typed and never got there is said, as any other lost input is.
+        else if (dropped && selection.shownId === space.id) inputError = errorText('backend_failed')
         refused(space.id, result)
         update()
         // The person still has the Space, unless the lease moved, so what is owed goes now.

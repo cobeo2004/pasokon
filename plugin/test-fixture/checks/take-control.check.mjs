@@ -146,3 +146,29 @@ check('a press that began in control does not take it back when let go', {}, asy
   await sleep(400)
   assert.equal(count(await page.calls(), 'lease.take'), 0)
 })
+
+check('a click that ends beside the picture does not take control', { page: 'tab', width: 1280, height: 500 }, async (page) => {
+  await page.waitFor(LIVE)
+  const rect = await picture(page)
+  await page.act({ drag: [...at(rect, 0.2, 0.2), rect.box.left + 5, rect.top + 50] })
+  await sleep(300)
+  assert.equal(count(await page.calls(), 'lease.take'), 0)
+})
+
+// What a screen reader sends: a click with no pointer press, and so no place on the canvas.
+check('a click with no press before it takes control of a live picture, once', {}, async (page) => {
+  const click = () => page.evaluate(`document.querySelector('.pk-canvas').click()`)
+  await page.waitFor(LIVE)
+  await click()
+  await page.waitFor(HELD)
+  await click()
+  await sleep(400)
+  assert.equal(count(await page.calls(), 'lease.take'), 1)
+})
+
+check('a click with no press does nothing where there is no live picture', { scenario: 'status-stopped' }, async (page) => {
+  await reads(page, '.pk-overlay-text', 'This computer is off. Its files are kept.')
+  await page.evaluate(`document.querySelector('.pk-canvas').click()`)
+  await sleep(400)
+  assert.equal(count(await page.calls(), 'lease.take'), 0)
+})
