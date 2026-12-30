@@ -2,10 +2,11 @@ use std::sync::Arc;
 
 use pasokon::backend::fake::{FakeBackend, Op};
 use pasokon::daemon::{Hub, SpaceStatus};
-use pasokon_core::{CoreError, ErrorCode, Power, SpaceId};
+use pasokon_core::{CoreError, ErrorCode, Limits, Power, SpaceId};
 
 use crate::support::{
-    ManualClock, create_desk, limits, open, record_runtime, state_path, status, store,
+    ManualClock, TestBackend, create_desk, limits, open, open_with_backend, record_runtime,
+    state_path, status, store, view,
 };
 
 #[tokio::test]
@@ -113,4 +114,78 @@ async fn open_sets_a_broken_state_file_aside() {
         })
         .expect("broken file set aside");
     assert_eq!(std::fs::read(broken.path()).unwrap(), b"not-json");
+}
+
+#[tokio::test]
+async fn open_before_the_first_list_reports_docker_could_not_be_checked() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let id = {
+        let hub = open(fake.clone(), &dir, limits(3), clock.clone()).await;
+        create_desk(&hub, "Desk").await
+    };
+    fake.fail_next(Op::List, CoreError::new(ErrorCode::BackendFailed, "BOOM"));
+    let hub = open(fake, &dir, limits(3), clock).await;
+    assert_eq!(
+        view(&hub, id).status,
+        SpaceStatus::Failed {
+            message: "Docker could not be checked yet.".to_string(),
+        }
+    );
+    assert_eq!(hub.snapshot().backend_error.as_deref(), Some("BOOM"));
+}
+
+#[tokio::test]
+async fn timer_refresh_panic_clears_refresh_running() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let backend = Arc::new(TestBackend::new(fake));
+    let hub = open_with_backend(backend.clone(), &dir, limits(3), clock.clone()).await;
+    let id = create_desk(&hub, "Desk").await;
+    let before = backend.list_attempts();
+    backend.panic_next(Op::List);
+    clock.set(20_000);
+    hub.tick(20_000).await;
+    for _ in 0..300 {
+        if backend.list_attempts() > before {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    for _ in 0..50 {
+        tokio::task::yield_now().await;
+    }
+    clock.set(40_000);
+    hub.tick(40_000).await;
+    for _ in 0..300 {
+        if backend.list_attempts() > before + 1 {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert!(backend.list_attempts() >= before + 2);
+    assert_eq!(status(&hub, id), SpaceStatus::Running);
+}
+
+#[tokio::test]
+async fn open_refuses_limits_that_validate_refuses() {
+    let dir = tempfile::tempdir().unwrap();
+    let invalid = Limits {
+        memory_mb: 0,
+        idle_suspend_minutes: 0,
+        ..limits(3)
+    };
+    let result = Hub::open(
+        Arc::new(FakeBackend::new(8_192, 0)),
+        store(&dir),
+        invalid,
+        Arc::new(ManualClock::new(1_000)),
+    )
+    .await;
+    let Err(error) = result else {
+        panic!("invalid limits must be refused");
+    };
+    assert_eq!(error.code, ErrorCode::InvalidInput);
 }

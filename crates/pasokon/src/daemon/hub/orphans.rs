@@ -5,7 +5,7 @@ use std::sync::Arc;
 use pasokon_core::{CoreError, ErrorCode, Guest, Lease, Power, SpaceId, SpaceRecord};
 use tokio::sync::oneshot;
 
-use super::state::Hub;
+use super::state::{Hub, touch_op_version};
 use super::types::{operation_panicked, space_busy_error, space_not_found_error};
 
 impl Hub {
@@ -74,6 +74,7 @@ impl Hub {
             {
                 let mut inner = hub.lock();
                 inner.orphan_ops.remove(&runtime_id);
+                touch_op_version(&mut inner, id);
                 if succeeded
                     && let Some(orphan) = inner
                         .orphans
@@ -113,6 +114,7 @@ impl Hub {
             {
                 let mut inner = hub.lock();
                 inner.orphan_ops.remove(&runtime_id);
+                touch_op_version(&mut inner, id);
                 if succeeded {
                     inner
                         .orphans

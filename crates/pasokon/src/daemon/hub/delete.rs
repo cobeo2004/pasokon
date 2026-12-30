@@ -4,12 +4,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pasokon_core::{CoreError, ErrorCode, SpaceId};
+use tokio::sync::oneshot;
 
 use crate::backend::{CreateProgress, CreateRequest, ProgressSink};
 
-use super::state::{Hub, OpEnd, OpState, touch_op_version};
+use super::state::{GateEntry, Hub, OpEnd, touch_op_version};
 use super::types::{
-    Operation, OperationHandle, space_busy_error, space_not_found_error, space_not_running_error,
+    Operation, OperationHandle, operation_panicked, space_busy_error, space_not_found_error,
+    space_not_running_error,
 };
 
 impl Hub {
@@ -30,7 +32,7 @@ impl Hub {
             self.cancel_create(id).await?;
             return Ok(self.completed_handle(id));
         }
-        let (handle, sender) = {
+        let (handle, sender, serial) = {
             let mut inner = self.lock();
             if !inner.state.spaces.contains_key(&id) {
                 return Err(space_not_found_error());
@@ -38,21 +40,16 @@ impl Hub {
             if inner.ops.contains_key(&id) {
                 return Err(space_busy_error());
             }
-            inner.ops.insert(
-                id,
-                OpState {
-                    kind: Operation::Delete,
-                    detail: None,
-                    by_person: false,
-                },
-            );
+            let op = self.new_op(&mut inner, Operation::Delete);
+            let serial = op.serial;
+            inner.ops.insert(id, op);
             touch_op_version(&mut inner, id);
-            let pair = self.op_channel(id);
+            let (handle, sender) = self.op_channel(id);
             drop(inner);
             self.bump();
-            pair
+            (handle, sender, serial)
         };
-        self.spawn_watched(id, sender, move |hub| async move {
+        self.spawn_watched(id, serial, sender, move |hub| async move {
             OpEnd::Finish(hub.execute_delete(id).await)
         });
         Ok(handle)
@@ -60,12 +57,32 @@ impl Hub {
 
     /// Deletes a Space's container and recreates it with the same record.
     pub async fn reset(self: &Arc<Self>, id: SpaceId) -> Result<OperationHandle, CoreError> {
-        let (handle, sender) =
-            self.begin_operation_with_pause(id, Operation::Reset, Some(false))?;
-        self.spawn_watched(id, sender, move |hub| async move {
-            OpEnd::Finish(hub.execute_reset(id).await)
+        let (handle, sender) = self.op_channel(id);
+        let (verdict_sender, verdict_receiver) = oneshot::channel();
+        let serial = {
+            let mut inner = self.lock();
+            if !inner.state.spaces.contains_key(&id) {
+                return Err(space_not_found_error());
+            }
+            if inner.ops.contains_key(&id) {
+                return Err(space_busy_error());
+            }
+            let op = self.new_op(&mut inner, Operation::Reset);
+            let serial = op.serial;
+            inner.ops.insert(id, op);
+            touch_op_version(&mut inner, id);
+            drop(inner);
+            self.bump();
+            serial
+        };
+        self.spawn_watched(id, serial, sender, move |hub| async move {
+            hub.execute_reset(id, serial, verdict_sender).await
         });
-        Ok(handle)
+        match verdict_receiver.await {
+            Ok(Ok(())) => Ok(handle),
+            Ok(Err(error)) => Err(error),
+            Err(_) => Err(operation_panicked()),
+        }
     }
 
     async fn execute_delete(&self, id: SpaceId) -> Result<(), CoreError> {
@@ -84,6 +101,7 @@ impl Hub {
         self.commit(&mut inner, previous)?;
         inner.runtime.remove(&id);
         inner.failures.remove(&id);
+        inner.cancel_errors.remove(&id);
         inner
             .orphans
             .retain(|orphan| SpaceId::from_container_name(&orphan.runtime.name) != Some(id));
@@ -93,15 +111,39 @@ impl Hub {
         Ok(())
     }
 
-    async fn execute_reset(self: Arc<Self>, id: SpaceId) -> Result<(), CoreError> {
+    async fn execute_reset(
+        self: Arc<Self>,
+        id: SpaceId,
+        serial: u64,
+        verdict: oneshot::Sender<Result<(), CoreError>>,
+    ) -> OpEnd {
+        let limits = match self.reserve_start(id, GateEntry::Omitted).await {
+            Ok(limits) => limits,
+            Err(error) => {
+                self.refuse_operation(id, serial).await;
+                let _ = verdict.send(Err(error.clone()));
+                return OpEnd::Quiet(Err(error));
+            }
+        };
+        self.mark_gate_accepted(id, serial);
+        let _ = verdict.send(Ok(()));
         self.cancel_and_wait(id, space_not_running_error(), Duration::from_millis(500))
             .await;
         match self.backend.delete(id).await {
             Ok(()) => {}
             Err(error) if error.code == ErrorCode::SpaceNotFound => {}
-            Err(error) => return Err(error),
+            Err(error) => {
+                self.release_start(id).await;
+                return OpEnd::Finish(Err(error));
+            }
         }
-        let limits = self.reserve_start(id).await?;
+        {
+            let mut inner = self.lock();
+            if inner.ops.get(&id).is_some_and(|op| op.serial == serial) {
+                inner.runtime.remove(&id);
+                touch_op_version(&mut inner, id);
+            }
+        }
         let weak = Arc::downgrade(&self);
         let progress: ProgressSink = Arc::new(move |detail: CreateProgress| {
             if let Some(hub) = weak.upgrade() {
@@ -122,12 +164,17 @@ impl Hub {
         };
         let created = self.backend.create(request, progress).await;
         self.release_start(id).await;
-        let created = created?;
+        let created = match created {
+            Ok(created) => created,
+            Err(error) => return OpEnd::Finish(Err(error)),
+        };
         {
             let mut inner = self.lock();
-            inner.runtime.insert(id, created);
-            touch_op_version(&mut inner, id);
+            if inner.ops.get(&id).is_some_and(|op| op.serial == serial) {
+                inner.runtime.insert(id, created);
+                touch_op_version(&mut inner, id);
+            }
         }
-        Ok(())
+        OpEnd::Finish(Ok(()))
     }
 }

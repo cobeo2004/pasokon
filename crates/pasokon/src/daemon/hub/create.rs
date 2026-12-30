@@ -7,7 +7,7 @@ use tokio::sync::oneshot;
 
 use crate::backend::{CreateProgress, CreateRequest, ProgressSink};
 
-use super::state::{Hub, OpState, touch_op_version};
+use super::state::{GateEntry, Hub, touch_op_version};
 use super::types::{
     Operation, OperationHandle, cancelled_create_error, operation_panicked, save_failed,
 };
@@ -35,22 +35,19 @@ impl Hub {
         };
         let (handle, sender) = self.op_channel(id);
         let (verdict_sender, verdict_receiver) = oneshot::channel();
-        {
+        let serial = {
             let mut inner = self.lock();
             inner.state.add(record)?;
-            inner.ops.insert(
-                id,
-                OpState {
-                    kind: Operation::Create,
-                    detail: None,
-                    by_person: false,
-                },
-            );
+            let op = self.new_op(&mut inner, Operation::Create);
+            let serial = op.serial;
+            inner.ops.insert(id, op);
             inner.cancelled_creates.remove(&id);
+            inner.cancel_errors.remove(&id);
             touch_op_version(&mut inner, id);
             drop(inner);
             self.bump();
-        }
+            serial
+        };
         let hub = Arc::clone(self);
         let runner = Arc::clone(self);
         let joined = tokio::spawn(async move {
@@ -58,7 +55,7 @@ impl Hub {
         });
         tokio::spawn(async move {
             if joined.await.is_err() {
-                hub.abort_create_panicked(id).await;
+                hub.abort_create_panicked(id, serial).await;
             }
         });
         match verdict_receiver.await {
@@ -92,7 +89,7 @@ impl Hub {
         verdict: oneshot::Sender<Result<(), CoreError>>,
         sender: oneshot::Sender<Result<(), CoreError>>,
     ) {
-        let limits = match self.reserve_start(id).await {
+        let limits = match self.reserve_start(id, GateEntry::AsIs).await {
             Ok(limits) => limits,
             Err(error) => {
                 self.remove_provisional(id);
@@ -162,6 +159,7 @@ impl Hub {
         };
         let outcome = self.backend.create(request, progress).await;
         self.release_start(id).await;
+        let now = self.now();
         let normal_result = {
             let mut inner = self.lock();
             if inner.cancelled_creates.contains(&id) {
@@ -172,7 +170,12 @@ impl Hub {
                 match &outcome {
                     Ok(created) => {
                         inner.failures.remove(&id);
+                        inner.cancel_errors.remove(&id);
                         inner.runtime.insert(id, created.clone());
+                        if let Some(record) = inner.state.spaces.get_mut(&id) {
+                            record.last_active_at = now;
+                            inner.dirty = true;
+                        }
                         Some(Ok(()))
                     }
                     Err(error) => {

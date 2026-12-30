@@ -1,23 +1,35 @@
 //! The Hub struct, its locked inner state and shared persistence helpers.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::future::Future;
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use pasokon_core::{CoreError, Limits, SpaceId, StartGate, State};
+use pasokon_core::{CoreError, Limits, Power, SpaceId, StartGate, State};
 use tokio::sync::{oneshot, watch};
 
 use crate::backend::{CreateProgress, SpaceBackend, SpaceRuntime, live_spaces};
 use crate::daemon::clock::Clock;
 use crate::daemon::store::Store;
 
-use super::types::{Operation, OperationHandle, operation_panicked, save_failed};
+use super::types::{Operation, OperationHandle, save_failed};
+
+/// How the start gate should treat a Space's listed entry before reserving.
+#[derive(Clone, Copy)]
+pub(crate) enum GateEntry {
+    /// Use the listed entry as it is.
+    AsIs,
+    /// List the Space as stopped while keeping its memory size.
+    Stopped,
+    /// Leave the Space out of the list.
+    Omitted,
+}
 
 /// The state of one running Space operation.
 pub(crate) struct OpState {
     pub(crate) kind: Operation,
     pub(crate) detail: Option<CreateProgress>,
     pub(crate) by_person: bool,
+    pub(crate) serial: u64,
+    pub(crate) gate_accepted: bool,
 }
 
 /// One running agent call registered on a Space.
@@ -39,13 +51,16 @@ pub(crate) struct Inner {
     pub(crate) failures: BTreeMap<SpaceId, String>,
     pub(crate) calls: BTreeMap<u64, RunningCall>,
     pub(crate) next_call_id: u64,
+    pub(crate) next_op_serial: u64,
     pub(crate) cancelled_creates: BTreeSet<SpaceId>,
+    pub(crate) cancel_errors: BTreeMap<SpaceId, CoreError>,
     pub(crate) backend_error: Option<String>,
     pub(crate) state_set_aside: bool,
     pub(crate) dirty: bool,
     pub(crate) last_save_at: u64,
     pub(crate) last_refresh_at: Option<u64>,
     pub(crate) refresh_running: bool,
+    pub(crate) listed_once: bool,
 }
 
 /// The daemon's hub of saved Spaces, backend state and running calls.
@@ -62,6 +77,8 @@ pub struct Hub {
 pub(crate) enum OpEnd {
     /// Finish normally: clear the busy mark, record any failure and refresh.
     Finish(Result<(), CoreError>),
+    /// Finish normally without clearing an earlier failure on success.
+    FinishKeepFailure(Result<(), CoreError>),
     /// The body already updated the hub; only deliver the result handle.
     Quiet(Result<(), CoreError>),
 }
@@ -121,81 +138,62 @@ impl Hub {
         handle
     }
 
-    pub(crate) fn spawn_watched<F, Fut>(
-        self: &Arc<Self>,
-        id: SpaceId,
-        sender: oneshot::Sender<Result<(), CoreError>>,
-        body: F,
-    ) where
-        F: FnOnce(Arc<Hub>) -> Fut + Send + 'static,
-        Fut: Future<Output = OpEnd> + Send + 'static,
-    {
-        let hub = Arc::clone(self);
-        let runner = Arc::clone(self);
-        let joined = tokio::spawn(body(runner));
-        tokio::spawn(async move {
-            match joined.await {
-                Ok(OpEnd::Finish(result)) => hub.finish_operation(id, result, sender).await,
-                Ok(OpEnd::Quiet(result)) => {
-                    let _ = sender.send(result);
-                }
-                Err(_) => hub.finish_panicked_operation(id, sender).await,
-            }
-        });
-    }
-
-    pub(crate) async fn finish_operation(
-        &self,
-        id: SpaceId,
-        result: Result<(), CoreError>,
-        sender: oneshot::Sender<Result<(), CoreError>>,
-    ) {
-        {
+    pub(crate) fn mark_gate_accepted(&self, id: SpaceId, serial: u64) -> bool {
+        let marked = {
             let mut inner = self.lock();
-            inner.ops.remove(&id);
-            inner.cancelled_creates.remove(&id);
-            match &result {
-                Ok(()) => {
-                    inner.failures.remove(&id);
+            match inner.ops.get_mut(&id) {
+                Some(op) if op.serial == serial => {
+                    op.gate_accepted = true;
+                    true
                 }
-                Err(error) => {
-                    inner.failures.insert(id, error.message.clone());
-                }
+                _ => false,
             }
-            touch_op_version(&mut inner, id);
-            drop(inner);
+        };
+        if marked {
             self.bump();
         }
-        self.refresh().await;
-        let _ = sender.send(result);
+        marked
     }
 
-    async fn finish_panicked_operation(
+    pub(crate) async fn refuse_operation(&self, id: SpaceId, serial: u64) {
+        let removed = {
+            let mut inner = self.lock();
+            if inner.ops.get(&id).is_some_and(|op| op.serial == serial) {
+                inner.ops.remove(&id);
+                touch_op_version(&mut inner, id);
+                true
+            } else {
+                false
+            }
+        };
+        if removed {
+            self.bump();
+            self.refresh().await;
+        }
+    }
+
+    pub(crate) async fn reserve_start(
         &self,
         id: SpaceId,
-        sender: oneshot::Sender<Result<(), CoreError>>,
-    ) {
-        self.release_start(id).await;
-        let error = operation_panicked();
-        {
-            let mut inner = self.lock();
-            inner.ops.remove(&id);
-            inner.cancelled_creates.remove(&id);
-            inner.failures.insert(id, error.message.clone());
-            touch_op_version(&mut inner, id);
-            let _ = self.persist(&mut inner);
-            drop(inner);
-            self.bump();
-        }
-        self.refresh().await;
-        let _ = sender.send(Err(error));
-    }
-
-    pub(crate) async fn reserve_start(&self, id: SpaceId) -> Result<Limits, CoreError> {
+        entry: GateEntry,
+    ) -> Result<Limits, CoreError> {
         let mut gate = self.start_gate.lock().await;
         let found = self.backend.list().await?;
         let memory = self.backend.memory().await?;
-        let live = live_spaces(&found);
+        let mut live = live_spaces(&found);
+        match entry {
+            GateEntry::AsIs => {}
+            GateEntry::Stopped => {
+                for space in &mut live {
+                    if space.id == id {
+                        space.power = Power::Stopped;
+                    }
+                }
+            }
+            GateEntry::Omitted => {
+                live.retain(|space| space.id != id);
+            }
+        }
         let limits = {
             let inner = self.lock();
             inner.limits

@@ -14,10 +14,10 @@ impl Hub {
     pub async fn tick(self: &Arc<Self>, now: u64) {
         self.expire_requests(now);
         let marked = self.mark_idle_pauses(now);
-        for id in marked {
+        for (id, serial) in marked {
             let (handle, sender) = self.op_channel(id);
             drop(handle);
-            self.spawn_pause_runner(id, sender);
+            self.spawn_pause_runner(id, serial, sender);
         }
         self.schedule_refresh(now);
         self.late_save(now);
@@ -76,7 +76,13 @@ impl Hub {
         if due {
             let hub = Arc::clone(self);
             tokio::spawn(async move {
-                hub.refresh().await;
+                let runner = Arc::clone(&hub);
+                if tokio::spawn(async move { runner.refresh().await })
+                    .await
+                    .is_err()
+                {
+                    hub.lock().refresh_running = false;
+                }
             });
         }
     }

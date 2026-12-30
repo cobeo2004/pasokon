@@ -101,3 +101,124 @@ async fn a_dropped_take_caller_still_gets_the_paused_desktop_started() {
     wait_running(&hub, id).await;
     assert_eq!(view(&hub, id).lease.owner, Owner::Human);
 }
+
+#[tokio::test]
+async fn take_waits_for_gate_acceptance_of_a_pending_start_or_restart() {
+    for op in ["start", "restart"] {
+        let dir = tempfile::tempdir().unwrap();
+        let clock = Arc::new(ManualClock::new(1_000));
+        let fake = FakeBackend::new(8_192, 0);
+        let backend = Arc::new(TestBackend::new(fake));
+        let hub = open_with_backend(backend.clone(), &dir, limits(3), clock).await;
+        let id = create_desk(&hub, "Desk").await;
+        hub.pause(id, false).await.unwrap().wait().await.unwrap();
+        let list_hold = backend.hold_next(Op::List);
+        let start_hold = backend.hold_next(Op::Start);
+        let trigger = {
+            let hub = Arc::clone(&hub);
+            tokio::spawn(async move {
+                if op == "start" {
+                    let handle = hub.start(id).await?;
+                    handle.wait().await
+                } else {
+                    let handle = hub.restart(id).await?;
+                    handle.wait().await
+                }
+            })
+        };
+        list_hold.entered().await;
+        let take_task = {
+            let hub = Arc::clone(&hub);
+            tokio::spawn(async move { hub.take(id).await })
+        };
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+        }
+        assert!(!take_task.is_finished(), "{op}");
+        list_hold.release();
+        let taken = tokio::time::timeout(Duration::from_millis(500), take_task)
+            .await
+            .expect("take waits only for acceptance")
+            .unwrap()
+            .unwrap();
+        assert!(taken.start_error.is_none(), "{op}");
+        start_hold.entered().await;
+        let expected_op = if op == "start" {
+            Operation::Start
+        } else {
+            Operation::Restart
+        };
+        assert_eq!(
+            status(&hub, id),
+            SpaceStatus::Busy {
+                op: expected_op,
+                detail: None,
+            },
+            "{op}"
+        );
+        assert_eq!(view(&hub, id).lease.owner, Owner::Human, "{op}");
+        start_hold.release();
+        trigger.await.unwrap().unwrap();
+        wait_running(&hub, id).await;
+    }
+}
+
+#[tokio::test]
+async fn take_starts_itself_when_a_pending_start_or_restart_is_refused() {
+    for op in ["start", "restart"] {
+        let dir = tempfile::tempdir().unwrap();
+        let clock = Arc::new(ManualClock::new(1_000));
+        let fake = FakeBackend::new(8_192, 0);
+        let backend = Arc::new(TestBackend::new(fake));
+        let hub = open_with_backend(backend.clone(), &dir, limits(1), clock).await;
+        let id = create_desk(&hub, "Desk").await;
+        hub.pause(id, false).await.unwrap().wait().await.unwrap();
+        let _other = create_desk(&hub, "Other").await;
+        let list_hold = backend.hold_next(Op::List);
+        let trigger = {
+            let hub = Arc::clone(&hub);
+            tokio::spawn(async move {
+                if op == "start" {
+                    hub.run_call(
+                        id,
+                        pasokon_core::AgentRef {
+                            id: "A".to_string(),
+                            label: "Agent A".to_string(),
+                        },
+                        pasokon_core::CallKind::Read,
+                        |_| async { Ok(()) },
+                    )
+                    .await
+                    .map(|_| ())
+                } else {
+                    hub.restart(id).await.map(|_| ())
+                }
+            })
+        };
+        list_hold.entered().await;
+        let take_task = {
+            let hub = Arc::clone(&hub);
+            tokio::spawn(async move { hub.take(id).await })
+        };
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+        }
+        assert!(!take_task.is_finished(), "{op}");
+        list_hold.release();
+        let taken = tokio::time::timeout(Duration::from_secs(1), take_task)
+            .await
+            .expect("take answers after refusal")
+            .unwrap()
+            .unwrap();
+        let error = taken.start_error.expect("refused start reason");
+        assert_eq!(error.code, ErrorCode::SpaceLimitReached, "{op}");
+        assert_eq!(view(&hub, id).lease.owner, Owner::Human, "{op}");
+        assert_eq!(
+            status(&hub, id),
+            SpaceStatus::Paused { by_person: false },
+            "{op}"
+        );
+        trigger.abort();
+        let _ = trigger.await;
+    }
+}

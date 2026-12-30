@@ -15,6 +15,13 @@ impl Hub {
         let mut spaces = Vec::new();
         let mut running = 0u32;
         for (id, record) in &inner.state.spaces {
+            if inner
+                .runtime
+                .get(id)
+                .is_some_and(|runtime| runtime.runtime.power == Power::Running)
+            {
+                running = running.saturating_add(1);
+            }
             let status = if let Some(op) = inner.ops.get(id) {
                 SpaceStatus::Busy {
                     op: op.kind,
@@ -32,14 +39,15 @@ impl Hub {
                     },
                     Power::Stopped => SpaceStatus::Stopped,
                 }
+            } else if !inner.listed_once {
+                SpaceStatus::Failed {
+                    message: "Docker could not be checked yet.".to_string(),
+                }
             } else {
                 SpaceStatus::Failed {
                     message: missing_desktop_message().to_string(),
                 }
             };
-            if status == SpaceStatus::Running {
-                running = running.saturating_add(1);
-            }
             let binding = record.binding.as_ref().map(|binding| BindingView {
                 workspace_id: binding.workspace_id.clone(),
                 name: binding.name.clone(),

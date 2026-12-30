@@ -19,17 +19,20 @@ impl Hub {
     /// Gives a person control, cancels running calls and starts a paused Space.
     pub async fn take(self: &Arc<Self>, id: SpaceId) -> Result<TakeOutcome, CoreError> {
         let now = self.now();
-        let (epoch, saved, noted, needs_start, wait_pause) = {
+        let (epoch, saved, noted, needs_start, wait_pause, wait_gate) = {
             let mut inner = self.lock();
             if !inner.state.spaces.contains_key(&id) {
                 return Err(space_not_running_error());
             }
-            let op_kind = inner.ops.get(&id).map(|op| op.kind);
+            let op_info = inner.ops.get(&id).map(|op| (op.kind, op.gate_accepted));
             let mut wait_pause = false;
             let mut needs_start = false;
-            match op_kind {
-                Some(Operation::Pause) => wait_pause = true,
-                Some(Operation::Start) | Some(Operation::Restart) => {}
+            let mut wait_gate = false;
+            match op_info {
+                Some((Operation::Pause, _)) => wait_pause = true,
+                Some((Operation::Start, accepted)) | Some((Operation::Restart, accepted)) => {
+                    wait_gate = !accepted;
+                }
                 Some(_) => return Err(space_not_running_error()),
                 None => match inner.runtime.get(&id).map(|runtime| runtime.runtime.power) {
                     Some(Power::Running) => {}
@@ -62,13 +65,40 @@ impl Hub {
             };
             drop(inner);
             self.bump();
-            (epoch, saved, noted, needs_start, wait_pause)
+            (epoch, saved, noted, needs_start, wait_pause, wait_gate)
         };
         let (sender, receiver) = oneshot::channel();
         let hub = Arc::clone(self);
         tokio::spawn(async move {
             hub.wait_noted(&noted, Duration::from_millis(500)).await;
             let mut should_start = needs_start;
+            if wait_gate {
+                let mut receiver = hub.changes.subscribe();
+                loop {
+                    let _ = *receiver.borrow_and_update();
+                    let pending = {
+                        let inner = hub.lock();
+                        inner.ops.get(&id).is_some_and(|op| !op.gate_accepted)
+                    };
+                    if !pending {
+                        break;
+                    }
+                    if receiver.changed().await.is_err() {
+                        break;
+                    }
+                }
+                let (accepted, paused) = {
+                    let inner = hub.lock();
+                    (
+                        inner.ops.get(&id).is_some_and(|op| op.gate_accepted),
+                        inner
+                            .runtime
+                            .get(&id)
+                            .is_some_and(|runtime| runtime.runtime.power == Power::Paused),
+                    )
+                };
+                should_start = !accepted && paused;
+            }
             if wait_pause {
                 hub.wait_op_clear(id).await;
                 let paused = {

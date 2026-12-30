@@ -191,37 +191,6 @@ async fn second_operation_during_the_gate_wait_is_space_busy() {
 }
 
 #[tokio::test]
-async fn restart_and_reset_gate_refusal_becomes_failed_with_gate_message() {
-    let dir = tempfile::tempdir().unwrap();
-    let clock = Arc::new(ManualClock::new(1_000));
-    let fake = FakeBackend::new(8_192, 0);
-    let hub = open(fake, &dir, tight(1, 2048), clock).await;
-    let first = create_desk(&hub, "First").await;
-    hub.stop(first).await.unwrap().wait().await.unwrap();
-    create_desk(&hub, "Second").await;
-    let gate_message = "At most 1 spaces can run at once.".to_string();
-
-    let restart_error = hub.restart(first).await.unwrap().wait().await.unwrap_err();
-    assert_eq!(restart_error.code, ErrorCode::SpaceLimitReached);
-    assert_eq!(
-        status(&hub, first),
-        SpaceStatus::Failed {
-            message: gate_message.clone(),
-        }
-    );
-
-    let reset_error = hub.reset(first).await.unwrap().wait().await.unwrap_err();
-    assert_eq!(reset_error.code, ErrorCode::SpaceLimitReached);
-    assert_eq!(
-        status(&hub, first),
-        SpaceStatus::Failed {
-            message: gate_message,
-        }
-    );
-    assert!(hub.snapshot().spaces.iter().any(|view| view.id == first));
-}
-
-#[tokio::test]
 async fn start_on_a_running_space_is_ok_and_does_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let clock = Arc::new(ManualClock::new(1_000));

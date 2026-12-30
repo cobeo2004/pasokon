@@ -55,7 +55,7 @@ impl Hub {
                         .is_some_and(|op| op.kind == Operation::Create)
                 };
                 if !still_creating {
-                    return Ok(());
+                    return self.cancel_result(id);
                 }
                 if tokio::time::Instant::now() >= retry_at {
                     break;
@@ -70,7 +70,15 @@ impl Hub {
                 }
             }
         }
-        Ok(())
+        self.cancel_result(id)
+    }
+
+    fn cancel_result(&self, id: SpaceId) -> Result<(), CoreError> {
+        let inner = self.lock();
+        match inner.cancel_errors.get(&id) {
+            Some(error) => Err(error.clone()),
+            None => Ok(()),
+        }
     }
 
     pub(crate) async fn finish_cancelled_create(
@@ -79,13 +87,11 @@ impl Hub {
         outcome: Result<SpaceRuntime, CoreError>,
         sender: oneshot::Sender<Result<(), CoreError>>,
     ) {
-        let delete_result = match outcome {
-            Ok(_) => match self.backend.delete(id).await {
-                Ok(()) => Ok(()),
-                Err(error) if error.code == ErrorCode::SpaceNotFound => Ok(()),
-                Err(error) => Err(error),
-            },
-            Err(_) => Ok(()),
+        drop(outcome);
+        let delete_result = match self.backend.delete(id).await {
+            Ok(()) => Ok(()),
+            Err(error) if error.code == ErrorCode::SpaceNotFound => Ok(()),
+            Err(error) => Err(error),
         };
         let result = {
             let mut inner = self.lock();
@@ -98,19 +104,23 @@ impl Hub {
                     if inner.state.remove(id).is_ok() {
                         if let Err(error) = self.commit(&mut inner, previous) {
                             inner.failures.insert(id, error.message.clone());
+                            inner.cancel_errors.insert(id, error.clone());
                             Err(error)
                         } else {
                             inner.failures.remove(&id);
+                            inner.cancel_errors.remove(&id);
                             inner.runtime.remove(&id);
                             Err(cancelled_create_error())
                         }
                     } else {
                         inner.failures.remove(&id);
+                        inner.cancel_errors.remove(&id);
                         Err(cancelled_create_error())
                     }
                 }
                 Err(error) => {
                     inner.failures.insert(id, error.message.clone());
+                    inner.cancel_errors.insert(id, error.clone());
                     Err(error)
                 }
             }
@@ -133,19 +143,31 @@ impl Hub {
         self.bump();
     }
 
-    pub(crate) async fn abort_create_panicked(&self, id: SpaceId) {
+    pub(crate) async fn abort_create_panicked(&self, id: SpaceId, serial: u64) {
+        let owns = {
+            let inner = self.lock();
+            inner.ops.get(&id).is_some_and(|op| op.serial == serial)
+        };
+        if !owns {
+            return;
+        }
         self.release_start(id).await;
         let error = operation_panicked();
+        let mut removed = false;
         {
             let mut inner = self.lock();
-            inner.ops.remove(&id);
-            inner.cancelled_creates.remove(&id);
-            inner.failures.insert(id, error.message.clone());
-            touch_op_version(&mut inner, id);
-            let _ = self.persist(&mut inner);
-            drop(inner);
-            self.bump();
+            if inner.ops.get(&id).is_some_and(|op| op.serial == serial) {
+                removed = true;
+                inner.ops.remove(&id);
+                inner.cancelled_creates.remove(&id);
+                inner.failures.insert(id, error.message.clone());
+                touch_op_version(&mut inner, id);
+                let _ = self.persist(&mut inner);
+            }
         }
-        self.refresh().await;
+        if removed {
+            self.bump();
+            self.refresh().await;
+        }
     }
 }

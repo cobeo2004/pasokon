@@ -60,12 +60,30 @@ impl Hub {
         let wait = Duration::from_millis(wait_ms.min(MAX_STATUS_WAIT_MS));
         let deadline = tokio::time::Instant::now() + wait;
         let mut receiver = self.changes.subscribe();
+        let mut asked_while_human = None;
         loop {
             let _ = *receiver.borrow_and_update();
             let now = self.now();
             match self.evaluate_takeover(id, agent_id, now)? {
-                Evaluation::Return(state) => return Ok(state),
+                Evaluation::Return(state) => {
+                    let working = state == TakeoverState::HumanInControl { timed_out: false };
+                    if !*asked_while_human.get_or_insert(working)
+                        || !working
+                        || tokio::time::Instant::now() >= deadline
+                    {
+                        return Ok(state);
+                    }
+                    tokio::select! {
+                        changed = receiver.changed() => {
+                            if changed.is_err() {
+                                return Ok(state);
+                            }
+                        }
+                        _ = tokio::time::sleep_until(deadline) => {}
+                    }
+                }
                 Evaluation::Wait { expires_at } => {
+                    asked_while_human = Some(false);
                     if tokio::time::Instant::now() >= deadline {
                         return Ok(TakeoverState::Waiting { expires_at });
                     }

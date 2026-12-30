@@ -1,6 +1,6 @@
 //! Opening the hub and reconciling saved Spaces with live runtimes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
 use pasokon_core::{CoreError, Limits, Runtime, SpaceId, StartGate, reconcile};
@@ -20,6 +20,7 @@ impl Hub {
         limits: Limits,
         clock: Arc<dyn Clock>,
     ) -> Result<Arc<Self>, CoreError> {
+        limits.validate()?;
         let loaded = store.load()?;
         let now = clock.now();
         let (changes, _receiver) = watch::channel(0u64);
@@ -38,13 +39,16 @@ impl Hub {
                 failures: BTreeMap::new(),
                 calls: BTreeMap::new(),
                 next_call_id: 0,
+                next_op_serial: 0,
                 cancelled_creates: std::collections::BTreeSet::new(),
+                cancel_errors: BTreeMap::new(),
                 backend_error: None,
                 state_set_aside: loaded.set_aside.is_some(),
                 dirty: false,
                 last_save_at: now,
                 last_refresh_at: None,
                 refresh_running: false,
+                listed_once: false,
             }),
             start_gate: TokioMutex::new(StartGate::new()),
             changes,
@@ -83,26 +87,33 @@ impl Hub {
                         runtime_map.insert(id, fresh.clone());
                     }
                 }
-                let orphans = reconciled
-                    .orphans
-                    .into_iter()
-                    .filter(
-                        |runtime| match SpaceId::from_container_name(&runtime.name) {
-                            Some(id) => {
-                                !version_changed(&before_versions, &inner, id)
-                                    && !inner.ops.contains_key(&id)
+                let mut orphans = Vec::new();
+                let mut preserved = BTreeSet::new();
+                for runtime in reconciled.orphans {
+                    let parsed = SpaceId::from_container_name(&runtime.name);
+                    let stale = parsed.is_some_and(|id| {
+                        version_changed(&before_versions, &inner, id) || inner.ops.contains_key(&id)
+                    });
+                    if stale {
+                        if let Some(id) = parsed
+                            && preserved.insert(id)
+                        {
+                            for existing in &inner.orphans {
+                                if SpaceId::from_container_name(&existing.runtime.name) == Some(id)
+                                {
+                                    orphans.push(existing.clone());
+                                }
                             }
-                            None => true,
-                        },
-                    )
-                    .map(|runtime| {
+                        }
+                    } else {
                         let memory_mb = memory_for(&found, &runtime, memory_fallback);
-                        SpaceRuntime { runtime, memory_mb }
-                    })
-                    .collect();
+                        orphans.push(SpaceRuntime { runtime, memory_mb });
+                    }
+                }
                 inner.runtime = runtime_map;
                 inner.orphans = orphans;
                 inner.backend_error = None;
+                inner.listed_once = true;
                 inner.last_refresh_at = Some(now);
                 inner.refresh_running = false;
                 drop(inner);

@@ -147,40 +147,46 @@ impl Hub {
                         _ = tokio::time::sleep_until(deadline) => {}
                     }
                 }
-                Action::StartIdle => match self.start(id).await {
-                    Ok(handle) => {
-                        attempted_start = true;
-                        let deadline = match busy_deadline {
-                            Some(deadline) => deadline,
-                            None => {
-                                let deadline = tokio::time::Instant::now() + busy_limit;
-                                busy_deadline = Some(deadline);
-                                deadline
-                            }
-                        };
-                        match wait_for_start(self, id, handle, &mut receiver, deadline).await? {
-                            StartWait::Continued => {
-                                busy_deadline = None;
-                                continue;
-                            }
-                            StartWait::OwnerChanged => continue,
-                            StartWait::TimedOut => return Err(space_busy_error()),
-                            StartWait::Failed(error) => {
-                                if owner_is_agent(self, id) {
-                                    return Err(error);
+                Action::StartIdle => {
+                    let deadline = match busy_deadline {
+                        Some(deadline) => deadline,
+                        None => {
+                            let deadline = tokio::time::Instant::now() + busy_limit;
+                            busy_deadline = Some(deadline);
+                            deadline
+                        }
+                    };
+                    let started = match tokio::time::timeout_at(deadline, self.start(id)).await {
+                        Ok(result) => result,
+                        Err(_) => Err(space_busy_error()),
+                    };
+                    match started {
+                        Ok(handle) => {
+                            attempted_start = true;
+                            match wait_for_start(self, id, handle, &mut receiver, deadline).await? {
+                                StartWait::Continued => {
+                                    busy_deadline = None;
+                                    continue;
                                 }
-                                continue;
+                                StartWait::OwnerChanged => continue,
+                                StartWait::TimedOut => return Err(space_busy_error()),
+                                StartWait::Failed(error) => {
+                                    if owner_is_agent(self, id) {
+                                        return Err(error);
+                                    }
+                                    continue;
+                                }
                             }
                         }
-                    }
-                    Err(error) if error.code == ErrorCode::SpaceBusy => {}
-                    Err(error) => {
-                        if owner_is_agent(self, id) {
-                            return Err(error);
+                        Err(error) if error.code == ErrorCode::SpaceBusy => {}
+                        Err(error) => {
+                            if owner_is_agent(self, id) {
+                                return Err(error);
+                            }
+                            continue;
                         }
-                        continue;
                     }
-                },
+                }
                 Action::Proceed {
                     epoch,
                     call_id,

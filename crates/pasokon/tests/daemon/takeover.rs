@@ -157,3 +157,71 @@ async fn request_human_rolls_back_on_save_failure_and_rejects_bad_input() {
     assert_eq!(view(&hub, id).lease.owner, Owner::Agent);
     restore_disk(&dir);
 }
+
+#[tokio::test]
+async fn takeover_status_waits_while_a_person_is_in_control_and_answers_on_hand_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let hub = open(fake, &dir, limits(3), clock).await;
+    let id = create_desk(&hub, "Desk").await;
+    hub.request_human(id, agent("A"), Private::new("reason"), 600_000)
+        .unwrap();
+    let taken = hub.take(id).await.unwrap();
+    let status = {
+        let hub = Arc::clone(&hub);
+        tokio::spawn(async move { hub.takeover_status(id, "A", 45_000).await })
+    };
+    tokio::task::yield_now().await;
+    assert!(!status.is_finished());
+    hub.hand_back(id, taken.epoch, Some(Private::new("note for A")))
+        .unwrap();
+    let state = status.await.unwrap().unwrap();
+    match state {
+        TakeoverState::AgentInControl { notes } => {
+            assert_eq!(notes.len(), 1);
+            assert_eq!(notes[0].expose(), "note for A");
+        }
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn takeover_status_while_human_answers_at_the_time_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let hub = open(fake, &dir, limits(3), clock).await;
+    let id = create_desk(&hub, "Desk").await;
+    hub.request_human(id, agent("A"), Private::new("reason"), 600_000)
+        .unwrap();
+    hub.take(id).await.unwrap();
+    let start = tokio::time::Instant::now();
+    let state = hub.takeover_status(id, "A", 45_000).await.unwrap();
+    assert_eq!(state, TakeoverState::HumanInControl { timed_out: false });
+    assert_eq!(start.elapsed(), Duration::from_secs(45));
+}
+
+#[tokio::test]
+async fn takeover_status_person_take_during_wait_answers_at_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let hub = open(fake, &dir, limits(3), clock).await;
+    let id = create_desk(&hub, "Desk").await;
+    hub.request_human(id, agent("A"), Private::new("reason"), 600_000)
+        .unwrap();
+    let status = {
+        let hub = Arc::clone(&hub);
+        tokio::spawn(async move { hub.takeover_status(id, "A", 45_000).await })
+    };
+    tokio::task::yield_now().await;
+    assert!(!status.is_finished());
+    hub.take(id).await.unwrap();
+    let state = tokio::time::timeout(Duration::from_millis(500), status)
+        .await
+        .expect("status answers at once")
+        .unwrap()
+        .unwrap();
+    assert_eq!(state, TakeoverState::HumanInControl { timed_out: false });
+}

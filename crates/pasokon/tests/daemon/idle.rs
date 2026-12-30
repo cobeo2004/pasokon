@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use pasokon::backend::fake::FakeBackend;
+use pasokon::backend::fake::{FakeBackend, Op};
 use pasokon::daemon::{Clock, Operation, SpaceStatus};
 use pasokon_core::{CallKind, CoreError, ErrorCode, Limits, Owner, Private};
 
@@ -199,4 +199,37 @@ async fn a_refused_idle_start_returns_its_error_and_is_tried_once() {
     assert_eq!(error.message, "start refused");
     assert!(!ran.load(Ordering::SeqCst));
     assert_eq!(backend.start_attempts(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn agent_call_start_gate_wait_counts_toward_the_30s_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let backend = Arc::new(TestBackend::new(fake));
+    let hub = open_with_backend(backend.clone(), &dir, limits(3), clock).await;
+    let id = create_desk(&hub, "Desk").await;
+    hub.pause(id, false).await.unwrap().wait().await.unwrap();
+    let list_hold = backend.hold_next(Op::List);
+    let call = {
+        let hub = Arc::clone(&hub);
+        tokio::spawn(async move {
+            hub.run_call(id, agent("A"), CallKind::Read, |_ctx| async { Ok(()) })
+                .await
+        })
+    };
+    list_hold.entered().await;
+    let outcome = tokio::time::timeout(Duration::from_secs(60), call)
+        .await
+        .expect("call returns after 30 seconds")
+        .unwrap();
+    assert_eq!(outcome.unwrap_err().code, ErrorCode::SpaceBusy);
+    list_hold.release();
+    for _ in 0..500 {
+        if status(&hub, id) == SpaceStatus::Running {
+            return;
+        }
+        tokio::task::yield_now().await;
+    }
+    panic!("start did not continue in the background");
 }

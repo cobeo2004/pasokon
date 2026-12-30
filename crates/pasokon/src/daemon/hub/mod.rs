@@ -4,6 +4,7 @@ mod cancel;
 mod control;
 mod create;
 mod delete;
+mod finish;
 mod orphans;
 mod power;
 mod reconcile;

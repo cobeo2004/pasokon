@@ -125,7 +125,7 @@ async fn failed_idle_pause_is_not_a_failure_and_retries_after_idle_time() {
     clock.set(240_000);
     hub.tick(240_000).await;
     wait_until(&hub, |hub| {
-        status(hub, id) == SpaceStatus::Paused { by_person: false }
+        status(hub, id) == (SpaceStatus::Paused { by_person: false })
     })
     .await;
 }

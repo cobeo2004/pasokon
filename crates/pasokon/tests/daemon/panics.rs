@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pasokon::backend::fake::{FakeBackend, Op};
-use pasokon::daemon::{Hub, SpaceStatus};
+use pasokon::daemon::{Hub, Operation, SpaceStatus};
 use pasokon_core::{ErrorCode, Guest};
 
 use crate::support::{ManualClock, TestBackend, create_desk, limits, open_with_backend, status};
@@ -139,4 +139,40 @@ async fn a_panicking_create_fails_the_record_and_releases_the_gate() {
         .expect("gate place must be released");
     handle.wait().await.unwrap();
     assert_eq!(status(&hub, other), SpaceStatus::Running);
+}
+
+#[tokio::test]
+async fn late_panic_does_not_clear_a_newer_operation() {
+    let dir = tempfile::tempdir().unwrap();
+    let clock = Arc::new(ManualClock::new(1_000));
+    let fake = FakeBackend::new(8_192, 0);
+    let backend = Arc::new(TestBackend::new(fake));
+    let hub = open_with_backend(backend.clone(), &dir, limits(3), clock).await;
+    backend.panic_list_after_next_create(Duration::from_millis(80));
+    let (id, _handle) = hub.create("Desk", Guest::Linux, None).await.unwrap();
+    for _ in 0..500 {
+        if status(&hub, id) == SpaceStatus::Running {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    assert_eq!(status(&hub, id), SpaceStatus::Running);
+    let stop_hold = backend.hold_next(Op::Stop);
+    let stop = hub.stop(id).await.unwrap();
+    stop_hold.entered().await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(
+        status(&hub, id),
+        SpaceStatus::Busy {
+            op: Operation::Stop,
+            detail: None,
+        }
+    );
+    let Err(busy) = hub.pause(id, true).await else {
+        panic!("pause must be refused while stop runs");
+    };
+    assert_eq!(busy.code, ErrorCode::SpaceBusy);
+    stop_hold.release();
+    stop.wait().await.unwrap();
+    assert_eq!(status(&hub, id), SpaceStatus::Stopped);
 }

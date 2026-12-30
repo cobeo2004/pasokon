@@ -81,7 +81,8 @@ async fn a_failed_cancel_cleanup_delete_keeps_the_record_failed() {
     );
     cancel_hold.release();
     create_hold.release();
-    cancel.await.unwrap().unwrap();
+    let cancel_error = cancel.await.unwrap().unwrap_err();
+    assert_eq!(cancel_error.message, "delete failed");
     let error = handle.wait().await.unwrap_err();
     assert_eq!(error.message, "delete failed");
     assert_eq!(

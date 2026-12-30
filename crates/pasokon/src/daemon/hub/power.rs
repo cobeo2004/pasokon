@@ -6,10 +6,13 @@ use std::time::Duration;
 use pasokon_core::{CoreError, Limits, Power, SpaceId, should_pause};
 use tokio::sync::oneshot;
 
-use super::state::{Hub, OpEnd, OpState, touch_op_version};
+use super::state::{Hub, OpEnd, touch_op_version};
 use super::types::{
     Operation, OperationHandle, space_busy_error, space_not_found_error, space_not_running_error,
 };
+
+type BeginResult =
+    Result<(OperationHandle, oneshot::Sender<Result<(), CoreError>>, u64), CoreError>;
 
 impl Hub {
     pub async fn pause(
@@ -17,29 +20,20 @@ impl Hub {
         id: SpaceId,
         by_person: bool,
     ) -> Result<OperationHandle, CoreError> {
-        let (handle, sender) =
+        let (handle, sender, serial) =
             self.begin_operation_with_pause(id, Operation::Pause, Some(by_person))?;
-        self.spawn_watched(id, sender, move |hub| async move {
-            OpEnd::Finish(hub.execute_pause(id).await)
+        self.spawn_watched(id, serial, sender, move |hub| async move {
+            hub.execute_pause(id).await
         });
         Ok(handle)
     }
 
     /// Stops a running or paused Space and frees its memory.
     pub async fn stop(self: &Arc<Self>, id: SpaceId) -> Result<OperationHandle, CoreError> {
-        let (handle, sender) = self.begin_operation_with_pause(id, Operation::Stop, Some(false))?;
-        self.spawn_watched(id, sender, move |hub| async move {
+        let (handle, sender, serial) =
+            self.begin_operation_with_pause(id, Operation::Stop, None)?;
+        self.spawn_watched(id, serial, sender, move |hub| async move {
             OpEnd::Finish(hub.execute_stop(id).await)
-        });
-        Ok(handle)
-    }
-
-    /// Stops and then starts a Space as one operation.
-    pub async fn restart(self: &Arc<Self>, id: SpaceId) -> Result<OperationHandle, CoreError> {
-        let (handle, sender) =
-            self.begin_operation_with_pause(id, Operation::Restart, Some(false))?;
-        self.spawn_watched(id, sender, move |hub| async move {
-            OpEnd::Finish(hub.execute_restart(id).await)
         });
         Ok(handle)
     }
@@ -49,7 +43,7 @@ impl Hub {
         id: SpaceId,
         kind: Operation,
         paused: Option<bool>,
-    ) -> Result<(OperationHandle, oneshot::Sender<Result<(), CoreError>>), CoreError> {
+    ) -> BeginResult {
         let mut inner = self.lock();
         if !inner.state.spaces.contains_key(&id) {
             return Err(space_not_found_error());
@@ -57,46 +51,44 @@ impl Hub {
         if inner.ops.contains_key(&id) {
             return Err(space_busy_error());
         }
-        if let Some(value) = paused {
-            let current = match inner.state.spaces.get(&id) {
-                Some(record) => record.paused_by_person,
-                None => false,
-            };
-            if current != value {
+        let by_person = kind == Operation::Pause && paused == Some(true);
+        if by_person {
+            let current = inner
+                .state
+                .spaces
+                .get(&id)
+                .is_some_and(|record| record.paused_by_person);
+            if !current {
                 let previous = inner.state.clone();
                 if let Some(record) = inner.state.spaces.get_mut(&id) {
-                    record.paused_by_person = value;
+                    record.paused_by_person = true;
                 }
                 self.commit(&mut inner, previous)?;
             }
         }
-        let by_person = kind == Operation::Pause && paused == Some(true);
-        inner.ops.insert(
-            id,
-            OpState {
-                kind,
-                detail: None,
-                by_person,
-            },
-        );
+        let mut op = self.new_op(&mut inner, kind);
+        op.by_person = by_person;
+        let serial = op.serial;
+        inner.ops.insert(id, op);
         touch_op_version(&mut inner, id);
         let (handle, sender) = self.op_channel(id);
         drop(inner);
         self.bump();
-        Ok((handle, sender))
+        Ok((handle, sender, serial))
     }
 
     pub(crate) fn spawn_pause_runner(
         self: &Arc<Self>,
         id: SpaceId,
+        serial: u64,
         sender: oneshot::Sender<Result<(), CoreError>>,
     ) {
-        self.spawn_watched(id, sender, move |hub| async move {
-            OpEnd::Finish(hub.execute_pause(id).await)
+        self.spawn_watched(id, serial, sender, move |hub| async move {
+            hub.execute_pause(id).await
         });
     }
 
-    pub(crate) fn mark_idle_pauses(&self, now: u64) -> Vec<SpaceId> {
+    pub(crate) fn mark_idle_pauses(&self, now: u64) -> Vec<(SpaceId, u64)> {
         let mut inner = self.lock();
         let limits: Limits = inner.limits;
         let ids: Vec<SpaceId> = inner.state.spaces.keys().copied().collect();
@@ -106,9 +98,6 @@ impl Hub {
                 continue;
             }
             if inner.calls.values().any(|call| call.space_id == id) {
-                continue;
-            }
-            if inner.failures.contains_key(&id) {
                 continue;
             }
             let running = inner
@@ -132,31 +121,11 @@ impl Hub {
             if !eligible {
                 continue;
             }
-            let paused_by_person = inner
-                .state
-                .spaces
-                .get(&id)
-                .is_some_and(|record| record.paused_by_person);
-            if paused_by_person {
-                let previous = inner.state.clone();
-                if let Some(record) = inner.state.spaces.get_mut(&id) {
-                    record.paused_by_person = false;
-                }
-                if !self.persist(&mut inner) {
-                    inner.state = previous;
-                    continue;
-                }
-            }
-            inner.ops.insert(
-                id,
-                OpState {
-                    kind: Operation::Pause,
-                    detail: None,
-                    by_person: false,
-                },
-            );
+            let op = self.new_op(&mut inner, Operation::Pause);
+            let serial = op.serial;
+            inner.ops.insert(id, op);
             touch_op_version(&mut inner, id);
-            marked.push(id);
+            marked.push((id, serial));
         }
         if !marked.is_empty() {
             drop(inner);
@@ -165,7 +134,7 @@ impl Hub {
         marked
     }
 
-    async fn execute_pause(&self, id: SpaceId) -> Result<(), CoreError> {
+    async fn execute_pause(&self, id: SpaceId) -> OpEnd {
         let by_person = {
             let inner = self.lock();
             inner.ops.get(&id).is_some_and(|op| op.by_person)
@@ -180,7 +149,7 @@ impl Hub {
                 }
                 touch_op_version(&mut inner, id);
                 drop(inner);
-                Ok(())
+                OpEnd::Finish(Ok(()))
             }
             Err(_) if !by_person => {
                 let now = self.now();
@@ -190,9 +159,9 @@ impl Hub {
                     inner.dirty = true;
                 }
                 drop(inner);
-                Ok(())
+                OpEnd::FinishKeepFailure(Ok(()))
             }
-            Err(error) => Err(error),
+            Err(error) => OpEnd::Finish(Err(error)),
         }
     }
 
@@ -203,23 +172,6 @@ impl Hub {
         let mut inner = self.lock();
         if let Some(runtime) = inner.runtime.get_mut(&id) {
             runtime.runtime.power = Power::Stopped;
-        }
-        touch_op_version(&mut inner, id);
-        drop(inner);
-        Ok(())
-    }
-
-    async fn execute_restart(&self, id: SpaceId) -> Result<(), CoreError> {
-        self.cancel_and_wait(id, space_not_running_error(), Duration::from_millis(500))
-            .await;
-        self.backend.stop(id).await?;
-        self.reserve_start(id).await?;
-        let started = self.backend.start(id).await;
-        self.release_start(id).await;
-        started?;
-        let mut inner = self.lock();
-        if let Some(runtime) = inner.runtime.get_mut(&id) {
-            runtime.runtime.power = Power::Running;
         }
         touch_op_version(&mut inner, id);
         drop(inner);

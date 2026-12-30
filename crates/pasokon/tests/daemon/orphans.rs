@@ -204,3 +204,37 @@ async fn a_panicking_orphan_stop_returns_error_and_clears_busy() {
     assert_eq!(hub.snapshot().orphans.len(), 1);
     assert_eq!(hub.attach(&runtime_id, "Recovered").unwrap(), space);
 }
+
+#[tokio::test]
+async fn stale_list_does_not_bring_back_a_stopped_or_deleted_orphan() {
+    for op in ["stop", "delete"] {
+        let dir = tempfile::tempdir().unwrap();
+        let clock = Arc::new(ManualClock::new(1_000));
+        let fake = FakeBackend::new(8_192, 0);
+        let space = id(15);
+        record_runtime(&fake, space, Power::Running);
+        let backend = Arc::new(TestBackend::new(fake));
+        let hub = open_with_backend(backend.clone(), &dir, limits(3), clock).await;
+        let runtime_id = hub.snapshot().orphans[0].runtime_id.clone();
+        let list_hold = backend.hold_next(Op::List);
+        let refresh = {
+            let hub = Arc::clone(&hub);
+            tokio::spawn(async move { hub.refresh().await })
+        };
+        list_hold.entered().await;
+        if op == "stop" {
+            hub.stop_orphan(&runtime_id).await.unwrap();
+        } else {
+            hub.delete_orphan(&runtime_id).await.unwrap();
+        }
+        list_hold.release();
+        refresh.await.unwrap();
+        let snapshot = hub.snapshot();
+        if op == "stop" {
+            assert_eq!(snapshot.orphans.len(), 1, "{op}");
+            assert_eq!(snapshot.orphans[0].power, Power::Stopped, "{op}");
+        } else {
+            assert!(snapshot.orphans.is_empty(), "{op}");
+        }
+    }
+}
