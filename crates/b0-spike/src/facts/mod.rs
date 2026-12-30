@@ -1,4 +1,5 @@
 pub mod fact10;
+pub mod fact10b;
 pub mod fact2;
 pub mod fact3;
 pub mod fact4;

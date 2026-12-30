@@ -165,6 +165,11 @@ Error codes: `human_in_control`, `takeover_timeout`, `space_busy`, `space_not_fo
   worker stops at that frame, asks for a key frame and resumes from it. No handler needs polling: `plugin.request` is refused
   after about 120 calls in 10 s. A hidden panel still receives every post, so the UI's profile choice sets the rate.
 - **`rev`** starts from `Date.now()` when the worker starts and rises by one per change, so it keeps rising across restarts.
+- **One viewer slot.** `viewer.open` checks and claims the slot in one step, before any await. `takeOver: true` displaces the live
+  viewer; `false` is refused with `viewer_elsewhere` if another is live or opening. A failed open, or `viewerSilenceMs` without a
+  heartbeat, frees the slot. `viewer.close` frees it at once, before the sidecar answers, and is ok for a viewer already gone.
+- **When `rev` rises.** Only with a posted Snapshot: at most 2 a second, plus lease changes at once. Input and frames never raise it.
+  `lastActiveAt` and `lastActionAt` alone raise it at most once every 30 s.
 - **`viewer.ended` is never dropped.** The worker always keeps room for it in the post budget: snapshots and video wait first. If
   `displaced` were lost, the sidebar would take the picture back from the full tab. Test it with the budget used up.
 - **Recovery posts a Snapshot.** When the sidecar recovers or a stopped Space runs again, the worker posts a new Snapshot with a
@@ -172,6 +177,10 @@ Error codes: `human_in_control`, `takeover_timeout`, `space_busy`, `space_not_fo
 - **Scroll.** The UI sends CSS pixels, positive `dy` down, the same direction as Cua. The daemon converts to Cua's unit and carries
   the remainder over, so slow trackpad scrolling is not lost.
 - **Setting name.** `idleSuspendMinutes` in the manifest: whole number, default 30, minimum 1. The UI reads it for its text.
+- **Full motion (measured, B0 fact 6c).** With the whole screen changing on every redraw: 11.7 fps of 12 at 960 wide, 14.5 of 15 in the
+  full tab. No frame was over 184,320 bytes, but the largest was 178,087, so the oversized-frame path stays and needs a test. Every
+  frame was a key frame, and Cua went far over the asked bitrate (about 12 Mbps), so lowering the bitrate may not shrink frames.
+  If a second frame in a row is too large, lower `max_dimension` as well.
 - **Still screen (measured).** Cua sends a key frame about every 3 s when nothing changes, and a key frame request answers in about
   8 ms. If a request brings none within 2 s, the daemon reopens the stream (new epoch, about 40 ms). These refresh frames never
   count as activity for the idle pause.

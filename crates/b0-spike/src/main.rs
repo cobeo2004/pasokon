@@ -57,10 +57,11 @@ async fn main() {
         Some("fact8") => facts::fact8::run().await,
         Some("fact9") => facts::fact9::run().await,
         Some("fact10") => facts::fact10::run().await,
+        Some("fact10b") => facts::fact10b::run().await,
         Some("cleanup") => cleanup().await,
         _ => {
             eprintln!(
-                "usage: b0-spike <fact2|fact3|fact4|fact5|fact6|fact6b|fact6c|fact7|fact8|fact9|fact10|cleanup>"
+                "usage: b0-spike <fact2|fact3|fact4|fact5|fact6|fact6b|fact6c|fact7|fact8|fact9|fact10|fact10b|cleanup>"
             );
             std::process::exit(2);
         }

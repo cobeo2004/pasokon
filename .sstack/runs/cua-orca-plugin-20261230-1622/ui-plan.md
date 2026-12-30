@@ -51,6 +51,7 @@ only; `innerHTML` is banned.
   heartbeat answers a higher `rev`.
 - The worker starts `rev` from its clock. If a heartbeat sent after the stored Snapshot arrived answers a lower `rev`, the clock was
   set back: call `state.get` and accept its answer as the new baseline.
+- Input and frames never raise `rev`. `lastActiveAt` and `lastActionAt` may be up to 30 s old, so never show them to the second.
 - Heartbeat every 2 s from each open surface, with or without a viewer.
 - If `state.get` fails, keep the last screen, dim it, and show "Lost contact with pasokon. Trying again…". Retry after
   1, 2, 4, then every 8 s.
@@ -67,7 +68,10 @@ the shown Space, it never changes by itself.
 
 **One stream.** The newest viewer wins. The full tab displaces the panel, which keeps its last picture dimmed, with
 "Live in the full tab" and a **Show here** button. The panel's lease controls keep working. When the tab closes, the
-panel stays as it is until **Show here** is pressed.
+panel stays as it is until **Show here** is pressed. Only a person's action (opening the surface, picking a Space, **Show here**,
+**Try again**) opens with `takeOver: true`. Every reopen the UI does by itself sends `false`; if that answers `viewer_elsewhere`,
+show the same displaced state and wait for the person. The panel changing Space by itself also sends `false`. The displaced text is
+"Live in the full tab" on the panel and "Live in another view" on the full tab.
 
 **Frame gate** (`frame-gate.ts`, pure). Drop frames from another `viewerId`. On a new `epoch`, or a gap in `seq`, wait
 for a key frame and set `needKey` on an immediate heartbeat, at most once a second. JPEG frames are always key
@@ -95,9 +99,11 @@ reopen it when visible. `requestAnimationFrame` stops while hidden, so supersede
 callback, never only when drawing.
 
 **Silence and lost viewers.** On a still desktop Cua sends only a key frame about every 3 s, and
-answers a request in about 8 ms (measured), so 10 s of silence is a real failure. After 5 s without one, ask for a key frame; 10 s without a
-frame is a failure. The first failure reopens at once; the second in a row shows "Can't show the desktop right now."; a frame
-resets the count. This does not run while hidden. A heartbeat that answers `gone` with no reason reopens when visible, once in
+answers a request in about 8 ms (measured), so 10 s of silence is a real failure. Only a frame that is drawn counts. After 5 s without one, ask for a key frame; 10 s without
+one is a failure. The first failure reopens at once; the second in a row shows "Can't show the desktop right now."; the count
+resets once a picture has lasted 10 s. This does not run while hidden. A refused profile change waits 2 s before it is asked again.
+If `viewer.open` answers `space_not_running`, `space_busy` or `not_ready`, show its message and wait for a Snapshot newer than the
+one held when the open was sent, with the Space running and health ok; at most one such reopen every 2 s. A heartbeat that answers `gone` with no reason reopens when visible, once in
 30 s. After `space_stopped` or `sidecar_lost`, reopen once when a Snapshot shows the Space running and health ok.
 
 **Watching is not activity.** Frames and heartbeats must not reset the 30-minute idle suspend. Agent calls, human input
@@ -157,8 +163,9 @@ The strip sits directly above the canvas on both surfaces.
   move counts.
 - Only consecutive `move` events merge, and only consecutive `scroll` events with the same modifiers add up. Button and
   key events are never merged, dropped or reordered.
-- `rate_limited`: wait `retryAfterMs`, then resend the same batch. Any other failure: drop the queue, forget what is
-  held, and show the reason. `stale_lease` is silent.
+- `rate_limited`: wait `retryAfterMs`, then resend the same batch. `stale_lease` (silent) and `viewer_gone`: drop the queue and
+  forget what is held, because the backend has released it. Any other failure: drop the queue, show the reason, and send one
+  release for everything the Space may still have down. If that fails too, keep the list so blur and hand back try again.
 - The backend releases everything held when a viewer ends, the lease moves or a viewer goes silent, so a closed tab
   never leaves a key down.
 - On `blur`: send releases for every held key and button.
@@ -175,6 +182,8 @@ device pixel ratio and Orca's zoom cancel out.
 - The browser may give no keyup for keys pressed with Command. So while Command is down, a non-modifier key sends down and up at
   once; releasing Command also releases any key pressed before it that is still held.
 - Remember what was sent for each `code`, so a release always matches its press.
+- Caps Lock: macOS gives a keydown when it goes on and a keyup when it goes off. Send a full press and release for each, and
+  never count it as held, so Control+Option still works. Linux and Windows hosts, later, must send it on keydown only.
 - Esc goes to the Space. **Control+Option pressed and released alone** gives the keyboard back to Orca and keeps the
   lease. Under the canvas: "Press Control+Option to leave the desktop". This is the accessible way out.
 - Orca keeps some shortcuts for itself, so the tab has a **Send keys** menu: Ctrl+W, Ctrl+T, Ctrl+N, Ctrl+Q, Alt+Tab,
@@ -319,3 +328,11 @@ Each slice goes to the Reviewer. Nothing is pushed until Simon says so for this 
 - Cua: `libs/cua/proto/cua/env/v1/stream.proto`; `libs/cua/crates/cua-spacesd-html5/web/src/core/mediaSession.ts` (FSL-1.1-MIT);
   `apps/cua-spaces-desktop/docs/video.md`; `apps/cua-spaces/TELEPORT.md`
 - The W3C WebCodecs page itself refused our fetch, so the decoder recovery rules follow Cua's production viewer.
+
+## Follow-ups from the slice 1 review (not blockers)
+
+- Slice 1b: call the queue's `clear()` on every lease epoch or viewer change; give `viewer.input` a 5 s timeout.
+- Before slice 5: wait 700 ms for the Snapshot post before `state.get`; heartbeats must not cut short a `state.get` retry wait;
+  ask for a key frame at once if one came before `viewer.open` answered; Command's release must not release a held Control;
+  keep drag points around a key press; make the software retry `prefer-software` instead of `no-preference`.
+- Fixture: never reuse a Space id after a delete; never type real secrets into it.

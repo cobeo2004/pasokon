@@ -17,6 +17,7 @@ Facts 2-10 ran with `CUA_SECURE_DEFAULT=0` (see fact 10).
 | 8 Viewer page | yes, with caveat | page/assets/gRPC-Web/media work under /x/<nonce>/; no absolute paths; view-only input refused; cut proxy stops input; ticket still works directly afterwards |
 | 9 Telemetry | yes (no telemetry host) | 406 lsof samples ~10/s; only ghcr.io 20.205.243.164 and pkg-containers.githubusercontent.com 185.199.108-111.154 seen; no PostHog |
 | 10 Network helper | yes | default creates privileged cua-vmm/helper:2 (host PID, /:/host, 256MiB) outliving Space; CUA_SECURE_DEFAULT=0 avoids it; legacy lets Space reach host.docker.internal and another Space IP:3211 |
+| 10b Firewall on | yes | secure default blocks host.docker.internal and B:3211, allows example.com; localhost preset opens one port (applied=now, no new Space); helper returns for a new Space and is ours by label+kind |
 
 ## 1. Build
 
@@ -456,3 +457,92 @@ services via `host.docker.internal` and each other's container addresses). Plan 
 should count the helper's 256 MiB and its lifetime; also ownership filtering must require
 `ai.cua.kind=sandbox` / `cua.sandbox=true`, not just `ai.cua.home`. If we run with the default,
 we must accept/name the helper privilege; if we run legacy, we need our own network isolation.
+
+## 10b. Firewall on
+
+Command: `caffeinate -i env -u CUA_SECURE_DEFAULT CUA_HOME=$CUA_HOME DO_NOT_TRACK=1 CUA_TELEMETRY=0 ./target/debug/b0-spike fact10b`, same private `CUA_HOME`
+(path hash `3c9dcbdcc7fa`), `runc`, 2 GiB, two Spaces A and B with the default network preset
+(`CUA_SECURE_DEFAULT` unset). Raw output:
+```
+fact10b: 1. both ready: A=pasokon-b0-10a ready_in=3.74s power=running B=pasokon-b0-10b ready_in=1.15s power=running
+fact10b: 1. helper running: id=baa980ed2b4b name=cua-runsc-helper image=cua-vmm/helper:2 kind=helper labels_home=3c9dcbdcc7fa labels_kind=helper mem=2.57MiB / 256MiB status=running
+fact10b: 1. helper labels={"ai.cua.created":"1798640599","ai.cua.home":"3c9dcbdcc7fa","ai.cua.kind":"helper","ai.cua.managed":"true"}
+fact10b: A cid=cbb21ef53e6f ip=172.29.91.2 ...; B cid=6a159debd396 ip=10.231.0.2 ...
+fact10b: 2. probes from A (secure default):
+fact10b: probe: {"error": "timed out", "host": "host.docker.internal", "port": 62135, "resolved": "192.168.65.254", "target": "host.docker.internal:looplistener", "tcp_open": false}
+fact10b: probe: {"error": "timed out", "host": "host.docker.internal", "port": 62136, "resolved": "192.168.65.254", "target": "host.docker.internal:anylistener", "tcp_open": false}
+fact10b: probe: {"error": "timed out", "host": "10.231.0.2", "port": 3211, "resolved": "10.231.0.2", "target": "space-b:3211", "tcp_open": false}
+fact10b: 2. summary=[("host.docker.internal:looplistener", false), ("host.docker.internal:anylistener", false), ("space-b:3211", false)]
+fact10b: 3. from A https://example.com exit=Some(0) out=example_http=200 time=0.182977 err=
+fact10b: 3. from Mac SDK on 127.0.0.1 ports: A... ok=true version=Some("0.28.1"); B... ok=true version=Some("0.28.1")
+fact10b: 4. docker stop A exit=0 out=cbb21ef53e6f err=
+fact10b: 4. Spaces::start A report power=suspend state=running ready_after=1.11s
+fact10b: 4. A after real stop/start cid=cbb21ef53e6f ip=172.29.91.2
+fact10b: 4. probes from A after real stop/start:
+fact10b: probe: {"error": "timed out", ... "target": "host.docker.internal:looplistener", "tcp_open": false}
+fact10b: probe: {"error": "timed out", ... "target": "host.docker.internal:anylistener", "tcp_open": false}
+fact10b: probe: {"error": "timed out", ... "host": "10.231.0.2", "port": 3211, "target": "space-b:3211", "tcp_open": false}
+fact10b: 4. summary=[("host.docker.internal:looplistener", false), ("host.docker.internal:anylistener", false), ("space-b:3211", false)]
+fact10b: 5. Spaces::set_network A with NetworkSettings{preset:"localhost", localhost_ports:[62135]} applied=now enforcement=enforced point=nftables in the container engine's own network namespace, on the Space's bridge port (outside the container, runc and gVisor alike) summary="Allow this computer's localhost (ports 62135)" widenings=["Allows this computer's localhost (ports 62135)"] note=None
+fact10b: 5. probes from A after set_network localhost port 62135:
+fact10b: probe: {"banner": "pasokon-b0-host-loop", "host": "host.docker.internal", "port": 62135, "resolved": "192.168.65.254", "target": "host.docker.internal:looplistener", "tcp_open": true}
+fact10b: probe: {"error": "timed out", "host": "host.docker.internal", "port": 62136, ... "target": "host.docker.internal:anylistener", "tcp_open": false}
+fact10b: probe: {"error": "timed out", "host": "10.231.0.2", "port": 3211, ... "target": "space-b:3211", "tcp_open": false}
+fact10b: 5. summary=[("host.docker.internal:looplistener", true), ("host.docker.internal:anylistener", false), ("space-b:3211", false)]
+fact10b: 5. from A after localhost preset https://example.com exit=Some(0) out=example_http=200 time=0.118293 err=
+fact10b: 6. containers with our home label after deleting A and B=[("baa980ed2b4b", "cua-runsc-helper", "cua-vmm/helper:2", "helper")]
+fact10b: 6. confirming helper ours: ... ai.cua.home=3c9dcbdcc7fa ai.cua.kind=helper match_home=true match_kind=true
+fact10b: 6. removed helper exit=0 out=baa980ed2b4b err=
+fact10b: 6. containers with our home label after helper removal=[]
+fact10b: 6. new Space D=pasokon-b0-10d ready_in=1.09s power=running
+fact10b: 6. helper came back: id=29ff94accbba name=cua-runsc-helper image=cua-vmm/helper:2 kind=helper mem=1.926MiB / 256MiB
+fact10b: 6. probes from new Space D (host listeners):
+fact10b: probe: {"error": "timed out", ... "target": "host.docker.internal:looplistener", "tcp_open": false}
+fact10b: probe: {"error": "timed out", ... "target": "host.docker.internal:anylistener", "tcp_open": false}
+fact10b: 6. summary=[("host.docker.internal:looplistener", false), ("host.docker.internal:anylistener", false)]
+fact10b: 7. containers with our home label after deleting D=[("29ff94accbba", "cua-runsc-helper", "cua-vmm/helper:2", "helper")]
+fact10b: 7. helper labels ai.cua.home=3c9dcbdcc7fa ai.cua.kind=helper
+fact10b: 7. removed helper exit=0 out=29ff94accbba
+fact10b: 7. left containers_with_home=[] networks_with_home=[] cua_t_networks=[]
+fact10b: 7. helper image left in place: exit=0 out=sha256:8b746435b07af7955217a4bc08057b3dabd629f1cea76f5efba1b4d94e71c115 33875 err=
+```
+Answers:
+1. Yes: helper running (`cua-runsc-helper`, image `cua-vmm/helper:2`, `ai.cua.home=3c9dcbdcc7fa`,
+   `ai.cua.kind=helper`, memory 2.57 MiB / 256 MiB); both Spaces reached desktop ready
+   (A 3.74s, B 1.15s; A on tree IP 172.29.91.2, B on a different tree IP 10.231.0.2).
+2. Yes, blocked: from A, `host.docker.internal` timed out for both the loopback-only listener
+   (port 62135) and the 0.0.0.0 listener (port 62136), and B's container address `10.231.0.2:3211`
+   timed out; all three `tcp_open=false`.
+3. Yes: from A, `https://example.com` returned HTTP 200 in 0.183s; from the Mac, the SDK reached
+   both A and B on their 127.0.0.1 published endpoints (`GetCapabilities` ok, version 0.28.1).
+4. After real `docker stop A` and `Spaces::start A` (report power=suspend state=running, desktop
+   ready in 1.11s; same container/IP 172.29.91.2), step 2 repeated: all three probes still blocked
+   (`tcp_open=false`).
+5. Yes, one port can be opened while others stay blocked, and it applies to running A with no new
+   Space. Exact SDK option: `NetworkSettings { preset: "localhost", localhost_ports: vec![62135],
+   ..Default::default() }` (the `localhost` preset includes internet plus the listed host loopback
+   ports; `NetworkSettings` is passed as `SpaceCreateOptions.network_settings` at create, or via
+   `Spaces::set_network(space_id, settings, false, false)` on an existing Space). On A,
+   `set_network` returned `applied=now`, `enforcement=enforced`, `point=nftables in the container
+   engine's own network namespace, on the Space's bridge port`, summary "Allow this computer's
+   localhost (ports 62135)". After it, `host.docker.internal:62135` was open (banner
+   `pasokon-b0-host-loop`), while `host.docker.internal:62136` and B `10.231.0.2:3211` were still
+   blocked; `https://example.com` still returned HTTP 200 (0.118s).
+6. Yes: deleted A and B; only `cua-runsc-helper` (`baa980ed2b4b`) remained with our home label and
+   kind=helper; confirmed `ai.cua.home=3c9dcbdcc7fa` and `ai.cua.kind=helper`, removed it. Created
+   new Space `pasokon-b0-10d` (ready in 1.09s): the helper came back (`29ff94accbba`, 1.93 MiB /
+   256 MiB) and `host.docker.internal` was blocked again for both listeners (`tcp_open=false`).
+7. Cleaned up: deleted D, confirmed and removed the helper; `containers_with_home=[]`,
+   `networks_with_home=[]`, `cua_t_networks=[]`; left image `cua-vmm/helper:2`
+   (`sha256:8b746435b07af7955217a4bc08057b3dabd629f1cea76f5efba1b4d94e71c115`, 33,875 bytes /
+   33.9kB) in place. Temp `CUA_HOME` removed afterwards, `docker ps -a` matches the start by
+   ID/name/image, and `~/.cua` is unchanged (296 entries).
+
+Changes needed in backend-plan.md: if the daemon keeps Cua's secure default, the helper is part
+of the environment (one shared 256 MiB container per CUA_HOME, outliving Spaces, gone when removed
+and recreated with the next Space) and ownership must include `ai.cua.kind=sandbox` to exclude it;
+per-Space localhost ports need `NetworkSettings { preset: "localhost", localhost_ports: [...] }`
+(via `SpaceCreateOptions.network_settings` at create or `Spaces::set_network` while running, which
+returns `applied=now`; `set_network` is refused under `CUA_SECURE_DEFAULT=0`). Default protection
+blocks `host.docker.internal` and other Spaces' addresses while keeping public internet and the
+Mac's loopback SDK/daemon port working.
