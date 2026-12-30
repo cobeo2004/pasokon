@@ -243,8 +243,8 @@ export function createSurface({
       // `bind` empties the queue when either moves, so these are what the events were made under.
       if (!viewerId || lease?.owner !== 'human') return fail('stale_lease', errorText('stale_lease'))
       const result = await request('viewer.input', { viewerId, epoch: lease.epoch, events })
-      // A release getting through, which may be one we owed, says nothing of what was lost before it.
-      if (result.ok && inputError !== null && events.some((event) => !('down' in event) || event.down)) {
+      // A move, or a release getting through that we may have owed, says nothing of what was lost before.
+      if (result.ok && inputError !== null && events.some((e) => e.kind !== 'move' && (!('down' in e) || e.down))) {
         inputError = null
         changed()
       }

@@ -72,3 +72,29 @@ test('a Snapshot made before Take Control does not move the panel off the Space 
   assert.deepEqual([r.surface.space?.id, r.surface.space?.lease.owner], ['app', 'human'])
 })
 
+test('lost typing is still said after a mouse move gets through, and not after the next key does', async () => {
+  const r = setUp()
+  await settle()
+  r.answers['state.get'] = () =>
+    focusedOn(2, 'app', [space('app', { workspace: spaces[0]!.workspace, lease: humanLease(2) }), spaces[1]!])
+  await r.surface.takeControl()
+  await settle()
+  await r.picture()
+  const key = (code: string) => ({ key: code, code, repeat: false, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false })
+
+  r.answers['viewer.input'] = () => fail('backend_failed', 'No answer.') as Result<null>
+  r.surface.keyDown(key('KeyA'))
+  await settle()
+  await r.clock.advance(300)
+  assert.equal(r.surface.inputError, 'No answer.')
+
+  r.answers['viewer.input'] = () => done(null)
+  await r.clock.advance(7000)
+  r.surface.pointer({ kind: 'move', x: 0.5, y: 0.5, mods: [] })
+  await r.clock.advance(1000)
+  assert.equal(r.surface.inputError, 'No answer.')
+
+  r.surface.keyDown(key('KeyB'))
+  await r.clock.advance(1000)
+  assert.equal(r.surface.inputError, null)
+})
