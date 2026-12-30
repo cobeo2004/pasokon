@@ -84,6 +84,8 @@ export function createSurface({
   let inputError: string | null = null
   /** True while pointer movement is all that `inputError` is about. */
   let onlyMovesLost = false
+  /** How often typing has been dropped here: what left before a drop cannot answer for it. */
+  let drops = 0
   let leaseError: string | null = null
   /** Why the start that came with taking control was refused. It holds only while the Space is paused. */
   let startError: string | null = null
@@ -95,6 +97,7 @@ export function createSurface({
   /** True while what is held is owed to the Space, until it can be sent. */
   let paused = false
   let wasLost = false
+  let wasReady = false
   let keys = createKeys('linux')
   let disposed = false
 
@@ -109,8 +112,18 @@ export function createSurface({
     return newer ? { ...found, lease: answered!.lease } : found
   }
 
+  /** False while pasokon is not ready: what is held may still be let go, and nothing new may go. */
+  const ready = () => store.snapshot?.health.state === 'ok'
+
   /** False while contact is lost or the Space is not running: nothing may be sent to it. */
   const reachable = () => !store.lost && shownSpace()?.status.kind === 'running'
+
+  /** What was typed and never got there is said, as any other lost input is. */
+  function sayLost(): void {
+    inputError = errorText('backend_failed')
+    onlyMovesLost = false
+    drops++
+  }
 
   /**
    * Input belongs to one lease and one viewer. When either moves on, what waits and what is held go:
@@ -136,6 +149,8 @@ export function createSurface({
     if (space?.status.kind !== 'suspended') startError = null
     const input = `${lease}:${client.viewerId}`
     const cut = !reachable()
+    const turned = wasReady !== ready()
+    wasReady = ready()
     if (input !== boundInput) {
       boundInput = input
       paused = cut
@@ -146,11 +161,18 @@ export function createSurface({
       keys.reset()
       if (cut) queue.pause()
       else if (busy !== 'handing') queue.releaseAll()
+    } else if (turned && !cut) {
+      // What waits may not go once pasokon is not ready, though a hand back is draining it.
+      if (!ready() && queue.pause()) sayLost()
+      // Once for each change: asked again, it would stop the retries of releases that failed. As it
+      // comes back, this sends those that ran out of tries. A hand back lets go by itself.
+      if (busy !== 'handing') queue.releaseAll()
+      keys.reset()
     }
   }
 
   const controlling = () =>
-    reachable() && busy !== 'handing' && client.state.kind === 'live' && shownSpace()?.lease.owner === 'human'
+    ready() && reachable() && busy !== 'handing' && client.state.kind === 'live' && shownSpace()?.lease.owner === 'human'
 
   /** Watches the chosen Space. The client itself reopens one that stops and starts again. */
   function follow(): void {
@@ -251,11 +273,12 @@ export function createSurface({
       const lease = shownSpace()?.lease
       // `bind` empties the queue when either moves, so these are what the events were made under.
       if (!viewerId || lease?.owner !== 'human') return fail('stale_lease', errorText('stale_lease'))
+      const before = drops
       const result = await request('viewer.input', { viewerId, epoch: lease.epoch, events })
       // Lost movement is made good by any input. After more than that, a move, or a release getting
       // through that we may have owed, says nothing of what was lost.
       const news = () => events.some((e) => e.kind !== 'move' && (!('down' in e) || e.down))
-      if (result.ok && inputError !== null && (onlyMovesLost || news())) {
+      if (result.ok && before === drops && inputError !== null && (onlyMovesLost || news())) {
         inputError = null
         changed()
       }
@@ -348,6 +371,10 @@ export function createSurface({
     get busy() {
       return busy
     },
+    /** False while pasokon is not ready: no input goes, and control cannot be taken. */
+    get ready() {
+      return ready()
+    },
     /** True while keys and the pointer go to the Space. */
     get controlling() {
       return controlling()
@@ -430,11 +457,7 @@ export function createSurface({
       if (result.ok) accept(space.id, result.value.lease)
       else {
         if (result.error.code === 'stale_lease') void store.refresh()
-        // What was typed and never got there is said, as any other lost input is.
-        else if (dropped && selection.shownId === space.id) {
-          inputError = errorText('backend_failed')
-          onlyMovesLost = false
-        }
+        else if (dropped && selection.shownId === space.id) sayLost()
         refused(space.id, result)
         update()
         // The person still has the Space, unless the lease moved, so what is owed goes now.
@@ -452,6 +475,17 @@ export function createSurface({
       const { events, leave } = keys.up(event)
       for (const next of events) queue.push(next)
       return { leave }
+    },
+    /**
+     * A chord from a menu, queued as it is. Whatever is held is let go first, so it cannot join the
+     * chord. False, with nothing queued, when input may not go to the Space.
+     */
+    sendKeys(events: readonly InputEvent[]): boolean {
+      if (!open()) return false
+      queue.releaseAll()
+      keys.reset()
+      for (const next of events) queue.push(next)
+      return true
     },
     /** The modifiers of a pointer event, as the Space should see them. */
     mods(flags: Parameters<typeof keys.mods>[0]) {

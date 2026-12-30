@@ -2,7 +2,7 @@
 // part 3 and the empty states). Pure.
 
 import type { Snapshot, Space } from '../../../protocol.ts'
-import { LOST } from '../../view/words.ts'
+import { CHECKING, LOST, NOT_READY } from '../../view/words.ts'
 import { backendWord, statusWord } from '../../view/space/status-words.ts'
 
 export type ShownModel =

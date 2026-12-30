@@ -146,3 +146,21 @@ fn missing_usage_holds_memory_only_when_running_paused_or_unknown() {
         assert!(!missing_usage_holds_memory(Some(state)), "state {state:?}");
     }
 }
+
+#[test]
+fn our_removing_space_counts_while_running_paused_and_stopped_states_do_not() {
+    let ours = labels(HOME, "sandbox");
+    assert!(counts_for_others("removing", NAME, &ours, HOME));
+    for state in ["running", "paused"] {
+        assert!(
+            !counts_for_others(state, NAME, &ours, HOME),
+            "state {state:?}"
+        );
+    }
+    for state in ["created", "exited", "dead"] {
+        assert!(
+            !counts_for_others(state, NAME, &ours, HOME),
+            "state {state:?}"
+        );
+    }
+}

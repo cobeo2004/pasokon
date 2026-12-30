@@ -1,4 +1,4 @@
-#[path = "../support/contract.rs"]
+#[path = "../support/contract/mod.rs"]
 mod contract;
 mod life;
 mod memory;

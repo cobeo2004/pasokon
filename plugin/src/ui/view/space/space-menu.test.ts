@@ -1,7 +1,7 @@
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import type { Result } from '../../../protocol.ts'
 import { done, fail } from '../../core/result.ts'
-import { useFakeDocument } from '../../testing/fake-dom.ts'
+import { useFakeDocument, type FakeElement } from '../../testing/fake-dom.ts'
 import { settle } from '../../testing/fake-clock.ts'
 import { agentLease, askingLease, humanLease, space } from '../../testing/snapshots.ts'
 import { menuPage } from '../../testing/menu-page.ts'
@@ -65,6 +65,15 @@ test('while contact is lost every item is off, and an open question is withdrawn
   assert.deepEqual([...new Set(menu.items().map((item) => `${item.off} ${item.note}`))], ['true Lost contact'])
   menu.choose('Suspend')
   assert.deepEqual(menu.ran(), [])
+})
+
+test('a press with nothing to wait for does not lose a later refusal', async () => {
+  const menu = setUp()
+  menu.choose('Suspend')
+  menu.waiting.shift() // the address, still on its way
+  await menu.made.press('app', null) // as a Clipboard press does
+  await menu.answer(fail('backend_failed', 'It would not suspend.'))
+  assert.equal(menu.failure.textContent, 'It would not suspend.')
 })
 
 test('opening the menu without contact asks for no address', () => {
@@ -175,4 +184,23 @@ test('a menu open for one Space closes when another is shown', () => {
   assert.equal(menu.list.hidden, true)
   menu.made.update(null)
   assert.deepEqual(menu.labels(), [])
+})
+
+test('an item that leaves from above the focused one leaves the focus where it was', () => {
+  // A paused computer keeps Resume though it cannot be suspended again, so running drops the item.
+  const can = { ...space('app').can, suspend: false }
+  const paused = space('app', { can, status: { kind: 'suspended', why: 'idle' } })
+  const menu = setUp({ on: paused })
+  // As a browser does, where the fake does not: a node that changes place loses the focus.
+  const insert = menu.list.insertBefore.bind(menu.list)
+  menu.list.insertBefore = (node: FakeElement, before: FakeElement | null) => {
+    if (node.parent && node.contains(fake.document.activeElement)) fake.document.activeElement = fake.document.body
+    insert(node, before)
+  }
+  menu.button.click()
+  const stop = menu.items().find((item) => item.label === 'Stop…')!.node
+  stop.focus()
+  menu.made.update(space('app', { can }))
+  assert.equal(menu.labels().includes('Resume'), false)
+  assert.equal(fake.document.activeElement, stop)
 })

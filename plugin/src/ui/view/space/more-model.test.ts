@@ -124,5 +124,14 @@ test('Logs is there only for a surface that can show them: after External Viewer
   ]
   for (const status of every) assert.equal(logs(status).find((item) => item.id === 'logs')!.disabled, null, status.kind)
   assert.equal(logs({ kind: 'running' }, true).find((item) => item.id === 'logs')!.disabled, 'Lost contact')
+  const notReady = moreItems(space('app'), ready, { onLogs, ready: false })
+  assert.equal(notReady.find((item) => item.id === 'logs')!.disabled, "pasokon isn't ready")
   assert.equal(logs({ kind: 'running' }, false, { can: { ...can, externalViewer: false } })[0]!.label, 'Logs')
+})
+
+test('while pasokon is not ready every item says so, and lost contact is said before that', () => {
+  const stopped = space('app', { status: { kind: 'stopped' } })
+  const reasons = (flags: { ready?: boolean; lost?: boolean }) => [...new Set(moreItems(stopped, { kind: 'preparing' }, flags).map((item) => item.disabled))]
+  assert.deepEqual(reasons({ ready: false }), ["pasokon isn't ready"])
+  assert.deepEqual(reasons({ ready: false, lost: true }), ['Lost contact'])
 })

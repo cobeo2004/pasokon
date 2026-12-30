@@ -1,4 +1,4 @@
-// What the strip's live regions hold as the shown Space changes.
+// What the strip's live regions hold as the shown Space changes, and what Take Control does.
 
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import type { Space } from '../../../protocol.ts'
@@ -14,7 +14,10 @@ afterEach(() => fake.restore())
 function setUp(first: Space) {
   let changed = () => {}
   const handedBack: string[] = []
+  let takes = 0
   const surface = {
+    ready: true,
+    takeControl: async () => void takes++,
     space: first as Space | null,
     busy: null,
     locale: 'en-AU',
@@ -29,11 +32,23 @@ function setUp(first: Space) {
   const element = strip.element as unknown as FakeElement
   const [handBack] = element.all((node) => node.className.includes('pk-hand-back'))
   const [note] = element.all((node) => node.tagName === 'textarea')
+  const [take] = element.all((node) => node.className.includes('pk-take'))
   return {
     handedBack,
     note: note!,
     /** Hand Back pressed with a key: its click has `detail` 0. */
     openNote: () => void handBack!.dispatch('click', { detail: 0 }),
+    take: take!,
+    takes: () => takes,
+    /** A press on Take Control, as a pointer makes one. */
+    press() {
+      take!.dispatch('pointerdown')
+      take!.click()
+    },
+    setReady(ready: boolean) {
+      surface.ready = ready
+      changed()
+    },
     words: () => [polite.textContent, urgent.textContent],
     show(next: Space | null) {
       surface.space = next
@@ -116,4 +131,16 @@ test('a fresh Command+Enter still hands back', () => {
   strip.note.value = 'done'
   assert.equal(enter(strip.note, false, true), true)
   assert.deepEqual(strip.handedBack, ['done'])
+})
+
+test('Take Control is disabled and takes nothing while pasokon is not ready', () => {
+  const strip = setUp(asks)
+  strip.setReady(false)
+  assert.equal(strip.take.getAttribute('aria-disabled'), 'true')
+  strip.press()
+  assert.equal(strip.takes(), 0)
+  strip.setReady(true)
+  assert.equal(strip.take.getAttribute('aria-disabled'), 'false')
+  strip.press()
+  assert.equal(strip.takes(), 1)
 })

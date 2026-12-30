@@ -22,6 +22,7 @@ export function menuPage(
   const opened: string[] = []
   const surface = {
     document,
+    ready: true,
     store: { lost: false },
     externalOpened: false,
     request: (name: string, input: unknown) => {

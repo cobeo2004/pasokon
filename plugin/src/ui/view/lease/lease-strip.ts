@@ -78,7 +78,7 @@ export function createLeaseStrip(surface: Surface) {
       ;(news.urgent ? urgent : polite).replaceChildren(news.text)
     }
     const { busy, locale, store } = surface
-    const model = stripModel({ space, busy, locale, noteOpen: writing !== null, lost: store.lost })
+    const model = stripModel({ space, busy, locale, noteOpen: writing !== null, lost: store.lost, ready: surface.ready })
     const moved = writing && (writing.spaceId !== space?.id || writing.epoch !== space.lease.epoch || !model?.handBack)
     const focusLeaves = moved && box.contains(element.ownerDocument.activeElement)
     if (moved) closeNote()
@@ -123,7 +123,7 @@ export function createLeaseStrip(surface: Surface) {
   const leaseOf = (of: { spaceId: string; epoch: number }) => `${of.spaceId}:${of.epoch}`
 
   onPress(take, shown, () => {
-    if (!blocked()) void surface.takeControl()
+    if (!blocked() && surface.ready) void surface.takeControl()
   })
   const lease = () => surface.space && leaseOf({ spaceId: surface.space.id, epoch: surface.space.lease.epoch })
   onPress(handBack, lease, () => {

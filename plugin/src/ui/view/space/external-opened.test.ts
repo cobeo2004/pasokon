@@ -21,6 +21,7 @@ async function open(before: Lease, after: Lease, answer: { opened: boolean; reas
   const waiting: ((value: unknown) => void)[] = []
   const surface = {
     document: fake.document,
+    ready: true,
     store: { lost: false },
     externalOpened: false,
     request: () => Promise.resolve(done({ url: 'http://127.0.0.1:9/x/', expiresAt: Date.now() + 60_000 })),

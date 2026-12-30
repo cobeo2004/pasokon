@@ -23,6 +23,10 @@ export function fakeSurface(document: ReturnType<typeof fakeDocument>, first: Sn
     document,
     locale: 'en-AU',
     store: { snapshot: first, lost: false },
+    /** As the real one has it. Left out, it would turn everything off with no type error. */
+    get ready() {
+      return this.store.snapshot?.health.state === 'ok'
+    },
     request(name: string, input: unknown) {
       calls.push([name, input])
       return new Promise((resolve) => waiting.push(resolve))

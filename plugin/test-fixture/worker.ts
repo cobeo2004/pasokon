@@ -19,7 +19,7 @@ import {
 import { done, errorText, fail } from '../src/ui/core/result.ts'
 import { CLIP_SIZE, clipFrames, STILL_JPEG_BASE64, STILL_SIZE } from './media/clip.ts'
 import { recordedFrames, RECORDING_MS, RECORDING_SIZE } from './media/recording.ts'
-import { SCENARIOS } from './scenarios.ts'
+import { SCENARIOS, type ScenarioName } from './scenarios.ts'
 import { createScript, type ScriptedAct } from './scripted.ts'
 import { SIDEBAR_SCENARIOS } from './sidebar-scenarios.ts'
 
@@ -36,6 +36,8 @@ export type Act =
   | { do: 'rate_limited'; times?: number; retryAfterMs?: number }
   | { do: 'stale_lease'; times?: number }
   | ScriptedAct
+  /** pasokon's health becomes that scenario's, and nothing else changes. */
+  | { do: 'health'; like: ScenarioName }
 
 type Call = { name: string; input: unknown }
 
@@ -424,6 +426,9 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
       retryAfterMs = act.retryAfterMs ?? 2000
     } else if (act.do === 'stale_lease') {
       staleLeases = act.times ?? 1
+    } else if (act.do === 'health') {
+      state.health = structuredClone<Snapshot['health']>(SCENARIOS[act.like].health)
+      publish()
     } else {
       if (!viewer) return gone()
       if (act.do === 'end') end(act.why)
