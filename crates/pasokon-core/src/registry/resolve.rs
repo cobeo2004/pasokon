@@ -7,6 +7,7 @@ use std::path::{Component, Path};
 
 impl State {
     /// Resolves which Space an explicit id, environment id or folder refers to.
+    /// Resolve links and letter case in the path first.
     pub fn resolve(
         &self,
         explicit: Option<&str>,

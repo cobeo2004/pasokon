@@ -17,6 +17,13 @@ fn note(text: &str) -> Option<Private> {
     Some(Private::new(text))
 }
 
+fn texts(notes: Vec<Private>) -> Vec<String> {
+    notes
+        .into_iter()
+        .map(|text| text.expose().to_string())
+        .collect()
+}
+
 fn requested_lease(now: u64) -> Lease {
     let mut lease = Lease::new(now);
     lease

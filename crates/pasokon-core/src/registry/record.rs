@@ -51,8 +51,10 @@ pub struct SpaceRecord {
     /// The guest operating system.
     pub guest: Guest,
     /// The workspace currently bound to the Space, if any.
+    #[serde(deserialize_with = "Option::deserialize")]
     pub binding: Option<Binding>,
     /// The last bound workspace name after its workspace was removed.
+    #[serde(deserialize_with = "Option::deserialize")]
     pub removed_workspace: Option<String>,
     /// The Space control lease.
     pub lease: Lease,

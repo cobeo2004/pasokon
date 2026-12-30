@@ -1,5 +1,24 @@
-use super::{T0, agent, human_lease, human_requested_lease, note, reason, requested_lease};
-use pasokon_core::{ErrorCode, Lease, MAX_NOTE_CHARS, Owner, Private};
+use super::{T0, agent, human_lease, human_requested_lease, note, reason, requested_lease, texts};
+use pasokon_core::{
+    Backend, ErrorCode, Guest, Lease, MAX_NOTE_CHARS, Owner, Private, SpaceId, SpaceRecord, State,
+};
+
+fn add_note(lease: &mut Lease, agent_id: Option<&str>, text: &str, now: u64) {
+    match agent_id {
+        Some(id) => {
+            lease
+                .request_human(agent(id), reason(), 15_000, now)
+                .unwrap();
+        }
+        None => {
+            assert!(lease.take(now));
+        }
+    }
+    let epoch = lease.epoch();
+    lease
+        .hand_back(epoch, Some(Private::new(text)), now + 1)
+        .unwrap();
+}
 
 #[test]
 fn hand_back_from_human_returns_request_or_none_and_sets_for_agent() {
@@ -13,7 +32,10 @@ fn hand_back_from_human_returns_request_or_none_and_sets_for_agent() {
     assert_eq!(lease.owner(), Owner::Agent);
     assert_eq!(lease.epoch(), epoch + 1);
     assert_eq!(lease.since(), T0 + 2_000);
-    assert_eq!(lease.note().unwrap().for_agent, Some("A".to_string()));
+    assert_eq!(
+        lease.notes().first().unwrap().for_agent,
+        Some("A".to_string())
+    );
 
     let mut lease = human_lease(T0);
     let epoch = lease.epoch();
@@ -24,13 +46,12 @@ fn hand_back_from_human_returns_request_or_none_and_sets_for_agent() {
     assert_eq!(lease.owner(), Owner::Agent);
     assert_eq!(lease.epoch(), epoch + 1);
     assert_eq!(lease.request(), None);
-    let stored = lease.note().unwrap();
-    assert_eq!(stored.for_agent, None);
+    assert_eq!(lease.notes().first().unwrap().for_agent, None);
     assert_eq!(
-        lease.take_note("B").map(|text| text.expose().to_string()),
-        Some("unasked takeover done".to_string())
+        texts(lease.take_notes("B")),
+        vec!["unasked takeover done".to_string()]
     );
-    assert_eq!(lease.take_note("B"), None);
+    assert!(lease.take_notes("B").is_empty());
 }
 
 #[test]
@@ -46,12 +67,12 @@ fn hand_back_note_for_timed_out_request_still_names_requesting_agent() {
     assert_eq!(returned.agent, agent("A"));
     assert!(!returned.waiting);
     assert_eq!(lease.owner(), Owner::Agent);
-    assert_eq!(lease.note().unwrap().for_agent, Some("A".to_string()));
-    assert_eq!(lease.take_note("B"), None);
     assert_eq!(
-        lease.take_note("A").map(|text| text.expose().to_string()),
-        Some("late note".to_string())
+        lease.notes().first().unwrap().for_agent,
+        Some("A".to_string())
     );
+    assert!(lease.take_notes("B").is_empty());
+    assert_eq!(texts(lease.take_notes("A")), vec!["late note".to_string()]);
 }
 
 #[test]
@@ -62,8 +83,8 @@ fn hand_back_without_note_or_whitespace_note_stores_no_note() {
         let returned = lease.hand_back(epoch, provided, T0 + 1_000).unwrap();
         assert!(returned.is_some());
         assert_eq!(lease.owner(), Owner::Agent);
-        assert_eq!(lease.note(), None);
-        assert_eq!(lease.take_note("A"), None);
+        assert!(lease.notes().is_empty());
+        assert!(lease.take_notes("A").is_empty());
     }
 }
 
@@ -73,10 +94,12 @@ fn hand_back_accepts_note_at_max_chars_and_rejects_one_more() {
     let mut lease = requested_lease(T0);
     let epoch = lease.epoch();
     lease
-        .hand_back(epoch, Some(Private::new(exact.clone())), T0 + 1)
+        .hand_back(epoch, Some(Private::new(exact)), T0 + 1)
         .unwrap();
+    let delivered = lease.take_notes("A");
+    assert_eq!(delivered.len(), 1);
     assert_eq!(
-        lease.take_note("A").unwrap().expose().chars().count(),
+        delivered.first().unwrap().expose().chars().count(),
         MAX_NOTE_CHARS
     );
     let too_long = "x".repeat(MAX_NOTE_CHARS + 1);
@@ -108,54 +131,50 @@ fn hand_back_checks_note_length_before_stale_lease() {
 }
 
 #[test]
-fn take_note_is_delivered_once_and_only_to_the_right_agent() {
+fn take_notes_is_delivered_once_and_only_to_the_right_agent() {
     let mut lease = requested_lease(T0);
     let epoch = lease.epoch();
     lease
         .hand_back(epoch, note("for A only"), T0 + 100)
         .unwrap();
-    assert_eq!(lease.take_note("B"), None);
+    assert!(lease.take_notes("B").is_empty());
     assert_eq!(
-        lease.note().map(|stored| stored.for_agent.clone()),
-        Some(Some("A".to_string()))
+        lease.notes().first().unwrap().for_agent,
+        Some("A".to_string())
     );
-    assert_eq!(
-        lease.take_note("A").map(|text| text.expose().to_string()),
-        Some("for A only".to_string())
-    );
-    assert_eq!(lease.take_note("A"), None);
-    assert_eq!(lease.note(), None);
+    assert_eq!(texts(lease.take_notes("A")), vec!["for A only".to_string()]);
+    assert!(lease.take_notes("A").is_empty());
+    assert!(lease.notes().is_empty());
 }
 
 #[test]
-fn take_note_without_for_agent_goes_to_the_first_agent_once() {
+fn take_notes_without_for_agent_goes_to_the_first_agent_once() {
     let mut lease = human_lease(T0);
     let epoch = lease.epoch();
     lease.hand_back(epoch, note("anyone"), T0 + 100).unwrap();
-    assert_eq!(
-        lease.take_note("A").map(|text| text.expose().to_string()),
-        Some("anyone".to_string())
-    );
-    assert_eq!(lease.take_note("B"), None);
+    assert_eq!(texts(lease.take_notes("A")), vec!["anyone".to_string()]);
+    assert!(lease.take_notes("B").is_empty());
 }
 
 #[test]
-fn next_take_clears_a_pending_note() {
-    let mut lease = requested_lease(T0);
-    let epoch = lease.epoch();
-    lease.hand_back(epoch, note("pending"), T0 + 100).unwrap();
-    assert!(lease.note().is_some());
-    assert!(lease.take(T0 + 200));
-    assert_eq!(lease.owner(), Owner::Human);
-    assert_eq!(lease.note(), None);
-    assert_eq!(lease.take_note("A"), None);
-    let epoch = lease.epoch();
-    lease.hand_back(epoch, None, T0 + 300).unwrap();
-    assert_eq!(lease.take_note("A"), None);
+fn take_and_hand_back_leave_notes_alone() {
+    for provided in [None, Some(Private::new("")), Some(Private::new("   \n"))] {
+        let mut lease = requested_lease(T0);
+        let epoch = lease.epoch();
+        lease.hand_back(epoch, note("pending"), T0 + 100).unwrap();
+        let notes = lease.notes().to_vec();
+        assert!(lease.take(T0 + 200));
+        assert_eq!(lease.owner(), Owner::Human);
+        assert_eq!(lease.notes(), notes.as_slice());
+        let epoch = lease.epoch();
+        lease.hand_back(epoch, provided, T0 + 300).unwrap();
+        assert_eq!(lease.notes(), notes.as_slice());
+        assert_eq!(texts(lease.take_notes("A")), vec!["pending".to_string()]);
+    }
 }
 
 #[test]
-fn take_note_does_not_deliver_when_owner_is_not_agent() {
+fn take_notes_does_not_deliver_when_owner_is_not_agent() {
     let mut lease = requested_lease(T0);
     let epoch = lease.epoch();
     lease.hand_back(epoch, note("pending"), T0 + 100).unwrap();
@@ -163,7 +182,144 @@ fn take_note_does_not_deliver_when_owner_is_not_agent() {
         .request_human(agent("A"), reason(), 15_000, T0 + 200)
         .unwrap();
     assert_eq!(lease.owner(), Owner::AgentRequestedHuman);
-    assert_eq!(lease.take_note("A"), None);
-    assert!(lease.note().is_some());
+    assert!(lease.take_notes("A").is_empty());
+    assert_eq!(lease.notes().len(), 1);
     assert_eq!(lease.epoch(), request_epoch);
+    assert!(lease.take(T0 + 300));
+    assert_eq!(lease.owner(), Owner::Human);
+    assert!(lease.take_notes("A").is_empty());
+    assert_eq!(lease.notes().len(), 1);
+    assert_eq!(lease.epoch(), request_epoch + 1);
+}
+
+#[test]
+fn take_notes_returns_notes_for_agent_and_any_oldest_first() {
+    let mut lease = Lease::new(T0);
+    add_note(&mut lease, None, "any", T0);
+    add_note(&mut lease, Some("A"), "for A", T0 + 10);
+    add_note(&mut lease, Some("B"), "for B", T0 + 20);
+    assert_eq!(
+        texts(lease.take_notes("A")),
+        vec!["any".to_string(), "for A".to_string()]
+    );
+    assert_eq!(lease.notes().len(), 1);
+    assert_eq!(
+        lease.notes().first().unwrap().for_agent,
+        Some("B".to_string())
+    );
+    assert!(lease.take_notes("A").is_empty());
+    assert_eq!(texts(lease.take_notes("B")), vec!["for B".to_string()]);
+    assert!(lease.notes().is_empty());
+}
+
+#[test]
+fn a_note_survives_b_request_and_hand_back_and_b_never_sees_it() {
+    let mut lease = Lease::new(T0);
+    add_note(&mut lease, Some("A"), "for A", T0);
+    let notes_before = lease.notes().to_vec();
+    lease
+        .request_human(agent("B"), reason(), 15_000, T0 + 10)
+        .unwrap();
+    assert_eq!(lease.owner(), Owner::AgentRequestedHuman);
+    assert_eq!(lease.notes(), notes_before.as_slice());
+    assert!(lease.take_notes("A").is_empty());
+    assert!(lease.take_notes("B").is_empty());
+    let epoch = lease.epoch();
+    lease.hand_back(epoch, note("for B"), T0 + 20).unwrap();
+    assert_eq!(lease.notes().len(), 2);
+    assert_eq!(
+        lease.notes().first().unwrap().for_agent,
+        Some("A".to_string())
+    );
+    assert_eq!(
+        lease.notes().get(1).unwrap().for_agent,
+        Some("B".to_string())
+    );
+    assert_eq!(texts(lease.take_notes("B")), vec!["for B".to_string()]);
+    assert_eq!(lease.notes().len(), 1);
+    assert_eq!(texts(lease.take_notes("A")), vec!["for A".to_string()]);
+}
+
+#[test]
+fn new_note_replaces_only_the_unread_note_for_the_same_recipient() {
+    let mut lease = Lease::new(T0);
+    add_note(&mut lease, None, "any one", T0);
+    add_note(&mut lease, Some("A"), "A old", T0 + 10);
+    add_note(&mut lease, Some("B"), "B only", T0 + 20);
+    add_note(&mut lease, Some("A"), "A new", T0 + 30);
+    let recipients: Vec<Option<&str>> = lease
+        .notes()
+        .iter()
+        .map(|note| note.for_agent.as_deref())
+        .collect();
+    assert_eq!(recipients, vec![None, Some("B"), Some("A")]);
+    assert_eq!(lease.notes().last().unwrap().text.expose(), "A new");
+    add_note(&mut lease, None, "any two", T0 + 40);
+    let recipients: Vec<Option<&str>> = lease
+        .notes()
+        .iter()
+        .map(|note| note.for_agent.as_deref())
+        .collect();
+    assert_eq!(recipients, vec![Some("B"), Some("A"), None]);
+    assert_eq!(lease.notes().last().unwrap().text.expose(), "any two");
+    assert_eq!(
+        texts(lease.take_notes("A")),
+        vec!["A new".to_string(), "any two".to_string()]
+    );
+    assert_eq!(texts(lease.take_notes("B")), vec!["B only".to_string()]);
+}
+
+#[test]
+fn no_more_than_eight_notes_are_kept_and_a_ninth_drops_the_oldest() {
+    let mut lease = Lease::new(T0);
+    for index in 1..=9u64 {
+        let id = format!("A{index}");
+        add_note(
+            &mut lease,
+            Some(&id),
+            &format!("note {index}"),
+            T0 + index * 10,
+        );
+    }
+    assert_eq!(lease.notes().len(), 8);
+    assert_eq!(
+        lease.notes().first().unwrap().for_agent,
+        Some("A2".to_string())
+    );
+    assert_eq!(
+        lease.notes().last().unwrap().for_agent,
+        Some("A9".to_string())
+    );
+    assert!(lease.take_notes("A1").is_empty());
+    assert_eq!(texts(lease.take_notes("A2")), vec!["note 2".to_string()]);
+}
+
+#[test]
+fn notes_survive_a_save_and_load() {
+    let mut lease = Lease::new(T0);
+    add_note(&mut lease, Some("A"), "first", T0);
+    add_note(&mut lease, None, "second", T0 + 10);
+    let expected = lease.notes().to_vec();
+    let space = SpaceId::from_bytes([1; 8]);
+    let record = SpaceRecord {
+        id: space,
+        name: "Desk".to_string(),
+        backend: Backend::Docker,
+        guest: Guest::Linux,
+        binding: None,
+        removed_workspace: None,
+        lease,
+        created_at: 1,
+        last_active_at: 2,
+    };
+    let mut state = State::new();
+    state.add(record).unwrap();
+    let loaded = State::load(&state.to_json().unwrap()).unwrap();
+    let mut loaded_lease = loaded.spaces.get(&space).unwrap().lease.clone();
+    assert_eq!(loaded_lease.notes(), expected.as_slice());
+    assert_eq!(
+        texts(loaded_lease.take_notes("A")),
+        vec!["first".to_string(), "second".to_string()]
+    );
+    assert!(loaded_lease.notes().is_empty());
 }

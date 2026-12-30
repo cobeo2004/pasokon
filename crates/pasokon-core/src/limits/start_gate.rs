@@ -56,6 +56,7 @@ impl StartGate {
     }
 
     /// Reserves a start for a Space after checking running and memory limits.
+    /// Read `live` under the same lock as this call.
     pub fn reserve(
         &mut self,
         id: SpaceId,
@@ -96,6 +97,10 @@ impl StartGate {
                 format!("At most {} spaces can run at once.", limits.max_running),
             ));
         }
+        let own_mb = live
+            .iter()
+            .find(|space| space.id == id)
+            .map_or(limits.memory_mb, |space| space.memory_mb);
         let reserved_mb = if id_paused {
             0
         } else {
@@ -119,7 +124,7 @@ impl StartGate {
                     .saturating_sub(docker.used_by_others_mb)
                     .saturating_sub(our_memory)
                     .saturating_sub(reserved_memory);
-                let needed = limits.memory_mb.saturating_add(RESERVE_MB);
+                let needed = own_mb.saturating_add(RESERVE_MB);
                 if free < needed {
                     return Err(CoreError::new(
                         ErrorCode::NotEnoughMemory,
@@ -127,7 +132,7 @@ impl StartGate {
                     ));
                 }
             }
-            limits.memory_mb
+            own_mb
         };
         self.reserved.insert(id, reserved_mb);
         Ok(())

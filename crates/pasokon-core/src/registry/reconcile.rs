@@ -29,6 +29,7 @@ pub struct Reconciled {
 }
 
 /// Matches saved Docker Spaces to live runtimes without changing either.
+/// Names must not have Docker's leading `/`.
 pub fn reconcile(state: &State, runtimes: &[Runtime]) -> Reconciled {
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for runtime in runtimes {
