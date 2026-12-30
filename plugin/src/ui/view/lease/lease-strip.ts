@@ -134,6 +134,8 @@ export function createLeaseStrip(surface: Surface) {
     box.hidden = false
     render()
     note.focus()
+    // Focusing leaves a box that is partly out of view where it is, here behind the note's buttons.
+    note.scrollIntoView({ block: 'nearest' })
   })
   cancel.addEventListener('click', () => {
     closeNote()

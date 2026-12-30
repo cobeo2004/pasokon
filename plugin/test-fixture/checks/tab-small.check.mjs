@@ -16,6 +16,9 @@ const past = (page) =>
     return [view.top - box.top, box.bottom - view.bottom, view.left - box.left, box.right - view.right].map((px) => Math.max(0, Math.round(px)))
   })()`)
 
+/** How far the note's buttons reach over its text box. */
+const covered = `document.querySelector('.pk-note textarea').getBoundingClientRect().bottom - document.querySelector('.pk-note .pk-actions').getBoundingClientRect().top`
+
 /** The buttons among these that cannot be seen and pressed without scrolling. */
 const unseen = (page, buttons = '.pk-lease button') =>
   page.evaluate(`(() => {
@@ -108,11 +111,21 @@ for (const height of [400, 440, 500]) {
     await page.waitFor(`document.querySelector('.pk-note').hidden === false`)
     await page.act({ type: 'done' })
     assert.deepEqual(await unseen(page, '.pk-note button'), [])
-    const covered = `document.querySelector('.pk-note textarea').getBoundingClientRect().bottom - document.querySelector('.pk-note .pk-actions').getBoundingClientRect().top`
     assert.ok((await page.evaluate(covered)) <= 0.5, 'the buttons lie over the text box')
     assert.deepEqual(await unseen(page, '.pk-note textarea'), [], 'the text box')
     assert.ok((await pictureHeight(page)) >= LEAST, `the picture is ${await pictureHeight(page)} px`)
     await noScroll(page)
+  })
+}
+
+// Before anything is typed, so nothing has scrolled the strip to where the typing is.
+for (const [width, height, scenario] of [[400, 400, 'agent-asks'], [400, 440, 'agent-asks'], [400, 400, 'agent-working'], [700, 400, 'agent-asks']]) {
+  check(`the hand-back note opens with its whole text box in view (${width}x${height}, ${scenario})`, { page: 'tab', width, height, scenario }, async (page) => {
+    await control(page)
+    await page.act({ click: '.pk-hand-back' })
+    await page.waitFor(`document.querySelector('.pk-note').hidden === false`)
+    assert.ok((await page.evaluate(covered)) <= 0.5, `the buttons lie ${await page.evaluate(covered)} px over the text box`)
+    assert.deepEqual(await unseen(page, '.pk-note textarea, .pk-note button'), [])
   })
 }
 

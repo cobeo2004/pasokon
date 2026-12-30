@@ -117,6 +117,8 @@ export class FakeElement {
   focus(): void {
     this.ownerDocument.activeElement = this
   }
+  /** Nothing here has a place to be scrolled to. */
+  scrollIntoView(): void {}
 
   /** Every element under this one that passes. */
   all(test: (node: FakeElement) => boolean): FakeElement[] {
