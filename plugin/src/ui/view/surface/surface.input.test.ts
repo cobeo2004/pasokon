@@ -66,6 +66,8 @@ test('a failed send is shown until input works again or the lease moves', async 
   r.answers['viewer.input'] = () => done(null)
   r.surface.keyDown(press('KeyB'))
   await r.clock.advance(500)
+  assert.equal(r.surface.inputError, 'The computer did not answer.', 'it stays long enough to be read')
+  await r.clock.advance(2000)
   assert.equal(r.surface.inputError, null)
   r.answers['viewer.input'] = broken
   r.surface.keyDown(press('KeyC'))

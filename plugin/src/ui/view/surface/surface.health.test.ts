@@ -3,7 +3,8 @@
 
 import { assert, test } from 'orca/testing'
 import { sendKeysFor } from '../../core/input/send-keys.ts'
-import { a, at, button, holding, key, rig, SAID, shift } from '../../testing/control-rig.ts'
+import { humanLease } from '../../testing/snapshots.ts'
+import { a, at, button, c, holding, key, rig, SAID, shift } from '../../testing/control-rig.ts'
 
 /** Whatever is sent once pasokon is not ready may only let go. */
 const releasesOnly = (sent: string[]) => assert.deepEqual(sent.filter((event) => !event.endsWith('-')), [])
@@ -193,4 +194,40 @@ test('a Command held as pasokon stops being ready does not join the next key', a
   await it.host.wait(1000)
   // Were the left one still remembered, this would go as the right Control.
   assert.deepEqual(it.sent, ['MetaRight+', 'MetaRight-'])
+})
+
+/** Shift, C and the button held; C is let go and that is refused, naming a wait of 1499 ms. */
+async function releaseRefused(it: Awaited<ReturnType<typeof rig>>) {
+  await holding(it)
+  it.host.rateLimit(100)
+  it.surface.keyUp(c)
+  await it.host.wait(100)
+  assert.deepEqual(it.sent, ['KeyC-'])
+  it.sent.length = 0
+}
+
+test('a release refused for the rate limit goes once the wait ends, through not ready and ready again', async () => {
+  const it = await rig()
+  await releaseRefused(it)
+  it.host.setHealth('blocked')
+  await it.host.wait(300)
+  it.host.setHealth('ok')
+  await it.host.wait(900)
+  assert.deepEqual(it.sent, [], 'nothing before the wait ends')
+  await it.host.wait(1000)
+  assert.equal(it.sent.filter((event) => event === 'KeyC-').length, 1)
+  assert.deepEqual([...it.host.onSpace], [])
+})
+
+test('the wait holds across a new lease too', async () => {
+  const it = await rig()
+  await releaseRefused(it)
+  it.host.change({ lease: humanLease(it.host.app.lease.epoch + 1) })
+  it.surface.keyDown(a)
+  it.surface.keyUp(a)
+  await it.host.wait(1200)
+  assert.deepEqual(it.sent, [], 'nothing before the wait ends')
+  await it.host.wait(1000)
+  assert.deepEqual(it.sent, ['KeyA+', 'KeyA-'])
+  assert.deepEqual([...it.host.onSpace], [])
 })

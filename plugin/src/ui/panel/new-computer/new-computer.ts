@@ -5,6 +5,7 @@ import { el, setText } from '../../view/elements/el.ts'
 import type { Surface } from '../../view/surface/surface.ts'
 import { CANCEL } from '../../view/words.ts'
 import { answered } from '../controls/answered.ts'
+import { onShow } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { createFormFields } from './form-fields.ts'
 import { firstBad, formErrors } from './form-model.ts'
@@ -17,6 +18,7 @@ export function createNewComputer(
     onStarted,
     onAsk,
     onLeft,
+    onClosed,
     onRefused,
     say
   }: {
@@ -25,6 +27,8 @@ export function createNewComputer(
     onAsk?: () => (spaceId: string) => void
     /** The form was cancelled. */
     onLeft?: () => void
+    /** It was cancelled, and the button that opens it is not there to take the focus back. */
+    onClosed?: () => void
     /** True when the refusal is also listed somewhere that is heard by itself. */
     onRefused: (error: Failure) => boolean
     say: (text: string) => void
@@ -70,7 +74,9 @@ export function createNewComputer(
   function leave(): void {
     if (surface.store.lost) return
     close()
-    open.focus()
+    // Hidden while nothing can be made.
+    if (onShow(open)) open.focus()
+    else onClosed?.()
     onLeft?.()
   }
 

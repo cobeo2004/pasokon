@@ -15,7 +15,8 @@ export function createControl({
   canvas,
   onStartRefused,
   changed,
-  update
+  update,
+  isDisposed
 }: {
   request: Request
   store: Pick<ReturnType<typeof createStore>, 'refresh'>
@@ -25,6 +26,7 @@ export function createControl({
   onStartRefused?: (spaceId: string, error: Failure) => boolean
   changed: () => void
   update: () => void
+  isDisposed: () => boolean
 }) {
   let busy: 'taking' | 'handing' | null = null
   let externalOpened = false
@@ -48,6 +50,8 @@ export function createControl({
     changed()
     const result = await ask(request('lease.take', { spaceId: space.id }))
     busy = null
+    // Closed meanwhile: there is nothing left to tell, and nothing to give the focus to.
+    if (isDisposed()) return result
     if (result.ok) {
       shown.accept(space.id, result.value.lease)
       if (shown.id === space.id) canvas.focus({ preventScroll: true })

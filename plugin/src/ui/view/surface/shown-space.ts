@@ -44,6 +44,7 @@ export function createShownSpace({
     },
     /** A lease answer counts at once. A fresh `state.get` then has the last word. */
     accept(spaceId: string, lease: Lease): void {
+      if (isDisposed()) return
       const mine = { spaceId, lease }
       answered = mine
       update()

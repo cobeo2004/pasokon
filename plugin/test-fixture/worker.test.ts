@@ -87,3 +87,23 @@ test('every request in the contract is answered, and nothing sent is logged', as
   assert.ok(f.w.logs.every((line) => !line.includes('SECRET')), f.w.logs.join('\n'))
   assert.deepEqual(f.w.refusals, [])
 })
+
+test('no two computers share an id, after a create, a delete and another create', async () => {
+  const f = await start()
+  // A copy: the answer is the worker's own object, which grows.
+  const before = structuredClone(await f.state()).spaces
+  const create = async () => {
+    const made = await f.w.request('space.create', { name: 'n', workspaceId: null, source: { kind: 'docker' } })
+    assert.ok(made.ok)
+    return made.value.spaceId
+  }
+  // Room under the limit for what is made.
+  for (const { id } of before.slice(1)) assert.ok((await f.w.request('space.run', { spaceId: id, op: 'stop' })).ok)
+  const first = await create()
+  assert.equal(first, `new-${before.length + 1}`, 'numbered from how many there were')
+  assert.ok((await f.w.request('space.run', { spaceId: before[0]!.id, op: 'delete' })).ok)
+  const second = await create()
+  assert.notEqual(second, first)
+  const ids = (await f.state()).spaces.map((space) => space.id)
+  assert.equal(new Set(ids).size, ids.length)
+})

@@ -34,15 +34,17 @@ export function logsModel({
   saved: keyof typeof SAVE_STATUS | null
   lost: boolean
 }): LogsModel {
+  /** Nothing but blank lines is no log at all. */
+  const blank = lines !== null && lines.every((line) => line.trim() === '')
   return {
     title: `Logs for ${name}`,
-    text: lines?.join('\n') ?? '',
+    text: blank ? '' : (lines?.join('\n') ?? ''),
     note: truncated ? 'Only the last lines are shown.' : null,
-    empty: lines === null ? (refused ? null : 'Loading…') : lines.length === 0 ? 'No logs yet.' : null,
+    empty: lines === null ? (refused ? null : 'Loading…') : blank ? 'No logs yet.' : null,
     refused,
     status: saved && SAVE_STATUS[saved],
     refresh: { disabled: lost },
-    save: { disabled: lost || !lines?.length },
+    save: { disabled: lost || lines === null || blank },
     close: { disabled: lost }
   }
 }

@@ -85,3 +85,35 @@ test('what was asked for is shown only if nothing was picked while the answer wa
   picked.wish.ask()('new')
   assert.deepEqual(picked.shown, ['new'])
 })
+
+test('of two asked for, the newer wins: the older answer is ignored when it comes second', () => {
+  const r = setUp()
+  const older = r.wish.ask()
+  const newer = r.wish.ask()
+  newer('two')
+  older('one')
+  r.arrive('one', 'two')
+  assert.deepEqual(r.shown, ['two'])
+  older('one') // nor once the newer one is on show
+  assert.deepEqual(r.shown, ['two'])
+})
+
+test('an older answer that comes first is shown, and replaced when the newer one comes', () => {
+  const r = setUp()
+  const older = r.wish.ask()
+  const newer = r.wish.ask()
+  older('one')
+  r.arrive('one')
+  newer('two')
+  r.arrive('one', 'two')
+  assert.deepEqual(r.shown, ['one', 'two'])
+})
+
+test('a newer ask that is refused, and so never answered with a computer, changes nothing', () => {
+  const r = setUp()
+  const older = r.wish.ask()
+  r.wish.ask()
+  older('one')
+  r.arrive('one')
+  assert.deepEqual(r.shown, ['one'])
+})

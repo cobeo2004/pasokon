@@ -1,6 +1,7 @@
 /* The full tab (ui-plan section 6): the toolbar, the lease strip, then the picture filling what is
    left. The page itself never scrolls. It is used with base.css, and takes its colours from there
-   and from Orca. */
+   and from Orca. A page also needs view/screen/screen.css, view/lease/lease.css and
+   view/elements/menu.css, linked after base.css and before this file. */
 
 body {
   display: flex;

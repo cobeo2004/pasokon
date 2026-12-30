@@ -171,3 +171,31 @@ test('Close in the No room list gives the focus to the open logs when no compute
   press(page.button('Close', page.part('pk-room')))
   assert.ok(page.part('pk-logs').contains(fake.document.activeElement))
 })
+
+for (const how of ['Cancel', 'Escape']) {
+  test(`${how} in the New computer form while pasokon is not ready sends the focus to Setup`, async () => {
+    const page = await panelPage(fake.document, snapshot(1, { spaces: [space('web')] }))
+    press(page.button('New computer'))
+    await page.next({ health: { ...blocked, checks: [] } })
+    if (how === 'Cancel') press(page.button('Cancel', page.part('pk-new')))
+    else page.field('pk-new-name').dispatch('keydown', { key: 'Escape' })
+    assert.ok(fake.document.activeElement === withClass(page.part('pk-setup'), 'pk-part-heading')[0])
+  })
+}
+
+for (const [first, last] of [['Create', 'Start one'], ['Start one', 'Create']] as const) {
+  test(`${first}, then ${last}: the computer asked for last is shown, though its answer comes first`, async () => {
+    const { spaces } = ASKS['Start one']!
+    const focused = { id: 'ws-app', name: 'app', local: true }
+    const page = await panelPage(fake.document, snapshot(1, { spaces, focused }))
+    ASKS[first]!.ask(page)
+    ASKS[last]!.ask(page)
+    const ids = { Create: 'form', 'Start one': 'own' }
+    await page.answer(done({ spaceId: ids[last] }), 1)
+    await page.answer(done({ spaceId: ids[first] }))
+    const form = space('form', { name: 'Scratch', workspace: null })
+    const own = space('own', { name: 'Own', workspace: { id: 'ws-app', name: 'app' } })
+    await page.next({ spaces: [...spaces, form, own] })
+    assert.equal(page.shown(), last === 'Create' ? 'Scratch' : 'Own')
+  })
+}

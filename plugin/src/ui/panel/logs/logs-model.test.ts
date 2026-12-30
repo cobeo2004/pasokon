@@ -50,3 +50,15 @@ test('the file is named for the computer, keeping letters, digits, space, dot, d
   assert.equal(fileName('x\u202egnp.exe'), 'x-gnp.exe-logs.txt')
   assert.equal(fileName('🚀'), '--logs.txt')
 })
+
+test('lines that are all blank are no logs: none are shown, and there is nothing to save', () => {
+  for (const lines of [[''], ['', ''], ['  ', '\t', '']]) {
+    const it = model({ lines })
+    assert.deepEqual([it.text, it.empty, it.save.disabled], ['', 'No logs yet.', true])
+  }
+})
+
+test('blank lines among others are shown as they are', () => {
+  const it = model({ lines: ['', 'one', ' ', 'two', ''] })
+  assert.deepEqual([it.text, it.empty, it.save.disabled], ['\none\n \ntwo\n', null, false])
+})

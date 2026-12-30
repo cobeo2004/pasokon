@@ -90,6 +90,8 @@ test('a lost mouse move is forgotten at the next input that gets through, even a
   r.answers['viewer.input'] = () => done(null)
   move(0.4)
   await r.clock.advance(1000)
+  assert.equal(r.surface.inputError, 'No answer.', 'it stays long enough to be read')
+  await r.clock.advance(1000)
   assert.equal(r.surface.inputError, null)
 })
 

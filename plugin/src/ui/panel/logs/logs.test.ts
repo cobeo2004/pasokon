@@ -234,3 +234,11 @@ test('an answer for a computer whose logs are no longer open is neither shown no
   await r.answer(fail('backend_failed', 'About app.'))
   assert.deepEqual([r.said, read(r.element, 'pk-refused')], [[], []])
 })
+
+test('a log of blank lines shows no box', async () => {
+  const r = setUp()
+  r.open()
+  await r.answer(lines('', '  '))
+  assert.deepEqual([seen(r.box()), off(r.button('Save…'))], [false, true])
+  assert.equal(r.element.textContent!.includes('No logs yet.'), true)
+})

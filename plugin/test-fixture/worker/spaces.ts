@@ -8,11 +8,15 @@ import { AT_LIMIT, isUp, stale, unknown, type State, type Time } from './state.t
 import type { Streams } from './stream.ts'
 
 export function registerSpaces(answer: Answer, state: State, streams: Streams, time: Time): void {
+  /** The number of the last computer made. It only goes up, so no two computers share an id. */
+  let made = 0
+
   answer('space.create', ({ name, workspaceId, source }) => {
     const no = state.refused()
     if (no) return no
     if (state.full(source.kind)) return fail('space_limit_reached', AT_LIMIT)
-    const id = `new-${state.snapshot.spaces.length + 1}`
+    made = Math.max(made, state.snapshot.spaces.length) + 1
+    const id = `new-${made}`
     state.add({
       id,
       name,
