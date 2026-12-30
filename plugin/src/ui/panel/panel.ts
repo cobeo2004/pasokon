@@ -32,7 +32,8 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
 
   // Slice 4 adds, around the list: the limit lists, logs (in place of the list), the removed
   // workspace question in its row, and below it the left-over computers and New computer.
-  document.body.append(el('main', { class: 'pk-panel' }, needsYou.element, shown.element, computers.element))
+  // The row's announcement comes last, after the lease's.
+  document.body.append(el('main', { class: 'pk-panel' }, needsYou.element, shown.element, computers.element, needsYou.live))
   surface.onChange(render)
   render()
 }

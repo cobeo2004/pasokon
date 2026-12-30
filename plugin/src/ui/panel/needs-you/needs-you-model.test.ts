@@ -1,7 +1,7 @@
 import { assert, test } from 'orca/testing'
 import type { Lease } from '../../../protocol.ts'
 import { askingLease, humanLease, space } from '../../testing/snapshots.ts'
-import { needsYouModel } from './needs-you-model.ts'
+import { needsYouModel, needsYouNews } from './needs-you-model.ts'
 
 const askedAt = (requestedAt: number) => ({ ...(askingLease() as Extract<Lease, { owner: 'agent_requested_human' }>), requestedAt })
 
@@ -33,4 +33,12 @@ test('the oldest request comes first, whatever the order of the Spaces', () => {
 test('two requests made at once go by id', () => {
   const spaces = [space('b', { lease: askedAt(100) }), space('a', { lease: askedAt(100) })]
   assert.equal(needsYouModel(spaces, null)?.spaceId, 'a')
+})
+
+test('the row is read out when it appears or names another Space, and not while it stays', () => {
+  const docs = { spaceId: 'docs', name: 'docs' }
+  assert.equal(needsYouNews(null, docs), 'docs needs you')
+  assert.equal(needsYouNews('bot', docs), 'docs needs you')
+  assert.equal(needsYouNews('docs', docs), null)
+  assert.equal(needsYouNews('docs', null), null)
 })

@@ -15,3 +15,8 @@ export function needsYouModel(spaces: readonly Space[], shownId: string | null):
   const first = waiting[0]
   return first ? { spaceId: first.spaceId, name: first.name } : null
 }
+
+/** What to read out when the row changes: it has appeared, or names another Space than before. */
+export function needsYouNews(before: string | null, row: NeedsYou | null): string | null {
+  return row && row.spaceId !== before ? `${row.name} needs you` : null
+}

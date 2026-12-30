@@ -23,6 +23,30 @@ check('Show brings the Space that needs you, and nothing switches by itself', { 
   assert.deepEqual([opened.spaceId, opened.takeOver], ['docs', true])
 })
 
+check('the row is read out politely when it appears or changes Space, each time as new text', { scenario: 'agent-working' }, async (page) => {
+  await page.waitFor(LIVE)
+  // Kept from before there is anything to say: a live region that arrives with its text is not read.
+  await page.evaluate(`(() => {
+    window.region = [...document.querySelectorAll('.pk-panel > [aria-live="polite"]')].at(-1)
+    window.heard = []
+    new MutationObserver((records) => records.forEach((r) => r.addedNodes.forEach((n) => window.heard.push(n.textContent))))
+      .observe(window.region, { childList: true })
+  })()`)
+  const heard = () => page.evaluate('window.heard')
+  const hears = (count) => page.waitFor(`window.heard.length === ${count}`, { ms: 8000, what: `${count} announcements` })
+  for (const [name, count] of [['another-asks', 1], ['another-asks', 1], ['agent-working', 1], ['another-asks', 2]]) {
+    await page.act(scenario(name))
+    await hears(count)
+    await sleep(250)
+  }
+  assert.deepEqual(await heard(), ['docs needs you', 'docs needs you'])
+  await page.act(scenario('two-ask'))
+  await sleep(300)
+  await page.act({ click: '.pk-needs button' })
+  await hears(3)
+  assert.equal((await heard()).at(-1), 'Research bot needs you')
+})
+
 check('with two asking, the row names the one that asked first, then the next', { scenario: 'two-ask' }, async (page) => {
   await page.waitFor(LIVE)
   assert.equal(await textOf(page, '.pk-needs-text'), 'docs needs you')
