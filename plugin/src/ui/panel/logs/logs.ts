@@ -110,6 +110,8 @@ export function createLogs(
   function shut(): void {
     if (!view) return
     const inside = element.contains(surface.document.activeElement)
+    // A request or a save still on its way keeps the view, but not the lines.
+    view.lines = null
     view = null
     window.clearTimeout(timer)
     update()
@@ -133,7 +135,7 @@ export function createLogs(
     setText(heading, model.title)
     note.hidden = !model.note
     setText(note, model.note ?? '')
-    box.hidden = model.empty !== null
+    box.hidden = !model.text
     setText(box, model.text)
     empty.hidden = !model.empty
     setText(empty, model.empty ?? '')
@@ -161,6 +163,7 @@ export function createLogs(
       if (view?.spaceId === spaceId) return heading.focus()
       opener = surface.document.activeElement as HTMLElement | null
       window.clearTimeout(timer)
+      if (view) view.lines = null
       view = { spaceId, name: '', lines: null, truncated: false, refused: null, saved: null }
       update()
       if (!view) return

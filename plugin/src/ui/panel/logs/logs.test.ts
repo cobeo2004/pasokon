@@ -215,3 +215,22 @@ test('without contact it does not open, and every button is off', async () => {
   }
   assert.deepEqual([r.calls.length, r.saves.length, seen(r.element)], [1, 0, true])
 })
+
+test('a first request that is refused leaves no empty box', async () => {
+  const r = setUp()
+  r.open()
+  await r.answer(fail('backend_failed', 'No logs.'))
+  assert.deepEqual([seen(r.box()), read(r.element, 'pk-refused')], [false, ['No logs.']])
+})
+
+test('an answer for a computer whose logs are no longer open is neither shown nor said', async () => {
+  const r = setUp()
+  r.open()
+  press(r.button('Close'))
+  await r.answer(fail('backend_failed', 'Too late.'))
+  assert.deepEqual(r.said, [])
+  r.open()
+  r.logs.open('bot')
+  await r.answer(fail('backend_failed', 'About app.'))
+  assert.deepEqual([r.said, read(r.element, 'pk-refused')], [[], []])
+})
