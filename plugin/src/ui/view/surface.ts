@@ -162,8 +162,9 @@ export function createSurface({
       if (cut) queue.pause()
       else if (busy !== 'handing') queue.releaseAll()
     } else if (turned && !cut) {
-      // What waits may not go once pasokon is not ready, though a hand back is draining it.
-      if (!ready() && queue.pause()) sayLost()
+      // What waits may not go once pasokon is not ready, though a hand back is draining it. Coming
+      // back it gives the releases their tries afresh: the first one sent then may fail too.
+      if (queue.pause() && !ready()) sayLost()
       // Once for each change: asked again, it would stop the retries of releases that failed. As it
       // comes back, this sends those that ran out of tries. A hand back lets go by itself.
       if (busy !== 'handing') queue.releaseAll()

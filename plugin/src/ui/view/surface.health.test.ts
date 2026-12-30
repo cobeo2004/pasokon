@@ -146,3 +146,33 @@ test('releases that ran out of tries go once pasokon is ready again', async () =
   await it.host.wait(3000)
   assert.deepEqual([...it.host.onSpace], [])
 })
+
+/** Shift, C and the button stay down on the Space: their releases ran out of tries while not ready. */
+async function givenUp(it: Awaited<ReturnType<typeof rig>>) {
+  await holding(it)
+  it.host.failInput(15_000)
+  it.host.setHealth('blocked')
+  for (let i = 0; i < 20; i++) await it.host.wait(1000)
+  assert.ok(it.host.onSpace.size, 'the rig has given up on them')
+  it.sent.length = 0
+}
+
+test('ready again, a held key whose first release then fails is still let go', async () => {
+  const it = await rig()
+  await givenUp(it)
+  it.host.failInput(1500)
+  it.host.setHealth('ok')
+  for (let i = 0; i < 8; i++) await it.host.wait(1000)
+  assert.deepEqual([...it.host.onSpace], [])
+})
+
+test('what is typed the moment pasokon is ready again arrives, after what was owed', async () => {
+  const it = await rig()
+  await givenUp(it)
+  it.host.setHealth('ok')
+  it.surface.keyDown(a)
+  it.surface.keyUp(a)
+  await it.host.wait(3000)
+  assert.deepEqual(it.sent, ['left-', 'KeyC-', 'ShiftLeft-', 'KeyA+', 'KeyA-'])
+  assert.equal(it.surface.inputError, null)
+})
