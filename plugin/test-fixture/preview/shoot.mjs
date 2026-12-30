@@ -23,10 +23,12 @@ async function shoot(preview, shot) {
 
 /** Takes every shot and closes what it started, also when the run is interrupted. */
 export async function takeShots(shots) {
-  const preview = await launch()
-  const stop = () => void preview.close().finally(() => process.exit(130))
+  const starting = launch()
+  // Listening before Chrome is up, or a stop while it starts leaves it and its profile behind.
+  const stop = () => void starting.then((preview) => preview.close()).finally(() => process.exit(130))
   process.once('SIGINT', stop)
   process.once('SIGTERM', stop)
+  const preview = await starting
   const results = []
   try {
     let next = 0

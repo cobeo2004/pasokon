@@ -13,7 +13,8 @@ import { createScreenInput } from './screen/screen-input.ts'
 import { canTake } from './screen/screen-model.ts'
 import { createSurface } from './surface.ts'
 
-const SEEDS = Array.from({ length: 80 }, (_, i) => i + 1)
+// 209 is the one that has contact come back while a hand back is unanswered, with releases owed.
+const SEEDS = [...Array.from({ length: 80 }, (_, i) => i + 1), 209]
 const STEPS = 60
 const KEYS = ['KeyA', 'KeyB', 'ShiftLeft', 'Enter']
 const ON_PICTURE = 400
@@ -98,7 +99,7 @@ async function session(seed: number) {
     pressing = button!.real
     button = null
     fire('pointerup', at(y, 0))
-    fire('click', at(y, 0))
+    fire('click', { ...at(y, 0), detail: 1 })
     pressing = false
   }
 

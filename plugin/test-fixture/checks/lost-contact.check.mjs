@@ -54,3 +54,18 @@ check('while contact is lost Hand Back cannot be pressed, and the note stays', {
   await page.waitFor(`document.querySelector('.pk-send').getAttribute('aria-disabled') === 'false'`, { ms: 10_000 })
   assert.equal(await page.evaluate(`document.querySelector('.pk-note textarea').value`), 'kept')
 })
+
+check('lost contact withdraws the Stop question over the picture', { scenario: 'status-suspended-idle' }, async (page) => {
+  const stop = '.pk-overlay .pk-actions .pk-button:nth-child(2)'
+  const asked = `Boolean(document.querySelector('.pk-overlay .pk-confirm').getClientRects().length)`
+  await reads(page, stop, 'Stop')
+  await page.act({ click: stop })
+  await page.waitFor(asked, { what: 'the question' })
+  await page.act(OFFLINE)
+  await reads(page, '.pk-overlay-text', LOST)
+  assert.equal(await page.evaluate(asked), false)
+  await page.act(ONLINE)
+  await reads(page, stop, 'Stop')
+  assert.equal(await page.evaluate(asked), false, 'and it does not come back')
+  assert.equal(count(await page.calls(), 'space.run'), 0)
+})

@@ -679,3 +679,29 @@ test('releaseAll stops the next try, so what is owed goes out once', async () =>
   assert.deepEqual(w.space.arrived, ['ShiftLeft+', 'ShiftLeft-'])
 })
 
+
+test('after pause the releases get their five tries again', async () => {
+  const r = rig()
+  const broken = fail('backend_failed', 'The desktop did not answer.')
+  r.push(key('ShiftLeft', true))
+  await settle()
+  await r.answer()
+  r.push(key('KeyA', true))
+  await settle()
+  await r.answer(broken) // the typing
+  await r.answer(broken) // the releases, sent at once
+  for (let i = 0; i < 5; i++) {
+    await r.clock.advance(1000)
+    await r.answer(broken)
+  }
+  r.queue.pause() // contact is lost
+  r.queue.releaseAll() // and back
+  await settle()
+  const before = r.sent.length
+  await r.answer(broken)
+  for (let i = 1; i <= 5; i++) {
+    await r.clock.advance(1000)
+    assert.equal(r.sent.length, before + i, `try ${i}`)
+    await r.answer(broken)
+  }
+})
