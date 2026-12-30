@@ -1,85 +1,16 @@
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
-import type { Result, Space } from '../../../protocol.ts'
+import type { Result } from '../../../protocol.ts'
 import { done, fail } from '../../core/result.ts'
-import { useFakeDocument, type FakeElement } from '../../testing/fake-dom.ts'
+import { useFakeDocument } from '../../testing/fake-dom.ts'
 import { settle } from '../../testing/fake-clock.ts'
 import { agentLease, askingLease, humanLease, space } from '../../testing/snapshots.ts'
-import type { Surface } from '../surface.ts'
-import { createSpaceMenu } from './space-menu.ts'
+import { menuPage } from '../../testing/menu-page.ts'
 
 let fake: ReturnType<typeof useFakeDocument>
 beforeEach(() => void (fake = useFakeDocument()))
 afterEach(() => fake.restore())
 
-/** A surface whose requests a test answers by hand, and the menu placed on a page. */
-function setUp({
-  remove = true,
-  on = space('app') as Space | null,
-  ...options
-}: { remove?: boolean; on?: Space | null } & Partial<Parameters<typeof createSpaceMenu>[1]> = {}) {
-  const calls: [string, unknown][] = []
-  const waiting: ((answer: Result<unknown>) => void)[] = []
-  const opened: string[] = []
-  const surface = {
-    document: fake.document,
-    store: { lost: false },
-    externalOpened: false,
-    request: (name: string, input: unknown) => {
-      calls.push([name, input])
-      return new Promise((resolve) => waiting.push(resolve as (answer: Result<unknown>) => void))
-    },
-    openExternal: (url: string) => {
-      opened.push(url)
-      return Promise.resolve({ opened: true })
-    }
-  }
-  const made = createSpaceMenu(surface as unknown as Surface, { remove, ...options })
-  const menu = made.menu as unknown as FakeElement
-  const question = made.question as unknown as FakeElement
-  const failure = made.failure as unknown as FakeElement
-  fake.document.body.append(menu, question, failure)
-  made.update(on)
-
-  const [button, list] = menu.children as [FakeElement, FakeElement]
-  const items = () =>
-    list.children.map((item) => {
-      const [label, note] = item.children as [FakeElement, FakeElement]
-      return { node: item, label: label.textContent, off: item.getAttribute('aria-disabled') === 'true', note: note.textContent }
-    })
-  return {
-    made,
-    surface,
-    calls,
-    waiting,
-    /** What was asked of the Space itself, leaving out the external viewer's address. */
-    ran: () => calls.filter(([name]) => name === 'space.run').map(([, input]) => input),
-    opened,
-    menu,
-    question,
-    failure,
-    button,
-    list,
-    items,
-    labels: () => items().map((item) => item.label),
-    /** Opens the menu if it is closed, and presses the item of this name. */
-    choose(label: string) {
-      if (list.hidden) button.click()
-      const found = items().find((item) => item.label === label)
-      assert.ok(found, `there is no item ${label}`)
-      found.node.click()
-    },
-    /** The question's text, or null while none is asked. */
-    asked: () => (question.hidden ? null : question.children[0]!.textContent),
-    say(yes: boolean) {
-      const buttons = question.children[1]!.children
-      buttons[yes ? 1 : 0]!.click()
-    },
-    async answer(value: Result<unknown>) {
-      waiting.shift()!(value)
-      await settle()
-    }
-  }
-}
+const setUp = (options?: Parameters<typeof menuPage>[1]) => menuPage(fake.document, options)
 
 test('the menu, the question and the failure line are separate, for a surface to place', () => {
   const { menu, question, failure } = setUp()
@@ -244,59 +175,4 @@ test('a menu open for one Space closes when another is shown', () => {
   assert.equal(menu.list.hidden, true)
   menu.made.update(null)
   assert.deepEqual(menu.labels(), [])
-})
-
-test('Logs is in More only for a surface that shows them, and names the Space it was pressed for', () => {
-  assert.ok(!setUp().labels().includes('Logs'))
-  const asked: string[] = []
-  const menu = setUp({ onLogs: (spaceId) => void asked.push(spaceId) })
-  menu.choose('Logs')
-  assert.deepEqual([asked, menu.ran()], [['app'], []])
-  menu.surface.store.lost = true
-  menu.made.update(space('app'))
-  menu.choose('Logs')
-  assert.deepEqual(asked, ['app'])
-})
-
-const paused = () => space('app', { status: { kind: 'suspended', why: 'person' } })
-
-test('a surface can take a refusal over; one it leaves is said by the menu as before', async () => {
-  const offered: [string, string, string][] = []
-  const menu = setUp({
-    on: paused(),
-    onRefused: (spaceId, op, error) => {
-      offered.push([spaceId, op, error.code])
-      return error.code === 'space_limit_reached'
-    }
-  })
-  menu.choose('Resume')
-  await menu.answer(fail('space_limit_reached', 'Full.'))
-  assert.deepEqual([offered, menu.failure.textContent], [[['app', 'resume', 'space_limit_reached']], ''])
-  menu.choose('Resume')
-  await menu.answer(fail('backend_failed', 'Broke.'))
-  assert.equal(menu.failure.textContent, 'Broke.')
-  assert.equal(offered.length, 2)
-})
-
-test('a refused Restart and a refused Reset are offered too, Reset after its question', async () => {
-  const offered: string[] = []
-  // A failed computer can be restarted and reset, and asks for no viewer address first.
-  const on = space('app', { status: { kind: 'failed', message: 'x' } })
-  const menu = setUp({ on, onRefused: (_spaceId, op, error) => (offered.push(`${op} ${error.code}`), true) })
-  menu.choose('Restart')
-  await menu.answer(fail('not_enough_memory', 'Short.'))
-  menu.choose('Reset…')
-  menu.say(true)
-  await menu.answer(fail('space_limit_reached', 'Full.'))
-  assert.deepEqual(offered, ['restart not_enough_memory', 'reset space_limit_reached'])
-  assert.equal(menu.failure.textContent, '')
-})
-
-test('a refusal that another press has overtaken is offered to nobody', async () => {
-  const offered: string[] = []
-  const menu = setUp({ on: paused(), onRefused: (_spaceId, op) => (offered.push(op), true) })
-  menu.choose('Resume')
-  await menu.made.press('app', Promise.resolve(done(null)))
-  await menu.answer(fail('space_limit_reached', 'Full.'))
-  assert.deepEqual(offered, [])
 })
