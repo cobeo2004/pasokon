@@ -10,6 +10,7 @@ const SILENT_MS = 10_000
 const GONE_AGAIN_MS = 30_000
 const HIDDEN_MS = 2_000
 const LEFT_ALONE_MS = 5 * 60_000
+const PROFILE_AGAIN_MS = 2_000
 const RETRY_MS = 1_000 // used when a rate_limited error names no wait
 
 export type ViewerState =
@@ -32,6 +33,8 @@ type Viewer = {
   /** When a frame last came, or the silence clock was restarted. */
   heardAt: number
   askedKey: boolean
+  /** A refused profile change is not asked again before this. */
+  profileAt: number
   /** `viewer.ended` posts that came before the id was known. */
   early: Ended[]
 }
@@ -109,13 +112,21 @@ export function createViewerClient({
     if (!mine?.id) return
     const want = profile()
     const before = mine.profile
-    if (want === before) return
+    if (want === before || now() < mine.profileAt) return
     mine.profile = want
     const refused = () => {
-      if (mine.profile === want) mine.profile = before // so the next tick tries again
+      if (mine.profile !== want) return
+      mine.profile = before // so a later tick tries again
+      mine.profileAt = now() + PROFILE_AGAIN_MS
     }
     request('viewer.setProfile', { viewerId: mine.id, profile: want }).then((answer) => {
-      if (!answer.ok) refused()
+      if (!answer.ok) return refused()
+      if (viewer !== mine) return
+      // The encoder restarts at another size, so the picture gets its full time again. A refusal
+      // must not do this, or refusals would hide a dead picture for ever.
+      mine.heardAt = now()
+      mine.askedKey = false
+      watch()
     }, refused)
   }
 
@@ -153,6 +164,7 @@ export function createViewerClient({
       lastSeq: 0,
       heardAt: 0,
       askedKey: false,
+      profileAt: 0,
       early: []
     }
     viewer = mine

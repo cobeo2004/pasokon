@@ -472,6 +472,51 @@ test('a refused profile change is sent again with the next heartbeat', async () 
   assert.equal(r.sent('viewer.setProfile').length, tries + 1)
 })
 
+test('a refused profile change waits 2 s before it is asked again, however often the pointer moves', async () => {
+  for (const refusal of [() => fail('backend_failed', 'no'), () => Promise.reject(new Error('no'))]) {
+    const r = rig()
+    await r.open()
+    await r.stills(302_000)
+    const before = r.sent('viewer.setProfile').length
+    r.answers['viewer.setProfile'] = refusal
+    for (let i = 0; i < 120; i++) {
+      r.client.activity() // 1.9 s of pointer movement
+      await r.clock.advance(16)
+    }
+    assert.equal(r.sent('viewer.setProfile').length, before + 1)
+    await r.clock.advance(100)
+    r.client.activity()
+    await settle()
+    assert.equal(r.sent('viewer.setProfile').length, before + 2)
+  }
+})
+
+test('an accepted profile change restarts the silence clock', async () => {
+  const r = rig()
+  await r.open()
+  await r.stills(302_000) // idle now, and the last still was 2 s ago
+  await r.clock.advance(7000)
+  r.client.activity()
+  await settle()
+  await r.clock.advance(4999)
+  assert.equal(r.asks(), 0)
+  assert.equal(r.opens(), 1)
+  await r.clock.advance(1)
+  assert.equal(r.asks(), 1)
+  await r.clock.advance(5000)
+  assert.equal(r.opens(), 2)
+})
+
+test('refused profile changes never restart the silence clock, so a dead picture is still found', async () => {
+  const r = rig()
+  await r.open()
+  r.answers['viewer.setProfile'] = () => fail('backend_failed', 'no')
+  await r.stills(304_000) // left alone: asks for idle, and is refused, every 2 s
+  assert.equal(r.opens(), 1)
+  await r.clock.advance(10_000)
+  assert.equal(r.opens(), 2)
+})
+
 test('a Space that stops and starts again reopens once', async () => {
   const r = rig()
   await r.see(shown(1))
