@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import type { Snapshot, Space } from '../../protocol.ts'
+import type { InputEvent, Snapshot, Space } from '../../protocol.ts'
 import { done, fail } from '../core/result.ts'
 import { selectSpace } from '../core/state/store.ts'
 import { fakeClock, settle } from '../testing/fake-clock.ts'
@@ -808,7 +808,7 @@ test('a failed hand back that lost no typing says nothing of input', async () =>
   assert.equal(r.surface.inputError, null)
 })
 
-const move = { kind: 'move', x: 0.5, y: 0.5, mods: [] } as const
+const move: InputEvent = { kind: 'move', x: 0.5, y: 0.5, mods: [] }
 const unanswered = () => fail('backend_failed', 'The computer did not answer.')
 
 test('a move lost after typing was lost keeps the message, and a move that gets through does not clear it', async () => {
