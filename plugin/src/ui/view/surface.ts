@@ -9,7 +9,7 @@ import { createKeys, type KeyPress } from '../core/input/keys.ts'
 import { errorText, fail } from '../core/result.ts'
 import { createStore, NO_SELECTION, pickSpace, type Request, type Selection } from '../core/state/store.ts'
 import { createViewerClient } from '../core/viewer/viewer-client.ts'
-import { stopHeldEnter } from './elements/held-enter.ts'
+import { stopHeldKeys } from './elements/held-keys.ts'
 import { createPlayer } from './screen/player.ts'
 
 /** Which Space to show. `file` is the full tab's document: undefined until it arrives. */
@@ -282,7 +282,7 @@ export function createSurface({
   const seen = () => client.setVisible(document.visibilityState !== 'hidden')
   const used = () => client.activity()
 
-  const allowHeldEnter = stopHeldEnter(document)
+  const allowHeldKeys = stopHeldKeys(document)
 
   function dispose(): void {
     if (disposed) return
@@ -290,7 +290,7 @@ export function createSurface({
     listeners.clear()
     for (const subscription of subscriptions) subscription.dispose()
     document.removeEventListener('visibilitychange', seen)
-    allowHeldEnter()
+    allowHeldKeys()
     for (const type of USE_EVENTS) view.removeEventListener(type, used)
     view.removeEventListener('pagehide', dispose)
     queue.clear()
