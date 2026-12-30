@@ -1,7 +1,7 @@
 //! The idle pause rule.
 
+use super::{Limits, Power};
 use crate::lease::Owner;
-use crate::limits::{Limits, Power};
 
 /// Returns whether a Space should be paused for inactivity.
 pub fn should_pause(

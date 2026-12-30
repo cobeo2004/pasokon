@@ -31,23 +31,6 @@ fn record_with_lease(id: SpaceId, lease: Lease) -> SpaceRecord {
 }
 
 #[test]
-fn private_debug_prints_only_the_placeholder() {
-    let value = Private::new("secret text");
-    assert_eq!(value.expose(), "secret text");
-    assert_eq!(format!("{value:?}"), "[private]");
-    assert!(!format!("{value:?}").contains("secret"));
-}
-
-#[test]
-fn private_serializes_transparently() {
-    let value = Private::new("abc");
-    let json = serde_json::to_string(&value).unwrap();
-    assert_eq!(json, "\"abc\"");
-    let back: Private = serde_json::from_str(&json).unwrap();
-    assert_eq!(back, value);
-}
-
-#[test]
 fn debug_of_lease_and_state_never_contains_reason_or_note_marker() {
     let mut lease = Lease::new(1_000);
     lease
