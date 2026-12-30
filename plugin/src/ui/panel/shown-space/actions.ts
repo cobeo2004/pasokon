@@ -7,8 +7,8 @@ import { el, setText } from '../../view/elements/el.ts'
 import { createMenu } from '../../view/elements/menu.ts'
 import type { Surface } from '../../view/surface.ts'
 import { confirmText } from '../../view/words.ts'
-import { createExternalViewer } from './external-viewer.ts'
-import { moreItems, type MoreId } from './more-model.ts'
+import { createExternalViewer } from '../../view/space/external-viewer.ts'
+import { moreItems, type MoreId } from '../../view/space/more-model.ts'
 
 export function createActions(surface: Surface) {
   const view = surface.document.defaultView!

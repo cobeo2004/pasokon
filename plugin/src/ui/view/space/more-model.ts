@@ -1,7 +1,7 @@
 // The More menu's items: which there are, and why one cannot run now (ui-plan section 8). Pure.
 
 import type { Space, SpaceStatus } from '../../../protocol.ts'
-import { busyText, RESTART, RESUME, STOP } from '../../view/words.ts'
+import { busyText, RESTART, RESUME, STOP } from '../words.ts'
 
 export type MoreId = 'external' | 'restart' | 'suspend' | 'resume' | 'stop' | 'reset' | 'delete'
 export type MoreItem = { id: MoreId; label: string; detail: string | null; disabled: string | null }

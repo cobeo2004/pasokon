@@ -1,7 +1,7 @@
 // The computers list: its groups, their order and each row (ui-plan section 8, part 4). Pure.
 
 import type { Snapshot, Space, SpaceStatus } from '../../../protocol.ts'
-import { statusWord } from '../status-words.ts'
+import { statusWord } from '../../view/space/status-words.ts'
 
 export type GroupId = 'this' | 'other' | 'standalone'
 

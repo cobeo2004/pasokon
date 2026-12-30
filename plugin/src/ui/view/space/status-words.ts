@@ -1,7 +1,7 @@
-// The words a Space's backend and status go by in the sidebar (ui-plan section 8). Pure.
+// The words a Space's backend and status go by (ui-plan section 8). Pure.
 
-import type { Backend, SpaceStatus } from '../../protocol.ts'
-import { busyText } from '../view/words.ts'
+import type { Backend, SpaceStatus } from '../../../protocol.ts'
+import { busyText } from '../words.ts'
 
 const BACKENDS: Record<Backend, string> = { docker: 'Docker', remote: 'Remote', lume: 'Lume' }
 

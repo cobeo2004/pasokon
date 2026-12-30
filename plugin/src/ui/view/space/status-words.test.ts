@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import type { Backend, SpaceOp, SpaceStatus } from '../../protocol.ts'
+import type { Backend, SpaceOp, SpaceStatus } from '../../../protocol.ts'
 import { backendWord, statusWord } from './status-words.ts'
 
 test('every backend has its word', () => {

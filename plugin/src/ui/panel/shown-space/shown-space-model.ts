@@ -3,7 +3,7 @@
 
 import type { Snapshot, Space } from '../../../protocol.ts'
 import { LOST } from '../../view/words.ts'
-import { backendWord, statusWord } from '../status-words.ts'
+import { backendWord, statusWord } from '../../view/space/status-words.ts'
 
 export type ShownModel =
   | { kind: 'space'; name: string; meta: string }
