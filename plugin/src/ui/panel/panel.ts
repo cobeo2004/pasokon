@@ -42,7 +42,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
   }
   const noRoom = createNoRoom(surface, {
     say: news.say,
-    onClosed: () => (surface.space ? shown.focus() : computers.focus())
+    onClosed: () => (surface.space ? shown.focus() : toList())
   })
   /** Logs stand where the computers do while they are open. */
   const toList = () => (logs.showing ? logs.focus() : computers.focus())

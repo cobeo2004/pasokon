@@ -151,3 +151,23 @@ test('the last left-over going while it has the focus sends it to the computers'
   await page.next({ orphans: [] })
   assert.ok(page.part('pk-computers').contains(fake.document.activeElement))
 })
+
+test('Close in the No room list gives the focus to the open logs when no computer is on show', async () => {
+  const page = await panelPage(fake.document, snapshot(1, { spaces: [space('web')] }))
+  page.pick('web')
+  press(page.button('More'))
+  press(page.body.all((node) => node.tagName === 'button' && node.textContent!.startsWith('Logs'))[0]!)
+  // The picture's own request is the oldest, and stays unanswered.
+  await page.answer(done({ lines: ['one'], truncated: false }), 1)
+  // Its workspace has no computer and nothing runs, so none is chosen, and the logs stay open.
+  const spaces = [space('web', { status: { kind: 'stopped' } })]
+  await page.next({ spaces, focused: { id: 'ws-new', name: 'new', local: true } })
+  assert.equal(page.shown(), null)
+  press(page.button('Start one'))
+  // With the focus on nothing as the refusal arrives, the list has nowhere to give it back to.
+  fake.document.activeElement = fake.document.body
+  await page.answer(fail('not_enough_memory', 'Short.'), 1)
+  assert.ok(fake.document.activeElement === withClass(page.part('pk-room'), 'pk-part-heading')[0])
+  press(page.button('Close', page.part('pk-room')))
+  assert.ok(page.part('pk-logs').contains(fake.document.activeElement))
+})
