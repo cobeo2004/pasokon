@@ -776,15 +776,29 @@ test('an open a person asked for that fails is retried as asked, so one passing 
   }
 })
 
-test('an open that timed out is retried without taking over: in those 10 s the person may have moved on', async () => {
-  const r = rig()
-  const open = r.answers['viewer.open']!
-  r.answers['viewer.open'] = () => {
-    r.answers['viewer.open'] = open
-    return Promise.reject(Object.assign(new Error('slow'), { code: 'timeout' }))
+test('what a person asked for lasts 2 s from their press: a retry sent later does not take over', async () => {
+  const failed = () => fail('backend_failed', 'no')
+  const rejected = (code: string, retryAfterMs?: number) => () =>
+    Promise.reject(Object.assign(new Error(code), { code, retryAfterMs }))
+  const cases = [
+    { what: 'a quick error', after: 0, answer: failed, asked: true },
+    { what: 'an error after 8 s', after: 8000, answer: failed, asked: false },
+    { what: 'a timeout', after: 10_000, answer: rejected('timeout'), asked: false },
+    { what: 'a rate limit of 1 s', after: 0, answer: rejected('rate_limited', 1000), asked: true },
+    { what: 'a rate limit of 5 s', after: 0, answer: rejected('rate_limited', 5000), asked: false },
+    { what: 'viewer_gone at once', after: 0, answer: () => fail('viewer_gone', 'Replaced.'), asked: false }
+  ]
+  for (const { what, after, answer, asked } of cases) {
+    const r = rig()
+    const open = r.answers['viewer.open']!
+    r.answers['viewer.open'] = () => {
+      r.answers['viewer.open'] = open
+      return new Promise((resolve) => r.clock.setTimer(() => resolve(answer()), after))
+    }
+    await r.open('app', true)
+    await r.clock.advance(after + 6000)
+    assert.deepEqual(tookOver(r), [true, asked], what)
   }
-  await r.open('app', true)
-  assert.deepEqual(tookOver(r), [true, false])
 })
 
 test('a refused profile change goes back to the last profile the worker accepted', async () => {

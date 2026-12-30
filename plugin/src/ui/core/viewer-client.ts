@@ -24,6 +24,8 @@ const REFUSED_AGAIN_MS = 2_000
 /** Answers to `viewer.open` that only a change to the Space can mend. */
 const NOT_UP: readonly ErrorCode[] = ['space_not_running', 'space_busy', 'not_ready']
 const RETRY_MS = 1_000 // used when a rate_limited error names no wait
+/** How long after a person's press a retry still takes over: later, they may have moved on. */
+const ASK_LASTS_MS = 2_000
 
 export type ViewerState =
   | { kind: 'closed' }
@@ -87,6 +89,8 @@ export function createViewerClient({
   /** A reopen that waits: to be visible, or for a Snapshot other than `rev` with the Space running. */
   let waitingFor: 'visible' | 'gone' | { rev: number | undefined; refused?: boolean } | null = null
   let refusedReopenAt = -Infinity
+  /** When a person last asked for the picture. */
+  let pressedAt = -Infinity
   let hiddenAt: number | null = null
   let usedAt = now()
   let snapshot: Snapshot | null = null
@@ -171,6 +175,9 @@ export function createViewerClient({
     cancelWatch = setTimer(watch, (mayAsk ? ASK_KEY_MS : SILENT_MS) - quiet)
   }
 
+  /** What a retry asks of an open: its take-over, while the person's press still holds. */
+  const stillAsked = (takeOver: boolean) => takeOver && now() - pressedAt <= ASK_LASTS_MS
+
   /**
    * No picture to be had. The first time reopens at once; the second in a row stays. `takeOver` is
    * what a person asked of an open that never gave a viewer, so one quick error does not lose it.
@@ -178,7 +185,7 @@ export function createViewerClient({
   function failure(message: string | null, takeOver = false): void {
     drop()
     if (++failures >= 2) setState({ kind: 'failed', spaceId, message })
-    else void connect(takeOver, true)
+    else void connect(stillAsked(takeOver), true)
   }
 
   /** `takeOver` is true only when a person asked: nothing we do by ourselves takes the picture back. */
@@ -236,9 +243,8 @@ export function createViewerClient({
     } catch (error) {
       if (viewer !== mine) return
       const { code, retryAfterMs } = error as { code?: string; retryAfterMs?: number }
-      // A timeout took 10 s, in which the person may have chosen the other surface: ask nothing of it.
-      if (code !== 'rate_limited') return failure(null, takeOver && mine.id === null && code !== 'timeout')
-      cancelRetry = setTimer(() => void connect(takeOver, stalled), retryAfterMs ?? RETRY_MS)
+      if (code !== 'rate_limited') return failure(null, takeOver && mine.id === null)
+      cancelRetry = setTimer(() => void connect(stillAsked(takeOver), stalled), retryAfterMs ?? RETRY_MS)
     }
   }
 
@@ -333,6 +339,7 @@ export function createViewerClient({
       failures = 0
       goneReopenAt = -Infinity
       usedAt = now()
+      if (takeOver) pressedAt = now()
       lease = leaseKey()
       void connect(takeOver)
     },

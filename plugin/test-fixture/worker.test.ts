@@ -251,12 +251,13 @@ async function surfaces() {
   function surface(kind: 'panel' | 'tab') {
     let asleep = false
     const limited = new Set<string>()
+    let wait = 1000
     const asked: boolean[] = []
     const request = (name: string, input: unknown) => {
       if (asleep && name === 'viewer.heartbeat') return new Promise(() => {})
       if (name === 'viewer.open') asked.push((input as { takeOver: boolean }).takeOver)
       if (limited.delete(name)) {
-        return Promise.reject(Object.assign(new Error('slow down'), { code: 'rate_limited', retryAfterMs: 1000 }))
+        return Promise.reject(Object.assign(new Error('slow down'), { code: 'rate_limited', retryAfterMs: wait }))
       }
       return f.w.request(name as 'state.get', input as never, { panel: kind })
     }
@@ -277,6 +278,8 @@ async function surfaces() {
       asked,
       /** The next call of each of these names is rate limited. */
       limit: (...names: string[]) => names.forEach((name) => limited.add(name)),
+      /** How long those rate limits say to wait. */
+      limitFor: (ms: number) => (wait = ms),
       shows: () => (client.state.kind === 'ended' ? client.state.why : client.state.kind),
       /** Hidden so hard that even its heartbeats stop, or back again. */
       sleep(on: boolean) {
@@ -477,4 +480,20 @@ test('a lost close does not keep the panel from its own picture', async () => {
   await run(5000)
   assert.equal(panel.shows(), 'live')
   assert.deepEqual(panel.asked, [true, false, false])
+})
+
+test('a Show here held 5 s by a rate limit does not take the picture from the tab chosen meanwhile', async () => {
+  const { run, panel, tab } = await surfaces()
+  panel.client.open('app', true)
+  await run(500)
+  tab.client.open('app', true)
+  await run(500)
+  panel.limitFor(5000)
+  panel.limit('viewer.open')
+  panel.client.open('app', true) // Show here
+  await run(1000)
+  tab.client.open('app', true) // and back to the tab after all
+  await run(6000)
+  assert.deepEqual([panel.shows(), tab.shows()], ['displaced', 'live'])
+  assert.deepEqual(panel.asked, [true, true, false])
 })
