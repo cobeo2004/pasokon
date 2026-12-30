@@ -26,11 +26,28 @@ impl Drop for Cleanup {
     }
 }
 
+fn docker_failure(args: &[&str], stderr: &str) {
+    let message = format!("docker {} failed: {stderr}", args.join(" "));
+    if std::thread::panicking() {
+        eprintln!("{message}");
+    } else {
+        panic!("{message}");
+    }
+}
+
 fn docker_output(args: &[&str]) -> String {
-    let output = Command::new("docker")
-        .args(args)
-        .output()
-        .expect("run docker");
+    let output = match Command::new("docker").args(args).output() {
+        Ok(output) => output,
+        Err(error) => {
+            docker_failure(args, &error.to_string());
+            return String::new();
+        }
+    };
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        docker_failure(args, &stderr);
+        return String::new();
+    }
     String::from_utf8_lossy(&output.stdout).trim().to_string()
 }
 
@@ -42,18 +59,15 @@ fn cleanup_tag(tag: &str) {
         if name == "/cua-runsc-helper" {
             continue;
         }
-        let _ = Command::new("docker").args(["rm", "-f", "-v", id]).output();
+        let _ = docker_output(&["rm", "-f", "-v", id]);
     }
-    for kind in ["network", "volume"] {
-        let list = docker_output(&[&format!("{kind}s"), "ls", "-q", "--filter", &filter]);
-        for id in list.lines().filter(|line| !line.is_empty()) {
-            let remove = if kind == "volume" {
-                vec!["volume", "rm", id]
-            } else {
-                vec!["network", "rm", id]
-            };
-            let _ = Command::new("docker").args(&remove).output();
-        }
+    let networks = docker_output(&["network", "ls", "-q", "--filter", &filter]);
+    for id in networks.lines().filter(|line| !line.is_empty()) {
+        let _ = docker_output(&["network", "rm", id]);
+    }
+    let volumes = docker_output(&["volume", "ls", "-q", "--filter", &filter]);
+    for id in volumes.lines().filter(|line| !line.is_empty()) {
+        let _ = docker_output(&["volume", "rm", id]);
     }
 }
 
@@ -170,8 +184,23 @@ fn wait_running(port: u16, token: &str, id: SpaceId) {
 
 fn container_running(id: SpaceId) -> bool {
     let name = format!("pasokon-{id}");
-    let running = docker_output(&["inspect", "-f", "{{.State.Running}}", &name]);
-    running == "true"
+    let args = ["inspect", "-f", "{{.State.Running}}", &name];
+    let output = match Command::new("docker").args(args).output() {
+        Ok(output) => output,
+        Err(error) => {
+            docker_failure(&args, &error.to_string());
+            return false;
+        }
+    };
+    if output.status.success() {
+        return String::from_utf8_lossy(&output.stdout).trim() == "true";
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    if stderr.to_ascii_lowercase().contains("no such") {
+        return false;
+    }
+    docker_failure(&args, stderr.trim());
+    false
 }
 
 fn container_exists(id: SpaceId) -> bool {
