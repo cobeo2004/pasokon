@@ -178,7 +178,15 @@ export const SCENARIOS = {
     focused: { id: 'ws-x', name: '<u>ws</u>', local: true },
     health: { state: 'blocked', checks: [check('docker', '<b>Docker</b>', { status: 'failed', detail: '<img src=x>' })] }
   }),
-  'markup-in-workspace': snapshot([], { focused: { id: 'ws-x', name: '<u>ws</u>', local: true } })
+  'markup-in-workspace': snapshot([], { focused: { id: 'ws-x', name: '<u>ws</u>', local: true } }),
+
+  // the full tab
+  'mac-guest': snapshot([space({ guest: 'macos', backend: 'lume', lease: agentActive })]),
+  /** A computer that has no clipboard or external viewer, and cannot be suspended or reset. */
+  'no-extras': snapshot([
+    space({ can: { teleport: false, clipboard: false, externalViewer: false, reset: false, suspend: false } })
+  ]),
+  'long-name': snapshot([space({ name: LONG_NAME, lease: agentActive })])
 } satisfies Record<string, Snapshot>
 
 export type ScenarioName = keyof typeof SCENARIOS
