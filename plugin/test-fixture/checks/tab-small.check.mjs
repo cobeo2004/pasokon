@@ -2,7 +2,7 @@
 // fits in it, and the page does not scroll.
 
 import assert from 'node:assert/strict'
-import { check, control, LIVE } from './harness.mjs'
+import { check, control, LIVE, until } from './harness.mjs'
 import { choose, noScroll, press } from './tab-page.mjs'
 
 const LEAST = 130
@@ -128,6 +128,66 @@ for (const [width, height, scenario] of [[400, 400, 'agent-asks'], [400, 440, 'a
     assert.deepEqual(await unseen(page, '.pk-note textarea, .pk-note button'), [])
   })
 }
+
+const WHY = 'The computer did not answer.'
+
+/** The note written, Hand Back to Agent pressed, and the worker turning it down. */
+async function refused(page) {
+  await control(page)
+  await page.act({ click: '.pk-hand-back' })
+  await page.waitFor(`document.querySelector('.pk-note').hidden === false`)
+  await page.act({ type: 'Signed in.' })
+  await page.evaluate(`(() => {
+    const real = window.orca.plugin.request
+    window.orca.plugin.request = (name, input, options) =>
+      name === 'lease.handBack'
+        ? Promise.resolve({ ok: false, error: { code: 'backend_failed', message: '${WHY}' } })
+        : real(name, input, options)
+  })()`)
+  await page.act({ click: '.pk-send' })
+  await page.waitFor(`document.querySelector('.pk-note .pk-error').textContent === '${WHY}'`, { what: 'the reason' })
+}
+
+/** The ends of the reason at which it is not what is on top: covered, or out of view. */
+const buried = (page) =>
+  page.evaluate(`(() => {
+    const why = document.querySelector('.pk-note .pk-error')
+    const box = why.getBoundingClientRect()
+    return [['top', box.top + 2], ['bottom', box.bottom - 2]]
+      .filter(([, y]) => [box.left + 4, box.left + box.width / 2].some((x) => document.elementFromPoint(x, y) !== why))
+      .map(([end]) => end)
+  })()`)
+
+async function readable(page) {
+  assert.deepEqual(await buried(page), [], 'the reason is covered or out of view')
+  assert.deepEqual(await unseen(page, '.pk-note .pk-send'), [])
+  assert.equal(await page.evaluate(`document.querySelector('.pk-note textarea').value`), 'Signed in.')
+}
+
+for (const [width, height] of [[400, 300], [400, 400], [400, 500], [700, 400]]) {
+  for (const scenario of ['agent-asks', 'long-reason']) {
+    const name = `a hand back that fails says why where it can be read, and keeps the note (${width}x${height}, ${scenario})`
+    check(name, { page: 'tab', width, height, scenario }, async (page) => {
+      await refused(page)
+      await readable(page)
+    })
+  }
+}
+
+check('a second hand back that fails with the same words brings them into view again', { page: 'tab', width: 400, height: 400, scenario: 'long-reason' }, async (page) => {
+  await refused(page)
+  // Read back a little: the buttons stay at the foot, and the reason goes behind them.
+  await page.evaluate(`document.querySelector('.pk-lease').scrollTop -= 40`)
+  assert.notDeepEqual(await buried(page), [], 'the reason has gone behind the buttons')
+  assert.deepEqual(await unseen(page, '.pk-note .pk-send'), [])
+  // By its place: a click by selector scrolls first, which could bring the reason up by itself.
+  await page.act({
+    click: await page.evaluate(`(() => { const box = document.querySelector('.pk-send').getBoundingClientRect()
+      return [box.x + box.width / 2, box.y + box.height / 2] })()`)
+  })
+  await until('the reason in view', async () => (await buried(page)).length === 0)
+  await readable(page)
+})
 
 /** The words and buttons of More's question of which the top or the bottom line cannot be seen. */
 const unread = (page) =>

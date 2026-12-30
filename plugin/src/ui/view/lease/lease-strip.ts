@@ -100,8 +100,11 @@ export function createLeaseStrip(surface: Surface) {
     send.setAttribute('aria-disabled', String(busy !== null || store.lost))
     external.hidden = !surface.externalOpened
     const why = surface.leaseError ?? ''
+    const unsaid = noteFailure.hidden
     noteFailure.hidden = !writing || !why
     setText(noteFailure, writing ? why : '')
+    // On a short tab it would come up behind the note's own buttons.
+    if (unsaid && !noteFailure.hidden) noteFailure.scrollIntoView({ block: 'nearest' })
     failure.hidden = Boolean(writing) || !why
     setText(failure, writing ? '' : why)
     if (focusLeaves) take.focus()
