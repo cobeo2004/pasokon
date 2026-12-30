@@ -16,15 +16,25 @@ const past = (page) =>
     return [view.top - box.top, box.bottom - view.bottom, view.left - box.left, box.right - view.right].map((px) => Math.max(0, Math.round(px)))
   })()`)
 
-/** The lease strip's buttons that cannot be seen without scrolling it. */
-const scrolledAway = (page) =>
+/** The buttons among these that cannot be seen and pressed without scrolling. */
+const unseen = (page, buttons = '.pk-lease button') =>
   page.evaluate(`(() => {
-    const strip = document.querySelector('.pk-lease').getBoundingClientRect()
-    return [...document.querySelectorAll('.pk-lease button')]
+    const lease = document.querySelector('.pk-lease').getBoundingClientRect()
+    return [...document.querySelectorAll('${buttons}')]
       .filter((b) => b.getClientRects().length)
-      .filter((b) => b.getBoundingClientRect().top < strip.top || b.getBoundingClientRect().bottom > strip.bottom + 0.5)
+      .filter((b) => {
+        const box = b.getBoundingClientRect()
+        const under = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+        return box.top < lease.top || box.bottom > lease.bottom + 0.5 || !b.contains(under)
+      })
       .map((b) => b.textContent)
   })()`)
+
+/** Command+V, which puts the paste notice under the picture and so takes height from it. */
+async function pasted(page) {
+  await page.act({ key: 'Meta+v' })
+  await page.waitFor(`document.querySelector('.pk-notice').hidden === false`)
+}
 
 const SIZES = [[400, 600], [400, 500], [320, 300]]
 
@@ -41,7 +51,7 @@ for (const [width, height] of SIZES) {
       check(name, { page: 'tab', width, height, scenario }, async (page) => {
         await page.waitFor(LIVE)
         if (held) await control(page)
-        assert.deepEqual(await scrolledAway(page), [])
+        assert.deepEqual(await unseen(page), [])
       })
     }
     const name = `a long request leaves the picture its height and room for More's question (${width}x${height}${held ? ', in control' : ''})`
@@ -60,4 +70,30 @@ for (const [width, height] of SIZES) {
       }
     })
   }
+}
+
+for (const [width, height] of [[400, 220], [320, 260], [700, 220]]) {
+  for (const scenario of ['long-reason', 'agent-asks']) {
+    const name = `on a very short tab the strip's buttons stay in view (${width}x${height}, ${scenario})`
+    check(name, { page: 'tab', width, height, scenario }, async (page) => {
+      await page.waitFor(LIVE)
+      assert.deepEqual(await unseen(page), [], 'before control')
+      await control(page)
+      assert.deepEqual(await unseen(page), [], 'in control')
+      await pasted(page)
+      assert.deepEqual(await unseen(page), [], 'with the paste notice')
+      await noScroll(page)
+    })
+  }
+}
+
+for (const scenario of ['long-reason', 'agent-asks']) {
+  check(`the hand-back note's buttons are in view on a short tab (400x400, ${scenario})`, { page: 'tab', width: 400, height: 400, scenario }, async (page) => {
+    await control(page)
+    await pasted(page)
+    await page.act({ click: '.pk-hand-back' })
+    await page.waitFor(`document.querySelector('.pk-note').hidden === false`)
+    assert.deepEqual(await unseen(page, '.pk-note button'), [])
+    await noScroll(page)
+  })
 }

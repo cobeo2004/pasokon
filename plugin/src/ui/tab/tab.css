@@ -109,9 +109,18 @@ body {
   flex: 1;
   flex-direction: column;
 }
-/* However much the strip above says, the picture keeps this much: the strip scrolls instead. */
+/* However much the strip above says, the picture keeps this much: the strip scrolls instead. Under
+   300 px of height it gives some up, so that the strip's buttons can still be seen. */
 .pk-tab-stage .pk-view {
-  min-height: 130px;
+  min-height: clamp(40px, 100vh - 170px, 130px);
+}
+/* A notice or an error under the picture takes its lines out of the picture's share too. */
+.pk-screen--fill:has(> :is(.pk-notice, .pk-input-error):not([hidden])) .pk-view {
+  min-height: clamp(40px, 100vh - 210px, 130px);
+}
+/* The hand-back note needs its own buttons in view more than the picture. */
+body:has(.pk-note:not([hidden])) .pk-tab-stage .pk-view {
+  min-height: 0;
 }
 .pk-tab-question {
   position: absolute;
