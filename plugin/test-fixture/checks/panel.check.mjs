@@ -142,6 +142,17 @@ check('a question about a Space that stops being shown is cancelled', {}, async 
   assert.equal(ran(await page.calls()).length, 0)
 })
 
+check('a second question takes the first one\'s place, and goes with its Space too', {}, async (page) => {
+  await page.waitFor(LIVE)
+  await choose(page, 'Reset…')
+  await choose(page, 'Delete…')
+  assert.equal(await textOf(page, '.pk-actions-box .pk-confirm p'), 'Delete app? Its files are gone for good.')
+  await page.act({ click: row('docs') })
+  await reads(page, '.pk-heading', 'docs')
+  assert.equal(await shown(page, '.pk-actions-box .pk-confirm'), false)
+  assert.equal(ran(await page.calls()).length, 0)
+})
+
 check('a question is withdrawn once its action can no longer run', {}, async (page) => {
   await page.waitFor(LIVE)
   await choose(page, 'Reset…')

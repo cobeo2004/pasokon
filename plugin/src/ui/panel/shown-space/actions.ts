@@ -80,7 +80,6 @@ export function createActions(surface: Surface) {
     }
     const go = () => void send(surface.request('space.run', { spaceId, op: id }), press(spaceId))
     if (id !== 'stop' && id !== 'reset' && id !== 'delete') return go()
-    asking = { spaceId, id }
     confirm.ask({
       ...confirmText(id, on),
       opener: menu.button,
@@ -89,6 +88,8 @@ export function createActions(surface: Surface) {
         if (yes) go()
       }
     })
+    // Set afterwards: asking first answers any question still open, which clears this.
+    asking = { spaceId, id }
   }
 
   function render(): void {
