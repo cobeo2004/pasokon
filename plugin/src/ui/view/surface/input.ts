@@ -148,8 +148,10 @@ export function createInput({
       } else if (cut !== paused) {
         paused = cut
         keys.reset()
-        if (cut) queue.pause()
-        else if (!handing()) queue.releaseAll()
+        if (cut) {
+          // A computer that stopped or paused is there to be seen. Lost contact is not.
+          if (queue.pause() && store.lost) sayLost()
+        } else if (!handing()) queue.releaseAll()
       } else if (turned && !cut) {
         // What waits may not go once pasokon is not ready, though a hand back is draining it. Coming
         // back it gives the releases their tries afresh: the first one sent then may fail too.
