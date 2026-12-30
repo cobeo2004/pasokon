@@ -48,6 +48,7 @@ export function standIn(file) {
   const waiting = new Map()
   const handlers = new Map()
   let next = 0
+  let fileChanged = () => {}
   const tell = (message) => window.pkBridge(JSON.stringify(message))
   window.__pk = {
     reply(id, ok, value) {
@@ -60,6 +61,9 @@ export function standIn(file) {
     },
     post(event, payload) {
       for (const handler of handlers.get(event) ?? []) handler(payload)
+    },
+    file(text) {
+      fileChanged({ content: { kind: 'text', text } })
     }
   }
   window.orca = {
@@ -100,6 +104,7 @@ export function standIn(file) {
     },
     document: {
       onDidChange(handler) {
+        fileChanged = handler
         setTimeout(() => handler({ content: { kind: 'text', text: file } }), 0)
         return { dispose() {} }
       }

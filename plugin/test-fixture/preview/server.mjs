@@ -13,9 +13,15 @@ const TYPES = { '.html': 'text/html', '.ts': 'text/javascript', '.js': 'text/jav
 /** The plugin folder on 127.0.0.1, with the types stripped as Orca strips them. */
 export async function serve() {
   const server = createServer(async (request, response) => {
-    const url = new URL(request.url, 'http://preview')
-    if (url.pathname === '/favicon.ico') return void response.writeHead(204).end()
-    const file = resolve(ROOT, `.${decodeURIComponent(url.pathname)}`)
+    let url, path
+    try {
+      url = new URL(request.url, 'http://preview')
+      path = decodeURIComponent(url.pathname)
+    } catch {
+      return void response.writeHead(400).end()
+    }
+    if (path === '/favicon.ico') return void response.writeHead(204).end()
+    const file = resolve(ROOT, `.${path}`)
     const type = TYPES[extname(file)]
     if (!type || !file.startsWith(ROOT + sep)) return void response.writeHead(404).end()
     try {

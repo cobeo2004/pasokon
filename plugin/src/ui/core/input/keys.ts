@@ -54,6 +54,8 @@ export function createKeys(guest: Space['guest']) {
   const sent = new Map<string, Sent>()
   /** Every physical code pressed since nothing was last down. */
   const chord = new Set<string>()
+  /** Codes whose press was taken here and not let go. A repeat of any other is not for the Space. */
+  const pressed = new Set<string>()
 
   /** Left Command is Control unless the guest is a Mac, and so is the right one while the left is down. */
   function translate({ key, code }: KeyPress): Sent {
@@ -100,6 +102,9 @@ export function createKeys(guest: Space['guest']) {
     mods,
 
     down(event: KeyPress): InputEvent[] {
+      // Its press came before control did, as when Enter is held on the Take Control button.
+      if (event.repeat && !pressed.has(event.code)) return []
+      pressed.add(event.code)
       if (event.code === 'CapsLock') return event.repeat ? [] : capsPress(event)
       if (sent.size === 0) chord.clear()
       chord.add(event.code)
@@ -117,6 +122,7 @@ export function createKeys(guest: Space['guest']) {
     },
 
     up(event: KeyPress): { events: InputEvent[]; leave: boolean } {
+      pressed.delete(event.code)
       if (event.code === 'CapsLock') return { events: capsPress(event), leave: false }
       const was = sent.get(event.code)
       if (!was) return { events: [], leave: false }
@@ -138,6 +144,7 @@ export function createKeys(guest: Space['guest']) {
     reset(): void {
       sent.clear()
       chord.clear()
+      pressed.clear()
     }
   }
 }

@@ -343,16 +343,16 @@ export function createViewerClient({
     },
     /**
      * Also Try again and Show here: the failures counted so far are forgotten. `takeOver` says a person
-     * asked, which ends a picture showing elsewhere.
+     * asked, which ends a picture showing elsewhere, and `askedAt` when, if not just now.
      */
-    open(id: string, takeOver: boolean): void {
+    open(id: string, takeOver: boolean, askedAt = now()): void {
       spaceId = id
       failures = 0
       goneReopenAt = -Infinity
       usedAt = now()
-      if (takeOver) pressedAt = now()
+      if (takeOver) pressedAt = askedAt
       lease = leaseKey()
-      void connect(takeOver)
+      void connect(stillAsked(takeOver))
     },
     close,
     dispose(): void {

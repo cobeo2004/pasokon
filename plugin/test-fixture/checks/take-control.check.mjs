@@ -2,7 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, YOURS, LIVE, HELD, textOf, shown, reads, focusIsCanvas, count, picture, at } from './harness.mjs'
+import { check, YOURS, LIVE, HELD, textOf, shown, reads, focusIsCanvas, count, picture, at, control, sent, short } from './harness.mjs'
 
 const HINT = "Agents can't click or type until you hand back. Press Control+Option to leave the desktop."
 
@@ -96,4 +96,53 @@ check('in the tab the picture keeps its place and size while control is taken', 
   await page.act({ click: '.pk-canvas' })
   await page.waitFor(HELD)
   assert.deepEqual(await picture(page), before)
+})
+
+check('holding Enter on the Take Control button takes control once and types nothing', {}, async (page) => {
+  await page.waitFor(LIVE)
+  await page.evaluate(`document.querySelector('.pk-take').focus()`)
+  await page.act({ down: 'Enter' })
+  await page.waitFor(HELD)
+  for (let i = 0; i < 3; i++) await page.act({ repeat: 'Enter' })
+  await page.act({ up: 'Enter' })
+  await sleep(600)
+  const calls = await page.calls()
+  assert.equal(count(calls, 'lease.take'), 1)
+  assert.deepEqual(sent(calls).map(short), [])
+})
+
+// macOS gives no keyup for a key let go while Command is down, as with Command+Enter.
+check('the Enter after the one that took control is sent, though the first was never let go', {}, async (page) => {
+  await page.waitFor(LIVE)
+  await tabToCanvas(page)
+  await page.act({ down: 'Enter' })
+  await page.waitFor(HELD)
+  await page.act({ key: 'Enter' })
+  await sleep(600)
+  assert.deepEqual(sent(await page.calls()).map(short), ['Enter+', 'Enter-'])
+})
+
+check('a press that begins beside the picture does not take control', { page: 'tab', width: 1280, height: 500 }, async (page) => {
+  await page.waitFor(LIVE)
+  const rect = await picture(page)
+  const beside = [rect.box.left + 5, rect.top + 50]
+  assert.ok(beside[0] < rect.left, 'the check needs a strip beside the picture')
+  await page.act({ drag: [...beside, ...at(rect, 0.2, 0.2)] })
+  await sleep(300)
+  assert.equal(count(await page.calls(), 'lease.take'), 0)
+  await page.act({ click: at(rect, 0.5, 0.5) })
+  await page.waitFor(HELD)
+  assert.equal(count(await page.calls(), 'lease.take'), 1, 'a press on the picture still takes')
+})
+
+check('a press that began in control does not take it back when let go', {}, async (page) => {
+  await control(page)
+  const middle = at(await picture(page), 0.5, 0.5)
+  await page.act({ mousedown: middle })
+  await page.act({ fixture: { name: 'lease.handBack', input: { spaceId: 'app', epoch: 2, note: '' } } })
+  await page.waitFor(`document.querySelector('.pk-leave').hidden`, { what: 'control to leave mid-press' })
+  await page.clearCalls()
+  await page.act({ mouseup: middle })
+  await sleep(400)
+  assert.equal(count(await page.calls(), 'lease.take'), 0)
 })

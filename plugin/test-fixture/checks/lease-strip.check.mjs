@@ -50,3 +50,18 @@ check('markup in a name, an agent or a reason shows as text', { scenario: 'marku
   assert.equal(await page.evaluate(`document.querySelectorAll('img, i, b').length`), 0)
   assert.equal(await page.evaluate(`window.injected === undefined`), true)
 })
+
+check('a second request in the same words is announced again', { scenario: 'lease-asks' }, async (page) => {
+  const urgent = '[aria-live="assertive"]'
+  await reads(page, '.pk-strip-text', 'Claude needs you')
+  const words = await textOf(page, urgent)
+  await page.act({ fixture: { name: 'fixture.set', input: { name: 'lease-agent-none' } } })
+  await reads(page, '.pk-strip-text', 'No agent active')
+  // A screen reader speaks what changes in the region: the same words must come as a new node.
+  await page.evaluate(`window.spoken = []
+    new MutationObserver((all) => spoken.push(...all.flatMap((m) => [...m.addedNodes].map((n) => n.textContent))))
+      .observe(document.querySelector('${urgent}'), { childList: true })`)
+  await page.act({ fixture: { name: 'fixture.set', input: { name: 'lease-asks' } } })
+  await reads(page, '.pk-strip-text', 'Claude needs you')
+  assert.deepEqual(await page.evaluate('spoken'), [words])
+})
