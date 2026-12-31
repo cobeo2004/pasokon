@@ -1,7 +1,7 @@
 ---
 summary: The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time
 paths: plugin/src/ui/core/viewer/**, plugin/src/ui/view/screen/player.ts, plugin/src/ui/view/screen/player.test.ts, plugin/src/ui/view/screen/player.fallback.test.ts, plugin/src/ui/view/screen/screen.ts, plugin/src/ui/view/screen/screen-model.ts, plugin/src/ui/view/screen/screen.css, plugin/src/ui/view/surface/picture.ts, plugin/src/worker/viewer/**, plugin/src/worker/requests/viewer.ts, plugin/src/worker/posts.ts
-updated: b29bc87
+updated: b912b6a
 ---
 
 # Viewer and video
@@ -25,11 +25,11 @@ Limits of Orca 1.4.327: the first is from its plugin guide, the rest were measur
 
 An H.264 delta frame builds on the one before it, so one dropped post stops the picture until
 the next key frame. A stream must therefore never be thinned on the way. The rate is set where it is
-encoded, by the viewer's profile (`plugin/src/protocol.ts:30`): at most 15 per second, which
+encoded, by the viewer's profile (`plugin/src/protocol.ts:31`): at most 15 per second, which
 leaves 50 posts in 10 s for state (`plugin/src/protocol.ts:15`). The worker answers the viewer
 requests in `plugin/src/worker/requests/viewer.ts`; the one viewer slot is
 `plugin/src/worker/viewer/slot.ts`, the stream `plugin/src/worker/viewer/stream.ts`, and the post
-budget `plugin/src/worker/posts.ts`.
+budget `plugin/src/worker/posts.ts`. Agent pointer lists (`viewer/agent.ts`) take at most 20 of their own in the window and only while fewer than 190 posts lie in it; `viewer/hold.ts` holds a failed viewer's place for 3 s.
 
 ## From `viewer.open` to a drawn picture
 
@@ -113,7 +113,7 @@ When contact returns, a picture given up on is opened again
 
 ## One live viewer at a time
 
-Only one viewer streams in the whole plugin (`plugin/src/protocol.ts:234`). `takeOver` is true
+Only one viewer streams in the whole plugin (`plugin/src/protocol.ts:252`). `takeOver` is true
 only when a person asked: opening the page, picking a computer, Show here, Try again
 (`plugin/src/ui/view/surface/surface.ts:234`), or a computer just made or re-attached being put on
 show (`plugin/src/ui/panel/shown-space/show-wish.ts:46`). Without it `viewer_elsewhere` shows as

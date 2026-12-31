@@ -1,7 +1,7 @@
 ---
 summary: UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
 paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/picture.ts, plugin/src/ui/view/surface/settling.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/shown-space.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css, plugin/src/worker/main.ts
-updated: 8dd2bce
+updated: b912b6a
 ---
 
 # UI architecture
@@ -43,7 +43,7 @@ flowchart TD
 
 ## One Snapshot, from the worker to the screen
 
-1. The worker posts `state.changed` (`plugin/src/protocol.ts:270`). The surface also asks
+1. The worker posts `state.changed` (`plugin/src/protocol.ts:288`). The surface also asks
    `state.get` when it opens (`plugin/src/ui/view/surface/surface.ts:185`).
 2. The store keeps it unless its `rev` is older (`plugin/src/ui/core/state/store.ts:84`).
 3. `update` runs (`plugin/src/ui/view/surface/surface.ts:108`). The settling clock hears the health
@@ -98,7 +98,7 @@ until the `rev` caught up.
 | | Means | Seen as | What the UI does |
 |---|---|---|---|
 | Lost contact | The worker did not answer | `state.get` failed for another reason than rate limit (`plugin/src/ui/core/state/store.ts:121`) | Says so, retries after 1, 2, 4, then every 8 s (`plugin/src/ui/core/state/store.ts:40`), stops input |
-| Not ready | The worker answers, but pasokon can't be trusted with input | `health.state` is not `ok` (`plugin/src/protocol.ts:141`) | Nothing new goes to a computer, releases still do, control can't be taken |
+| Not ready | The worker answers, but pasokon can't be trusted with input | `health.state` is not `ok` (`plugin/src/protocol.ts:142`) | Nothing new goes to a computer, releases still do, control can't be taken |
 | Rate limited | Orca refused the call | error code `rate_limited` | Waits `retryAfterMs`. Says nothing about the worker (`plugin/src/ui/core/state/store.ts:116`) |
 
 Two unanswered heartbeats only trigger a `state.get`; only its failure says contact is lost
