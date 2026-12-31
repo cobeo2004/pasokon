@@ -2,6 +2,7 @@
 
 use clap::{Parser, Subcommand};
 
+use super::McpArgs;
 use super::browser::{
     BrowserClickArgs, BrowserEvalArgs, BrowserOpenArgs, BrowserStateArgs, BrowserTypeArgs,
 };
@@ -46,6 +47,9 @@ pub enum Command {
     /// Run a JavaScript file, stdin or -e script; other programs of this user can see arguments, so put secrets in a file or stdin.
     #[command(name = "run")]
     Run(RunArgs),
+    /// Run the MCP server over stdin and stdout.
+    #[command(name = "mcp")]
+    Mcp(McpArgs),
 }
 
 /// The pasokon commands, one for each daemon tool.
