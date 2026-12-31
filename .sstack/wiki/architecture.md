@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
 paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: 9cbe30f
+updated: c08f11e
 ---
 
 # Architecture
@@ -9,7 +9,7 @@ updated: 9cbe30f
 pasokon gives an Orca workspace its own Docker desktop, driven by agents through tools and taken over by a person. In
 `main` the Rust side is a pure rules crate, a Docker/Cua backend, one `pasokon daemon` service with a loopback HTTP
 API and agent desktop tools, and the `pasokon` CLI with its shared daemon client. The Orca worker and plugin manifest
-are in `plugin/`; the MCP server and the daemon's viewer routes are not in `main` yet.
+are in `plugin/`; the MCP server is not in `main` yet.
 
 ```mermaid
 flowchart LR
@@ -81,10 +81,6 @@ daemon client. On the plugin side the worker, manifest, real pages, `plugin/src/
 Missing from `main`:
 
 - **MCP.** `src/mcp/` does not exist yet; slice 5e will use `src/client/` (`crates/pasokon/src/client/mod.rs:1-12`).
-- **Viewer daemon routes.** The daemon's viewer routes, ticket proxy and media stream are on the
-  viewer branch, not merged into `main` yet. The worker's viewer requests and slot are built
-  (`plugin/src/worker/requests/viewer.ts`, `plugin/src/worker/viewer/slot.ts`) and connect once the
-  daemon side lands; the UI viewer is covered in [viewer-and-video](viewer-and-video.md).
 - **Other requests.** `external.prepare`, `clipboard.*`, `teleport.*` and `space.logs` still answer
   `not_supported` with "This isn't here yet." ([orca-worker](orca-worker.md)).
 - **Other backends.** Only Docker is implemented; `Remote` and `Lume` are enum values
@@ -106,6 +102,7 @@ Missing from `main`:
 | Orca worker, manifest and requests | [orca-worker](orca-worker.md) |
 | UI wiring and worker protocol | [ui-architecture](ui-architecture.md) |
 | Live picture, profiles and reopening | [viewer-and-video](viewer-and-video.md) |
+| Daemon viewer routes and person input | [daemon-viewer-and-input](daemon-viewer-and-input.md) |
 | Takeover strip, input queue and held keys | [input-and-takeover-ui](input-and-takeover-ui.md) |
 | Sidebar, full tab and `.pasokon` file | [sidebar-and-tab](sidebar-and-tab.md) |
 | Focus when something changes by itself | [focus](focus.md) |
