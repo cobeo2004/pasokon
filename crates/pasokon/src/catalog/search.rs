@@ -125,6 +125,19 @@ pub fn describe(name: &str) -> Result<Answer, CoreError> {
     Ok(Answer::Tool(answer(&tool, true)?))
 }
 
+/// The catalog tools in table order as `(daemon name, camelCase name)`.
+pub(crate) fn script_tools() -> Vec<(&'static str, String)> {
+    let mut entries = Vec::new();
+    if let Answer::List { categories } = list() {
+        for category in categories {
+            for name in category.tools {
+                entries.push((name, camel_case(name)));
+            }
+        }
+    }
+    entries
+}
+
 /// The one tool table, for tests.
 #[cfg(feature = "testing")]
 pub fn table() -> Vec<ToolInfo> {

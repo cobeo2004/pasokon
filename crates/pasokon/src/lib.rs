@@ -4,4 +4,5 @@ pub mod backend;
 pub mod catalog;
 pub mod cli;
 pub mod client;
+pub mod codemode;
 pub mod daemon;
