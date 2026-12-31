@@ -196,3 +196,25 @@ async fn a_person_taking_control_stops_the_script_and_nothing_more_reaches_the_d
     wire.close_stdin().await;
     let _ = wire.wait_exit(Duration::from_secs(3)).await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_looping_script_stops_when_a_person_takes_control() {
+    let (harness, id, env) = desk().await;
+    let space = id.to_string();
+    let mut wire = code(&env, Some(&space)).await;
+    let mut request_id = wire.next_id();
+    let script = "for (let i = 0; i < 600; i++) {\n  await pasokon.getScreenSize();\n  await sleep(100);\n}\nreturn 'done';";
+    wire.send_tool_call(
+        &mut request_id,
+        "execute",
+        json!({"script": script, "timeoutSeconds": 120}),
+    )
+    .await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let _taken = harness.hub.take(id).await.expect("take");
+    let response = wire.read_until_id(request_id, Duration::from_secs(5)).await;
+    let value = report(&response);
+    assert_eq!(value["error"]["code"], json!("human_in_control"), "{value}");
+    wire.close_stdin().await;
+    let _ = wire.wait_exit(Duration::from_secs(3)).await;
+}

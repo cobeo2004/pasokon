@@ -3,14 +3,14 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use pasokon::backend::SpaceBackend;
 use pasokon_core::{Limits, Private, SpaceId};
 use serde_json::{Value, json};
 use tempfile::TempDir;
+use tokio::sync::mpsc;
 
 use crate::browser::server::upload_and_start_server;
 use crate::setup;
@@ -44,8 +44,8 @@ fn write_info(home: &Path, port: u16, token: &str) {
 struct Mcp {
     child: Child,
     stdin: Option<ChildStdin>,
-    lines: Receiver<String>,
-    stderr: std::thread::JoinHandle<()>,
+    lines: mpsc::UnboundedReceiver<String>,
+    stderr: Option<std::thread::JoinHandle<()>>,
     stderr_buf: Arc<Mutex<Vec<u8>>>,
     next_id: i64,
 }
@@ -65,7 +65,7 @@ impl Mcp {
         let stdin = child.stdin.take();
         let stdout = child.stdout.take().expect("stdout");
         let stderr = child.stderr.take().expect("stderr");
-        let (sender, receiver) = std::sync::mpsc::channel();
+        let (sender, receiver) = mpsc::unbounded_channel();
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines() {
                 let Ok(line) = line else {
@@ -89,7 +89,7 @@ impl Mcp {
             child,
             stdin,
             lines: receiver,
-            stderr,
+            stderr: Some(stderr),
             stderr_buf,
             next_id: 1,
         }
@@ -103,7 +103,7 @@ impl Mcp {
         stdin.flush().expect("flush");
     }
 
-    fn request(&mut self, method: &str, params: Value) -> Value {
+    async fn request(&mut self, method: &str, params: Value) -> Value {
         let id = self.next_id;
         self.next_id += 1;
         self.send(&json!({
@@ -112,17 +112,23 @@ impl Mcp {
             "method": method,
             "params": params
         }));
-        self.read_until_id(id, Duration::from_secs(120))
+        self.read_until_id(id, Duration::from_secs(120)).await
     }
 
-    fn read_until_id(&mut self, id: i64, timeout: Duration) -> Value {
-        let deadline = Instant::now() + timeout;
+    async fn read_until_id(&mut self, id: i64, timeout: Duration) -> Value {
+        let deadline = tokio::time::Instant::now() + timeout;
         loop {
-            let remaining = deadline.saturating_duration_since(Instant::now());
-            let line = match self.lines.recv_timeout(remaining) {
-                Ok(line) => line,
-                Err(RecvTimeoutError::Timeout) => panic!("no response for id {id}"),
-                Err(RecvTimeoutError::Disconnected) => panic!("mcp closed before id {id}"),
+            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
+            let line = match tokio::time::timeout(remaining, self.lines.recv()).await {
+                Ok(Some(line)) => line,
+                Ok(None) => panic!("mcp closed before id {id}"),
+                Err(_) => {
+                    let stderr = match self.stderr_buf.lock() {
+                        Ok(guard) => String::from_utf8_lossy(&guard).into_owned(),
+                        Err(_) => String::new(),
+                    };
+                    panic!("no response for id {id}; stderr: {stderr}");
+                }
             };
             let value: Value = serde_json::from_str(&line).expect("stdout JSON");
             if value["id"].as_i64() == Some(id) {
@@ -131,25 +137,26 @@ impl Mcp {
         }
     }
 
-    fn handshake(&mut self) -> Value {
-        let response = self.request(
-            "initialize",
-            json!({
-                "protocolVersion": "2025-11-25",
-                "capabilities": {},
-                "clientInfo": {"name": "live-mcp", "version": "0.1.0"}
-            }),
-        );
+    async fn handshake(&mut self) -> Value {
+        let response = self
+            .request(
+                "initialize",
+                json!({
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {},
+                    "clientInfo": {"name": "live-mcp", "version": "0.1.0"}
+                }),
+            )
+            .await;
         assert!(response.get("error").is_none(), "{response}");
         self.send(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
         response["result"].clone()
     }
 
-    fn call_tool(&mut self, name: &str, arguments: Value) -> Value {
-        let response = self.request(
-            "tools/call",
-            json!({"name": name, "arguments": arguments}),
-        );
+    async fn call_tool(&mut self, name: &str, arguments: Value) -> Value {
+        let response = self
+            .request("tools/call", json!({"name": name, "arguments": arguments}))
+            .await;
         assert!(response.get("error").is_none(), "{response}");
         response["result"].clone()
     }
@@ -166,12 +173,21 @@ impl Mcp {
     fn close(mut self) -> (std::process::ExitStatus, String) {
         drop(self.stdin.take());
         let status = self.child.wait().expect("wait mcp");
-        let _ = self.stderr.join();
+        if let Some(handle) = self.stderr.take() {
+            let _ = handle.join();
+        }
         let stderr = match self.stderr_buf.lock() {
             Ok(guard) => String::from_utf8_lossy(&guard).into_owned(),
             Err(_) => String::new(),
         };
         (status, stderr)
+    }
+}
+
+impl Drop for Mcp {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
@@ -211,21 +227,27 @@ async fn live_mcp_searches_executes_takes_over_hands_back_and_reads_the_note() {
         write_info(&home, deploy.port, &deploy.agent);
         let space = id.to_string();
         let mut mcp = Mcp::start(&home, temp.path(), &["--space", &space, "mcp"]);
-        let init = mcp.handshake();
+        let init = mcp.handshake().await;
         assert!(init["instructions"].as_str().is_some(), "{init}");
 
-        let search = mcp.call_tool("search", json!({"query": "browser"}));
+        let search = mcp.call_tool("search", json!({"query": "browser"})).await;
         assert_eq!(search["isError"], json!(false), "{search}");
         let search_text = search["content"][0]["text"].as_str().expect("search text");
         assert!(search_text.contains("pasokon.browserOpen("), "{search_text}");
 
         let script = "const page = await pasokon.browserOpen({ url: 'http://127.0.0.1:18765/' });\nconst state = await pasokon.browserState();\nawait pasokon.attachImage(await pasokon.screenshot());\nreturn state.page.title;";
-        let executed = mcp.call_tool("execute", json!({"script": script, "timeoutSeconds": 90}));
+        let executed = mcp
+            .call_tool("execute", json!({"script": script, "timeoutSeconds": 90}))
+            .await;
         assert_eq!(executed["isError"], json!(false), "{executed}");
         let value = report(&executed);
         assert_eq!(value["ok"], json!(true), "{value}");
         assert_eq!(value["result"], json!("Page One"), "{value}");
-        assert_eq!(value["images"].as_array().map(Vec::len), Some(1), "{value}");
+        assert_eq!(
+            value["images"].as_array().map(Vec::len),
+            Some(1),
+            "{value}"
+        );
         let content = executed["content"].as_array().expect("content");
         assert_eq!(content.len(), 2, "{executed}");
         assert_eq!(content[1]["type"], json!("image"));
@@ -241,7 +263,7 @@ async fn live_mcp_searches_executes_takes_over_hands_back_and_reads_the_note() {
         );
         tokio::time::sleep(Duration::from_millis(900)).await;
         let taken = hub.take(id).await.expect("take control");
-        let stopped = mcp.read_until_id(request_id, Duration::from_secs(30));
+        let stopped = mcp.read_until_id(request_id, Duration::from_secs(30)).await;
         assert_eq!(stopped["result"]["isError"], json!(true), "{stopped}");
         let stopped_report = report(&stopped["result"]);
         assert_eq!(
@@ -249,16 +271,22 @@ async fn live_mcp_searches_executes_takes_over_hands_back_and_reads_the_note() {
             json!("human_in_control"),
             "{stopped_report}"
         );
-        hub.hand_back(id, taken.epoch, Some(Private::new("Live note for the agent")))
-            .expect("hand back");
+        hub.hand_back(
+            id,
+            taken.epoch,
+            Some(Private::new("Live note for the agent")),
+        )
+        .expect("hand back");
 
-        let read_note = mcp.call_tool(
-            "execute",
-            json!({
-                "script": "const answer = await pasokon.takeoverStatus({ waitSeconds: 0 }); return answer.notes;",
-                "timeoutSeconds": 30
-            }),
-        );
+        let read_note = mcp
+            .call_tool(
+                "execute",
+                json!({
+                    "script": "const answer = await pasokon.takeoverStatus({ waitSeconds: 0 }); return answer.notes;",
+                    "timeoutSeconds": 30
+                }),
+            )
+            .await;
         assert_eq!(read_note["isError"], json!(false), "{read_note}");
         let note_report = report(&read_note);
         assert_eq!(note_report["ok"], json!(true), "{note_report}");
