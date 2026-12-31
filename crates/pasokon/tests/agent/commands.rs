@@ -13,6 +13,7 @@ const MISSING: &str = "0000000000000000";
 async fn exec_exit_code_and_arguments_are_exact() {
     let harness = super::support::start().await;
     let id = harness.create_space("Desk").await;
+    harness.client.make_dir("/tmp").await.expect("tmp dir");
     let response = harness
         .tool_id(
             "exec",
@@ -30,6 +31,7 @@ async fn exec_exit_code_and_arguments_are_exact() {
             "stdout": "hello\n",
             "stderr": "",
             "truncated": false,
+            "droppedBytes": 0,
         }}),
     );
     let started = harness.mock.state.started_processes();
@@ -65,6 +67,7 @@ async fn exec_exit_code_and_arguments_are_exact() {
             "stdout": "",
             "stderr": "failed\n",
             "truncated": false,
+            "droppedBytes": 0,
         }}),
     );
     let config = harness.mock.state.started_processes()[1]
@@ -83,12 +86,13 @@ async fn exec_arguments_limits_inside_and_outside() {
     let max_cwd = format!("/{}", "c".repeat(4_095));
     let too_long_cwd = format!("/{}", "c".repeat(4_096));
     let response = harness.tool_id("exec", id, json!({"command": "a"})).await;
-    assert_eq!(response.status, 200, "body: {}", response.text());
-    assert!(response.json()["result"].get("stdout").is_some());
+    assert_eq!(response.status, 500, "body: {}", response.text());
+    harness.client.make_dir("/tmp").await.expect("tmp dir");
+    harness.client.make_dir(&max_cwd).await.expect("max cwd");
     for args in [
         json!({"command": format!("echo {}", "a".repeat(32_763))}),
         json!({"command": "echo ok", "cwd": max_cwd}),
-        json!({"command": "echo ok", "cwd": "/", "timeoutSeconds": 1}),
+        json!({"command": "echo ok", "cwd": "/tmp", "timeoutSeconds": 1}),
         json!({"command": "echo ok", "timeoutSeconds": 600}),
     ] {
         let response = harness.tool_id("exec", id, args).await;
@@ -157,6 +161,7 @@ async fn exec_signal_and_timeout_are_results() {
             "stdout": "",
             "stderr": "",
             "truncated": false,
+            "droppedBytes": 0,
         }}),
     );
     let started = Instant::now();
@@ -177,7 +182,47 @@ async fn exec_signal_and_timeout_are_results() {
             "stdout": "",
             "stderr": "",
             "truncated": false,
+            "droppedBytes": 0,
         }}),
     );
     assert!(started.elapsed() < Duration::from_secs(3));
+}
+
+#[tokio::test]
+async fn exec_cwd_missing_or_file_is_refused_without_starting() {
+    let harness = super::support::start().await;
+    let id = harness.create_space("Desk").await;
+    let before = started_count(&harness);
+    let response = harness
+        .tool_id(
+            "exec",
+            id,
+            json!({"command": "echo hi", "cwd": "/home/cua/missing-dir"}),
+        )
+        .await;
+    assert_json(
+        &response,
+        400,
+        &error_body(
+            "invalid_input",
+            "There is no such file or folder on the desktop.",
+        ),
+    );
+    harness
+        .mock
+        .state
+        .put_file("/home/cua/plain.txt", b"x".to_vec());
+    let response = harness
+        .tool_id(
+            "exec",
+            id,
+            json!({"command": "echo hi", "cwd": "/home/cua/plain.txt"}),
+        )
+        .await;
+    assert_json(
+        &response,
+        400,
+        &error_body("invalid_input", "That is not a folder."),
+    );
+    assert_eq!(started_count(&harness), before, "no command started");
 }

@@ -15,6 +15,7 @@ use tempfile::TempDir;
 use super::http;
 
 pub mod calls;
+pub mod grpc_web;
 pub mod proxy;
 
 pub struct ManualClock {
@@ -62,10 +63,25 @@ pub async fn start_with_timeouts(
     launch: Duration,
     release: Duration,
 ) -> Harness {
+    start_with_all_timeouts(request, launch, Duration::from_secs(60), release).await
+}
+
+pub async fn start_with_all_timeouts(
+    request: Duration,
+    launch: Duration,
+    transfer: Duration,
+    release: Duration,
+) -> Harness {
     let (fake, dir, clock, hub) = start_hub().await;
-    let server = RunningServer::start_with_timeouts(Arc::clone(&hub), request, launch, release)
-        .await
-        .expect("start server");
+    let server = RunningServer::start_with_timeouts_and_transfer(
+        Arc::clone(&hub),
+        request,
+        launch,
+        transfer,
+        release,
+    )
+    .await
+    .expect("start server");
     finish(fake, dir, clock, hub, server).await
 }
 

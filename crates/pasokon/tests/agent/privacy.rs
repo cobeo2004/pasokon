@@ -153,7 +153,11 @@ async fn child_body() {
     let response = harness
         .tool_id("exec", id, json!({"command": SECRET}))
         .await;
-    assert_eq!(response.status, 200, "body: {}", response.text());
+    assert_json(
+        &response,
+        500,
+        &error_body("backend_failed", "The desktop could not do that."),
+    );
     check(&response);
 
     let response = harness
@@ -163,7 +167,14 @@ async fn child_body() {
             json!({"command": "echo hi", "cwd": format!("/{SECRET}")}),
         )
         .await;
-    assert_eq!(response.status, 200, "body: {}", response.text());
+    assert_json(
+        &response,
+        400,
+        &error_body(
+            "invalid_input",
+            "There is no such file or folder on the desktop.",
+        ),
+    );
     check(&response);
 
     let response = harness

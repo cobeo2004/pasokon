@@ -29,7 +29,7 @@ fn set_limit(harness: &Harness, bytes: u64) {
 }
 
 #[tokio::test]
-async fn copy_out_asks_for_the_size_it_was_told_and_never_replaces() {
+async fn copy_out_grows_within_the_limit_and_never_replaces() {
     let harness = super::support::start().await;
     let ws = workspace(&harness, "ws");
     let id = harness.create_bound("Desk", &ws).await;
@@ -83,10 +83,10 @@ async fn copy_out_asks_for_the_size_it_was_told_and_never_replaces() {
         .put_file("/home/cua/grow.bin", b"12345EXTRA".to_vec());
     proxy.hold_replies(false);
     let response = task.await.expect("task");
-    assert_json(&response, 200, &json!({"result": {"size": 5}}));
+    assert_json(&response, 200, &json!({"result": {"size": 10}}));
     assert_eq!(
         std::fs::read(ws.join("grown.bin")).expect("grown"),
-        b"12345"
+        b"12345EXTRA"
     );
 
     std::fs::write(ws.join("taken.bin"), b"old").expect("old");

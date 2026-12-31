@@ -5,7 +5,7 @@ use serde_json::json;
 
 use super::http;
 use super::support::calls::{
-    body, killed, spawn_tool, start_under_way, started_count, wait_killed,
+    body, connects, killed, spawn_tool, start_under_way, started_count, wait_killed,
 };
 use super::support::proxy::ReplyProxy;
 use super::support::{assert_json, error_body, wait_until};
@@ -170,4 +170,43 @@ async fn two_execs_of_one_agent_and_a_click_run_side_by_side() {
             .iter()
             .any(|item| item.contains("Click("))
     );
+}
+
+#[tokio::test]
+async fn exec_start_without_reply_times_out_and_reconnects() {
+    let harness = super::support::start_with_timeouts(
+        Duration::from_millis(300),
+        Duration::from_millis(500),
+        Duration::from_secs(5),
+    )
+    .await;
+    let id = harness.create_space("Desk").await;
+    let proxy = ReplyProxy::start(harness.mock.addr).await;
+    let client = SpacesdClient::connect_url(&proxy.url(), None)
+        .await
+        .expect("proxy client");
+    harness.fake.set_client(id, client);
+    proxy.hold_after_request(b"sleep 300000");
+    let started = Instant::now();
+    let response = tokio::time::timeout(
+        Duration::from_secs(3),
+        harness.tool_id(
+            "exec",
+            id,
+            json!({"command": "sleep 300000", "timeoutSeconds": 600}),
+        ),
+    )
+    .await
+    .expect("start timeout stays bounded");
+    assert!(started.elapsed() < Duration::from_millis(1_500));
+    assert_json(
+        &response,
+        500,
+        &error_body("backend_failed", "The desktop did not answer in time."),
+    );
+    assert_eq!(connects(&harness, id), 1);
+    proxy.hold_replies(false);
+    let response = harness.tool_id("get_screen_size", id, json!({})).await;
+    assert_eq!(response.status, 200);
+    assert_eq!(connects(&harness, id), 2);
 }

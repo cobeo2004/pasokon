@@ -17,30 +17,66 @@ fn padded(base: &str, total: usize) -> Vec<u8> {
 }
 
 #[tokio::test]
-async fn tool_route_takes_two_mib_and_refuses_one_byte_more() {
+async fn tool_route_takes_six_mib_and_a_quarter_and_refuses_one_byte_more() {
     let harness = super::support::start().await;
     let base = tool_body();
-    let two_mib = 2 * 1024 * 1024;
-    let body = padded(&base, two_mib);
-    assert_eq!(body.len(), two_mib);
-    let response = harness
-        .request_tool(
-            "space_list",
-            &harness.agent_headers(),
-            &String::from_utf8(body).expect("utf8"),
-        )
-        .await;
+    let limit = 6 * 1024 * 1024 + 256 * 1024;
+    let body = padded(&base, limit);
+    assert_eq!(body.len(), limit);
+    let response = super::http::request(
+        harness.port(),
+        "POST",
+        "/v1/agent/tools/space_list",
+        &harness.agent_headers(),
+        &body,
+    )
+    .await;
     assert_json(&response, 200, &json!({"result": {"spaces": []}}));
 
-    let body = padded(&base, two_mib + 1);
-    let response = harness
-        .request_tool(
-            "space_list",
+    let body = padded(&base, limit + 1);
+    let response = super::support::calls::send_bytes(
+        harness.port(),
+        &super::http::encode(
+            "POST",
+            "/v1/agent/tools/space_list",
             &harness.agent_headers(),
-            &String::from_utf8(body).expect("utf8"),
-        )
-        .await;
+            &body,
+        ),
+    )
+    .await;
     assert_json(&response, 413, &error_body("file_too_large", TOO_LARGE));
+}
+
+#[tokio::test]
+async fn escaped_one_mib_text_is_accepted() {
+    let harness = super::support::start().await;
+    let id = harness.create_space("Desk").await;
+    let content = "\u{1}".repeat(1024 * 1024);
+    let body = json!({
+        "space": {"id": id.to_string()},
+        "agent": {"id": "agent-a", "label": "Agent A"},
+        "args": {"path": "/home/cua/escaped.txt", "content": content}
+    })
+    .to_string();
+    assert!(body.len() > 6 * 1024 * 1024);
+    assert!(body.len() < 6 * 1024 * 1024 + 256 * 1024);
+    let response = super::http::request(
+        harness.port(),
+        "POST",
+        "/v1/agent/tools/fs_write",
+        &harness.agent_headers(),
+        body.as_bytes(),
+    )
+    .await;
+    assert_json(&response, 200, &json!({"result": {"size": 1024 * 1024}}));
+    assert_eq!(
+        harness
+            .mock
+            .state
+            .file("/home/cua/escaped.txt")
+            .map(|bytes| bytes.len()),
+        Some(1024 * 1024)
+    );
 }
 
 #[tokio::test]

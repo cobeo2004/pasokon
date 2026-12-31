@@ -6,11 +6,17 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
 
+struct Needle {
+    bytes: Vec<u8>,
+    remaining: usize,
+}
+
 pub struct ReplyProxy {
     pub addr: SocketAddr,
     drop_next: Arc<AtomicBool>,
     hold: Arc<watch::Sender<bool>>,
-    needle: Arc<Mutex<Option<Vec<u8>>>>,
+    needle: Arc<Mutex<Option<Needle>>>,
+    captured: Arc<Mutex<Vec<u8>>>,
 }
 
 impl ReplyProxy {
@@ -21,9 +27,11 @@ impl ReplyProxy {
         let (hold_tx, _) = watch::channel(false);
         let hold = Arc::new(hold_tx);
         let needle = Arc::new(Mutex::new(None));
+        let captured = Arc::new(Mutex::new(Vec::new()));
         let accept_drop = Arc::clone(&drop_next);
         let accept_hold = Arc::clone(&hold);
         let accept_needle = Arc::clone(&needle);
+        let accept_captured = Arc::clone(&captured);
         tokio::spawn(async move {
             loop {
                 let Ok((client, _)) = listener.accept().await else {
@@ -35,6 +43,7 @@ impl ReplyProxy {
                 let flag = Arc::clone(&accept_drop);
                 let hold = Arc::clone(&accept_hold);
                 let needle = Arc::clone(&accept_needle);
+                let captured = Arc::clone(&accept_captured);
                 tokio::spawn(async move {
                     let (mut client_read, mut client_write) = client.into_split();
                     let (mut server_read, mut server_write) = server.into_split();
@@ -46,6 +55,9 @@ impl ReplyProxy {
                             match client_read.read(&mut buf).await {
                                 Ok(0) | Err(_) => break,
                                 Ok(n) => {
+                                    if let Ok(mut guard) = captured.lock() {
+                                        guard.extend_from_slice(&buf[..n]);
+                                    }
                                     let matched = needle_match(&needle, &mut tail, &buf[..n]);
                                     if matched {
                                         hold_for_up.send_replace(true);
@@ -94,6 +106,7 @@ impl ReplyProxy {
             drop_next,
             hold,
             needle,
+            captured,
         }
     }
 
@@ -110,28 +123,49 @@ impl ReplyProxy {
     }
 
     pub fn hold_after_request(&self, needle: &[u8]) {
-        *self.needle.lock().expect("needle lock") = Some(needle.to_vec());
+        self.hold_after_request_occurrence(needle, 1);
+    }
+
+    pub fn hold_after_request_occurrence(&self, needle: &[u8], occurrence: usize) {
+        *self.needle.lock().expect("needle lock") = Some(Needle {
+            bytes: needle.to_vec(),
+            remaining: occurrence.saturating_sub(1),
+        });
+    }
+
+    pub fn captured(&self) -> Vec<u8> {
+        self.captured.lock().expect("captured lock").clone()
+    }
+
+    pub fn clear_captured(&self) {
+        self.captured.lock().expect("captured lock").clear();
     }
 }
 
-fn needle_match(needle: &Mutex<Option<Vec<u8>>>, tail: &mut Vec<u8>, chunk: &[u8]) -> bool {
+fn needle_match(needle: &Mutex<Option<Needle>>, tail: &mut Vec<u8>, chunk: &[u8]) -> bool {
     let mut guard = match needle.lock() {
         Ok(guard) => guard,
         Err(poisoned) => poisoned.into_inner(),
     };
-    let Some(pattern) = guard.as_deref() else {
+    let Some(needle) = guard.as_mut() else {
         return false;
     };
-    let keep = pattern.len().saturating_sub(1);
+    let keep = needle.bytes.len().saturating_sub(1);
     let mut combined = std::mem::take(tail);
     combined.extend_from_slice(chunk);
     let matched = combined
-        .windows(pattern.len())
-        .any(|window| window == pattern);
+        .windows(needle.bytes.len())
+        .any(|window| window == needle.bytes.as_slice());
     if matched {
-        *guard = None;
+        if needle.remaining == 0 {
+            *guard = None;
+            let start = combined.len().saturating_sub(keep);
+            *tail = combined[start..].to_vec();
+            return true;
+        }
+        needle.remaining -= 1;
     }
     let start = combined.len().saturating_sub(keep);
     *tail = combined[start..].to_vec();
-    matched
+    false
 }
