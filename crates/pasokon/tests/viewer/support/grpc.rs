@@ -71,8 +71,13 @@ pub(crate) fn handle(path: &str, payload: &[u8], state: &State) -> Reply {
         let text = super::clipboard::decode_set_request(payload);
         state.clipboard_sets.lock().unwrap().push(text.clone());
         *state.clipboard_value.lock().unwrap() = Some(text);
+        let delayed = state.clipboard_delay_set.lock().unwrap().take();
         state.bump();
-        return Reply::ok(vec![super::clipboard::encode_set_response(1)]);
+        let response = super::clipboard::encode_set_response(1);
+        if let Some(gate) = delayed {
+            return Reply::delayed(gate, vec![response]);
+        }
+        return Reply::ok(vec![response]);
     }
     if path.ends_with("/ListDisplays") {
         *state.display_reads.lock().unwrap() += 1;
