@@ -38,6 +38,11 @@ impl Reason {
         )
     }
 
+    /// A stop because an answer did not fit in the script's heap.
+    pub fn out_of_memory() -> Self {
+        Self::new("script_oom", "The script ran out of memory.")
+    }
+
     /// A stop from a daemon error code and message.
     pub fn new(code: &'static str, message: impl Into<String>) -> Self {
         Self {
@@ -129,6 +134,15 @@ impl PollStart {
         *guard = Some(Instant::now());
     }
 
+    /// Records that the poll is over.
+    pub fn clear(&self) {
+        let mut guard = match self.start.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        *guard = None;
+    }
+
     /// True when the present poll lasted longer than `timeout`.
     pub fn too_long(&self, timeout: Duration) -> bool {
         let guard = match self.start.lock() {
@@ -164,7 +178,9 @@ impl<F: Future> Future for Tracked<F> {
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let this = self.get_mut();
         this.poll.mark();
-        this.inner.as_mut().poll(cx)
+        let result = this.inner.as_mut().poll(cx);
+        this.poll.clear();
+        result
     }
 }
 

@@ -108,6 +108,18 @@ pub fn rquick_error(ctx: &Ctx<'_>, error: rquickjs::Error) -> ScriptError {
     }
 }
 
+/// Classifies an error that ended a queued job, such as no memory after the first await.
+pub fn job_error(ctx: &Ctx<'_>, error: rquickjs::runtime::JobError) -> ScriptError {
+    let message = error
+        .into_value(ctx)
+        .ok()
+        .and_then(|value| string_property(value.as_object()?, "message"));
+    if message.as_deref().is_some_and(is_oom) {
+        return rquick_error(ctx, rquickjs::Error::Allocation);
+    }
+    rquick_error(ctx, rquickjs::Error::Unknown)
+}
+
 /// Turns a thrown JS value into a report error.
 pub fn classify<'js>(
     ctx: &Ctx<'js>,

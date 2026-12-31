@@ -169,7 +169,7 @@ impl Session {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        if images.len() >= MAX_IMAGES {
+        if self.stop.is_set() || images.len() >= MAX_IMAGES {
             return Err(());
         }
         images.push(image);
@@ -184,7 +184,11 @@ impl Session {
         images.clone()
     }
 
+    /// Keeps one log line; after a stop nothing the script still says counts.
     pub fn push_log(&self, line: String) {
+        if self.stop.is_set() {
+            return;
+        }
         let mut logs = match self.logs.lock() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),

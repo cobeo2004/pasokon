@@ -8,6 +8,7 @@ use serde_json::Value;
 
 use super::bridge;
 use super::issued::Issued;
+use super::json;
 use super::limits::MAX_IMAGE_BYTES;
 use super::report::Image;
 use super::session::Session;
@@ -84,6 +85,10 @@ pub fn attach_function<'js>(
     Function::new(
         ctx.clone(),
         move |ctx: Ctx<'js>, shot: String| -> rquickjs::Result<u32> {
+            if json::too_many_values(&shot) {
+                let issued = session.issue("invalid_input", INVALID, Some("attachImage"));
+                return Err(bridge::throw_marker(&ctx, &issued));
+            }
             let parsed: Value = match serde_json::from_str(&shot) {
                 Ok(value) => value,
                 Err(_) => {

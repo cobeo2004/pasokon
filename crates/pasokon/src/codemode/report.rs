@@ -1,17 +1,13 @@
 //! Report, script error, picture types and script exception classification.
 
-use std::sync::Arc;
+pub use super::ending::{Ending, finish_report, finish_value};
 
-use rquickjs::{Ctx, Value};
 use serde::Serialize;
 use serde::ser::{SerializeMap, Serializer};
 use serde_json::Value as JsonValue;
 
-use super::bridge::{self, Helpers};
-use super::images;
 use super::session::Session;
-use super::stop::Reason;
-use super::text::{self, Logs};
+use super::text::{self, Logs, ScriptValue};
 
 #[derive(serde::Serialize)]
 pub struct ScriptError {
@@ -79,7 +75,12 @@ pub struct Report {
 }
 
 impl Report {
-    pub fn success(result: JsonValue, logs: &Logs, calls_made: usize, images: Vec<Image>) -> Self {
+    pub fn success(
+        result: ScriptValue,
+        logs: &Logs,
+        calls_made: usize,
+        images: Vec<Image>,
+    ) -> Self {
         let capped = text::cap(Some(result), logs);
         Self {
             ok: true,
@@ -164,54 +165,6 @@ impl std::fmt::Debug for Report {
     }
 }
 
-pub enum Ending {
-    Stopped,
-    Finished(Result<JsonValue, ScriptError>),
-}
-
-pub fn finish_report(session: &Arc<Session>, ending: Ending) -> Report {
-    let logs = session.logs();
-    let calls = session.calls_made();
-    let report = match ending {
-        Ending::Stopped => {
-            let reason = match session.stop().reason() {
-                Some(reason) => reason,
-                None => Reason::cancelled(),
-            };
-            Report::failure(
-                ScriptError::new(reason.code, reason.message),
-                &logs,
-                calls,
-                session.report_images(),
-            )
-        }
-        Ending::Finished(Ok(result)) => {
-            if images::is_screenshot_answer(&result) {
-                match images::attach(session, &result) {
-                    Ok(number) => Report::success(
-                        serde_json::json!({"attachedImage": number}),
-                        &logs,
-                        calls,
-                        session.report_images(),
-                    ),
-                    Err(issued) => Report::failure(
-                        ScriptError::new(issued.code, issued.message),
-                        &logs,
-                        calls,
-                        session.report_images(),
-                    ),
-                }
-            } else {
-                Report::success(result, &logs, calls, session.report_images())
-            }
-        }
-        Ending::Finished(Err(error)) => {
-            Report::failure(error, &logs, calls, session.report_images())
-        }
-    };
-    report.with_note_waiting(session.note_waiting())
-}
-
 pub fn panic_report(session: &Session) -> Report {
     Report::failure(
         ScriptError::new("backend_failed", "The script could not be run."),
@@ -220,30 +173,4 @@ pub fn panic_report(session: &Session) -> Report {
         session.report_images(),
     )
     .with_note_waiting(session.note_waiting())
-}
-
-pub fn finish_value<'js>(
-    ctx: &Ctx<'js>,
-    session: &Session,
-    helpers: &Helpers<'js>,
-    value: Value<'js>,
-) -> Result<JsonValue, ScriptError> {
-    let text = match helpers.encode_result.call::<_, String>((value,)) {
-        Ok(text) => text,
-        Err(error) => {
-            if error.is_exception() {
-                let thrown = ctx.catch();
-                return Err(bridge::classify(
-                    ctx,
-                    session,
-                    &helpers.error_id,
-                    thrown,
-                    false,
-                ));
-            }
-            return Err(bridge::rquick_error(ctx, error));
-        }
-    };
-    serde_json::from_str::<JsonValue>(&text)
-        .map_err(|_| ScriptError::new("script_error", "The result could not be written as JSON."))
 }
