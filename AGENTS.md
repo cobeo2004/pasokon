@@ -25,7 +25,11 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
     - `log.rs` one-line stderr events with no user text
   - `src/cli/`, `src/mcp/` future commands
   - `tests/{backend,daemon,server,process,agent,live_docker,fixtures}/` backend, hub, in-process server, agent desktop-tool, command and file tests, ignored live Docker tests (including agent tools, commands and files) and fixtures
-- `plugin/` Orca plugin manifest, worker, UI and shared protocol
+- `plugin/` Orca plugin:
+  - `orca-plugin.json` manifest
+  - `src/worker/` the real worker: `main.ts`, `deps.ts`, `sidecar/` (find, one run, supervisor), `daemon/` (client, errors, watch), `state/` (map, health, publisher), `workspaces/` (list, sync), `requests/` (register and each request), `launch-hook.ts`, `attention.ts`, `settings.ts`, and `testing/` (fake daemon, fake child script, rig)
+  - `src/ui/` the two pages (`panel/`, `tab/`) and their parts, with the frozen `src/protocol.ts` above it
+  - `test-fixture/` the stand-in worker, scenarios, pages, media and headless Chrome checks
 - Wiki: `.sstack/wiki/` (start at `.sstack/wiki/architecture.md`; the generated index is `.sstack/wiki/index.md`).
 
 ## Checks (all must exit 0)
@@ -49,6 +53,7 @@ The plugin's checks, from the repo root:
 orca plugin types plugin                         # writes plugin/.orca/types, which Git ignores
 (cd plugin && npx -p typescript tsc -p .)        # type check
 orca plugin test plugin
+orca plugin validate plugin
 node plugin/test-fixture/build.mjs               # builds the fixture plugin in test-fixture/.build
 orca plugin validate plugin/test-fixture/.build
 orca plugin test plugin/test-fixture/.build

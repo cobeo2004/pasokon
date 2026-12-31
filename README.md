@@ -1,3 +1,20 @@
 # pasokon
 
 An Orca plugin that gives each workspace its own desktop computer, which agents drive through a CLI and MCP and a person can take over at any time. Work in progress.
+
+## Install for now
+
+1. Install the daemon binary with Rust 1.97.1, from this repository:
+
+   ```sh
+   cargo install --locked --path crates/pasokon
+   ```
+
+   The plugin finds `pasokon` in `PATH` or in `~/.cargo/bin`, `~/.local/bin`,
+   `/opt/homebrew/bin` or `/usr/local/bin`. Computers need Docker running on this Mac.
+2. Install the plugin folder `plugin/` in Orca (`orca plugin install plugin`), then approve the
+   access Orca lists: `workspace:read`, `workspace:write`, `notifications:show` and
+   `settings:own`. Orca only loads a trusted worker after that approval.
+
+The live viewer, clipboard, teleport, external viewer and logs are not here yet; those requests
+answer that they are not supported yet. `pasokon mcp` and the CLI commands are not built yet.

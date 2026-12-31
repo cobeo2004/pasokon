@@ -1,6 +1,6 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
-paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/tests/cli.rs
+paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/tests/cli.rs, plugin/orca-plugin.json, plugin/src/worker/main.ts
 updated: 799c5eb
 ---
 
@@ -8,12 +8,12 @@ updated: 799c5eb
 
 pasokon gives an Orca workspace its own Docker desktop, driven by agents through tools and taken over by a person. In
 `main` the Rust side is a pure rules crate, a Docker/Cua backend, and one `pasokon daemon` service with a loopback HTTP
-API and agent desktop tools. The UI is built and tested against a stand-in worker; the real Orca worker and plugin
-manifest, the CLI, the MCP server and the viewer proxy are not in `main` yet.
+API and agent desktop tools. The Orca worker and plugin manifest are in `plugin/`; the CLI, the MCP server, the viewer
+proxy and the worker's viewer requests are not in `main` yet.
 
 ```mermaid
 flowchart LR
-  UI["Orca UI: sidebar and tab"] -. "protocol.ts; real worker not built" .-> W["Orca worker"]
+  UI["Orca UI: sidebar and tab"] <-->|"protocol.ts"| W["Orca worker"]
   W -- "operator key: /v1/operator" --> D["pasokon daemon"]
   A["Agents: CLI, MCP, direct HTTP (clients not built)"] -- "agent key: /v1/agent/tools" --> D
   D --> C["pasokon-core rules"]
@@ -33,10 +33,11 @@ flowchart LR
   (`crates/pasokon/src/daemon/server/agent/dispatch.rs:26-59`). Desktop calls pass the [hub](daemon-hub.md) gate; the
   server is in [daemon-server-and-tools](daemon-server-and-tools.md), and the tool route, commands and files are in
   [agent-tools](agent-tools.md).
-- **The Orca worker** does not exist in `plugin/` yet. In the design it starts the daemon, sends the
-  settings line on stdin, holds the operator key and passes messages between the UI and the
-  daemon. The UI has run only against the fixture stand-in
-  (`plugin/test-fixture/worker.ts:1`); see [ui-architecture](ui-architecture.md).
+- **The Orca worker** (`plugin/src/worker/main.ts:1`) starts the daemon as a child, sends the
+  settings line on stdin, holds the operator token in memory, maps the daemon's snapshot and answers
+  every request of `plugin/src/protocol.ts`. It is tested over a fake loopback daemon and against the
+  real binary; see [orca-worker](orca-worker.md). The fixture (`plugin/test-fixture/worker.ts:1`)
+  remains for the UI page checks.
 - **The daemon** owns saved state, starts and stops desktops through the backend, enforces control
   and limits, and serves both keys. Its HTTP surface is `/v1/operator` and `/v1/agent`
   (`crates/pasokon/src/daemon/server/router.rs:209-240`). `pasokon daemon --stdio-parent` is the
@@ -71,8 +72,8 @@ A key for one route group is refused on the other. Both require the exact loopba
 
 In `main`: `pasokon-core` with lease, limits, start gate, registry and their tests; `pasokon` with the Cua Docker
 backend, failing/holdable fake, shared backend contract, ignored live Docker tests, the hub with reconciliation and
-timers, the gate, state store, auth, desktop tools, HTTP server and process lifecycle. On the UI side `plugin/src/ui`
-and `plugin/test-fixture` run against each other.
+timers, the gate, state store, auth, desktop tools, HTTP server and process lifecycle. On the plugin side the worker,
+manifest, real pages, `plugin/src/ui` and `plugin/test-fixture` are present.
 
 Missing from `main`:
 
@@ -82,10 +83,9 @@ Missing from `main`:
   the server has only the operator and agent routes
   (`crates/pasokon/src/daemon/server/router.rs:209-240`). The UI viewer is covered in
   [viewer-and-video](viewer-and-video.md).
-- **Real worker and plugin manifest.** `plugin/` holds `protocol.ts`, the UI under `src/ui` and the
-  test fixture; the fixture manifest is `plugin/test-fixture/manifest.json` and no root manifest or
-  real worker is committed. The UI has run only against the stand-in worker
-  ([plugin-testing](plugin-testing.md), PR #14).
+- **Viewer requests in the worker.** `viewer.*`, `external.prepare`, `clipboard.*`, `teleport.*` and
+  `space.logs` answer `not_supported` with "This isn't here yet." until the live viewer and those
+  daemon routes exist ([orca-worker](orca-worker.md)).
 - **Other backends and tools.** Only Docker is implemented; `Remote` and `Lume` are enum values
   without a backend. Browser agent tools are not in the dispatch table; the command and five file tools are
   (`crates/pasokon-core/src/registry/record.rs:8-17`,
@@ -100,6 +100,7 @@ Missing from `main`:
 | Daemon start/stop, HTTP checks and errors | [daemon-server-and-tools](daemon-server-and-tools.md) |
 | Agent tool route, connection, input, commands, files | [agent-tools](agent-tools.md) |
 | Real Docker/Cua traps and the backend | [cua-gotchas](cua-gotchas.md) |
+| Orca worker, manifest and requests | [orca-worker](orca-worker.md) |
 | UI wiring and worker protocol | [ui-architecture](ui-architecture.md) |
 | Live picture, profiles and reopening | [viewer-and-video](viewer-and-video.md) |
 | Takeover strip, input queue and held keys | [input-and-takeover-ui](input-and-takeover-ui.md) |

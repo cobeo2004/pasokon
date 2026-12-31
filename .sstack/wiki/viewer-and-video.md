@@ -26,8 +26,8 @@ Limits of Orca 1.4.327: the first is from its plugin guide, the rest were measur
 An H.264 delta frame builds on the one before it, so one dropped post stops the picture until
 the next key frame. A stream must therefore never be thinned on the way. The rate is set where it is
 encoded, by the viewer's profile (`plugin/src/protocol.ts:30`): at most 15 per second, which
-leaves 50 posts in 10 s for state (`plugin/src/protocol.ts:15`). The worker that must keep to
-this is not built.
+leaves 50 posts in 10 s for state (`plugin/src/protocol.ts:15`). The worker's viewer requests are
+not built yet: they answer `not_supported` (`plugin/src/worker/requests/later.ts:1`).
 
 ## From `viewer.open` to a drawn picture
 

@@ -85,11 +85,12 @@ goes as that form closes is in [focus](focus.md#lists-and-forms).
 
 ## The `.pasokon` file
 
-The full tab is Orca's custom editor for `.pasokon`. So far only the fixture registers it
-(`plugin/test-fixture/manifest.json:26`): there is no real manifest. An editor is opened on a file in a
-workspace, and Orca unloads its frame on a tab switch (Orca 1.4.327 plugin guide), so the
-file is what tells a rebuilt tab which computer it was. The worker that writes it is not
-built.
+The full tab is Orca's custom editor for `.pasokon`. The real manifest registers it
+(`plugin/orca-plugin.json:1`). An editor is opened on a file in a workspace, and Orca unloads its
+frame on a tab switch (Orca 1.4.327 plugin guide), so the file is what tells a rebuilt tab which
+computer it was. The worker writes it in `tab.open` (`plugin/src/worker/requests/tab.ts:1`) after
+checking with `lstat` that the folder and both files are real and not symlinks, and without
+rewriting equal content.
 
 The content is `{"version":1,"spaceId":"app"}`, only ever read
 (`plugin/src/ui/tab/space-file.ts:2`). A file from a cloned repo is safe because all it can do
@@ -114,7 +115,8 @@ Orca refuses a link that is not opened straight from a press, so the address is 
 More opens and the item waits for it (`plugin/src/ui/view/space/space-menu.ts:140`). The link
 works once. The external viewer is view only unless the person holds the lease, and hand back
 cuts it off (`plugin/src/protocol.ts:256`), which the note box says if the UI opened one
-(`plugin/src/ui/view/lease/lease-strip.ts:120`). The worker that does the cutting is not built.
+(`plugin/src/ui/view/lease/lease-strip.ts:120`). The external viewer is not built yet; the worker's
+`external.prepare` answers `not_supported`.
 
 The clipboard's text never enters the page: the UI asks the worker to move it and learns only
 its size (`plugin/src/protocol.ts:259`). The items work only while the person has control with
