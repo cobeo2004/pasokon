@@ -1,7 +1,7 @@
 ---
 summary: Core rules: takeover lease, limits and start gate, Space lookup, saved state and the idle pause
 paths: crates/pasokon-core/src/**, crates/pasokon-core/tests/**
-updated: e4e8988
+updated: b245a44
 ---
 
 # Control and limits
