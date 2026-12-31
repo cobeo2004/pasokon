@@ -1,7 +1,7 @@
 ---
 summary: The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time
 paths: plugin/src/ui/core/viewer/**, plugin/src/ui/view/screen/player.ts, plugin/src/ui/view/screen/player.test.ts, plugin/src/ui/view/screen/player.fallback.test.ts, plugin/src/ui/view/screen/screen.ts, plugin/src/ui/view/screen/screen-model.ts, plugin/src/ui/view/screen/screen.css, plugin/src/ui/view/surface/picture.ts, plugin/src/worker/viewer/**, plugin/src/worker/requests/viewer.ts, plugin/src/worker/posts.ts
-updated: 8dd2bce
+updated: b29bc87
 ---
 
 # Viewer and video
@@ -40,7 +40,7 @@ budget `plugin/src/worker/posts.ts`.
    on H.264 (`plugin/src/ui/view/screen/player.ts:169`).
 3. An answer for a viewer that was replaced meanwhile is closed
    (`plugin/src/ui/core/viewer/open.ts:75`). An end posted before the id was known is kept and
-   applied (`plugin/src/ui/core/viewer/open.ts:96`).
+   applied (`plugin/src/ui/core/viewer/open.ts:97`).
 4. Of H.264, the frame gate draws nothing after a new epoch or a gap in `seq` until a key frame
    (`plugin/src/ui/core/viewer/frame-gate.ts:36`); JPEG frames wait for none
    (`plugin/src/ui/core/viewer/frame-gate.ts:27`). It asks for a key frame through the heartbeat,
@@ -52,10 +52,9 @@ budget `plugin/src/worker/posts.ts`.
    (`plugin/src/ui/view/screen/player.ts:73`). `requestAnimationFrame` stops in a hidden frame,
    so anything queued would pile up.
 
-7. The viewer counts as `live` when one of its pictures has been painted, not when a frame has
-   arrived (`plugin/src/ui/view/screen/player.ts:69`,
-   `plugin/src/ui/core/viewer/viewer-client.ts:194-195`). Until then the page says it is
-   connecting and sends no input ([input-and-takeover-ui](input-and-takeover-ui.md)).
+7. The viewer counts as `live` when a picture of it has been painted, not when a frame arrives
+   (`plugin/src/ui/view/screen/player.ts:69`, `plugin/src/ui/core/viewer/viewer-client.ts:194-195`).
+   Until then it is connecting, and no input goes ([input-and-takeover-ui](input-and-takeover-ui.md)).
 
 A hidden frame paints nothing, so its viewer stays `connecting` until the page shows. The silence
 watch and the failure count go by the frames the gate accepts, not by paint: stills that cannot be
@@ -81,9 +80,8 @@ first failure reopens at once and the second in a row stays, with Try again
 The count starts over once frames have been accepted for 10 s (with no such wait, a stream that
 dies at once would reopen for ever; `plugin/src/ui/core/viewer/failures.ts:18-21`), on every
 `open()` (a computer taken up, Try again, Show here, the reopen for JPEG), when contact returns,
-and when a picture shown elsewhere comes back
-(`plugin/src/ui/core/viewer/viewer-client.ts:167`, `plugin/src/ui/core/viewer/viewer-client.ts:236`,
-`plugin/src/ui/core/viewer/viewer-client.ts:97`).
+and when a picture shown elsewhere comes back (`plugin/src/ui/core/viewer/viewer-client.ts:167`,
+`plugin/src/ui/core/viewer/viewer-client.ts:236`, `plugin/src/ui/core/viewer/viewer-client.ts:97`).
 
 A still desktop is not a failure because the stream still sends a key frame about every 3 s
 (measured, [backend plan](../runs/cua-orca-plugin-20261230-1622/backend-plan.md)).
@@ -96,8 +94,7 @@ A still desktop is not a failure because the stream still sends a key frame abou
 - A sidebar with no pointer or key event for 5 minutes does the same, unless the person holds
   the lease. A lease change or an `open()` starts the five minutes again
   (`plugin/src/ui/core/viewer/viewer-client.ts:169`, `plugin/src/ui/core/viewer/viewer-client.ts:205`).
-  The full tab does not go idle this way
-  (`plugin/src/ui/core/viewer/profile.ts:37`).
+  The full tab does not go idle this way (`plugin/src/ui/core/viewer/profile.ts:37`).
 - Whether Orca reports a closed sidebar as hidden has not been measured.
 
 ## What reopens by itself
@@ -109,7 +106,7 @@ A still desktop is not a failure because the stream still sends a key frame abou
 | Heartbeat answers `gone` | Reopens, but not twice within 30 s (`plugin/src/ui/core/viewer/ends.ts:39-43`) |
 | `space_stopped`, `sidecar_lost` | Waits for a newer Snapshot with it running and health `ok` (`plugin/src/ui/core/viewer/reopen.ts:37`) |
 | Open refused because it is not up | The same wait, at most one try every 2 s (`plugin/src/ui/core/viewer/reopen.ts:41`) |
-| `displaced` | Asks again every 5 s without taking over, below (`plugin/src/ui/core/viewer/elsewhere.ts:8`) |
+| `displaced` | Asks again every 5 s without taking over, below (`plugin/src/ui/core/viewer/elsewhere.ts:9`) |
 
 When contact returns, a picture given up on is opened again
 (`plugin/src/ui/core/viewer/viewer-client.ts:238`).
@@ -119,15 +116,18 @@ When contact returns, a picture given up on is opened again
 Only one viewer streams in the whole plugin (`plugin/src/protocol.ts:234`). `takeOver` is true
 only when a person asked: opening the page, picking a computer, Show here, Try again
 (`plugin/src/ui/view/surface/surface.ts:234`), or a computer just made or re-attached being put on
-show (`plugin/src/ui/panel/shown-space/show-wish.ts:45`). Without it `viewer_elsewhere` shows as
+show (`plugin/src/ui/panel/shown-space/show-wish.ts:46`). Without it `viewer_elsewhere` shows as
 `displaced`, which is not a failure (`plugin/src/ui/core/viewer/open.ts:78`).
 
 A `displaced` page gets the picture back by itself once the other view has gone. Its tries never
 take over, show nothing until one gets a viewer, and go on after any refusal
-(`plugin/src/ui/core/viewer/open.ts:77`, `plugin/src/ui/core/viewer/open.ts:103`). It asks only
-while visible, once health has been `ok` and the computer running for 5 s without a break
-(`plugin/src/ui/core/viewer/elsewhere.ts:39-42`). So after the service or the computer restarts,
-the view that had the picture, which reopens on the first such Snapshot, has it back first.
+(`plugin/src/ui/core/viewer/open.ts:77`, `plugin/src/ui/core/viewer/open.ts:104`). The other view
+may be on any computer, so the page asks only while visible, and once for 5 s without a break
+health has been `ok`, its own computer running, none busy (one `creating` aside) and the same ones
+running (`plugin/src/ui/core/viewer/elsewhere.ts:41-51`). Tries are 5 s apart, so one comes 5 to
+10 s after a change. A view that had the picture reopens on the first Snapshot with its computer up,
+so it is first. A computer paused or stopped for longer is given up: after Resume, its view needs
+Show here. A page that hears of a restart only after that viewer has ended can still ask in between.
 
 A press holds for 2 s (`plugin/src/ui/core/viewer/viewer-client.ts:17`). A retry after that
 does not take over, because the person may have moved on to the other view

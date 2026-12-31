@@ -1,7 +1,7 @@
 ---
 summary: Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
 paths: plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**
-updated: 8dd2bce
+updated: b29bc87
 ---
 
 # Sidebar and full tab
@@ -37,12 +37,12 @@ A computer just made or re-attached is shown when a Snapshot holds it, for up to
 (`plugin/src/ui/panel/shown-space/show-wish.ts:8`). Rules:
 
 - A pick made after asking cancels it. Of several asked for, the newest wins
-  (`plugin/src/ui/panel/shown-space/show-wish.ts:71`, commit 658aa16).
+  (`plugin/src/ui/panel/shown-space/show-wish.ts:72`, commit 658aa16).
 - While the person controls the shown one, the new one is only announced, and so is one asked for
-  earlier and ready later, which is never shown (`plugin/src/ui/panel/shown-space/show-wish.ts:43`).
+  earlier and ready later, which is never shown (`plugin/src/ui/panel/shown-space/show-wish.ts:44`).
   By itself the sidebar never moves off a computer the person holds (PR #12).
 - Several ready at once are one message, the wanted one last
-  (`plugin/src/ui/panel/shown-space/show-wish.ts:36-49`).
+  (`plugin/src/ui/panel/shown-space/show-wish.ts:36-50`).
 
 ## No room
 

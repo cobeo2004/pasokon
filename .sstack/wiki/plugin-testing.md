@@ -1,7 +1,7 @@
 ---
 summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
-updated: 8dd2bce
+updated: b29bc87
 ---
 
 # Plugin testing
@@ -112,7 +112,9 @@ requests in order found no drift in PR #14.
   (`plugin/test-fixture/preview/page.mjs:89`). Only a unit test can say otherwise.
 - The stand-in answers `viewer.open` even while it says health is `blocked`, where pasokon answers
   `not_ready`. A restart test refuses it in its own `request`
-  (`plugin/test-fixture/worker.surfaces.test.ts:59`).
+  (`plugin/test-fixture/worker/surfaces.ts:67`, the two-view harness). Its `becomes` gives one
+  computer any status through `fixture.act`'s `status`, so a test can hold it `busy`, which the
+  stand-in's `space.run` never does (`plugin/test-fixture/worker/surfaces.ts:46`).
 - The page checks can hang. Seen once (31 Dec 2026, cause unknown): a full run, under three
   minutes alone, sat at no CPU for ten; node held no socket to Chrome, which still ran with one
   check's page open. Pending calls already fail when that socket closes and each is timed out
