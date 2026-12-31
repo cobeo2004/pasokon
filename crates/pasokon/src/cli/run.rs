@@ -96,6 +96,17 @@ async fn execute(client: &DaemonClient, prepared: Prepared, json: bool) -> ExitC
             Ok(value) => exec_human(&value),
             Err(error) => report_error(&error, json),
         },
+        Action::Eval => match client.tool(tool, args, limit).await {
+            Ok(value) => {
+                let printed = print_result(&value, json);
+                if value.get("error").is_some() {
+                    ExitCode::from(1)
+                } else {
+                    printed
+                }
+            }
+            Err(error) => report_error(&error, json),
+        },
         Action::Screenshot { output: target } => match client.tool(tool, args, limit).await {
             Ok(value) => screenshot_result(&value, target.as_deref(), json),
             Err(error) => report_error(&error, json),

@@ -5,12 +5,16 @@ use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::time::Duration;
 
+use pasokon::backend::SpaceBackend;
 use pasokon_core::{Limits, SpaceId};
 use serde_json::json;
 use tempfile::TempDir;
 
+use crate::browser::server::upload_and_start_server;
 use crate::setup;
 use crate::tools::{self, start_daemon, wait_space};
+
+mod browser;
 
 fn write_info(home: &Path, port: u16, token: &str) {
     let dir = home
@@ -67,6 +71,10 @@ async fn run(home: &Path, cwd: &Path, args: &[&str], stdin: Option<&[u8]>) -> Ou
     })
     .await
     .expect("join run")
+}
+
+fn parse_stdout(output: &Output) -> serde_json::Value {
+    serde_json::from_slice(&output.stdout).expect("stdout JSON")
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -187,6 +195,10 @@ async fn live_cli_runs_exec_type_text_screenshot_and_files() {
             String::from_utf8_lossy(&output.stderr)
         );
         assert_eq!(output.stdout, content.as_bytes());
+
+        let raw = env.backend.connect(id).await.expect("connect desktop");
+        upload_and_start_server(&raw).await;
+        browser::run_browser(&home, cwd, &space).await;
 
         server.stop();
         server.wait().await;

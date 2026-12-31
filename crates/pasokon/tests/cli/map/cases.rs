@@ -8,7 +8,7 @@ pub(super) struct Case {
 }
 
 pub(super) fn cases(cwd: &str) -> Vec<Case> {
-    vec![
+    let mut all = vec![
         Case {
             command: "space-list",
             tool: "space_list",
@@ -216,5 +216,7 @@ pub(super) fn cases(cwd: &str) -> Vec<Case> {
             args: &["--wait-seconds", "5"],
             expected: json!({"waitSeconds": 5}),
         },
-    ]
+    ];
+    all.extend(super::browser_cases::browser_cases());
+    all
 }

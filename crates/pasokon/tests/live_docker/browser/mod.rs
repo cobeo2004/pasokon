@@ -4,7 +4,7 @@ mod dialogs;
 mod interact;
 mod layout;
 mod privacy;
-mod server;
+pub(crate) mod server;
 mod start;
 mod support;
 mod tools;
