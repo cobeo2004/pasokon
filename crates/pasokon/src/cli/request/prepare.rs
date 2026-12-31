@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 
 use super::super::args::{Cli, Command};
 use super::super::input::{self, InputError};
-use super::{control, desktop, files};
+use super::{browser, control, desktop, files};
 use crate::client::ClientError;
 
 const DEFAULT_LIMIT: Duration = Duration::from_secs(180);
@@ -20,6 +20,8 @@ pub enum Action {
     FsRead,
     /// Write the command streams and exit like the command.
     Exec,
+    /// Print a browser script result and exit 1 when the script threw.
+    Eval,
     /// Save a screenshot, or print its JSON.
     Screenshot {
         /// The output file, when given.
@@ -78,6 +80,11 @@ pub fn prepare(cli: &Cli) -> Result<Prepared, PrepareError> {
         Command::TypeText(args) => desktop::type_args(args, limit),
         Command::PressKey(args) => desktop::press_args(args, limit),
         Command::Exec(args) => control::exec_args(args),
+        Command::BrowserOpen(args) => browser::open_args(args, limit),
+        Command::BrowserState(args) => browser::state_args(args, limit),
+        Command::BrowserClick(args) => browser::click_args(args, limit),
+        Command::BrowserType(args) => browser::type_args(args, limit),
+        Command::BrowserEval(args) => browser::eval_args(args, limit),
         Command::FsRead(args) => files::read_args(args, limit),
         Command::FsList(args) => files::list_args(args, limit),
         Command::FsWrite(args) => files::write_args(args, limit),

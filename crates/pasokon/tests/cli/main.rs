@@ -1,3 +1,4 @@
+mod browser;
 mod copy;
 #[path = "../support/daemon_file.rs"]
 mod daemon_file;

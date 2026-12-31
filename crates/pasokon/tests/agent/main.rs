@@ -1,4 +1,5 @@
 mod body;
+mod browser;
 #[path = "../support/checks.rs"]
 mod checks;
 mod command_cancel;

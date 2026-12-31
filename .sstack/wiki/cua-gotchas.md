@@ -1,7 +1,7 @@
 ---
 summary: What real Docker desktops taught us: stop, firewall helper, ownership, held input, screenless start, memory, pins
 paths: crates/pasokon/src/backend/cua/**, crates/pasokon/tests/live_docker/**, crates/pasokon/tests/backend/create.rs, crates/pasokon/tests/backend/memory.rs, crates/pasokon/tests/backend/owned.rs, crates/pasokon/tests/backend/home/**
-updated: 01e2c3b
+updated: 3a3d909
 ---
 
 # Cua gotchas
@@ -10,7 +10,8 @@ These are facts measured on a real Docker desktop, not guesses. The B0 spike tes
 29.10.2 and Cua SDK 0.36.21 on 30 Dec 2026, with a private `CUA_HOME` under the temp folder and telemetry off
 (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:5-10`, PR #2). The backend keeps to them (PRs #7, #8,
 #11); see [daemon-server-and-tools](daemon-server-and-tools.md) for how the daemon bounds calls, [agent-tools](agent-tools.md) for tools and held
-input, and [control-and-limits](control-and-limits.md) for the rules above the backend.
+input, [agent-browser](agent-browser.md) for our own Chromium (Cua's browser tools die after 5 idle minutes and on pause,
+`probe-browser.md:7-13`, `probe-browser.md:40-84`), and [control-and-limits](control-and-limits.md) for the rules above the backend.
 
 ## The image pin
 

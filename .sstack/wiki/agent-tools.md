@@ -1,7 +1,7 @@
 ---
 summary: Agent tool route, cached connection, input turn and held input, time limits, commands and desktop files
 paths: crates/pasokon/src/daemon/desktop/**, crates/pasokon/src/daemon/server/agent/**, crates/pasokon/tests/agent/**
-updated: 01e2c3b
+updated: 3a3d909
 ---
 
 # Agent tools
@@ -12,11 +12,11 @@ The tool route, cached connection, input rules, commands and desktop files are h
 
 ## The tool route
 
-`POST /v1/agent/tools/{name}` dispatches 25 tools: daemon-side `space_list`, `space_info`, `request_human_takeover`, `takeover_status`; look
+`POST /v1/agent/tools/{name}` dispatches 30 tools: daemon-side `space_list`, `space_info`, `request_human_takeover`, `takeover_status`; look
 `get_screen_size`, `screenshot`, `get_desktop_state`, `list_windows`, `list_apps`, `get_accessibility_tree`; manage `launch_app`, `focus_window`,
-`set_window_frame`; input `click`, `move_mouse`, `drag`, `scroll`, `type_text`, `press_key`; command `exec`; files `fs_read`, `fs_write`, `fs_list`,
-`fs_copy_in`, `fs_copy_out` (`crates/pasokon/src/daemon/server/agent/dispatch.rs:26-59`); browser tools are still missing (`dispatch.rs:32-58`).
-`type_text` takes 1 to 10,000 characters and `press_key` 1 to 50 repeats (`crates/pasokon/src/daemon/desktop/input/keyboard.rs:16-17`,
+`set_window_frame`; input `click`, `move_mouse`, `drag`, `scroll`, `type_text`, `press_key`; command `exec`; browser `browser_open`, `browser_state`,
+`browser_click`, `browser_type`, `browser_eval`; files `fs_read`, `fs_write`, `fs_list`, `fs_copy_in`, `fs_copy_out`
+(`crates/pasokon/src/daemon/server/agent/dispatch.rs:27-65`, [agent-browser](agent-browser.md)). `type_text` takes 1 to 10,000 characters and `press_key` 1 to 50 repeats (`crates/pasokon/src/daemon/desktop/input/keyboard.rs:16-17`,
 `keyboard.rs:40-44`, `keyboard.rs:70-76`).
 
 A tool body is parsed by `ToolJsonBody`, capped at 6 MiB + 256 KiB because 1 MiB of content can take six bytes per byte as `\u00XX` escapes in JSON;
@@ -26,7 +26,7 @@ so a wrong key is refused without reading the body (`crates/pasokon/src/daemon/s
 
 Tool work runs in its own task while a drop guard cancels the caller token if the HTTP caller leaves; read and change calls check that token after
 acquiring a connection, `Hands` checks it every step, and a waiting takeover returns without taking notes for a departed caller
-(`crates/pasokon/src/daemon/server/agent/request.rs:71-110`, `crates/pasokon/src/daemon/desktop/call.rs:31-48`, `call.rs:64-97`,
+(`crates/pasokon/src/daemon/server/agent/request.rs:71-110`, `crates/pasokon/src/daemon/desktop/call.rs:31-69`, `call.rs:85-119`,
 `crates/pasokon/src/daemon/desktop/input/hands.rs:48-79`, `crates/pasokon/src/daemon/server/agent/takeover.rs:71-78`). The four daemon-side tools
 skip the gate; they read a snapshot or call hub methods directly (`crates/pasokon/src/daemon/server/agent/spaces.rs:29-54`, `takeover.rs:29-69`).
 
@@ -52,8 +52,8 @@ seconds (`crates/pasokon/tests/agent/fixes.rs:252-314`, `fixes.rs:404-452`, `inp
 Input is serialized per Space by a turn mutex held for the whole call, so a second input waits for a drag to finish; the turn survives a connection
 being replaced (`connections.rs:67-80`, `crates/pasokon/src/daemon/desktop/input/hands.rs:20-46`, `crates/pasokon/tests/agent/turn.rs:10-64`).
 `focus_window`, `set_window_frame` and `launch_app` take the turn too before acquiring, so they cannot come between the parts of a long `type_text`;
-waiting for the turn ends when the caller leaves (`crates/pasokon/src/daemon/desktop/call.rs:14-21`, `call.rs:50-98`,
-`call.rs:159-169`, `crates/pasokon/src/daemon/desktop/manage/arrange.rs:30-53`, `arrange.rs:55-90`,
+waiting for the turn ends when the caller leaves (`crates/pasokon/src/daemon/desktop/call.rs:14-21`, `call.rs:85-119`,
+`call.rs:180-190`, `crates/pasokon/src/daemon/desktop/manage/arrange.rs:30-53`, `arrange.rs:55-90`,
 `crates/pasokon/src/daemon/desktop/manage/launch.rs:33`, `crates/pasokon/tests/agent/turn_wait.rs:11-114`, `turn_wait.rs:177-185`).
 Commands and files skip the turn (`exec.rs:57-60`, `files/read.rs:38`, `files/write.rs:48`, `files/list.rs:34`,
 `files/copy_in.rs:36`, `files/copy_out.rs:40`).
@@ -78,29 +78,29 @@ next agent input and cover three buttons and four modifiers, no other keys (`han
 ## Commands (`exec`)
 
 `exec` is a change without the input turn; `command` is 1 to 32,768 characters, run as `/bin/sh -c`, `cwd` is an absolute desktop path (default
-`/home/cua`), and `timeoutSeconds` is 1 to 600 with default 60 (`crates/pasokon/src/daemon/server/agent/dispatch.rs:52`,
-`crates/pasokon/src/daemon/desktop/command/exec.rs:22-49`, `exec.rs:57-74`, `crates/pasokon/src/daemon/desktop/files/guest_path.rs:7-14`). A given
+`/home/cua`), and `timeoutSeconds` is 1 to 600 with default 60 (`crates/pasokon/src/daemon/server/agent/dispatch.rs:53`,
+`crates/pasokon/src/daemon/desktop/command/exec.rs:21-49`, `exec.rs:50-74`, `crates/pasokon/src/daemon/desktop/files/guest_path.rs:7-14`). A given
 `cwd` is checked with `stat` first using the request limit, and a caller who leaves during that check starts nothing: missing is "There is no such
-file or folder on the desktop.", a regular file is "That is not a folder.", and any other type goes on; the default is not checked (`exec.rs:84-101`,
-`crates/pasokon/src/daemon/desktop/errors.rs:34-47`, `crates/pasokon/tests/agent/commands.rs:193-230`, `commands.rs:232-273`).
+file or folder on the desktop.", a regular file is "That is not a folder.", and any other type goes on; the default is not checked (`exec.rs:84-100`,
+`exec.rs:91-93`, `crates/pasokon/src/daemon/desktop/errors.rs:34-47`, `crates/pasokon/tests/agent/commands.rs:193-230`, `commands.rs:232-273`).
 
-A command that fails or runs out of time is a result; `exitCode` is null when a signal ended it and `signal` is its name (`exec.rs:128-179`,
+A command that fails or runs out of time is a result; `exitCode` is null when a signal ended it and `signal` is its name (`exec.rs:115-127`,
 `crates/pasokon/src/daemon/desktop/command/status.rs:21-41`, `crates/pasokon/tests/agent/commands.rs:135-191`). An exit carrying only `error` (no
 code, signal, signal number and not timed out) is `backend_failed`, never the desktop's text; a code 127 with an error stays a result
 (`status.rs:8-19`, `crates/pasokon/tests/agent/command_status.rs:140-180`). A start that times out, fails with an error that drops the connection
 or answers with `Error::Protocol`, is an error and is killed by tag; any other start failure or a stream ending without an exit is also an error
-(`crates/pasokon/src/daemon/desktop/command/start.rs:22-33`, `exec.rs:112-162`, `connection.rs:64-67`, `tests/agent/command_status.rs:181-200`). The
-command carries `timeoutSeconds` itself, and once started the daemon waits `timeoutSeconds` plus 5 seconds before `stop` kills the process group by tag (`exec.rs:103-131`, `exec.rs:158-164`, `command/stop.rs:50-67`).
+(`crates/pasokon/src/daemon/desktop/command/start.rs:22-33`, `crates/pasokon/src/daemon/desktop/command/runner.rs:45-126`, `connection.rs:64-67`, `tests/agent/command_status.rs:181-200`). The
+command carries `timeoutSeconds` itself, and once started the daemon waits `timeoutSeconds` plus 5 seconds before `stop` kills the process group by tag (`runner.rs:52-53`, `runner.rs:78`, `runner.rs:109-115`, `command/stop.rs:50-67`).
 
 Output keeps the first and last 32 KiB of each stream while reading, with a line `[... N bytes left out ...]` where anything was left out; broken
-UTF-8 becomes the replacement character and a character is never cut at our border (`crates/pasokon/src/daemon/desktop/command/output.rs:5-62`,
-`output.rs:65-94`, `crates/pasokon/tests/agent/command_output.rs:6-96`). The result carries `droppedBytes` as `handle.output_offset()` read right
+UTF-8 becomes the replacement character and a character is never cut at our border (`crates/pasokon/src/daemon/desktop/command/output.rs:5-67`,
+`output.rs:69-99`, `crates/pasokon/tests/agent/command_output.rs:6-96`). The result carries `droppedBytes` as `handle.output_offset()` read right
 after the start plus `handle.dropped_bytes()` after the loop, including the time-out path, and `truncated` is true when bytes were left out or
-dropped (`exec.rs:131`, `exec.rs:167-179`, `tests/agent/command_status.rs:201-246`). The command is killed by its tag on take, pause, close, a
+dropped (`runner.rs:77`, `runner.rs:118-125`, `tests/agent/command_status.rs:201-246`). The command is killed by its tag on take, pause, close, a
 whole-call time-out, start time-out, transport or protocol start failure and when the caller leaves: the kill is one try of at most 400 ms whose
-failure is ignored (`command/stop.rs:9`, `stop.rs:50-67`, `exec.rs:53-55`, `exec.rs:114-117`, `exec.rs:137-140`, `exec.rs:158-164`,
+failure is ignored (`command/stop.rs:9`, `stop.rs:50-67`, `exec.rs:51-55`, `runner.rs:60-66`, `runner.rs:88-115`, `runner.rs:140-170`,
 `crates/pasokon/tests/agent/command_cancel.rs:11-123`, `command_start.rs:13-103`, `command_start.rs:175-240`, `command_kill.rs:13-49`,
-`command_kill.rs:61-141`), and `kill_on_disconnect` is the second safeguard (`exec.rs:107`). A program that starts its own session with `setsid`
+`command_kill.rs:61-141`), and `kill_on_disconnect` is the second safeguard (`runner.rs:54`). A program that starts its own session with `setsid`
 leaves the daemon's process group and outlives the call (`crates/pasokon/tests/live_docker/commands.rs:138-156`).
 
 ## Files
@@ -109,7 +109,7 @@ Five tools: `fs_read` (Read) returns `{content, encoding, size}` with `utf8` or 
 `path`, `content` and optional `encoding` (`utf8` default or `base64`), replaces the file and makes missing folders; `fs_list` (Read) returns one
 level, keeps the first 1,000 entries in the desktop's order, then sorts them, and says `truncated`; it reads at most 20 pages while tokens are new, and
 a token already seen in the listing is `backend_failed` unless the listing has already reached 1,000 entries; types are `file`, `folder`, `link` or `other`; `fs_copy_in` (Change, no turn) copies from this Mac to the desktop; `fs_copy_out` (Read) copies from
-the desktop to this Mac and never replaces (`crates/pasokon/src/daemon/server/agent/dispatch.rs:53-57`, `files/read.rs:23-65`, `files/write.rs:25-53`,
+the desktop to this Mac and never replaces (`crates/pasokon/src/daemon/server/agent/dispatch.rs:59-63`, `files/read.rs:23-65`, `files/write.rs:25-53`,
 `files/list.rs:15-17`, `list.rs:25-114`, `files/copy_in.rs:24-53`, `files/copy_out.rs:25-78`, `tests/agent/files_list.rs:73-159`). Desktop paths are
 absolute, at most 4,096 bytes and without a NUL (`files/guest_path.rs:7-14`).
 

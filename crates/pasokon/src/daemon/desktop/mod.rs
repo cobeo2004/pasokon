@@ -1,6 +1,7 @@
 //! Desktop tools over a Space's cua-spacesd connection.
 
 mod abort;
+pub(crate) mod browser;
 mod call;
 pub(crate) mod command;
 pub(crate) mod connection;

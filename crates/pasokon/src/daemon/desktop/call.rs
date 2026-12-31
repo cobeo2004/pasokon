@@ -33,17 +33,38 @@ impl Call {
         F: FnOnce(Connection) -> Fut,
         Fut: Future<Output = Result<T, CoreError>>,
     {
+        self.read_with_release(id, work, std::future::ready(()))
+            .await
+    }
+
+    pub(crate) async fn read_with_release<T, F, Fut, R>(
+        &self,
+        id: SpaceId,
+        work: F,
+        release: R,
+    ) -> Result<T, CoreError>
+    where
+        F: FnOnce(Connection) -> Fut,
+        Fut: Future<Output = Result<T, CoreError>>,
+        R: Future<Output = ()>,
+    {
         let hub = Arc::clone(&self.hub);
         let connections = Arc::clone(&self.connections);
         let agent = self.agent.clone();
         let caller_gone = self.caller_gone.clone();
-        hub.run_call(id, agent, CallKind::Read, move |_ctx| async move {
-            let connection = connections.acquire(id).await?;
-            if caller_gone.is_cancelled() {
-                return Err(errors::caller_gone_error());
-            }
-            work(connection).await
-        })
+        hub.run_call_with_release(
+            id,
+            agent,
+            CallKind::Read,
+            move |_ctx| async move {
+                let connection = connections.acquire(id).await?;
+                if caller_gone.is_cancelled() {
+                    return Err(errors::caller_gone_error());
+                }
+                work(connection).await
+            },
+            release,
+        )
         .await
     }
 
