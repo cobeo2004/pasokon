@@ -76,6 +76,7 @@ fn by_key(key: &str) -> Option<pb::Key> {
         "ContextMenu" => pb::Key::ContextMenu,
         "Help" => pb::Key::Help,
         "CapsLock" => pb::Key::CapsLock,
+        "PrintScreen" => pb::Key::PrintScreen,
         " " => pb::Key::Space,
         _ => return function_key(key),
     };

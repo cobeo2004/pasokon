@@ -175,6 +175,9 @@ impl Runner {
                     self.active = Some(Active::Stills);
                     self.gate.new_session();
                     self.last_still_size = None;
+                    if frame.is_none() {
+                        self.schedule_still();
+                    }
                     self.pending_still = frame;
                     None
                 }
