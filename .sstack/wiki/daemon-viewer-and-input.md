@@ -1,7 +1,7 @@
 ---
 summary: The daemon's live picture and a person's input: routes, one viewer, gate, stills, held input and release
 paths: crates/pasokon/src/daemon/desktop/viewer/**, crates/pasokon/src/daemon/desktop/person/**, crates/pasokon/src/daemon/desktop/input/held.rs, crates/pasokon/src/daemon/hub/person.rs, crates/pasokon/src/daemon/server/operator/viewer.rs, crates/pasokon/src/daemon/server/operator/input.rs, crates/pasokon/src/daemon/server/wire/viewer.rs, crates/pasokon/tests/viewer/**, crates/pasokon/tests/live_docker/viewer*.rs
-updated: e4e8988
+updated: dbb2af6
 ---
 
 # Daemon viewer and person input
@@ -63,18 +63,23 @@ sets the next tick. Identical bytes to the last sent still are held back until 2
 scroll up to 100,000 pixels, key/code up to 64 characters, known mods, no unknown fields) and then `hub/person.rs`
 runs the events in order. `Hub::person_input` checks owner `human`, the same epoch (`stale_lease`) and a running Space
 with no operation, then moves `last_active_at` and marks state dirty without bumping the change counter, so input does
-not wake long polls. Admission is checked under the per-Space person lock (`Connections::person`) before every event.
+not wake long polls. The viewer is still the open one and `Hub::person_input` is checked under the per-Space person
+lock (`Connections::person`) before every event, and again after each wait inside an event; a refusal there answers
+`viewer_gone` or the core error without sending anything.
 
 `Connections` keeps `PersonHands` per Space beside the input turns and one `HeldRecord` per Space that outlives dropped
 connections (`desktop/input/held.rs`). Both agent `Hands` and `PersonHands` add a press to the record before sending it
 and remove a release only after it succeeds. `lift_all` sends Up for the record newest first, then Left/Middle/Right
-and Shift/Control/Alt/Meta, skipping `except` and anything already lifted; `Hands::reset` uses it too. The first input
+and Shift/Control/Alt/Meta, skipping `except` and anything already lifted; `Hands::reset` uses it too. A key the desktop
+refuses to lift is skipped while the record is lifted and dropped from the record once the fixed buttons and modifiers
+are lifted too. The first input
 of a new epoch lifts everything and tries the agent turn without waiting: if the turn is busy it sets `owed`, and a
 later input lifts again except what the person holds once the turn frees. On a hand back the person lock is taken (at
 most 1 s), the lease is checked, everything is lifted, and `hub.hand_back` runs while still holding the lock; if the
 lock or release fails, hand back still runs and the connection is marked for reset. A viewer ending releases the same
 way only while the lease owner is Human; a watching viewer that closes or is replaced sends nothing and leaves the
-agent's held input and reset mark alone.
+agent's held input and reset mark alone. An event whose viewer ended lifts everything before it gives up the person
+lock and answers `viewer_gone`, so a press that outlasts the viewer's own 1 s release is still lifted.
 
 `person/keys.rs` maps modifier codes to plain/right keys and `AltGraph` to `KEY_ALT_RIGHT`, named keys, one space,
 F1-F21 and one Unicode character; `Dead`, `Process`, `Unidentified` and media keys are ignored. Key Up uses the stored
