@@ -1,0 +1,61 @@
+use pasokon_core::SpaceId;
+use serde_json::json;
+
+use super::support::open_tab;
+use crate::tools::{Deploy, tool_ok};
+
+pub async fn run(deploy: &Deploy, id: SpaceId, base: &str) {
+    let password = open_tab(deploy, id, &format!("{base}/password.html"), false).await;
+    let password_tab = password["tabId"]
+        .as_str()
+        .expect("password tab")
+        .to_string();
+    let state = tool_ok(deploy, id, "browser_state", json!({"tabId": password_tab})).await;
+    let serialised = serde_json::to_string(&state).unwrap();
+    for secret in ["s3cr3t-pw", "shown-secret", "current-secret"] {
+        assert!(!serialised.contains(secret), "secret left state: {secret}");
+    }
+    let elements = state["page"]["elements"].as_array().expect("elements");
+    for selector in ["#pw", "#pwt", "#pwc"] {
+        let item = elements
+            .iter()
+            .find(|el| el["selector"] == selector)
+            .expect("password element");
+        assert_eq!(item["role"], "password", "{selector}");
+        assert!(item["value"].is_null(), "{selector}");
+    }
+    let plain = elements
+        .iter()
+        .find(|el| el["selector"] == "#plain")
+        .expect("plain element");
+    assert_eq!(plain["role"], "textbox");
+    assert_eq!(plain["value"], "shown");
+
+    let surrogate = open_tab(deploy, id, &format!("{base}/surrogate.html"), false).await;
+    let surrogate_tab = surrogate["tabId"]
+        .as_str()
+        .expect("surrogate tab")
+        .to_string();
+    let state = tool_ok(deploy, id, "browser_state", json!({"tabId": surrogate_tab})).await;
+    let replacing = "\u{fffd}";
+    let title = state["page"]["title"].as_str().expect("title");
+    assert!(title.contains(replacing), "title: {title}");
+    let text = state["page"]["text"].as_str().expect("text");
+    assert!(text.contains(replacing), "text: {text}");
+    let elements = state["page"]["elements"].as_array().expect("elements");
+    let broken = elements
+        .iter()
+        .find(|el| el["selector"] == "#broken")
+        .expect("broken field");
+    let value = broken["value"].as_str().expect("broken value");
+    assert!(value.contains(replacing), "value: {value}");
+    let script = "\"bad \\ud83d value\"";
+    let result = tool_ok(
+        deploy,
+        id,
+        "browser_eval",
+        json!({"tabId": surrogate_tab, "script": script}),
+    )
+    .await;
+    assert_eq!(result["value"], "bad \u{fffd} value");
+}
