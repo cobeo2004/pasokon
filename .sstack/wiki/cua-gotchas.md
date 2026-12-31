@@ -1,7 +1,7 @@
 ---
 summary: What real Docker desktops taught us: stop, firewall helper, ownership, held input, screenless start, memory, pins
 paths: crates/pasokon/src/backend/cua/**, crates/pasokon/tests/live_docker/**, crates/pasokon/tests/backend/create.rs, crates/pasokon/tests/backend/memory.rs, crates/pasokon/tests/backend/owned.rs, crates/pasokon/tests/backend/home/**
-updated: 6e8bb7c
+updated: e0ae8cb
 ---
 
 # Cua gotchas
@@ -18,7 +18,7 @@ The desktop image is pinned to a digest:
 `ghcr.io/trycua/linux:24.04@sha256:ba25cc7555f4d8e84f4df46244ff50ed376c83de27bed8eeec04a586af7ade26`
 (`crates/pasokon/src/backend/cua/create.rs:16-17`). Create options ask for the local container runtime `runc`, 2 CPUs,
 the requested memory, a 600-second Cua timeout, `wait: true`, no reuse, and the exact container name `pasokon-<id>`
-(`crates/pasokon/src/backend/cua/create.rs:19-36`). A unit test holds the exact image and every option
+(`crates/pasokon/src/backend/cua/create.rs:19-36`). A unit test holds the exact image and the options above
 (`crates/pasokon/tests/backend/create.rs:13-41`). The digest was accepted on the real desktop
 (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:76-77`).
 
@@ -27,10 +27,11 @@ the requested memory, a 600-second Cua timeout, `wait: true`, no reuse, and the 
 Cua's `Spaces::stop` suspended the container rather than stopping it, because a private `CUA_HOME` has no built-in Linux
 VM: files, window and memory stayed in use (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:137-151`). Pause
 uses `cua.spaces().suspend`; stop does a real Docker stop through our own client after the ownership check, unpausing
-first if needed, waiting at most 10 seconds and inspecting that the state is stopped
-(`crates/pasokon/src/backend/cua/power.rs:85-144`). `docker stats` printing `0B / 0B` for a stopped container is not a
-memory measurement (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:141-143`). Delete asks Cua to delete,
-forces a Docker removal only when Cua reports `NotFound`, and then verifies no owned container with that name remains
+first if needed, giving the container 10 seconds to stop (Docker's stop timeout), then inspecting that the state is
+stopped (`crates/pasokon/src/backend/cua/power.rs:19`, `crates/pasokon/src/backend/cua/power.rs:106-144`).
+`docker stats` printing `0B / 0B` for a stopped container is not a memory measurement
+(`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:141-143`). Delete asks Cua to delete, forces a Docker
+removal only when Cua reports `NotFound`, and then verifies no owned container with that name remains
 (`crates/pasokon/src/backend/cua/power.rs:146-178`; PR #7).
 
 ## Firewall helper, labels and `CUA_HOME`
@@ -56,8 +57,9 @@ the exact normalized name `pasokon-<id>` plus ownership, and none, several or an
 (`crates/pasokon/src/backend/cua/owned.rs:46-90`).
 
 Creation also checks that Cua reported no network warning and that every published port is bound to `127.0.0.1`;
-otherwise the container is deleted and create fails (`crates/pasokon/src/backend/cua/create.rs:38-57`,
-`crates/pasokon/src/backend/cua/create.rs:155-165`).
+otherwise create fails and removes the container. If that removal fails, the container stays and is shown as an unknown
+desktop (`crates/pasokon/src/backend/cua/create.rs:38-57`, `crates/pasokon/src/backend/cua/create.rs:155-165`,
+`crates/pasokon/src/backend/cua/create.rs:191-208`).
 
 ## Keys and buttons stay down
 
@@ -76,10 +78,12 @@ On a busy host the X server can be late, so `cua-spacesd` starts without a deskt
 `crates/pasokon/tests/live_docker/screenless.rs:29-39`). Desktop waits keep three results apart: ready, no desktop
 provider, or anything else. A pure decision repairs once, and only when time is left; a zero deadline still makes one
 last check of at most a second (`crates/pasokon/src/backend/cua/ready.rs:9-61`). Repair stops the same checked container
-with Docker and loops: Cua's `start` boots it again and learns the new port, within the one 120-second deadline for each
-start or create (`crates/pasokon/src/backend/cua/power.rs:18`, `crates/pasokon/src/backend/cua/power.rs:26-57`,
-`crates/pasokon/src/backend/cua/power.rs:59-83`). A live test moves the X11 socket away, starts only `cua-spacesd`, and
-proves `start` repairs it while a file survives (`crates/pasokon/tests/live_docker/screenless.rs:60-118`).
+with Docker and loops: Cua's `start` boots it again and learns the new port, within the one 120-second deadline for the
+desktop wait (`crates/pasokon/src/backend/cua/power.rs:18`, `crates/pasokon/src/backend/cua/power.rs:26-57`,
+`crates/pasokon/src/backend/cua/power.rs:59-83`). For a create, the 120 seconds cover only the wait after Cua's own
+create, which has a 600-second timeout (`crates/pasokon/src/backend/cua/create.rs:30`,
+`crates/pasokon/src/backend/cua/create.rs:166-170`). A live test moves the X11 socket away, starts only `cua-spacesd`,
+and proves `start` repairs it while a file survives (`crates/pasokon/tests/live_docker/screenless.rs:60-118`).
 
 ## Memory limits and sampling
 
@@ -90,13 +94,13 @@ report a total (`crates/pasokon/src/backend/cua/memory.rs:26-47`, `crates/pasoko
 `dead` are skipped, and so are our own listed `pasokon-<id>` sandboxes; helpers, sidecars, other homes and our own Space
 in an unknown state such as `removing` count (`crates/pasokon/src/backend/cua/memory.rs:62-76`,
 `crates/pasokon/tests/backend/memory.rs:51-165`). Sampling reads one-shot container stats, subtracts inactive file cache
-with a floor at zero, samples up to 8 containers at once, and retries three times inside one 5-second limit (PR
-#8, PR #11). If Docker sends no usage, an inspect decides whether the container still holds memory; running, paused or
-no state at all does, and a missing container or any other state does not
-(`crates/pasokon/src/backend/cua/memory.rs:16-19`, `crates/pasokon/src/backend/cua/memory.rs:49-81`,
-`crates/pasokon/src/backend/cua/memory.rs:83-175`). The byte total is rounded up to MiB
-(`crates/pasokon/src/backend/cua/memory.rs:54-60`). The start gate reserves memory against these totals; see
-[control-and-limits](control-and-limits.md).
+with a floor at zero, samples up to 8 containers at once, and makes three tries in all inside one 5-second limit
+(`crates/pasokon/src/backend/cua/memory.rs:18-19`, `crates/pasokon/src/backend/cua/memory.rs:116-129`; PR #8, PR #11).
+If Docker sends no usage, an inspect decides whether the container still holds memory; running, paused or no state at
+all does, and a missing container or any other state does not (`crates/pasokon/src/backend/cua/memory.rs:16-19`,
+`crates/pasokon/src/backend/cua/memory.rs:49-81`, `crates/pasokon/src/backend/cua/memory.rs:83-175`). The byte total is
+rounded up to MiB (`crates/pasokon/src/backend/cua/memory.rs:54-60`). The start gate reserves memory against these
+totals; see [control-and-limits](control-and-limits.md).
 
 ## The driver tool that does nothing
 
@@ -111,9 +115,13 @@ off (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:192-193`,
 
 ## Cua client time limits
 
-Cua 0.36.21's client crate gives raw clients (the ones the daemon uses: `driver()`, `computer()`, `windows()`) no call
-timeout; typed helpers default to a 60-second call timeout and get ten times that, ten minutes, for data-sized work such
-as long typing (`crates/pasokon/Cargo.toml:21-23`). The `CallToolRequest` the daemon builds also leaves `timeout` empty
-(`crates/pasokon/src/daemon/desktop/driver.rs:15-19`). The daemon's desktop tools therefore wrap every raw request with
-15 seconds (20 for `launch_app`) and do not retry it (`crates/pasokon/src/daemon/desktop/connections.rs:23-30`,
+The daemon uses both kinds of call from the `cua-spacesd-client` 0.36.21 crate. Raw clients (`driver()`, `computer()`,
+`windows()`) have no time limit; typed helpers have 60 seconds, or ten minutes for long calls, as the crate's
+`client.rs` says in `ConnectOptions` (lines 139-142) and `long_call_timeout` (lines 469-490)
+(`crates/pasokon/Cargo.toml:21-23` pins only the version). All pointer and keyboard input uses the typed
+`client().pointer()` and `client().keyboard()`, with the ten-minute long limit
+(`crates/pasokon/src/daemon/desktop/input/hands.rs:125-209`); `displays()` and `cursor_position()` have 60 seconds
+(`crates/pasokon/src/daemon/desktop/look/screen.rs:94`, `crates/pasokon/src/daemon/desktop/look/screen.rs:110`). That is
+why the daemon puts its own limit on both kinds: 15 seconds normally (20 for `launch_app`), inside
+`Connection::request`, with no retry (`crates/pasokon/src/daemon/desktop/connections.rs:23-30`,
 `crates/pasokon/src/daemon/desktop/connections.rs:182-199`; PR #17).

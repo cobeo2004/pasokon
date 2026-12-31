@@ -1,7 +1,7 @@
 ---
 summary: Core rules: takeover lease, limits and start gate, Space lookup, saved state and the idle pause
 paths: crates/pasokon-core/src/**, crates/pasokon-core/tests/**
-updated: 6e8bb7c
+updated: e0ae8cb
 ---
 
 # Control and limits
@@ -78,12 +78,13 @@ change (`crates/pasokon/src/daemon/hub/reconcile.rs:26`, `crates/pasokon/src/dae
 `StartGate::reserve` refuses a second reservation for one id (`space_busy`), a Space already running (`invalid_input`),
 and a start when live running Spaces plus reservations reach `max_running` (`space_limit_reached`)
 (`crates/pasokon-core/src/limits/start_gate.rs:60-99`). It reserves the Space's own memory, or `limits.memory_mb` when
-unknown; a paused Space reserves 0 because its memory is already counted
-(`crates/pasokon-core/src/limits/start_gate.rs:100-105`, `crates/pasokon-core/src/limits/start_gate.rs:138-140`). With
-Docker memory known, free memory is Docker total minus others' use minus active Space memory (counted once per id) minus
-reservations above what already runs; a start needs its memory plus `RESERVE_MB` (512)
+unknown (`crates/pasokon-core/src/limits/start_gate.rs:100-105`,
+`crates/pasokon-core/src/limits/start_gate.rs:138-140`). A start needs its memory plus `RESERVE_MB` (512), but resuming
+a paused Space skips the memory check and reserves 0 because its memory is already in use
+(`crates/pasokon-core/src/limits/start_gate.rs:104-107`). With Docker memory known, free memory is Docker total minus
+others' use minus active Space memory (counted once per id) minus reservations above what already runs
 (`crates/pasokon-core/src/limits/start_gate.rs:10`, `crates/pasokon-core/src/limits/start_gate.rs:106-137`). Without a
-memory total the memory check is skipped. `release` removes the reservation
+memory total the check is skipped. `release` removes the reservation
 (`crates/pasokon-core/src/limits/start_gate.rs:145-147`). `check_file_size` refuses a transfer over `max_file_bytes`
 with `file_too_large` (`crates/pasokon-core/src/limits/files.rs:7-15`). The hub resolves and reserves Spaces; see
 [daemon-hub](daemon-hub.md).
@@ -92,7 +93,7 @@ with `file_too_large` (`crates/pasokon-core/src/limits/files.rs:7-15`). The hub 
 
 `should_pause` is true only when power is `running`, the owner is `agent`, no change is running, time has not gone back,
 and at least `idle_suspend_minutes` have passed since `last_active_at` (`crates/pasokon-core/src/limits/idle.rs:7-23`).
-The daemon's one-second timer checks every Space and spawns a `pause` operation for each one that qualifies and has no
+The daemon's one-second timer checks Spaces and spawns a `pause` operation for each one that qualifies and has no
 operation or agent call running (`crates/pasokon/src/daemon/timers/tick.rs:14-24`,
 `crates/pasokon/src/daemon/timers/tick.rs:99-115`, `crates/pasokon/src/daemon/hub/power.rs:112-159`).
 

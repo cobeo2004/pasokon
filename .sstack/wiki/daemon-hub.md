@@ -1,7 +1,7 @@
 ---
 summary: The hub: one operation per Space, state and reconciliation, pause ownership, call gate and close
 paths: crates/pasokon/src/backend/mod.rs, crates/pasokon/src/backend/space_backend.rs, crates/pasokon/src/backend/types.rs, crates/pasokon/src/backend/fake/**, crates/pasokon/src/daemon/hub/**, crates/pasokon/src/daemon/gate/**, crates/pasokon/src/daemon/store/**, crates/pasokon/src/daemon/timers/**, crates/pasokon/src/daemon/clock.rs, crates/pasokon/tests/backend/fake*.rs, crates/pasokon/tests/support/contract/**, crates/pasokon/tests/daemon/**
-updated: 6e8bb7c
+updated: e0ae8cb
 ---
 
 # Daemon hub
@@ -18,8 +18,9 @@ and tools in [daemon-server-and-tools](daemon-server-and-tools.md).
 (`crates/pasokon/src/backend/space_backend.rs:9-67`). The caller runs one operation at a time per Space; the backend
 does not lock (`crates/pasokon/src/backend/space_backend.rs:11`). `create` leaves a running Space and refuses an
 existing id as `invalid_input` without touching it; `cancel_create` is safe when idle and never deletes a finished
-Space, and a cancelled create returns `backend_failed`, "The create was cancelled.", leaving no container
-(`crates/pasokon/src/backend/space_backend.rs:23-39`). `start` is a no-op on a running Space; `pause` refuses a stopped
+Space, and a cancelled create returns `backend_failed`, "The create was cancelled." If its cleanup fails, the container
+stays and shows as an unknown desktop (`crates/pasokon/src/backend/space_backend.rs:23-39`,
+`crates/pasokon/src/backend/cua/create.rs:191-208`). `start` is a no-op on a running Space; `pause` refuses a stopped
 one; `connect` requires a running one (`crates/pasokon/src/backend/space_backend.rs:41-66`).
 
 `DockerBackend` implements it through embedded Cua (`crates/pasokon/src/backend/cua/docker_backend.rs:40-94`).
@@ -139,7 +140,7 @@ returns `space_not_found`; another operation waits up to 30 seconds of busy time
 `space_not_running`; a paused Space starts once when it is not a person's pause; and a running Space passes
 `lease.check_call` for the read/change pen rules (`crates/pasokon/src/daemon/gate/run.rs:72-221`). Admission registers a
 `RunningCall` and returns a cancellation token; work is raced against it. A drop guard always removes the call, ends a
-change, updates `last_active_at` and bumps the counter (`crates/pasokon/src/daemon/gate/run.rs:222-246`,
+change when it was one, updates `last_active_at` and bumps the counter (`crates/pasokon/src/daemon/gate/run.rs:222-246`,
 `crates/pasokon/src/daemon/gate/running.rs:51-65`). A cancelled call's error is the stored reason, falling back to
 `space_not_running` "The call was cancelled." (`crates/pasokon/src/daemon/gate/running.rs:131-154`). The idle-start wait
 and busy limit share one 30-second deadline; time a person has control is added back
