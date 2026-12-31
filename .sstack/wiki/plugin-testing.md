@@ -1,7 +1,7 @@
 ---
 summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
-updated: 8b3e7f9
+updated: 20c6083
 ---
 
 # Plugin testing
@@ -44,7 +44,9 @@ requests the UI made, the last 5,000 of them (`plugin/test-fixture/worker/reques
   longer than `settle`'s 30 turns needs another call (`plugin/src/ui/testing/fake-clock.ts:4`).
 - Start from a rig: `surface-rig.ts`, `viewer-rig.ts`, `queue-rig.ts`, `control-rig.ts`,
   `player-rig.ts`, or `fake-host.ts` for a whole surface over a worker that can be cut off,
-  rate limited or made to fail.
+  rate limited or made to fail. `panel-page.ts` and `tab-page.ts` start a whole page.
+- Compare fake elements with `assert.ok(a === b)`. A failed `assert.equal` on two of them takes
+  minutes to print their trees.
 - A fake surface must have `ready`. Without it controls turn off and nothing fails the type
   check (`plugin/src/ui/testing/fake-surface.ts:26`).
 - `privacy.test.ts` holds the rule that typed text, tokens and log lines reach no log,

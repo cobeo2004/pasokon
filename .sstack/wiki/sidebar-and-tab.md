@@ -1,7 +1,7 @@
 ---
 summary: Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
 paths: plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**
-updated: 16ac348
+updated: 20c6083
 ---
 
 # Sidebar and full tab
@@ -12,17 +12,17 @@ Both sit on one surface ([ui-architecture](ui-architecture.md)) and share the sc
 
 ## How they differ
 
-| | Sidebar (`plugin/src/ui/panel/panel.ts:27`) | Full tab (`plugin/src/ui/tab/tab.ts:16`) |
+| | Sidebar (`plugin/src/ui/panel/panel.ts:28`) | Full tab (`plugin/src/ui/tab/tab.ts:17`) |
 |---|---|---|
-| Computer shown | Chosen by rules below | The one its file names (`plugin/src/ui/tab/tab.ts:23`) |
+| Computer shown | Chosen by rules below | The one its file names (`plugin/src/ui/tab/tab.ts:24`) |
 | Picture, at most | 960 px, 12 fps | 1600 px, 15 fps (`plugin/src/protocol.ts:30`) |
-| Actions | Open Full Tab; More with Logs and Delete | Toolbar: Clipboard, Send keys, More without Logs or Delete (`plugin/src/ui/tab/tab.ts:27`) |
+| Actions | Open Full Tab; More with Logs and Delete | Toolbar: Clipboard, Send keys, More without Logs or Delete (`plugin/src/ui/tab/tab.ts:36`) |
 | Not ready | Setup stands where the computer was | Says "Checking…", or to open the sidebar once health is `blocked` (`plugin/src/ui/view/screen/screen-model.ts:71`) |
 
 `panel.ts` also connects the parts: a refusal in one opens the no-room list, a new computer
 asks to be shown, and the logs stand where the list of computers does. Its live regions sit
 outside everything that gets hidden, or their first words go unheard
-(`plugin/src/ui/panel/panel.ts:98`).
+(`plugin/src/ui/panel/panel.ts:105`).
 
 ## Which computer the sidebar shows
 
@@ -41,6 +41,27 @@ A computer just made or re-attached is shown when a Snapshot holds it, for up to
 - Known limit (PR #15): a computer made while another is controlled, and ready after a newer one,
   is not announced.
 
+## When the computer on show changes
+
+In both pages, no focus stays on a control of the old one's. The same button, in the same place,
+now acts on the new computer: a space there could take its control, hand it back or open a menu
+that erases it, and what was typed next could reach it. A focus in the old one's part (in the
+full tab the toolbar, strip and picture) goes to the new one's name, where a key does nothing, or
+stays on the strip's words (`plugin/src/ui/view/elements/computer-change.ts:9`).
+
+- That function must listen before any part of the page, to note where the focus is before the
+  strip or a menu redraws. It moves it once all have
+  (`plugin/src/ui/view/elements/computer-change.ts:40`).
+- A menu closed by the change does not focus its button
+  (`plugin/src/ui/view/space/space-menu.ts:149`, `plugin/src/ui/tab/toolbar/toolbar.ts:29`).
+- With no computer to show, the sidebar goes to the logs or the list
+  (`plugin/src/ui/panel/panel.ts:56`) and the full tab blurs (`plugin/src/ui/tab/tab.ts:32`).
+- The list of computers, New computer, the logs and other parts are left alone.
+- Known: with Suspend focused in More, a suspend from elsewhere puts Resume in its place, and a
+  space resumes.
+- Known: when lost contact cancels a Delete question, the focus returns to Delete…, and a space
+  asks again.
+
 ## No room
 
 A start refused for `space_limit_reached` or `not_enough_memory`
@@ -58,19 +79,19 @@ A start refused for `space_limit_reached` or `not_enough_memory`
 - The list closes itself when what was refused no longer needs room
   (`plugin/src/ui/panel/no-room/no-room-model.ts:69`).
 - A late failure never reopens a closed list. It only goes to the screen-reader live region
-  (`plugin/src/ui/panel/no-room/no-room.ts:159`,
+  (`plugin/src/ui/panel/no-room/no-room.ts:155`,
   `plugin/src/ui/panel/controls/announcer.ts:7`).
 - A refusal does not take the focus while the person types. Typing in the New computer form
   that was refused does not count, since its answer is what they await
-  (`plugin/src/ui/panel/no-room/no-room.ts:233`, commit 614aa5b).
+  (`plugin/src/ui/panel/no-room/no-room.ts:229`, commit 614aa5b).
 
 A refusal of the start that comes with Take Control opens the list without taking focus: the
-picture may have it, or the person may be typing elsewhere (`plugin/src/ui/panel/panel.ts:35`).
+picture may have it, or the person may be typing elsewhere (`plugin/src/ui/panel/panel.ts:36`).
 
-The list never gives the focus back to the picture. Opened from there and closed with the focus
-inside it, by a Snapshot, an answer or Close, it goes to a heading
-(`plugin/src/ui/panel/no-room/no-room.ts:92`). Back on the picture, keys meant for a button in the
-list would go to the computer.
+Neither this list nor the logs gives the focus back to the picture
+(`plugin/src/ui/panel/controls/focus.ts:24`). Opened from there and closed with the focus inside,
+it goes to a heading. Back on the picture, keys meant for a button in the list or the logs would
+go to the computer.
 
 ## Setup
 
@@ -104,14 +125,14 @@ is name a computer that already exists: the id must match a strict pattern
 (`plugin/src/ui/tab/space-file.ts:6`), and opening it starts nothing and changes no control
 (PR #9). At most it brings that computer's live picture to the tab.
 
-If the file moves to another computer, the picture loses focus, so typing cannot carry on there
-(`plugin/src/ui/tab/tab.ts:75`).
+A file that moves to another computer takes
+[the focus off the old one](#when-the-computer-on-show-changes).
 
 ## Small tabs
 
 The lease strip and its note scroll while the strip's buttons stay in view
 (`plugin/src/ui/tab/tab.css:12`), and the picture keeps a minimum height
-(`plugin/src/ui/tab/tab.css:115`).
+(`plugin/src/ui/tab/tab.css:120`).
 
 Known limit (PR #15): at 400x350 and smaller, a note reopened after a failed hand back is partly
 cut off; at 400x300 a long reason shows only its first line.

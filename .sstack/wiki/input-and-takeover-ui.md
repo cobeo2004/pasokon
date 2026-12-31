@@ -1,7 +1,7 @@
 ---
 summary: Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
 paths: plugin/src/ui/core/input/**, plugin/src/ui/core/pacing.ts, plugin/src/ui/core/pacing.test.ts, plugin/src/ui/view/lease/**, plugin/src/ui/view/surface/input.ts, plugin/src/ui/view/surface/control.ts, plugin/src/ui/view/surface/focus-kept.ts, plugin/src/ui/view/screen/screen-input.ts
-updated: 8b3e7f9
+updated: 20c6083
 ---
 
 # Input and takeover
@@ -144,5 +144,5 @@ count (`plugin/src/ui/view/surface/input.ts:93`). A new lease removes the messag
     `hasFocus()`. None sends keys to a computer. Whether they take the keyboard from Orca has
     to be tried inside Orca.
 
-  The sidebar's rules, a refused New computer form's exception among them, are in
-  [sidebar-and-tab](sidebar-and-tab.md).
+  The sidebar's rules, and both pages' rule for when the computer on show changes, are in
+  [sidebar-and-tab](sidebar-and-tab.md#when-the-computer-on-show-changes).
