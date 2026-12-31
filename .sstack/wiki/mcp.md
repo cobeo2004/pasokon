@@ -98,7 +98,7 @@ service, then exits (0 after the end of stdin, 130 or 143 on a signal, 1 for a f
 `runtime.shutdown_background()` lets it leave although tokio's stdin read cannot be cancelled, and a second signal
 exits at once.
 
-Known limits: after one malformed message while stdout is full, a cancel waits until stdin closes, at any size.
+Known limits: a client that stops reading and has sent more than 64 KiB which the server has not read still hides the end of stdin. After one malformed message while stdout is full, a cancel waits until stdin closes, at any size.
 
 Cancelling or shutting down an `execute` calls `start_kill` on the child at once and waits for it, so no zombie is
 left; a server that dies even by SIGKILL closes the child's stdin pipe, and the child's own end-of-stdin rule stops
