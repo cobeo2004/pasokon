@@ -8,11 +8,11 @@ use tokio::sync::mpsc;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::time::Instant;
 
-use super::super::registry::ViewerRegistry;
-use super::action::{ActionOut, Kind, Shown, now_ms};
 use super::super::super::connection::Connection;
 use super::super::super::look::screen::primary_size;
 use super::super::record;
+use super::super::registry::ViewerRegistry;
+use super::action::{ActionOut, Kind, Shown, now_ms};
 use crate::daemon::Hub;
 
 const SCREEN_TTL: Duration = Duration::from_secs(5);
@@ -82,9 +82,7 @@ fn places(
         None => *last,
     };
     let to = if shown.kind == Kind::Drag {
-        let end = shown
-            .to
-            .and_then(|(x, y)| normalize(size, x, y));
+        let end = shown.to.and_then(|(x, y)| normalize(size, x, y));
         *last = end;
         end
     } else {
