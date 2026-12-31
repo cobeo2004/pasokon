@@ -18,7 +18,7 @@ export function createNoRoom(
     onClosed
   }: {
     say: (text: string) => void
-    /** The list had the focus, and there is nowhere it came from to give it back to. */
+    /** It closed with the focus in it, by itself or by Close, and nothing is to get it back. */
     onClosed: () => void
   }
 ) {
