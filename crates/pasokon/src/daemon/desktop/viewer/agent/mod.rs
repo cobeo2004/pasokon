@@ -3,5 +3,5 @@
 mod action;
 mod task;
 
-pub(crate) use action::{ActionOut, Kind, Shown};
+pub(crate) use action::{ActionOut, Kind, Shown, now_ms};
 pub(crate) use task::spawn;

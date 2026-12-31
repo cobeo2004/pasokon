@@ -8,6 +8,7 @@ use tokio::sync::mpsc;
 use tokio::sync::mpsc::error::TrySendError;
 use tokio::time::Instant;
 
+use super::super::registry::ViewerRegistry;
 use super::action::{ActionOut, Kind, Shown, now_ms};
 use super::super::super::connection::Connection;
 use super::super::super::look::screen::primary_size;
@@ -110,10 +111,22 @@ pub(crate) fn spawn(
     connection: Connection,
     actions: mpsc::Receiver<Shown>,
     records: mpsc::Sender<Vec<u8>>,
+    registry: Arc<ViewerRegistry>,
 ) {
+    registry.task_started();
+    let done = TaskDone(registry);
     tokio::spawn(async move {
+        let _done = done;
         run(hub, space, connection, actions, records).await;
     });
+}
+
+struct TaskDone(Arc<ViewerRegistry>);
+
+impl Drop for TaskDone {
+    fn drop(&mut self) {
+        self.0.task_finished();
+    }
 }
 
 async fn run(
