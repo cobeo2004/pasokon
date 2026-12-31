@@ -14,6 +14,7 @@ use super::super::command::runner::{self, Capture, Limits, Request};
 use super::super::command::{StopHandle, stop_handle, stop_process};
 use super::super::connection::Connection;
 use super::super::errors;
+use super::super::viewer::Shown;
 use crate::daemon::server::agent::{SpaceSpec, resolve_space};
 
 const PROGRAM: &str = concat!(
@@ -86,6 +87,7 @@ pub(crate) async fn change(
     call: &Call,
     space: &SpaceSpec,
     request: Value,
+    shown: Option<Shown>,
 ) -> Result<Value, CoreError> {
     let id = resolve_space(call, space).await?;
     let shared = stop_handle();
@@ -97,7 +99,12 @@ pub(crate) async fn change(
     call.change_with_release(
         id,
         Turn::Take,
-        move |connection| async move { invoke(connection, request, shared, caller_gone).await },
+        move |connection| async move {
+            if let Some(shown) = shown {
+                connection.connections().viewers().show(id, shown);
+            }
+            invoke(connection, request, shared, caller_gone).await
+        },
         release,
     )
     .await

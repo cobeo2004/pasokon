@@ -1,7 +1,7 @@
 ---
-summary: The daemon's live picture, person input and clipboard: routes, viewer, gate, stills, held input, release and text
-paths: crates/pasokon/src/daemon/desktop/viewer/**, crates/pasokon/src/daemon/desktop/person/**, crates/pasokon/src/daemon/desktop/input/held.rs, crates/pasokon/src/daemon/desktop/clipboard/**, crates/pasokon/src/daemon/hub/person.rs, crates/pasokon/src/daemon/server/operator/viewer.rs, crates/pasokon/src/daemon/server/operator/input.rs, crates/pasokon/src/daemon/server/operator/clipboard.rs, crates/pasokon/src/daemon/server/router.rs, crates/pasokon/src/daemon/server/start.rs, crates/pasokon/src/daemon/server/wire/viewer.rs, crates/pasokon/tests/viewer/**, crates/pasokon/tests/live_docker/viewer*.rs, crates/pasokon/tests/live_docker/clipboard.rs
-updated: b77a922
+summary: The daemon's live picture, agent pointer, person input and clipboard: routes, one viewer, gate, stills and release
+paths: crates/pasokon/src/daemon/desktop/viewer/**, crates/pasokon/src/daemon/desktop/input/**, crates/pasokon/src/daemon/desktop/browser/**, crates/pasokon/src/daemon/desktop/connections.rs, crates/pasokon/src/daemon/desktop/person/**, crates/pasokon/src/daemon/desktop/input/held.rs, crates/pasokon/src/daemon/desktop/clipboard/**, crates/pasokon/src/daemon/hub/person.rs, crates/pasokon/src/daemon/server/operator/viewer.rs, crates/pasokon/src/daemon/server/operator/input.rs, crates/pasokon/src/daemon/server/operator/clipboard.rs, crates/pasokon/src/daemon/server/router.rs, crates/pasokon/src/daemon/server/start.rs, crates/pasokon/src/daemon/server/wire/viewer.rs, crates/pasokon/tests/viewer/**, crates/pasokon/tests/live_docker/viewer*.rs, crates/pasokon/tests/live_docker/clipboard.rs
+updated: aec2050
 ---
 
 # Daemon viewer and person input
@@ -29,10 +29,28 @@ alive. An unknown or ended viewer id answers 404 `viewer_gone` "The picture was 
 
 A record is `u32` BE header length, `u32` BE payload length, header JSON, payload (`viewer/record.rs`). The first
 record is `{"type":"opened","viewerId":"<32 hex>"}`; frames carry `epoch`, `codec`, `key`, `width`, `height`,
-`timestampUs`; the last is `ended` with `space_stopped`, `stream_failed`, `replaced` or `closing`. The HTTP response
-body is built by `RecordStream`: opened first, then frames from a bounded channel of 4, then `ended` after the sender
+`timestampUs`; an `agent` record carries agent actions for the pointer; the last is `ended` with `space_stopped`,
+`stream_failed`, `replaced` or `closing`. The HTTP response body is built by `RecordStream`: opened first, agent
+records from a bounded channel of 16 polled before frames from a bounded channel of 4, then `ended` after the sender
 drops. The task stores the end reason beside the channel before dropping its sender, so a caller that stays connected
 always gets `ended`; a caller that closes the connection cancels the viewer task and still closes its media session.
+
+## Agent pointer actions
+
+While an agent uses the mouse or keyboard, a small task per viewer turns each action into an `agent` record for the
+open viewer (`viewer/agent/action.rs`, `viewer/agent/task.rs`). `Shown` carries only a `Kind` (`move`, `click`,
+`double_click`, `right_click`, `drag`, `scroll`, `type`, `key`) and desktop pixel places; text, key names and selectors have no field, and nothing is logged. An action has `seq` (1 per viewer, also used up when a full output channel drops it) and `at` (milliseconds since 1970, taken when it is sent in), `x`/`y` as 0..1 or null, and `toX`/`toY` only for a drag with a known end. An empty list hides the pointer. `record.rs` writes one `agent` record per action.
+
+`Connections` owns the one `ViewerRegistry`; `ViewerRegistry::show(space, shown)` stamps the time and `try_send`s to
+`LiveViewer.agent` only when the live viewer watches that Space, with no await. The task has a 32-action input channel
+(`mpsc::channel::<Shown>(32)`) and a 16-record output channel (`mpsc::channel::<Vec<u8>>(16)`); a full input channel drops the action. Its output goes to `RecordStream`; `opened` stays first, `ended` stays last, and after `ended` nothing more is sent. When a viewer is replaced or finishes, its `LiveViewer` drops with its sender, ending the task.
+
+Places are pixel over the primary display size from `primary_size`, cached 5 s with a 1 s limit; a failed or zero size
+gives null (a drag then has no end). `Type`, `Key` and actions without a place take the last known place, or null; a drag remembers its end. When `hub.human_owns(space)` becomes true the task sends one empty list (waiting for room if needed), drops waiting actions and forgets the last place; before each action it checks again and drops the action while a person owns the Space.
+
+`Hands::step_shown` shows after the last refusal check and the press record, directly before sending: click, move and
+scroll in their one step; a drag on its `Down` step with both ends (moves and `Up` show nothing); `type_text` on its
+first chunk and again on the first chunk starting 1 s or more after the last shown; `press_key` on the first repeat only. `browser/helper.rs` takes an optional `Shown` and shows it inside the closure before `invoke`: `browser_click` gives its click kind without a place, `browser_type` gives `type`, and eval and open give none. Looking, windows, files, commands, launch and a person's input show nothing; a refused, cancelled or unprepared call shows nothing. A browser click is shown just before it is sent, so a click on an element that does not exist still shows.
 
 ## Video, gate and stills
 

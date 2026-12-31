@@ -1,5 +1,7 @@
 //! Keyboard tools built from tracked key steps.
 
+use std::time::Duration;
+
 use cua_spacesd_client::KeySpec;
 use cua_spacesd_client::pb;
 use cua_spacesd_client::pb::keyboard_request::Action as KeyboardAction;
@@ -7,9 +9,11 @@ use pasokon_core::CoreError;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::time::Instant;
 
 use super::super::call::Call;
 use super::super::errors;
+use super::super::viewer::{Kind, Shown};
 use super::actions::{Input, named};
 use super::buttons::{Modifier, modifiers};
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
@@ -58,13 +62,24 @@ pub(crate) async fn type_text(
         .map(|chunk| chunk.iter().collect())
         .collect();
     call.input(id, move |hands| async move {
+        let mut last_shown = None;
         for chunk in chunks {
             let action = KeyboardAction::Type(pb::KeyboardType {
                 text: chunk,
                 mode: pb::TextEntryMode::Keystrokes as i32,
                 delay: None,
             });
-            hands.step(Input::Keyboard(action)).await?;
+            let started = Instant::now();
+            let show = last_shown
+                .is_none_or(|last: Instant| started.duration_since(last) >= Duration::from_secs(1));
+            if show {
+                last_shown = Some(started);
+                hands
+                    .step_shown(Input::Keyboard(action), Shown::only(Kind::Type))
+                    .await?;
+            } else {
+                hands.step(Input::Keyboard(action)).await?;
+            }
         }
         Ok(json!({}))
     })
@@ -86,7 +101,7 @@ pub(crate) async fn press_key(
     let keys = modifiers(args.modifiers.as_deref());
     let id = resolve_space(call, space).await?;
     call.input(id, move |hands| async move {
-        for _ in 0..repeat {
+        for index in 0..repeat {
             let action = if keys.is_empty() {
                 KeyboardAction::Press(pb::KeyboardPress {
                     key: Some(key_input.clone()),
@@ -98,7 +113,13 @@ pub(crate) async fn press_key(
                 chord.push(key_input.clone());
                 KeyboardAction::Hotkey(pb::KeyboardHotkey { keys: chord })
             };
-            hands.step(Input::Keyboard(action)).await?;
+            if index == 0 {
+                hands
+                    .step_shown(Input::Keyboard(action), Shown::only(Kind::Key))
+                    .await?;
+            } else {
+                hands.step(Input::Keyboard(action)).await?;
+            }
         }
         Ok(json!({}))
     })

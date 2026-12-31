@@ -22,7 +22,7 @@ use super::super::router::AppState;
 use super::super::wire::requests::{Empty, EmptyBody};
 use super::super::wire::viewer::{OpenBody, ProfileBody};
 use crate::daemon::desktop::viewer::{
-    EndWhy, LiveViewer, Session, ended, open_with_limit, opened, spawn,
+    EndWhy, LiveViewer, Session, Shown, ended, open_with_limit, opened, spawn, spawn_agent,
 };
 
 pub(crate) async fn open_viewer(
@@ -45,14 +45,30 @@ pub(crate) async fn open_viewer(
     .map_err(ApiError::from_core)?;
     let viewer_id = new_viewer_id()?;
     let (frames, frames_rx) = mpsc::channel::<Vec<u8>>(4);
+    let (agent_actions, agent_actions_rx) = mpsc::channel::<Shown>(32);
+    let (agent_records, agent_records_rx) = mpsc::channel::<Vec<u8>>(16);
     let reason = Arc::new(StdMutex::new(None));
     let (commands, commands_rx) = mpsc::unbounded_channel();
     let caller_gone = CancellationToken::new();
     let replaced = CancellationToken::new();
-    let live = LiveViewer::new(viewer_id.clone(), id, commands, replaced.clone());
+    let live = LiveViewer::new(
+        viewer_id.clone(),
+        id,
+        commands,
+        replaced.clone(),
+        agent_actions,
+    );
     if let Some(old) = state.viewers.install(live) {
         old.replace();
     }
+    spawn_agent(
+        Arc::clone(&state.hub),
+        id,
+        connection.clone(),
+        agent_actions_rx,
+        agent_records,
+        Arc::clone(&state.viewers),
+    );
     spawn(Session {
         hub: Arc::clone(&state.hub),
         registry: Arc::clone(&state.viewers),
@@ -69,7 +85,13 @@ pub(crate) async fn open_viewer(
         shutdown: state.shutdown.clone(),
         replaced,
     });
-    let stream = RecordStream::new(opened(&viewer_id), frames_rx, reason, caller_gone);
+    let stream = RecordStream::new(
+        opened(&viewer_id),
+        agent_records_rx,
+        frames_rx,
+        reason,
+        caller_gone,
+    );
     let mut response = Response::new(Body::from_stream(stream));
     *response.status_mut() = StatusCode::OK;
     response.headers_mut().insert(
@@ -120,9 +142,9 @@ fn new_viewer_id() -> Result<String, ApiError> {
 
 struct RecordStream {
     opened: Option<Vec<u8>>,
+    agent: Option<mpsc::Receiver<Vec<u8>>>,
     frames: mpsc::Receiver<Vec<u8>>,
     reason: Arc<StdMutex<Option<EndWhy>>>,
-    pending_end: Option<Vec<u8>>,
     done: bool,
     caller_gone: CancellationToken,
 }
@@ -130,15 +152,16 @@ struct RecordStream {
 impl RecordStream {
     fn new(
         opened: Vec<u8>,
+        agent: mpsc::Receiver<Vec<u8>>,
         frames: mpsc::Receiver<Vec<u8>>,
         reason: Arc<StdMutex<Option<EndWhy>>>,
         caller_gone: CancellationToken,
     ) -> Self {
         Self {
             opened: Some(opened),
+            agent: Some(agent),
             frames,
             reason,
-            pending_end: None,
             done: false,
             caller_gone,
         }
@@ -153,24 +176,28 @@ impl Stream for RecordStream {
         if let Some(opened) = this.opened.take() {
             return Poll::Ready(Some(Ok(opened)));
         }
-        if let Some(ended) = this.pending_end.take() {
-            return Poll::Ready(Some(Ok(ended)));
-        }
         if this.done {
             return Poll::Ready(None);
+        }
+        if let Some(agent) = this.agent.as_mut() {
+            match agent.poll_recv(cx) {
+                Poll::Ready(Some(record)) => return Poll::Ready(Some(Ok(record))),
+                Poll::Ready(None) => this.agent = None,
+                Poll::Pending => {}
+            }
         }
         match this.frames.poll_recv(cx) {
             Poll::Ready(Some(frame)) => Poll::Ready(Some(Ok(frame))),
             Poll::Ready(None) => {
                 this.done = true;
+                this.agent = None;
                 let why = this
                     .reason
                     .lock()
                     .ok()
                     .and_then(|guard| *guard)
                     .unwrap_or(EndWhy::StreamFailed);
-                this.pending_end = Some(ended(why));
-                Poll::Ready(this.pending_end.take().map(Ok))
+                Poll::Ready(Some(Ok(ended(why))))
             }
             Poll::Pending => Poll::Pending,
         }

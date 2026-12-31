@@ -46,7 +46,7 @@ pub(crate) async fn browser_open(
         "url": args.url,
         "newTab": args.new_tab.unwrap_or(false),
     });
-    let value = helper::change(call, space, request).await?;
+    let value = helper::change(call, space, request, None).await?;
     let result: OpenResult = serde_json::from_value(value).map_err(|_| errors::desktop_failed())?;
     if !helper::valid_tab_id(&result.tab_id)
         || result.url.chars().count() > MAX_URL_CHARS

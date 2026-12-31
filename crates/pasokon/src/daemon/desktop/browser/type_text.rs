@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use super::super::call::Call;
 use super::super::errors;
+use super::super::viewer::{Kind, Shown};
 use super::helper;
 use crate::daemon::server::agent::{SpaceSpec, parse_args};
 
@@ -56,7 +57,7 @@ pub(crate) async fn browser_type(
         "clear": args.clear.unwrap_or(false),
         "submit": args.submit.unwrap_or(false),
     });
-    let value = helper::change(call, space, request).await?;
+    let value = helper::change(call, space, request, Some(Shown::only(Kind::Type))).await?;
     let _: EmptyResult = serde_json::from_value(value).map_err(|_| errors::desktop_failed())?;
     Ok(json!({}))
 }

@@ -1,7 +1,7 @@
 ---
 summary: The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time
 paths: plugin/src/ui/core/viewer/**, plugin/src/ui/view/screen/player.ts, plugin/src/ui/view/screen/player.test.ts, plugin/src/ui/view/screen/player.fallback.test.ts, plugin/src/ui/view/screen/screen.ts, plugin/src/ui/view/screen/screen-model.ts, plugin/src/ui/view/screen/screen.css, plugin/src/ui/view/surface/picture.ts, plugin/src/ui/view/surface/agent-posts.ts, plugin/src/ui/core/agent/**, plugin/src/ui/view/screen/agent-pointer.ts, plugin/src/worker/viewer/**, plugin/src/worker/requests/viewer.ts, plugin/src/worker/posts.ts
-updated: 7516c54
+updated: aec2050
 ---
 
 # Viewer and video
@@ -25,7 +25,7 @@ encoded, by the viewer's profile (`plugin/src/protocol.ts:31`): at most 15 per s
 leaves 50 posts in 10 s for state (`plugin/src/protocol.ts:15`) and the agent's actions (below). The
 worker answers the viewer requests in `plugin/src/worker/requests/viewer.ts`; the one viewer slot is
 `plugin/src/worker/viewer/slot.ts`, the stream `plugin/src/worker/viewer/stream.ts`, and the post
-budget `plugin/src/worker/posts.ts`.
+budget `plugin/src/worker/posts.ts`. Agent pointer lists (`viewer/agent.ts`) take at most 20 of their own in the window and only while fewer than 190 posts lie in it; `viewer/hold.ts` holds a failed viewer's place for 3 s.
 
 ## From `viewer.open` to a drawn picture
 

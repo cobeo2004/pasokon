@@ -16,7 +16,6 @@ use super::router::build_router;
 use crate::daemon::Hub;
 use crate::daemon::auth::Tokens;
 use crate::daemon::desktop::clipboard::HostClipboard;
-use crate::daemon::desktop::viewer::ViewerRegistry;
 use crate::daemon::desktop::{Connections, Timeouts};
 
 /// A running loopback server, its tokens and its shutdown token.
@@ -116,7 +115,7 @@ impl RunningServer {
         let port = address.port();
         let tokens = Tokens::generate()?;
         let connections = Arc::new(Connections::new_with_timeouts(Arc::clone(&hub), timeouts));
-        let viewers = Arc::new(ViewerRegistry::new());
+        let viewers = connections.viewers();
         #[cfg(feature = "testing")]
         let kept_connections = Arc::clone(&connections);
         let app = build_router(
@@ -184,6 +183,12 @@ impl RunningServer {
     #[cfg(feature = "testing")]
     pub fn fail_next_release(&self) {
         self.connections.fail_next_release();
+    }
+
+    /// Returns how many viewer agent-action tasks are still running.
+    #[cfg(feature = "testing")]
+    pub fn agent_tasks(&self) -> usize {
+        self.connections.viewers().agent_tasks()
     }
 
     /// Runs `hook` once just after a host read path is resolved, for tests.

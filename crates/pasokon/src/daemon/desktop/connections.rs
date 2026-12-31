@@ -14,6 +14,7 @@ use crate::daemon::Hub;
 
 use super::input::held::HeldRecord;
 use super::person::hands::PersonHands;
+use super::viewer::ViewerRegistry;
 
 /// Limits for every desktop request and for a normal call's final release.
 #[derive(Clone, Copy)]
@@ -48,6 +49,7 @@ pub(crate) struct Connections {
     turns: Mutex<BTreeMap<SpaceId, Arc<tokio::sync::Mutex<()>>>>,
     people: Mutex<BTreeMap<SpaceId, Arc<tokio::sync::Mutex<PersonHands>>>>,
     held: HeldRecord,
+    viewers: Arc<ViewerRegistry>,
     timeouts: Timeouts,
     #[cfg(feature = "testing")]
     fail_release: Arc<AtomicBool>,
@@ -61,6 +63,7 @@ impl Connections {
             turns: Mutex::new(BTreeMap::new()),
             people: Mutex::new(BTreeMap::new()),
             held: HeldRecord::new(),
+            viewers: Arc::new(ViewerRegistry::new()),
             timeouts,
             #[cfg(feature = "testing")]
             fail_release: Arc::new(AtomicBool::new(false)),
@@ -69,6 +72,10 @@ impl Connections {
 
     pub(crate) fn timeouts(&self) -> Timeouts {
         self.timeouts
+    }
+
+    pub(crate) fn viewers(&self) -> Arc<ViewerRegistry> {
+        Arc::clone(&self.viewers)
     }
 
     pub(crate) async fn turn(&self, id: SpaceId) -> tokio::sync::OwnedMutexGuard<()> {

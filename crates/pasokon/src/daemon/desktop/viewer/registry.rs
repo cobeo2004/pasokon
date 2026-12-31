@@ -1,5 +1,6 @@
 //! The one live viewer in the daemon: its id, Space, commands and close.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, Mutex as StdMutex};
 use std::time::Duration;
 
@@ -11,6 +12,7 @@ use tokio_util::sync::CancellationToken;
 use super::super::connection::Connection;
 use super::super::connections::Connections;
 use super::super::errors;
+use super::agent::{Shown, now_ms};
 use super::media::Media;
 use super::profile::{Codec, Profile};
 use super::record::EndWhy;
@@ -32,6 +34,7 @@ pub(crate) struct LiveViewer {
     space: SpaceId,
     commands: UnboundedSender<Command>,
     replaced: CancellationToken,
+    agent: mpsc::Sender<Shown>,
 }
 
 impl LiveViewer {
@@ -40,12 +43,14 @@ impl LiveViewer {
         space: SpaceId,
         commands: UnboundedSender<Command>,
         replaced: CancellationToken,
+        agent: mpsc::Sender<Shown>,
     ) -> Self {
         Self {
             id,
             space,
             commands,
             replaced,
+            agent,
         }
     }
 
@@ -58,6 +63,7 @@ impl LiveViewer {
 pub(crate) struct ViewerRegistry {
     current: Mutex<Option<LiveViewer>>,
     opening: tokio::sync::Mutex<()>,
+    tasks: AtomicUsize,
 }
 
 impl ViewerRegistry {
@@ -65,6 +71,7 @@ impl ViewerRegistry {
         Self {
             current: Mutex::new(None),
             opening: tokio::sync::Mutex::new(()),
+            tasks: AtomicUsize::new(0),
         }
     }
 
@@ -99,6 +106,28 @@ impl ViewerRegistry {
 
     pub(crate) fn request_key(&self, id: &str) -> bool {
         self.send(id, Command::Key)
+    }
+
+    /// Shows an agent action to the live viewer when it watches this Space.
+    pub(crate) fn show(&self, space: SpaceId, mut shown: Shown) {
+        shown.sent_at = now_ms();
+        let current = self.lock();
+        if let Some(viewer) = current.as_ref().filter(|viewer| viewer.space == space) {
+            let _ = viewer.agent.try_send(shown);
+        }
+    }
+
+    pub(crate) fn task_started(&self) {
+        self.tasks.fetch_add(1, Ordering::SeqCst);
+    }
+
+    pub(crate) fn task_finished(&self) {
+        self.tasks.fetch_sub(1, Ordering::SeqCst);
+    }
+
+    #[cfg(feature = "testing")]
+    pub(crate) fn agent_tasks(&self) -> usize {
+        self.tasks.load(Ordering::SeqCst)
     }
 
     fn send(&self, id: &str, command: Command) -> bool {

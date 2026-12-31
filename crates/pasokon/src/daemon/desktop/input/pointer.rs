@@ -11,6 +11,7 @@ use serde_json::{Value, json};
 
 use super::super::call::Call;
 use super::super::errors;
+use super::super::viewer::{Kind, Shown};
 use super::actions::Input;
 use super::buttons::{Button, Modifier, modifiers};
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
@@ -90,6 +91,7 @@ pub(crate) async fn click(call: &Call, space: &SpaceSpec, raw: Value) -> Result<
         return Err(errors::invalid_input());
     }
     let keys = modifiers(args.modifiers.as_deref());
+    let shown = Shown::point(Kind::click(button, count), args.x, args.y);
     let id = resolve_space(call, space).await?;
     call.input(id, move |hands| async move {
         let action = PointerAction::Click(pb::PointerClick {
@@ -101,7 +103,7 @@ pub(crate) async fn click(call: &Call, space: &SpaceSpec, raw: Value) -> Result<
             count,
             modifiers: keys,
         });
-        hands.step(Input::Pointer(action)).await?;
+        hands.step_shown(Input::Pointer(action), shown).await?;
         Ok(json!({}))
     })
     .await
@@ -117,6 +119,7 @@ pub(crate) async fn move_mouse(
         return Err(errors::invalid_input());
     }
     let id = resolve_space(call, space).await?;
+    let shown = Shown::point(Kind::Move, args.x, args.y);
     call.input(id, move |hands| async move {
         let action = PointerAction::Move(pb::PointerMove {
             position: Some(pb::Point {
@@ -125,7 +128,7 @@ pub(crate) async fn move_mouse(
             }),
             duration: None,
         });
-        hands.step(Input::Pointer(action)).await?;
+        hands.step_shown(Input::Pointer(action), shown).await?;
         Ok(json!({}))
     })
     .await
@@ -141,6 +144,7 @@ pub(crate) async fn drag(call: &Call, space: &SpaceSpec, raw: Value) -> Result<V
         return Err(errors::invalid_input());
     }
     let id = resolve_space(call, space).await?;
+    let shown = Shown::drag((args.from_x, args.from_y), (args.to_x, args.to_y));
     call.input(id, move |hands| async move {
         let action = PointerAction::Down(pb::PointerDown {
             position: Some(pb::Point {
@@ -149,7 +153,7 @@ pub(crate) async fn drag(call: &Call, space: &SpaceSpec, raw: Value) -> Result<V
             }),
             button,
         });
-        hands.step(Input::Pointer(action)).await?;
+        hands.step_shown(Input::Pointer(action), shown).await?;
         let dx = args.to_x - args.from_x;
         let dy = args.to_y - args.from_y;
         let distance = (dx * dx + dy * dy).sqrt();
@@ -196,6 +200,7 @@ pub(crate) async fn scroll(call: &Call, space: &SpaceSpec, raw: Value) -> Result
         return Err(errors::invalid_input());
     }
     let id = resolve_space(call, space).await?;
+    let shown = Shown::point(Kind::Scroll, args.x, args.y);
     call.input(id, move |hands| async move {
         let action = PointerAction::Scroll(pb::PointerScroll {
             position: Some(pb::Point {
@@ -206,7 +211,7 @@ pub(crate) async fn scroll(call: &Call, space: &SpaceSpec, raw: Value) -> Result
             delta_y: args.dy,
             unit: pb::ScrollUnit::Line as i32,
         });
-        hands.step(Input::Pointer(action)).await?;
+        hands.step_shown(Input::Pointer(action), shown).await?;
         Ok(json!({}))
     })
     .await

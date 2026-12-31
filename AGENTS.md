@@ -23,7 +23,7 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
     - `hub/` saved state, Space operations, control, agent calls, person input admission and release, snapshots and close
     - `gate/` agent call cancellation; `store/` state file; `timers/` periodic work
     - `auth/` random tokens and the 0600 `daemon.json` info file
-    - `desktop/` cua-spacesd connections, driver calls, held-input hands, look, input, window management, `viewer/` (live H.264, JPEG stills and the one viewer), `person/` (a person's mouse and keyboard), `clipboard/` (the Mac's pbpaste and pbcopy, send and fetch for a person), `command/` (runner, start, stop by tag, exit status and bounded output), `browser/` (browser tools and the embedded Python helper) and `files/` (desktop file tools, transfers, guest paths and host folder walks)
+    - `desktop/` cua-spacesd connections, driver calls, held-input hands, look, input, window management, `viewer/` (live H.264, JPEG stills, the one viewer and its agent pointer actions), `person/` (a person's mouse and keyboard), `clipboard/` (the Mac's pbpaste and pbcopy, send and fetch for a person), `command/` (runner, start, stop by tag, exit status and bounded output), `browser/` (browser tools and the embedded Python helper) and `files/` (desktop file tools, transfers, guest paths and host folder walks)
     - `server/` loopback HTTP API: per-role guard, safe extractors, paths, operator routes (including the viewer, person input and clipboard), agent routes (info and `tools/{name}`), and wire JSON shapes
     - `process/` daemon startup: environment re-exec, private folders, lock, stdin settings line, signals and ordered shutdown
     - `log.rs` one-line stderr events with no user text
@@ -36,7 +36,7 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
   - `tests/support/` shared test helpers: the in-process agent harness (`harness.rs`), HTTP, prepared and recording loopback servers, `daemon.json` writing, and checks
 - `plugin/` Orca plugin:
   - `orca-plugin.json` manifest
-  - `src/worker/` the real worker: `main.ts`, `deps.ts`, `sidecar/` (find, one run, supervisor), `daemon/` (client, errors, watch), `state/` (map, health, publisher), `workspaces/` (list, follow, sync), `requests/` (register and each request), `launch-hook.ts`, `attention.ts`, `settings.ts`, `recheck.ts`, and `testing/` (fake daemon, fake child script, fake spawn, rig)
+  - `src/worker/` the real worker: `main.ts`, `deps.ts`, `sidecar/` (find, one run, supervisor), `daemon/` (client, errors, watch), `state/` (map, health, publisher), `workspaces/` (list, follow, sync), `requests/` (register and each request), `viewer/` (records, stream, slot, agent pointer, hold), `launch-hook.ts`, `attention.ts`, `settings.ts`, `recheck.ts`, and `testing/` (fake daemon, fake child script, fake spawn, rig)
   - `src/ui/` the two pages (`panel/`, `tab/`) and their parts, with the frozen `src/protocol.ts` above it
   - `test-fixture/` the stand-in worker, scenarios, pages, media and headless Chrome checks
 - Wiki: `.sstack/wiki/` (start at `.sstack/wiki/architecture.md`; the generated index is `.sstack/wiki/index.md`).
