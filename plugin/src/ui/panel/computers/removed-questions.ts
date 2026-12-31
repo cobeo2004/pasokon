@@ -92,7 +92,7 @@ export function createRemovedQuestions(
     made.delete(spaceId)
     refused.delete(spaceId)
     // The row stays, and takes the focus its question had.
-    if (had) (rowOf(spaceId)?.children[0] as HTMLElement | undefined)?.focus({ preventScroll: true })
+    if (had) rest()
   }
 
   function update(): void {

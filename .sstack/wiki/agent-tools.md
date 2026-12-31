@@ -12,7 +12,7 @@ The tool route, cached connection, input rules, commands and desktop files are h
 
 ## One tool table and catalog
 
-Thirty tools sit in one table over seven category files in `crates/pasokon/src/daemon/server/agent/tools/` (`control`, `look`, `apps`, `input`, `command`, `browser`, `files`). `tools/mod.rs` gives `all()` in table order and `find(name)`, and `dispatch.rs` finds an entry and runs it, else `unknown_tool()`, so a tool cannot exist in two places (`crates/pasokon/src/daemon/server/agent/dispatch.rs:20-30`). Each entry holds name, category, description, example, result type, extra TypeScript types, a `schema` that calls `schemars::schema_for!` on the handler's argument struct, and `run`. Argument structs derive `JsonSchema` with a doc line on every field and `range`/`length` limits matching the handler's checks; fixed strings are lowercase enums; none implement `Debug`. `src/catalog/` cleans the schemas, writes the TypeScript signature line and answers `list`, `search` and `describe` for the CLI and MCP; `pasokon mcp` shows them as `search` and `execute` or directly ([mcp](mcp.md)) (`crates/pasokon/src/catalog/search.rs:63-125`).
+Thirty tools sit in one table over seven category files in `crates/pasokon/src/daemon/server/agent/tools/` (`control`, `look`, `apps`, `input`, `command`, `browser`, `files`). `tools/mod.rs` gives `all()` in table order and `find(name)`, and `dispatch.rs` finds an entry and runs it, else `unknown_tool()`, so a tool cannot exist in two places (`crates/pasokon/src/daemon/server/agent/dispatch.rs:20-30`). Each entry holds name, category, description, example, result type, extra TypeScript types, a `schema` that calls `schemars::schema_for!` on the handler's argument struct, and `run`. Argument structs derive `JsonSchema` with a doc line on every field and `range`/`length` limits matching the handler's checks; fixed strings are lowercase enums; none implement `Debug`. `src/catalog/` cleans the schemas, writes the TypeScript signature line and answers `list`, `search` and `describe` for the CLI and MCP; `pasokon mcp` shows them as `search` and `execute` or directly ([mcp](mcp.md)) (`crates/pasokon/src/catalog/search.rs:64-126`).
 
 To add a tool: write its argument struct and handler with `Deserialize, JsonSchema` and field docs, add one entry to the right category file, then add its CLI request, help test and catalog tests; its name then exists in the table, search, describe and `dispatch::run` together.
 
@@ -53,7 +53,7 @@ being replaced (`connections.rs:67-80`, `crates/pasokon/src/daemon/desktop/input
 waiting for the turn ends when the caller leaves (`crates/pasokon/src/daemon/desktop/call.rs:14-21`, `call.rs:85-119`,
 `call.rs:180-190`, `crates/pasokon/src/daemon/desktop/manage/arrange.rs:37-50`, `arrange.rs:52-87`,
 `crates/pasokon/src/daemon/desktop/manage/launch.rs:39`, `crates/pasokon/tests/agent/turn_wait.rs:11-114`, `turn_wait.rs:177-185`).
-Commands and files skip the turn (`exec.rs:57-60`, `files/read.rs:38`, `files/write.rs:48`, `files/list.rs:34`,
+Commands and files skip the turn (`exec.rs:57-60`, `files/read.rs:38`, `files/write.rs:59`, `files/list.rs:34`,
 `files/copy_in.rs:36`, `files/copy_out.rs:40`). `launch_app` lists window ids before launching, then chooses the first new non-minimized or non-hidden window in the answer; if none is new and none in the answer is `focused`, it chooses the first usable window, else nothing.
 It activates an unfocused choice, replaces its entry with the activated one, clears `focused` on every other entry, keeps the answer on an activate error and still answers ok (`crates/pasokon/src/daemon/desktop/manage/launch.rs:39-103`, `crates/pasokon/src/daemon/desktop/look/windows.rs:63-79`).
 
@@ -108,13 +108,13 @@ Five tools: `fs_read` (Read) returns `{content, encoding, size}` with `utf8` or 
 `path`, `content` and optional `encoding` (`utf8` default or `base64`), replaces the file and makes missing folders; `fs_list` (Read) returns one
 level, keeps the first 1,000 entries in the desktop's order, then sorts them, and says `truncated`; it reads at most 20 pages while tokens are new, and
 a token already seen in the listing is `backend_failed` unless the listing has already reached 1,000 entries; types are `file`, `folder`, `link` or `other`; `fs_copy_in` (Change, no turn) copies from this Mac to the desktop; `fs_copy_out` (Read) copies from
-the desktop to this Mac and never replaces (`crates/pasokon/src/daemon/server/agent/tools/files.rs:1-69`, `files/read.rs:23-65`, `files/write.rs:25-53`,
+the desktop to this Mac and never replaces (`crates/pasokon/src/daemon/server/agent/tools/files.rs:1-69`, `files/read.rs:23-65`, `files/write.rs:36-64`,
 `files/list.rs:15-17`, `list.rs:25-114`, `files/copy_in.rs:24-53`, `files/copy_out.rs:25-78`, `tests/agent/files_list.rs:73-159`). Desktop paths are
 absolute, at most 4,096 bytes and without a NUL (`files/guest_path.rs:7-15`).
 
 `fs_read` and `fs_write` take at most 1 MiB of content, or `max_file_bytes` when smaller; copies take at most `max_file_bytes`; every size goes
-through `check_file_size` before content is sent and answers `file_too_large` (`files/read.rs:15`, `read.rs:30-49`, `files/write.rs:14`,
-`write.rs:39-45`, `files/copy_out.rs:62-63`, `crates/pasokon-core/src/limits/files.rs:7-15`, `crates/pasokon/tests/agent/files.rs:105-243`). A
+through `check_file_size` before content is sent and answers `file_too_large` (`files/read.rs:15`, `read.rs:30-49`, `files/write.rs:15`,
+`write.rs:50-56`, `files/copy_out.rs:62-63`, `crates/pasokon-core/src/limits/files.rs:7-15`, `crates/pasokon/tests/agent/files.rs:105-243`). A
 download asks for the limit plus one byte, never zero, so a file that grew within the limit arrives whole and one that grew past it is
 `file_too_large` (`files/transfer.rs:8-33`, `crates/pasokon/tests/agent/copy_held.rs:75-128`, `crates/pasokon/tests/agent/copy_out.rs:31-144`).
 An upload is never sent twice: on native gRPC the content is sent once because `UploadOptions.resumable` is `Some(false)`, so a lost reply is `backend_failed` and nothing is sent again; over gRPC-Web the client may ask for the commit of an upload twice after a lost reply, but it does not write the content twice (`files/transfer.rs:35-55`, `crates/pasokon/tests/agent/copy_reply.rs:24-114`, [cua-gotchas](cua-gotchas.md)).

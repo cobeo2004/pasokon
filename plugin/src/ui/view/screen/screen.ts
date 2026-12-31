@@ -125,7 +125,7 @@ export function createScreen(
       space,
       viewer: surface.viewer,
       lost: surface.store.lost,
-      health: health(),
+      health: surface.settling ? 'checking' : health(),
       kind: surface.kind,
       idleMinutes: surface.idleMinutes,
       pending: (space && pending.get(space.id)) ?? null,

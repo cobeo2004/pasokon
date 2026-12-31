@@ -172,7 +172,7 @@ export function createNoRoom(
 
   function row(spaceId: string) {
     let found = rows.get(spaceId)
-    if (!found) rows.set(spaceId, (found = createRoomRow(spaceId, (button) => press(spaceId, button))))
+    if (!found) rows.set(spaceId, (found = createRoomRow(spaceId, (button) => press(spaceId, button), rest)))
     return found
   }
 

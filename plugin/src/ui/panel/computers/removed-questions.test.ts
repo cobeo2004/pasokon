@@ -122,11 +122,11 @@ test('a refusal shows under the question', async () => {
   assert.deepEqual(r.said, ['It is busy.'])
 })
 
-test('when the question goes while it has the focus, the row takes it', () => {
+test('when the question goes while it has the focus, the page rests it, not on the row’s button', () => {
   const r = setUp()
   r.button('Keep').focus()
   r.next([{ ...gone, removedWorkspace: null }])
-  assert.equal(fake.document.activeElement, r.row.children[0])
+  assert.ok(fake.document.activeElement === r.quiet)
 })
 
 test('a press held while the question changes does nothing', () => {

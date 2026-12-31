@@ -2,8 +2,8 @@ import { assert, test } from 'orca/testing'
 import type { Result } from '../../../protocol.ts'
 import { settle } from '../../testing/fake-clock.ts'
 import { frame } from '../../testing/frames.ts'
-import { deferred, rig, shown } from '../../testing/viewer-rig.ts'
-import { done } from '../result.ts'
+import { deferred, rig, shown, tookOver } from '../../testing/viewer-rig.ts'
+import { done, fail } from '../result.ts'
 
 test('opens with its profile and codecs, and is live from the first picture', async () => {
   const r = rig()
@@ -67,22 +67,25 @@ test('opening another Space closes the old viewer first, and a replaced answer i
   assert.deepEqual(r.sent('viewer.close').at(-1), { viewerId: 'one' })
 })
 
-test('a displaced viewer never reopens by itself', async () => {
+test('a displaced viewer never takes the picture back by itself', async () => {
   const r = rig()
   await r.open()
   await r.picture(1)
   await r.ended('displaced')
   assert.deepEqual(r.state(), { kind: 'ended', spaceId: 'app', why: 'displaced', message: 'ended: displaced' })
   assert.equal(r.client.viewerId, null)
+  r.answers['viewer.open'] = () => fail('viewer_elsewhere', 'Showing elsewhere.')
   r.client.setVisible(false)
   await r.clock.advance(60_000)
   r.client.setVisible(true)
   await r.see(shown(5))
   await r.clock.advance(60_000)
-  assert.equal(r.opens(), 1)
+  assert.ok(r.opens() > 1, 'it asks again')
+  assert.ok(tookOver(r).slice(1).every((takeOver) => !takeOver), 'and takes nothing over')
+  assert.equal(r.state().kind, 'ended')
   assert.deepEqual(r.sent('viewer.close'), [], 'it is gone already')
   await r.open()
-  assert.equal(r.opens(), 2, 'Show here')
+  assert.equal(tookOver(r).at(-1), true, 'Show here')
 })
 
 test('a displacement posted before the open answers is still honoured', async () => {

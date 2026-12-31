@@ -22,7 +22,7 @@ export function createToolbar({ clipboard, sendKeys, more }: { clipboard: Menu; 
   /** A menu with no items has no button. */
   function place(menu: Menu, items: MenuItem[], sameSpace: boolean): void {
     // Nor does a menu opened for another computer stay open.
-    if (menu.button.getAttribute('aria-expanded') === 'true' && (!items.length || !sameSpace)) {
+    if (!items.length || !sameSpace) {
       const had = menu.element.contains(element.ownerDocument.activeElement)
       menu.close()
       // Never on to another menu's button. For another computer the page places it.

@@ -25,7 +25,7 @@ test('opening the surface takes the picture; what it follows afterwards does not
 test('the tab waits for its file, and opening it still takes the picture', async () => {
   const r = rig({
     kind: 'tab',
-    choose: (_snapshot, _selection, file) => ({ shownId: file ? JSON.parse(file).spaceId : null, picked: null })
+    choose: (_snapshot, _selection, file) => ({ shownId: file ? JSON.parse(file).spaceId : null, focusedId: null, picked: false })
   })
   await settle()
   assert.equal(r.surface.file, undefined)
@@ -38,7 +38,7 @@ test('the tab waits for its file, and opening it still takes the picture', async
 test('a Space that is not running, or a worker that is not ready, is not opened', async () => {
   const r = rig({
     spaces: [space('app', { status: { kind: 'stopped' } })],
-    choose: () => ({ shownId: 'app', picked: null })
+    choose: () => ({ shownId: 'app', focusedId: null, picked: false })
   })
   await settle()
   assert.deepEqual(r.opens(), [])
@@ -55,7 +55,7 @@ test('an ask holds only for its moment: a Space that starts later does not take 
   const tab = rig({
     kind: 'tab',
     spaces: [space('app', stopped)],
-    choose: (_snapshot, _selection, file) => ({ shownId: file ? 'app' : null, picked: null })
+    choose: (_snapshot, _selection, file) => ({ shownId: file ? 'app' : null, focusedId: null, picked: false })
   })
   await settle()
   await tab.file('{}')
@@ -151,6 +151,17 @@ test('leaving the page closes the viewer and stops everything', async () => {
   assert.deepEqual([...r.listeners.values()].map((set) => set.size).filter(Boolean), [])
 })
 
+test('disposed while pasokon has only just stopped being ready, it leaves no timer for the 3 s', async () => {
+  const r = rig()
+  await settle()
+  r.answers['state.get'] = () => snapshot(9, { spaces: [space('app')], health: { state: 'blocked', checks: [] } })
+  await r.surface.store.refresh()
+  await settle()
+  assert.equal(r.surface.settling, true)
+  r.surface.dispose()
+  assert.equal(r.clock.pending(), 0)
+})
+
 test('what the person asked for by opening the surface lasts 2 s, however late the first answer is', async () => {
   for (const [late, takes] of [[1900, true], [3000, false]] as const) {
     const r = rig()
@@ -160,7 +171,7 @@ test('what the person asked for by opening the surface lasts 2 s, however late t
     await settle()
     assert.deepEqual(r.opens(), [['app', takes]], `answered at ${late} ms`)
   }
-  const tab = rig({ kind: 'tab', choose: (_snapshot, _selection, file) => ({ shownId: file ? 'app' : null, picked: null }) })
+  const tab = rig({ kind: 'tab', choose: (_snapshot, _selection, file) => ({ shownId: file ? 'app' : null, focusedId: null, picked: false }) })
   await tab.clock.advance(2500)
   await tab.file('{}')
   assert.deepEqual(tab.opens(), [['app', false]], 'the tab counts from when it was made')

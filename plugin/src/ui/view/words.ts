@@ -63,7 +63,7 @@ export function statusText(status: SpaceStatus, idleMinutes: number | null): str
     case 'running':
       return null
     case 'suspended':
-      return status.why === 'idle' ? idleText(idleMinutes) : `Suspended. ${KEEPS}`
+      return status.why === 'idle' ? idleText(idleMinutes) : `Paused. ${KEEPS}`
     case 'stopped':
       return 'This computer is off. Its files are kept.'
     case 'busy':

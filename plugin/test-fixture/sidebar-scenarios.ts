@@ -100,6 +100,11 @@ export const SIDEBAR_SCENARIOS = {
     at('far', 'Build box', running, { backend: 'remote' }),
     at('bot', 'Research bot', paused)
   ]),
+  /** The focused workspace has no computer, so the running one of another is shown. */
+  'none-here': snapshot([
+    space({ id: 'docs', name: 'docs', workspace: { id: 'ws-docs', name: 'docs' } }),
+    at('bot', 'Research bot', running)
+  ]),
   /** `limit-reached`, but `docs` cannot be suspended, so the No room list offers to stop it. */
   'limit-no-suspend': (({ spaces, ...rest }) => ({
     ...rest,

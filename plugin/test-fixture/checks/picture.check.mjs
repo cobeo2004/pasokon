@@ -7,7 +7,7 @@ import { check, LIVE, textOf, reads } from './harness.mjs'
 const takeOvers = (calls) => calls.filter((call) => call.name === 'viewer.open').map((call) => call.input.takeOver)
 
 for (const [kind, text] of [['panel', 'Live in the full tab'], ['tab', 'Live in another view']]) {
-  check(`a displaced ${kind} waits for the person, and Show here brings the picture back`, { page: kind }, async (page) => {
+  check(`a displaced ${kind} takes nothing back, and Show here brings the picture back at once`, { page: kind }, async (page) => {
     await page.waitFor(LIVE)
     await page.act({ fixture: { name: 'fixture.act', input: { do: 'end', why: 'displaced' } } })
     await reads(page, '.pk-overlay-text', text)

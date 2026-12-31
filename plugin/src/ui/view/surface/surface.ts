@@ -4,13 +4,13 @@
 import type { OrcaFrameApi } from 'orca/frame'
 import type { Failure, Snapshot } from '../../../protocol.ts'
 import { createStore, type Selection } from '../../core/state/store.ts'
-import { createViewerClient } from '../../core/viewer/viewer-client.ts'
 import { stopHeldKeys } from '../elements/held-keys.ts'
-import { createPlayer } from '../screen/player.ts'
 import { createBridge } from './bridge.ts'
 import { createControl } from './control.ts'
 import { createIdleSetting } from './idle-setting.ts'
 import { createInput } from './input.ts'
+import { createPicture } from './picture.ts'
+import { createSettling } from './settling.ts'
 import { createShownSpace } from './shown-space.ts'
 
 /** Which Space to show. `file` is the full tab's document: undefined until it arrives. */
@@ -107,6 +107,8 @@ export function createSurface({
 
   function update(): void {
     if (disposed) return
+    // Before anything that draws, or what is about to be kept is taken away for a moment.
+    if (store.snapshot) settling.seen(store.snapshot.health.state)
     follow()
     bind()
     const back = wasLost && !store.lost
@@ -115,29 +117,15 @@ export function createSurface({
     changed()
   }
 
+  const settling = createSettling({ setTimer, changed })
   const store = createStore({ request, now, setTimer, onChange: update })
   const shown = createShownSpace({ store, request, update, isDisposed })
 
-  const player = createPlayer({
-    canvas,
-    VideoDecoder: view.VideoDecoder,
-    EncodedVideoChunk: view.EncodedVideoChunk,
-    createImageBitmap: (blob) => view.createImageBitmap(blob),
-    requestAnimationFrame: (run) => view.requestAnimationFrame(run),
-    now,
-    onNeedKey: () => client.needKey(),
-    onJpegOnly: () => {
-      if (followed) client.open(followed, false)
-    }
-  })
-
-  const client = createViewerClient({
-    request, now, setTimer,
+  const { client, player } = createPicture({
+    view, canvas, request, now, setTimer,
     surface: kind,
-    codecs: () => player.codecs(),
-    onFrame: (frame) => player.push(frame),
-    onState: (state) => {
-      if (state.kind !== 'live') player.stop() // the canvas keeps its last picture
+    followed: () => followed,
+    onState: () => {
       bind()
       changed()
     },
@@ -168,6 +156,7 @@ export function createSurface({
     for (const type of USE_EVENTS) view.removeEventListener(type, used)
     view.removeEventListener('pagehide', dispose)
     input.clear()
+    settling.stop()
     client.dispose()
     player.stop()
     store.stop()
@@ -217,6 +206,8 @@ export function createSurface({
     get busy() { return control.busy },
     /** False while pasokon is not ready: no input goes, and control cannot be taken. */
     get ready() { return input.ready() },
+    /** True for a moment after that: the page is drawn as it was, and the picture says so. */
+    get settling() { return settling.on },
     /** True while keys and the pointer go to the Space. */
     get controlling() { return input.controlling() },
     /** Why input last failed to arrive, until it works again or the lease moves. */

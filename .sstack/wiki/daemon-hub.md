@@ -115,7 +115,7 @@ The hub's `changes` watch channel starts at 0 (`crates/pasokon/src/daemon/hub/st
 counter is already newer, and returns the current value if the sender is gone
 (`crates/pasokon/src/daemon/hub/state.rs:223-235`). The operator snapshot long poll, takeover status waits and close
 subscribe to it (`crates/pasokon/src/daemon/server/operator/snapshot.rs:25-39`,
-`crates/pasokon/src/daemon/hub/takeover.rs:63-110`, `crates/pasokon/src/daemon/hub/close.rs:42-59`).
+`crates/pasokon/src/daemon/hub/takeover.rs:73-120`, `crates/pasokon/src/daemon/hub/close.rs:42-59`).
 
 ## What close waits for
 

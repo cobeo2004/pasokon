@@ -95,6 +95,8 @@ export function createMenu({ label, items = [] }: { label: string; items?: MenuI
   list.addEventListener('keydown', (event) => {
     if (event.key === 'Tab') return close(true) // and Tab moves on from the button
     const next = menuMove(event.key, nodes().indexOf(doc.activeElement as HTMLElement), list.children.length)
+    // On the menu itself, a space would scroll the page.
+    if (event.key === ' ' && event.target === list) return event.preventDefault()
     if (next === null && event.key !== 'Escape') return
     event.preventDefault()
     event.stopPropagation()

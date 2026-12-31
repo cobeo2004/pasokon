@@ -1,13 +1,13 @@
 // The `fixture.*` requests: what a test or a shot tells the stand-in to do, and reads back.
 
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { Result, ViewerEnd } from '../../src/protocol.ts'
+import type { Result, SpaceStatus, ViewerEnd } from '../../src/protocol.ts'
 import { done, fail } from '../../src/ui/core/result.ts'
 import { SCENARIOS, type ScenarioName } from '../scenarios.ts'
 import type { ScriptedAct } from '../scripted.ts'
 import { SIDEBAR_SCENARIOS } from '../sidebar-scenarios.ts'
 import type { Call, Requests } from './requests.ts'
-import { gone, type State } from './state.ts'
+import { gone, unknown, type State } from './state.ts'
 import type { Streams } from './stream.ts'
 import type { registerViewer } from './viewer.ts'
 
@@ -26,6 +26,8 @@ export type Act =
   | ScriptedAct
   /** pasokon's health becomes that scenario's, and nothing else changes. */
   | { do: 'health'; like: ScenarioName }
+  /** One computer's status becomes this, as while pasokon works on it. A viewer of it may end. */
+  | { do: 'status'; spaceId: string; status: SpaceStatus }
 
 declare module 'orca' {
   interface PluginRequests {
@@ -71,6 +73,12 @@ export function registerActs(
       state.staleFor(act.times ?? 1)
     } else if (act.do === 'health') {
       state.setHealth(act.like)
+      state.publish()
+    } else if (act.do === 'status') {
+      const space = state.find(act.spaceId)
+      if (!space) return unknown()
+      space.status = act.status
+      streams.watchable()
       state.publish()
     } else {
       if (!streams.current()) return gone()

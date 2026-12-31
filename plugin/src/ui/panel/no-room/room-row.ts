@@ -4,7 +4,7 @@ import { el, setText } from '../../view/elements/el.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import type { RoomRow } from './no-room-model.ts'
 
-export function createRoomRow(id: string, run: (button: HTMLButtonElement) => void) {
+export function createRoomRow(id: string, run: (button: HTMLButtonElement) => void, rest: () => void) {
   const name = el('span', { class: 'pk-room-name pk-cut' })
   const who = el('span', { class: 'pk-room-who pk-muted' })
   /** What the button does now, and to a computer that whom is using. */
@@ -24,7 +24,10 @@ export function createRoomRow(id: string, run: (button: HTMLButtonElement) => vo
     name.title = row.name
     who.hidden = !row.who
     setText(who, row.who ?? '')
+    // A key meant for what it did would now do the other.
+    const turned = button.textContent !== row.label && button === button.ownerDocument.activeElement
     setText(button, row.label)
+    if (turned) rest()
     // Which computer the button is for, for someone who hears only the button.
     button.setAttribute('aria-label', `${row.label.replace('…', '')} ${row.name}`)
     turnOff(button, row.disabled)

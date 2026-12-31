@@ -25,7 +25,7 @@ test('each SpaceStatus says what the plan says, and running says nothing', () =>
     statusText({ kind: 'suspended', why: 'idle' }, 30),
     'Paused after 30 minutes without use. Apps stay open and it still uses memory.'
   )
-  assert.equal(statusText({ kind: 'suspended', why: 'person' }, 30), 'Suspended. Apps stay open and it still uses memory.')
+  assert.equal(statusText({ kind: 'suspended', why: 'person' }, 30), 'Paused. Apps stay open and it still uses memory.')
   assert.equal(statusText({ kind: 'stopped' }, null), 'This computer is off. Its files are kept.')
   assert.equal(statusText({ kind: 'busy', op: 'creating' }, null), 'Creating…')
   assert.equal(statusText({ kind: 'failed', message: 'The desktop stopped.' }, null), 'The desktop stopped.')

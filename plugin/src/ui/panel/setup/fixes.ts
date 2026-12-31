@@ -40,6 +40,8 @@ export function createFixes(
   const element = el('section', { class: 'pk-part pk-fixes', hidden: true }, toggle, body)
 
   function update(): void {
+    // An open list stays as it was, without the service in it.
+    if (surface.settling) return
     const { snapshot, lost } = surface.store
     const had = element.contains(surface.document.activeElement)
     const ready = snapshot?.health.state === 'ok'

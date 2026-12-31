@@ -65,7 +65,7 @@ export function createStartOne(
 
   function update(): void {
     const { snapshot, lost } = surface.store
-    model = startOneModel({ snapshot, lost, space: surface.space, pending, refused: failed })
+    model = startOneModel({ snapshot, lost, space: surface.space, pending, refused: failed, settling: surface.settling })
     element.hidden = !model
     if (!model) return
     setText(button, model.label)

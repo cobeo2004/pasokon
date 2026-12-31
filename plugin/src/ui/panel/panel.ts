@@ -90,7 +90,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     const { snapshot, lost } = surface.store
     const space = surface.space
     needsYou.update(snapshot ? needsYouModel(snapshot.spaces, space?.id ?? null) : null)
-    shown.update(shownModel({ snapshot, lost, space }), space)
+    shown.update(shownModel({ snapshot, lost, space, settling: surface.settling }), space)
     setup.update()
     startOne.update()
     newComputer.update()

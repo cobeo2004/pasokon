@@ -79,7 +79,7 @@ the limit is 413 `file_too_large`; bad JSON is 400 `invalid_input` "The request 
 read (`crates/pasokon/src/daemon/server/router.rs:222-227`). Path Space ids must be 16 lowercase hex, `waitMs` at most
 30,000, and unknown or duplicate query keys are refused (`crates/pasokon/src/daemon/server/body.rs:59-91`,
 `crates/pasokon/src/daemon/server/operator/snapshot.rs:41-74`). Agent ids are 1 to 128 of letters, digits, `.`, `_`,
-`-`; labels 1 to 80 with no control characters (`crates/pasokon/src/daemon/server/agent/request.rs:112-127`). Every
+`-`; labels 1 to 80 with no control characters (`crates/pasokon/src/daemon/server/agent/request.rs:145-161`). Every
 response carries `Cache-Control: no-store` (`crates/pasokon/src/daemon/server/router.rs:242`,
 `crates/pasokon/src/daemon/server/error.rs:116-122`).
 

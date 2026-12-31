@@ -145,3 +145,38 @@ test('another viewer gets its own decoder, though its epochs start again', () =>
   assert.deepEqual(r.events, ['needKey'], 'a delta that does not follow asks for a key frame')
   assert.equal(r.decoder().chunks.length, 1)
 })
+
+test('each picture put on the canvas is told once, after it is drawn', async () => {
+  const drawnThen: number[] = []
+  const r = rig({ onPainted: () => void drawnThen.push(r.web.drawn.length) })
+  r.player.push(key(1))
+  r.decoder().output()
+  assert.deepEqual(drawnThen, [])
+  r.web.paint()
+  r.web.paint()
+  assert.deepEqual(drawnThen, [1])
+  r.player.push(jpeg(2))
+  r.web.bitmap()
+  await settle()
+  r.web.paint()
+  assert.deepEqual(drawnThen, [1, 2])
+})
+
+test('with no 2D context nothing is drawn, so nothing is told', () => {
+  const r = rig({ canvas: { width: 0, height: 0, getContext: () => null } })
+  r.player.push(key(1))
+  const picture = r.decoder().output()
+  r.web.paint()
+  assert.deepEqual(r.events, [])
+  assert.equal(picture.closes, 1)
+})
+
+test('a picture dropped by stop between its arrival and its paint is never told', () => {
+  const r = rig()
+  r.player.push(key(1))
+  r.decoder().output()
+  r.player.stop()
+  r.web.paint()
+  assert.deepEqual(r.web.drawn, [])
+  assert.deepEqual(r.events, [])
+})
