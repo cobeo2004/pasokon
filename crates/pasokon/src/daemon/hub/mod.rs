@@ -7,6 +7,7 @@ mod create;
 mod delete;
 mod finish;
 mod orphans;
+pub(crate) mod person;
 mod power;
 mod reconcile;
 mod start;
@@ -21,6 +22,7 @@ pub use types::{
     BindingView, HubSnapshot, LeaseView, Operation, OperationHandle, SpaceStatus, SpaceView,
     TakeOutcome, TakeoverState,
 };
+pub(crate) use view::ViewerSpace;
 
 pub(crate) use state::{Inner, RunningCall};
 pub(crate) use types::{

@@ -11,6 +11,8 @@ pub(crate) mod files;
 pub(crate) mod input;
 pub(crate) mod look;
 pub(crate) mod manage;
+pub(crate) mod person;
+pub(crate) mod viewer;
 mod window_id;
 
 pub(crate) use call::Call;

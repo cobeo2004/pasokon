@@ -5,31 +5,28 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use axum::body::Body;
-use axum::extract::Request;
-use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
-use axum::http::{HeaderValue, StatusCode};
-use axum::middleware::{self, Next};
-use axum::response::Response;
+use axum::middleware;
 use axum::routing::{get, post, put};
-use pasokon_core::{CoreError, ErrorCode};
+use pasokon_core::CoreError;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use super::agent;
+use super::error::{no_store, not_found, server_error};
 use super::guard::{self, GuardState};
 use super::operator;
 use crate::daemon::Hub;
 use crate::daemon::auth::Tokens;
+use crate::daemon::desktop::viewer::ViewerRegistry;
 use crate::daemon::desktop::{Connections, Timeouts};
-use crate::daemon::log;
 
 /// Shared state for route handlers.
 #[derive(Clone)]
 pub(crate) struct AppState {
     pub(crate) hub: Arc<Hub>,
     pub(crate) connections: Arc<Connections>,
+    pub(crate) viewers: Arc<ViewerRegistry>,
     pub(crate) shutdown: CancellationToken,
 }
 
@@ -110,9 +107,10 @@ impl RunningServer {
         let port = address.port();
         let tokens = Tokens::generate()?;
         let connections = Arc::new(Connections::new_with_timeouts(Arc::clone(&hub), timeouts));
+        let viewers = Arc::new(ViewerRegistry::new());
         #[cfg(feature = "testing")]
         let kept_connections = Arc::clone(&connections);
-        let app = build_router(hub, connections, port, &tokens, shutdown.clone());
+        let app = build_router(hub, connections, viewers, port, &tokens, shutdown.clone());
         let operator = tokens.operator.as_str().to_string();
         let agent = tokens.agent.as_str().to_string();
         let serve_shutdown = shutdown.clone();
@@ -193,6 +191,7 @@ impl RunningServer {
 fn build_router(
     hub: Arc<Hub>,
     connections: Arc<Connections>,
+    viewers: Arc<ViewerRegistry>,
     port: u16,
     tokens: &Tokens,
     shutdown: CancellationToken,
@@ -212,6 +211,10 @@ fn build_router(
         .route("/spaces/{id}/run", post(operator::run_space))
         .route("/spaces/{id}/take", post(operator::take_control))
         .route("/spaces/{id}/hand-back", post(operator::hand_back_control))
+        .route("/spaces/{id}/viewer", post(operator::open_viewer))
+        .route("/viewers/{viewerId}/profile", post(operator::set_profile))
+        .route("/viewers/{viewerId}/key", post(operator::request_key))
+        .route("/viewers/{viewerId}/input", post(operator::person_input))
         .route("/orphans/{runtimeId}/run", post(operator::run_orphan))
         .route("/workspaces/sync", post(operator::sync_workspaces))
         .route("/workspaces/removed", post(operator::remove_workspace))
@@ -228,6 +231,7 @@ fn build_router(
     let state = AppState {
         hub,
         connections,
+        viewers,
         shutdown,
     };
     Router::new()
@@ -237,29 +241,4 @@ fn build_router(
         .method_not_allowed_fallback(not_found)
         .layer(middleware::from_fn(no_store))
         .with_state(state)
-}
-
-async fn no_store(request: Request, next: Next) -> Response {
-    let mut response = next.run(request).await;
-    response
-        .headers_mut()
-        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    response
-}
-
-async fn not_found() -> Response {
-    log::refused(404);
-    let mut response = Response::new(Body::from("{}"));
-    *response.status_mut() = StatusCode::NOT_FOUND;
-    response
-        .headers_mut()
-        .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
-    response
-}
-
-fn server_error() -> CoreError {
-    CoreError::new(
-        ErrorCode::BackendFailed,
-        "The local server could not start.",
-    )
 }
