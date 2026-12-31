@@ -13,7 +13,7 @@ async fn code_mode_handshake_lists_search_and_execute_within_the_budget() {
     let env = Env::new();
     assert!(!env.data.join("daemon.json").exists());
     let mut wire = super::support::with_args(&env, &["mcp"], &[]).await;
-    let mut probe = super::support::Wire::start(&env, &["mcp"], &[]);
+    let mut probe = super::support::Wire::start(&env, &["mcp"], &[]).await;
     let init = probe.handshake().await;
     assert_eq!(init["serverInfo"]["name"], json!("pasokon"));
     assert_eq!(
@@ -184,7 +184,7 @@ async fn no_daemon_is_needed_for_tools_and_search_and_calls_answer_daemon_not_ru
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_failed_handshake_exits_one() {
     let env = Env::new();
-    let mut wire = super::support::Wire::start(&env, &["mcp"], &[]);
+    let mut wire = super::support::Wire::start(&env, &["mcp"], &[]).await;
     wire.close_stdin().await;
     let status = wire.wait_exit(Duration::from_secs(10)).await.expect("exit");
     assert_eq!(status.code(), Some(1));

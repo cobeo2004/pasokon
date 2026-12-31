@@ -1,15 +1,21 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use tokio::sync::mpsc;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
 
 use super::Env;
 
+fn slots() -> &'static Arc<Semaphore> {
+    static SLOTS: OnceLock<Arc<Semaphore>> = OnceLock::new();
+    SLOTS.get_or_init(|| Arc::new(Semaphore::new(4)))
+}
+
 pub struct Wire {
+    _slot: OwnedSemaphorePermit,
     pub child: Child,
     stdin: Arc<Mutex<Option<ChildStdin>>>,
     lines: mpsc::UnboundedReceiver<String>,
@@ -21,7 +27,8 @@ pub struct Wire {
 }
 
 impl Wire {
-    pub fn start(env: &Env, args: &[&str], envs: &[(&str, &str)]) -> Self {
+    pub async fn start(env: &Env, args: &[&str], envs: &[(&str, &str)]) -> Self {
+        let slot = slots().clone().acquire_owned().await.expect("slot");
         let mut command = Command::new(env!("CARGO_BIN_EXE_pasokon"));
         command
             .env_clear()
@@ -65,6 +72,7 @@ impl Wire {
             }
         });
         Self {
+            _slot: slot,
             child,
             stdin,
             lines: receiver,

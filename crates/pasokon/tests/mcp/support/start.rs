@@ -1,7 +1,7 @@
 use super::{Env, Wire};
 
 pub async fn with_args(env: &Env, args: &[&str], envs: &[(&str, &str)]) -> Wire {
-    let mut wire = Wire::start(env, args, envs);
+    let mut wire = Wire::start(env, args, envs).await;
     wire.handshake().await;
     wire
 }

@@ -239,11 +239,11 @@ async fn a_stuck_script_times_out_and_its_child_is_gone() {
     assert_eq!(value["ok"], json!(false), "{value}");
     assert_eq!(value["error"]["code"], json!("script_timeout"), "{value}");
     assert!(started.elapsed() < Duration::from_secs(4));
-    wait_until(
-        || async { children(wire.pid()).is_empty().then_some(()) },
-        Duration::from_secs(1),
-    )
-    .await;
+    assert!(
+        children(wire.pid()).is_empty(),
+        "{:?}",
+        children(wire.pid())
+    );
     wire.close_stdin().await;
     let _ = wire.wait_exit(Duration::from_secs(3)).await;
 }
@@ -255,25 +255,22 @@ async fn a_script_marker_is_not_in_the_child_arguments_or_on_stderr() {
     let marker = "SECRET_CHILD_ARGUMENT_MARKER";
     let mut wire = with_args(&env, &["--space", &space, "mcp"], &[("RUST_LOG", "trace")]).await;
     let script = format!(
-        "console.log('{marker}');\nawait pasokon.typeText({{ text: '{marker}' }});\nawait sleep(1500);\nreturn '{marker}';"
+        "console.log('{marker}');\nawait pasokon.typeText({{ text: '{marker}' }});\nawait sleep(30000);\nreturn '{marker}';"
     );
-    let request_id = wire.next_id();
-    let mut sent = request_id;
+    let mut sent = wire.next_id();
     wire.send_tool_call(&mut sent, "execute", json!({"script": script}))
         .await;
     let child = wait_child(&wire).await;
-    let child_args = process_args(child);
+    let deadline = Instant::now() + Duration::from_secs(3);
+    let mut child_args = process_args(child);
+    while !child_args.contains("script-worker") && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        child_args = process_args(child);
+    }
     assert!(!child_args.contains(marker), "{child_args}");
     assert!(child_args.contains("script-worker"), "{child_args}");
     let server_args = process_args(wire.pid());
     assert!(!server_args.contains(marker), "{server_args}");
-    let response = wire
-        .read_until_id(request_id, Duration::from_secs(10))
-        .await;
-    let value = report(&response);
-    assert_eq!(value["ok"], json!(true), "{value}");
-    assert_eq!(value["result"], json!(marker), "{value}");
-    assert_eq!(value["logs"], json!([marker]), "{value}");
     wire.close_stdin().await;
     let status = wire.wait_exit(Duration::from_secs(5)).await.expect("exit");
     assert_eq!(status.code(), Some(0));

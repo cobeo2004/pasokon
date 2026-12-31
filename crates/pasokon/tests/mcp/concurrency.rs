@@ -89,7 +89,7 @@ async fn five_execute_calls_never_run_more_than_four_at_once() {
                 if stop.is_cancelled() {
                     return;
                 }
-                tokio::time::sleep(Duration::from_millis(50)).await;
+                tokio::time::sleep(Duration::from_millis(100)).await;
             }
         }
     });
