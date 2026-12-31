@@ -21,7 +21,7 @@ closes it before the lease moves. The internal Orca viewer is separate; see
 | `POST /x/{sid}/{service}/{method}` | Exactly six paths: `SystemService/GetCapabilities` and `StreamService/{ListTargets,OpenMedia,CloseMedia,SetPreferences,RequestKeyframe}`; anything else is 404 and never sent on |
 | `GET /x/{sid}/media?ticket=<media ticket>` | WebSocket upgrade; query holds only `ticket`; the ticket must be one OpenMedia gave this session |
 
-Each `/x` route gets its own guard middleware (`crates/pasokon/src/daemon/server/external/guard.rs:18`):
+Each `/x` route gets its own guard middleware (`crates/pasokon/src/daemon/server/external/guard.rs:19`):
 exactly one `Host: 127.0.0.1:<port>`, `Origin` absent or exactly `http://127.0.0.1:<port>` (required
 on POST and WebSocket), and `Sec-Fetch-Site` absent, `none` or `same-origin`. Operator and agent
 tokens are never accepted there, and the page key never opens `/v1` (the existing guards are
@@ -78,12 +78,19 @@ session.
 Closing order (`crates/pasokon/src/daemon/external/close.rs:32`): under the registry lock bar the
 Space, take its nonces and sessions out and fire every cut token; wait up to 1 s for sockets and
 calls to end; CloseMedia every media session together for at most 1 s and leave leftovers in the
-background; if any page had control call `connections.require_reset(space)`. Dropping the returned
-`Bar` lifts the bar. `release_and_hand_back`
-(`crates/pasokon/src/daemon/hub/person.rs:196`) checks `lease_matches_human` first (a wrong epoch
-closes nothing), calls `close(space)` before taking the person lock, holds the `Bar` until
-`hub.hand_back` answers, then lifts and hands back. A later failure leaves the pages closed and the
-Space open for a new page. One watcher per session
+background; if any page had control call `connections.require_reset(space)`. The registry keeps a
+list of sessions already taken out whose closing has not finished
+(`crates/pasokon/src/daemon/external/registry.rs:148`, `:175`); the ninth page pushes the oldest there
+and a watcher puts a session there too. `close(space)` also waits at most the same 2 s (`IDLE_WAIT`
+plus `CLOSE_WAIT`) for any of that Space's sessions something else is already closing, because a
+second hand back or a page pushed out by the ninth would otherwise let control move first. Dropping
+the returned `Bar` lifts the bar. `release_and_hand_back`
+(`crates/pasokon/src/daemon/hub/person.rs:196`) checks `lease_now` with the same epoch and an owner
+other than `Agent` first (a wrong epoch or an agent closes nothing), calls `close(space)` before
+taking the person lock, holds the `Bar` until `hub.hand_back` answers, then lifts and hands back.
+Declining an agent's request (`AgentRequestedHuman`) closes its view-only pages too, then hands back
+without the person lock or a lift because nobody took control. A later failure leaves the pages
+closed and the Space open for a new page. One watcher per session
 (`crates/pasokon/src/daemon/external/watch.rs:26`) is the second line: it closes on Space stop,
 delete, busy/hub close, a controlled page whose lease is no longer `Human` with its epoch, daemon
 shutdown, or 12 h. Taking control does not close a view-only page.
