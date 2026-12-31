@@ -1,7 +1,7 @@
 ---
 summary: The external viewer: /x routes, page sessions, whose key is whose, closing order, pinned files and limits
 paths: crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/src/daemon/server/operator/external.rs, crates/pasokon/src/daemon/hub/person.rs, crates/pasokon/src/daemon/desktop/connections.rs, crates/pasokon/tests/external/**, crates/pasokon/tests/live_docker/external.rs, crates/pasokon/tests/live_docker/external_chrome.mjs, plugin/src/worker/requests/external.ts
-updated: e39bd32
+updated: 0869acc
 ---
 
 # External viewer
