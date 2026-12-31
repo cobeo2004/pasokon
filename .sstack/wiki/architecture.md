@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
 paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/src/codemode/**, crates/pasokon/src/mcp/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, crates/pasokon/tests/codemode/**, crates/pasokon/tests/mcp/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: 6cd9949
+updated: 857a080
 ---
 
 # Architecture
