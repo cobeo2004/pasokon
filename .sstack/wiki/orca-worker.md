@@ -1,7 +1,7 @@
 ---
 summary: The Orca plugin worker: daemon child, state, workspaces, requests, hook, attention and the decisions behind them
 paths: plugin/orca-plugin.json, plugin/src/worker/**, plugin/src/ui/panel/index.html, plugin/src/ui/tab/index.html
-updated: cfc49c9
+updated: f8e253b
 ---
 
 # Orca worker
@@ -38,6 +38,8 @@ process tests, and the rig that mounts the worker over them. Tests sit beside th
   answer is not truncated **and has at least one row in the whole answer**. Orca may answer while it
   is still loading; a wrong `complete: true` makes the daemon mark every Space's workspace as removed.
   A failed list sends nothing, and the last good list is sent again whenever the daemon becomes ready.
+  An older list answer is dropped and syncs go one at a time, because a complete sync without a
+  workspace takes its computer's binding away for good.
 - **No signal on stop.** On deactivate the worker closes the daemon's stdin and waits up to 35 s. It
   never calls `kill`: a second signal during shutdown exits the daemon at once, and that can drop a
   desktop that is being created or lose saved state. The stdin EOF is the daemon's own ordered close.
