@@ -1,0 +1,57 @@
+{
+  "manifestVersion": 2,
+  "id": "pasokon",
+  "name": "Pasokon",
+  "version": "0.1.0",
+  "description": "A computer of its own for each workspace, used by agents and taken over by you.",
+  "engines": { "orca": ">=1.4.291" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker/main.ts",
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
+    { "kind": "notifications:show" },
+    { "kind": "settings:own" }
+  ],
+  "contributes": {
+    "events": [
+      { "on": "workspace.created" },
+      { "on": "workspace.removed" },
+      { "on": "workspace.changed" }
+    ],
+    "hooks": [{ "event": "agent.launch.before", "onError": "pass" }],
+    "settings": [
+      {
+        "key": "idleSuspendMinutes",
+        "title": "Pause a computer after (minutes)",
+        "description": "A computer nobody uses is paused after this long. Its windows stay open.",
+        "type": "integer",
+        "default": 30,
+        "minimum": 1
+      }
+    ],
+    "statusBarItems": [
+      { "id": "pasokon", "text": "Pasokon", "icon": "blocks", "tooltip": "Pasokon" }
+    ],
+    "panels": [
+      {
+        "id": "pasokon",
+        "title": "Pasokon",
+        "icon": "blocks",
+        "entry": "src/ui/panel/index.html",
+        "ui": "html",
+        "whenHidden": "keep"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "pasokon-tab",
+        "title": "Pasokon",
+        "extensions": [".pasokon"],
+        "entry": "src/ui/tab/index.html",
+        "frame": "isolated"
+      }
+    ]
+  }
+}
