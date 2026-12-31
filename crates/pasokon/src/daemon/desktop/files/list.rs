@@ -11,6 +11,7 @@ use super::guest_path;
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 const MAX_ENTRIES: usize = 1_000;
+const MAX_PAGES: usize = 20;
 const PAGE_SIZE: u32 = 1_000;
 
 #[derive(Deserialize)]
@@ -45,6 +46,7 @@ pub(crate) async fn fs_list(
         let mut collected: Vec<pb::EntryInfo> = Vec::new();
         let mut token = String::new();
         let mut truncated = false;
+        let mut pages = 0usize;
         loop {
             let request = pb::ListDirRequest {
                 path: path.clone(),
@@ -62,6 +64,7 @@ pub(crate) async fn fs_list(
                 })
                 .await?
                 .into_inner();
+            pages += 1;
             let mut overflow = false;
             for entry in response.entries {
                 if collected.len() >= MAX_ENTRIES {
@@ -81,8 +84,9 @@ pub(crate) async fn fs_list(
             if response.next_page_token.is_empty() {
                 break;
             }
-            if response.next_page_token == token {
-                return Err(errors::desktop_failed());
+            if pages >= MAX_PAGES {
+                truncated = true;
+                break;
             }
             token = response.next_page_token;
         }

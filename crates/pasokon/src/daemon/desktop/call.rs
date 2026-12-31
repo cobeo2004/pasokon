@@ -36,8 +36,12 @@ impl Call {
         let hub = Arc::clone(&self.hub);
         let connections = Arc::clone(&self.connections);
         let agent = self.agent.clone();
+        let caller_gone = self.caller_gone.clone();
         hub.run_call(id, agent, CallKind::Read, move |_ctx| async move {
             let connection = connections.acquire(id).await?;
+            if caller_gone.is_cancelled() {
+                return Err(errors::caller_gone_error());
+            }
             work(connection).await
         })
         .await

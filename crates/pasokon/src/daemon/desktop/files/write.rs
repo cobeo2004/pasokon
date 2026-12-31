@@ -1,7 +1,6 @@
 //! Writing a file on the desktop.
 
 use base64::Engine as _;
-use cua_spacesd_client::{UploadOptions, pb};
 use pasokon_core::{CoreError, Limits, check_file_size};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -9,6 +8,7 @@ use serde_json::{Value, json};
 use super::super::call::{Call, Turn};
 use super::super::errors;
 use super::guest_path;
+use super::transfer;
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 const MAX_CONTENT_BYTES: u64 = 1024 * 1024;
@@ -46,19 +46,8 @@ pub(crate) async fn fs_write(
     let id = resolve_space(call, space).await?;
     let path = args.path;
     call.change(id, Turn::Skip, move |connection| async move {
-        let options = UploadOptions {
-            mode: pb::WriteMode::Overwrite,
-            create_parents: true,
-            ..Default::default()
-        };
-        let transfer = connection.timeouts().transfer;
-        let client = connection.client().clone();
-        let uploaded = connection
-            .request_file(transfer, || async move {
-                client.upload(&path, bytes, options).await
-            })
-            .await?;
-        Ok(json!({"size": uploaded.size}))
+        let size = transfer::upload(&connection, &path, bytes).await?;
+        Ok(json!({"size": size}))
     })
     .await
 }

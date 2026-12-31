@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 use super::super::call::Call;
 use super::super::errors;
 use super::guest_path;
+use super::transfer;
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 const MAX_CONTENT_BYTES: u64 = 1024 * 1024;
@@ -45,24 +46,7 @@ pub(crate) async fn fs_read(
             _ => return Err(errors::desktop_failed()),
         }
         check_file_size(entry.size, &effective)?;
-        let length = max.saturating_add(1);
-        let transfer = connection.timeouts().transfer;
-        let file_path = path.clone();
-        let client = connection.client().clone();
-        let bytes = connection
-            .request_file(transfer, || async move {
-                let mut bytes = Vec::new();
-                let options = cua_spacesd_client::DownloadOptions {
-                    length,
-                    ..Default::default()
-                };
-                client
-                    .download_with(&file_path, options, &mut bytes)
-                    .await?;
-                Ok::<_, cua_spacesd_client::Error>(bytes)
-            })
-            .await?;
-        check_file_size(bytes.len() as u64, &effective)?;
+        let bytes = transfer::download(&connection, &path, effective).await?;
         let size = bytes.len() as u64;
         let (content, encoding) = match String::from_utf8(bytes) {
             Ok(text) => (text, "utf8"),

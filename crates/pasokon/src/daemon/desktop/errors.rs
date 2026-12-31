@@ -58,6 +58,17 @@ pub(crate) fn disk_full() -> CoreError {
     CoreError::new(ErrorCode::BackendFailed, "The desktop's disk is full.")
 }
 
+pub(crate) fn local_disk_full() -> CoreError {
+    CoreError::new(ErrorCode::BackendFailed, "This Mac's disk is full.")
+}
+
+pub(crate) fn local_io() -> CoreError {
+    CoreError::new(
+        ErrorCode::BackendFailed,
+        "This Mac could not read or write that file.",
+    )
+}
+
 pub(crate) fn path_not_allowed() -> CoreError {
     CoreError::new(
         ErrorCode::PathNotAllowed,
@@ -74,7 +85,7 @@ pub(crate) fn file_from_client(error: &ClientError) -> CoreError {
         ClientError::PathExists(_) => already_there(),
         ClientError::DiskFull(_) => disk_full(),
         ClientError::Io(io) if io.kind() == std::io::ErrorKind::AlreadyExists => already_there(),
-        ClientError::Io(_) => path_not_allowed(),
+        ClientError::Io(_) => local_io(),
         ClientError::Timeout(_) => timeout_error(),
         _ => desktop_failed(),
     }
