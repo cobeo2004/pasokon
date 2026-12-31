@@ -121,3 +121,22 @@ check('a late failed hand back leaves in view the name being typed in the sideba
   assert.equal(id, 'pk-new-name')
   assert.ok(top >= 0 && bottom <= height, `the field is at ${top} to ${bottom} of ${height}`)
 })
+
+const CANCEL = `[...document.querySelectorAll('.pk-note button')].find((b) => b.textContent === 'Cancel')`
+const OPEN = `document.querySelector('.pk-hand-back')`
+
+for (const scenario of REQUESTS) {
+  const name = `a note reopened after a failed hand back shows the top of its box (400x350, ${scenario})`
+  check(name, { page: 'tab', width: 400, height: 350, scenario }, async (page) => {
+    await control(page)
+    await fail(page, { 'lease.handBack': 0 })
+    await press(page, OPEN)
+    await page.act({ type: 'hi' })
+    await press(page, SEND)
+    await said(page, IN_NOTE)
+    await press(page, CANCEL)
+    await press(page, OPEN)
+    await sleep(200)
+    assert.equal((await seen(page, '.pk-note textarea')).first, true, 'the top of the box is under the header')
+  })
+}
