@@ -50,7 +50,9 @@ fn valid_size(width: f64, height: f64) -> bool {
     width.is_finite() && height.is_finite() && width > 0.0 && height > 0.0
 }
 
-fn normalize(size: Option<(f64, f64)>, x: f64, y: f64) -> Option<(f64, f64)> {
+type Place = (f64, f64);
+
+fn normalize(size: Option<Place>, x: f64, y: f64) -> Option<Place> {
     if !x.is_finite() || !y.is_finite() {
         return None;
     }
@@ -68,9 +70,9 @@ fn normalize(size: Option<(f64, f64)>, x: f64, y: f64) -> Option<(f64, f64)> {
 
 fn places(
     shown: &Shown,
-    size: Option<(f64, f64)>,
-    last: &mut Option<(f64, f64)>,
-) -> (Option<(f64, f64)>, Option<(f64, f64)>) {
+    size: Option<Place>,
+    last: &mut Option<Place>,
+) -> (Option<Place>, Option<Place>) {
     let place = match shown.at {
         Some((x, y)) => {
             let place = normalize(size, x, y);
