@@ -1,7 +1,7 @@
 ---
 summary: The one tool table and catalog, tool route, cached connection, input turn, time limits, commands and files
 paths: crates/pasokon/src/catalog/**, crates/pasokon/src/daemon/desktop/**, crates/pasokon/src/daemon/server/agent/**, crates/pasokon/tests/agent/**, crates/pasokon/tests/catalog/**
-updated: 5917b81
+updated: fb8101e
 ---
 
 # Agent tools
@@ -22,9 +22,11 @@ A tool body is parsed by `ToolJsonBody`, capped at 6 MiB + 256 KiB because 1 MiB
 
 Tool work runs in its own task while a drop guard cancels the caller token if the HTTP caller leaves; read and change calls check that token after
 acquiring a connection, `Hands` checks it every step, and a waiting takeover returns without taking notes for a departed caller
-(`crates/pasokon/src/daemon/server/agent/request.rs:71-110`, `crates/pasokon/src/daemon/desktop/call.rs:31-69`, `call.rs:85-119`,
+(`crates/pasokon/src/daemon/server/agent/request.rs:83-132`, `crates/pasokon/src/daemon/desktop/call.rs:31-69`, `call.rs:85-119`,
 `crates/pasokon/src/daemon/desktop/input/hands.rs:48-79`, `crates/pasokon/src/daemon/server/agent/takeover.rs:71-78`). The four daemon-side tools
 skip the gate; they read a snapshot or call hub methods directly (`crates/pasokon/src/daemon/server/agent/spaces.rs:29-54`, `takeover.rs:29-69`).
+After a successful tool except `takeover_status`, `request_human_takeover` and `space_list`, the route resolves the Space again and adds `noteWaiting: true` when a note waits for this agent, omits it when false, treats a vanished Space as false and keeps errors as they were (`crates/pasokon/src/daemon/server/agent/request.rs:21-26`, `request.rs:103-110`, `request.rs:134-143`; `crates/pasokon/tests/agent/note_waiting.rs:20-138`).
+The note's text never travels there; the hub reads `Lease::has_note_for` under the lock (`crates/pasokon/src/daemon/hub/takeover.rs:23-31`, `crates/pasokon-core/src/lease/control.rs:154-157`).
 
 ## Cached connection and time limits
 
@@ -49,10 +51,11 @@ Input is serialized per Space by a turn mutex held for the whole call, so a seco
 being replaced (`connections.rs:67-80`, `crates/pasokon/src/daemon/desktop/input/hands.rs:20-46`, `crates/pasokon/tests/agent/turn.rs:10-64`).
 `focus_window`, `set_window_frame` and `launch_app` take the turn too before acquiring, so they cannot come between the parts of a long `type_text`;
 waiting for the turn ends when the caller leaves (`crates/pasokon/src/daemon/desktop/call.rs:14-21`, `call.rs:85-119`,
-`call.rs:180-190`, `crates/pasokon/src/daemon/desktop/manage/arrange.rs:30-53`, `arrange.rs:55-90`,
-`crates/pasokon/src/daemon/desktop/manage/launch.rs:33`, `crates/pasokon/tests/agent/turn_wait.rs:11-114`, `turn_wait.rs:177-185`).
+`call.rs:180-190`, `crates/pasokon/src/daemon/desktop/manage/arrange.rs:37-50`, `arrange.rs:52-87`,
+`crates/pasokon/src/daemon/desktop/manage/launch.rs:39`, `crates/pasokon/tests/agent/turn_wait.rs:11-114`, `turn_wait.rs:177-185`).
 Commands and files skip the turn (`exec.rs:57-60`, `files/read.rs:38`, `files/write.rs:48`, `files/list.rs:34`,
-`files/copy_in.rs:36`, `files/copy_out.rs:40`).
+`files/copy_in.rs:36`, `files/copy_out.rs:40`). `launch_app` lists window ids before launching, then chooses the first new non-minimized or non-hidden window in the answer; if none is new and none in the answer is `focused`, it chooses the first usable window, else nothing.
+It activates an unfocused choice, replaces its entry with the activated one, clears `focused` on every other entry, keeps the answer on an activate error and still answers ok (`crates/pasokon/src/daemon/desktop/manage/launch.rs:39-103`, `crates/pasokon/src/daemon/desktop/look/windows.rs:63-79`).
 
 Each connection carries a shared reset mark that starts true (`connections.rs:98`). Each input call sets the mark again on its first step, so a
 release cut off later leaves it set for the next call (`crates/pasokon/src/daemon/desktop/input/hands.rs:87-93`). On a first step while the mark is
@@ -74,13 +77,13 @@ next agent input and cover three buttons and four modifiers, no other keys (`han
 ## Commands (`exec`)
 
 `exec` is a change without the input turn; `command` is 1 to 32,768 characters, run as `/bin/sh -c`, `cwd` is an absolute desktop path (default
-`/home/cua`), and `timeoutSeconds` is 1 to 600 with default 60 (`crates/pasokon/src/daemon/server/agent/dispatch.rs:53`,
-`crates/pasokon/src/daemon/desktop/command/exec.rs:21-49`, `exec.rs:50-74`, `crates/pasokon/src/daemon/desktop/files/guest_path.rs:7-14`). A given
+`/home/cua`), and `timeoutSeconds` is 1 to 600 with default 60 (`crates/pasokon/src/daemon/server/agent/tools/command.rs:8-19`,
+`crates/pasokon/src/daemon/desktop/command/exec.rs:22-27`, `exec.rs:46-58`, `crates/pasokon/src/daemon/desktop/files/guest_path.rs:7-15`). A given
 `cwd` is checked with `stat` first using the request limit, and a caller who leaves during that check starts nothing: missing is "There is no such
-file or folder on the desktop.", a regular file is "That is not a folder.", and any other type goes on; the default is not checked (`exec.rs:84-100`,
-`exec.rs:91-93`, `crates/pasokon/src/daemon/desktop/errors.rs:34-47`, `crates/pasokon/tests/agent/commands.rs:193-230`, `commands.rs:232-273`).
+file or folder on the desktop.", a regular file is "That is not a folder.", and any other type goes on; the default is not checked (`exec.rs:93-109`,
+`exec.rs:100-108`, `crates/pasokon/src/daemon/desktop/errors.rs:34-47`, `crates/pasokon/tests/agent/commands.rs:193-230`, `commands.rs:232-273`).
 
-A command that fails or runs out of time is a result; `exitCode` is null when a signal ended it and `signal` is its name (`exec.rs:115-127`,
+A command that fails or runs out of time is a result; `exitCode` is null when a signal ended it and `signal` is its name (`exec.rs:127-135`,
 `crates/pasokon/src/daemon/desktop/command/status.rs:21-41`, `crates/pasokon/tests/agent/commands.rs:135-191`). An exit carrying only `error` (no
 code, signal, signal number and not timed out) is `backend_failed`, never the desktop's text; a code 127 with an error stays a result
 (`status.rs:8-19`, `crates/pasokon/tests/agent/command_status.rs:140-180`). A start that times out, fails with an error that drops the connection
@@ -94,7 +97,7 @@ UTF-8 becomes the replacement character and a character is never cut at our bord
 after the start plus `handle.dropped_bytes()` after the loop, including the time-out path, and `truncated` is true when bytes were left out or
 dropped (`runner.rs:77`, `runner.rs:118-125`, `tests/agent/command_status.rs:201-246`). The command is killed by its tag on take, pause, close, a
 whole-call time-out, start time-out, transport or protocol start failure and when the caller leaves: the kill is one try of at most 400 ms whose
-failure is ignored (`command/stop.rs:9`, `stop.rs:50-67`, `exec.rs:51-55`, `runner.rs:60-66`, `runner.rs:88-115`, `runner.rs:140-170`,
+failure is ignored (`command/stop.rs:9`, `stop.rs:50-67`, `exec.rs:66-83`, `runner.rs:60-66`, `runner.rs:88-115`, `runner.rs:140-170`,
 `crates/pasokon/tests/agent/command_cancel.rs:11-123`, `command_start.rs:13-103`, `command_start.rs:175-240`, `command_kill.rs:13-49`,
 `command_kill.rs:61-141`), and `kill_on_disconnect` is the second safeguard (`runner.rs:54`). A program that starts its own session with `setsid`
 leaves the daemon's process group and outlives the call (`crates/pasokon/tests/live_docker/commands.rs:138-156`).
@@ -105,9 +108,9 @@ Five tools: `fs_read` (Read) returns `{content, encoding, size}` with `utf8` or 
 `path`, `content` and optional `encoding` (`utf8` default or `base64`), replaces the file and makes missing folders; `fs_list` (Read) returns one
 level, keeps the first 1,000 entries in the desktop's order, then sorts them, and says `truncated`; it reads at most 20 pages while tokens are new, and
 a token already seen in the listing is `backend_failed` unless the listing has already reached 1,000 entries; types are `file`, `folder`, `link` or `other`; `fs_copy_in` (Change, no turn) copies from this Mac to the desktop; `fs_copy_out` (Read) copies from
-the desktop to this Mac and never replaces (`crates/pasokon/src/daemon/server/agent/dispatch.rs:59-63`, `files/read.rs:23-65`, `files/write.rs:25-53`,
+the desktop to this Mac and never replaces (`crates/pasokon/src/daemon/server/agent/tools/files.rs:1-69`, `files/read.rs:23-65`, `files/write.rs:25-53`,
 `files/list.rs:15-17`, `list.rs:25-114`, `files/copy_in.rs:24-53`, `files/copy_out.rs:25-78`, `tests/agent/files_list.rs:73-159`). Desktop paths are
-absolute, at most 4,096 bytes and without a NUL (`files/guest_path.rs:7-14`).
+absolute, at most 4,096 bytes and without a NUL (`files/guest_path.rs:7-15`).
 
 `fs_read` and `fs_write` take at most 1 MiB of content, or `max_file_bytes` when smaller; copies take at most `max_file_bytes`; every size goes
 through `check_file_size` before content is sent and answers `file_too_large` (`files/read.rs:15`, `read.rs:30-49`, `files/write.rs:14`,

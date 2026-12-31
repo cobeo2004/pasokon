@@ -8,6 +8,7 @@ mod daemon;
 mod files;
 #[path = "../support/http.rs"]
 mod http;
+mod launch;
 mod life;
 mod memory;
 mod orphan;

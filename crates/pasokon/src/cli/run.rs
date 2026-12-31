@@ -11,6 +11,8 @@ use super::output;
 use super::request::{self, Action, PrepareError, Prepared};
 use crate::client::{self, ClientError, DaemonClient, takeover};
 
+const NOTE_LINE: &str = "pasokon: a person handed control back with a note. Run \"pasokon takeover-status\" to read it.";
+
 /// Runs the CLI for the arguments after the program name.
 pub fn run(args: Vec<OsString>) -> ExitCode {
     let mut full = Vec::with_capacity(args.len() + 1);
@@ -79,39 +81,55 @@ async fn execute(client: &DaemonClient, prepared: Prepared, json: bool) -> ExitC
         limit,
     } = prepared;
     match action {
-        Action::Simple => match client.tool(tool, args, limit).await {
-            Ok(value) => print_result(&value, json),
+        Action::Simple => match client.call(tool, args, limit).await {
+            Ok(answer) => finish(answer.note_waiting, print_result(&answer.result, json)),
             Err(error) => report_error(&error, json),
         },
-        Action::FsRead => match client.tool(tool, args, limit).await {
-            Ok(value) if json => print_result(&value, true),
-            Ok(value) => match output::fs_read_bytes(&value) {
-                Ok(bytes) => match output::stdout_bytes(&bytes) {
-                    Ok(()) => ExitCode::SUCCESS,
-                    Err(()) => ExitCode::from(1),
-                },
-                Err(error) => report_error(&error, false),
-            },
-            Err(error) => report_error(&error, json),
-        },
-        Action::Exec => match client.tool(tool, args, limit).await {
-            Ok(value) if json => print_result(&value, true),
-            Ok(value) => exec_human(&value),
-            Err(error) => report_error(&error, json),
-        },
-        Action::Eval => match client.tool(tool, args, limit).await {
-            Ok(value) => {
-                let printed = print_result(&value, json);
-                if value.get("error").is_some() {
-                    ExitCode::from(1)
+        Action::FsRead => match client.call(tool, args, limit).await {
+            Ok(answer) => {
+                let code = if json {
+                    print_result(&answer.result, true)
                 } else {
-                    printed
-                }
+                    match output::fs_read_bytes(&answer.result) {
+                        Ok(bytes) => match output::stdout_bytes(&bytes) {
+                            Ok(()) => ExitCode::SUCCESS,
+                            Err(()) => ExitCode::from(1),
+                        },
+                        Err(error) => report_error(&error, false),
+                    }
+                };
+                finish(answer.note_waiting, code)
             }
             Err(error) => report_error(&error, json),
         },
-        Action::Screenshot { output: target } => match client.tool(tool, args, limit).await {
-            Ok(value) => screenshot_result(&value, target.as_deref(), json),
+        Action::Exec => match client.call(tool, args, limit).await {
+            Ok(answer) => {
+                let code = if json {
+                    print_result(&answer.result, true)
+                } else {
+                    exec_human(&answer.result)
+                };
+                finish(answer.note_waiting, code)
+            }
+            Err(error) => report_error(&error, json),
+        },
+        Action::Eval => match client.call(tool, args, limit).await {
+            Ok(answer) => {
+                let printed = print_result(&answer.result, json);
+                let code = if answer.result.get("error").is_some() {
+                    ExitCode::from(1)
+                } else {
+                    printed
+                };
+                finish(answer.note_waiting, code)
+            }
+            Err(error) => report_error(&error, json),
+        },
+        Action::Screenshot { output: target } => match client.call(tool, args, limit).await {
+            Ok(answer) => {
+                let code = screenshot_result(&answer.result, target.as_deref(), json);
+                finish(answer.note_waiting, code)
+            }
             Err(error) => report_error(&error, json),
         },
         Action::RequestHumanTakeover { once } => {
@@ -126,6 +144,13 @@ async fn execute(client: &DaemonClient, prepared: Prepared, json: bool) -> ExitC
             Err(error) => report_error(&error, json),
         },
     }
+}
+
+fn finish(note_waiting: bool, code: ExitCode) -> ExitCode {
+    if note_waiting {
+        output::stderr_line(NOTE_LINE);
+    }
+    code
 }
 
 fn print_result(value: &Value, json: bool) -> ExitCode {

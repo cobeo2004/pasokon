@@ -30,6 +30,7 @@ mod harness;
 #[path = "../support/http.rs"]
 mod http;
 mod input;
+mod note_waiting;
 mod notes;
 mod privacy;
 mod release;

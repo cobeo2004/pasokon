@@ -9,7 +9,7 @@ updated: 1eba4c5
 pasokon gives an Orca workspace its own Docker desktop, driven by agents through tools and taken over by a person. In
 `main` the Rust side is a pure rules crate, a Docker/Cua backend, one `pasokon daemon` service with a loopback HTTP
 API and agent desktop tools, and the `pasokon` CLI with its shared daemon client. The Orca worker and plugin manifest
-are in `plugin/`; the MCP server, the viewer proxy and the worker's viewer requests are not in `main` yet.
+are in `plugin/`; the MCP server is not in `main` yet.
 
 ```mermaid
 flowchart LR
@@ -84,13 +84,8 @@ daemon client, and the Code Mode QuickJS engine with its `pasokon run` command. 
 Missing from `main`:
 
 - **MCP.** `src/mcp/` does not exist yet; slice 5e will use `src/client/` (`crates/pasokon/src/client/mod.rs:1-12`).
-- **Viewer.** There is no viewer page, ticket proxy, media stream or clipboard route in the daemon;
-  the server has only the operator and agent routes
-  (`crates/pasokon/src/daemon/server/router.rs:209-240`). The UI viewer is covered in
-  [viewer-and-video](viewer-and-video.md).
-- **Viewer requests in the worker.** `viewer.*`, `external.prepare`, `clipboard.*`, `teleport.*` and
-  `space.logs` answer `not_supported` with "This isn't here yet." until the live viewer and those
-  daemon routes exist ([orca-worker](orca-worker.md)).
+- **Other requests.** `external.prepare`, `clipboard.*`, `teleport.*` and `space.logs` still answer
+  `not_supported` with "This isn't here yet." ([orca-worker](orca-worker.md)).
 - **Other backends.** Only Docker is implemented; `Remote` and `Lume` are enum values
   without a backend (`crates/pasokon-core/src/registry/record.rs:8-17`). The command, five file tools and five browser
   tools are in the tool table (`crates/pasokon/src/daemon/server/agent/tools/`); the browser is
@@ -111,6 +106,7 @@ Missing from `main`:
 | Orca worker, manifest and requests | [orca-worker](orca-worker.md) |
 | UI wiring and worker protocol | [ui-architecture](ui-architecture.md) |
 | Live picture, profiles and reopening | [viewer-and-video](viewer-and-video.md) |
+| Daemon viewer routes and person input | [daemon-viewer-and-input](daemon-viewer-and-input.md) |
 | Takeover strip, input queue and held keys | [input-and-takeover-ui](input-and-takeover-ui.md) |
 | Sidebar, full tab and `.pasokon` file | [sidebar-and-tab](sidebar-and-tab.md) |
 | Focus when something changes by itself | [focus](focus.md) |

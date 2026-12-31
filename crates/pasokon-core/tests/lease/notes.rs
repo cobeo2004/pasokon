@@ -324,3 +324,49 @@ fn notes_survive_a_save_and_load() {
     );
     assert!(loaded_lease.notes().is_empty());
 }
+
+#[test]
+fn has_note_for_checks_owner_recipient_and_take() {
+    let mut lease = Lease::new(T0);
+    assert!(!lease.has_note_for("A"));
+
+    add_note(&mut lease, Some("A"), "for A", T0 + 10);
+    assert!(lease.has_note_for("A"));
+    assert!(!lease.has_note_for("B"));
+    assert_eq!(texts(lease.take_notes("A")), vec!["for A".to_string()]);
+    assert!(!lease.has_note_for("A"));
+
+    let mut lease = Lease::new(T0);
+    add_note(&mut lease, None, "any", T0 + 10);
+    assert!(lease.has_note_for("A"));
+    assert!(lease.has_note_for("B"));
+    assert_eq!(texts(lease.take_notes("B")), vec!["any".to_string()]);
+    assert!(!lease.has_note_for("A"));
+
+    let mut lease = Lease::new(T0);
+    add_note(&mut lease, Some("A"), "for A", T0 + 10);
+    assert!(lease.take(T0 + 20));
+    assert!(!lease.has_note_for("A"));
+    assert!(!lease.has_note_for("B"));
+    let epoch = lease.epoch();
+    lease.hand_back(epoch, None, T0 + 30).unwrap();
+    assert!(lease.has_note_for("A"));
+
+    let mut lease = Lease::new(T0);
+    add_note(&mut lease, Some("A"), "for A", T0 + 10);
+    lease
+        .request_human(agent("B"), reason(), 15_000, T0 + 20)
+        .unwrap();
+    assert!(!lease.has_note_for("A"));
+}
+
+#[test]
+fn has_note_for_does_not_take_notes_when_asked_twice() {
+    let mut lease = Lease::new(T0);
+    add_note(&mut lease, None, "any", T0 + 10);
+    let before = lease.clone();
+    assert!(lease.has_note_for("A"));
+    assert!(lease.has_note_for("A"));
+    assert_eq!(lease, before);
+    assert_eq!(texts(lease.take_notes("A")), vec!["any".to_string()]);
+}

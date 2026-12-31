@@ -11,6 +11,10 @@ declare var process: {
 
 declare function setImmediate(callback: (...args: any[]) => void): unknown
 
+declare var Buffer: {
+  from(bytes: Uint8Array): { toString(encoding: 'base64'): string }
+}
+
 declare module 'node:fs' {
   export type Stats = { isFile(): boolean; isDirectory(): boolean; isSymbolicLink(): boolean }
   export function readFileSync(path: URL): Uint8Array<ArrayBuffer>
@@ -67,6 +71,7 @@ declare module 'node:http' {
     destroyed?: boolean
     setHeader(name: string, value: string): void
     writeHead(status: number, headers?: Record<string, string>): void
+    write(chunk: Uint8Array | string): void
     end(body?: string): void
     destroy(): void
     on(event: string, listener: (...args: any[]) => void): void
