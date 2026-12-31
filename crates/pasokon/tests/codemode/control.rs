@@ -151,11 +151,12 @@ async fn person_takeover_between_calls_stops_at_next_call() {
     let desk = desk().await;
     let handle = spawn_script(
         &desk,
-        "await pasokon.moveMouse({ x: 1, y: 2 });\nawait sleep(150);\ntry {\nawait pasokon.getScreenSize();\nconsole.log('after');\n} catch (e) { console.log('caught ' + e.code); } finally { console.log('finally'); }\nreturn 'done';",
+        "await pasokon.moveMouse({ x: 1, y: 2 });\nawait sleep(400);\ntry {\nawait pasokon.getScreenSize();\nconsole.log('after');\n} catch (e) { console.log('caught ' + e.code); } finally { console.log('finally'); }\nreturn 'done';",
         5,
         CancellationToken::new(),
     );
     wait_pointer(&desk, "Move(").await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
     take_op(&desk).await;
     let value = report_json(handle).await;
     assert_eq!(value["error"]["code"], json!("human_in_control"), "{value}");
@@ -168,11 +169,12 @@ async fn take_and_hand_back_between_calls_is_refused() {
     let desk = desk().await;
     let handle = spawn_script(
         &desk,
-        "await pasokon.moveMouse({ x: 1, y: 2 });\nawait sleep(150);\ntry {\nawait pasokon.click({ x: 5, y: 6 });\nconsole.log('after');\n} catch (e) { console.log('caught ' + e.code); } finally { console.log('finally'); }\nreturn 'done';",
+        "await pasokon.moveMouse({ x: 1, y: 2 });\nawait sleep(400);\ntry {\nawait pasokon.click({ x: 5, y: 6 });\nconsole.log('after');\n} catch (e) { console.log('caught ' + e.code); } finally { console.log('finally'); }\nreturn 'done';",
         5,
         CancellationToken::new(),
     );
     wait_pointer(&desk, "Move(").await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
     let taken = desk.h.hub.take(desk.id).await.expect("take");
     desk.h
         .hub
