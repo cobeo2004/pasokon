@@ -1,6 +1,6 @@
 #![allow(dead_code)]
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -19,6 +19,7 @@ pub enum Reply {
 pub struct Prepared {
     pub port: u16,
     requests: Arc<Mutex<Vec<Vec<u8>>>>,
+    times: Arc<Mutex<Vec<Instant>>>,
     task: JoinHandle<()>,
 }
 
@@ -28,6 +29,8 @@ impl Prepared {
         let port = listener.local_addr().expect("addr").port();
         let requests = Arc::new(Mutex::new(Vec::new()));
         let recorded = Arc::clone(&requests);
+        let times = Arc::new(Mutex::new(Vec::new()));
+        let recorded_times = Arc::clone(&times);
         let handler: Handler = Arc::new(handler);
         let task = tokio::spawn(async move {
             let mut index = 0usize;
@@ -40,6 +43,9 @@ impl Prepared {
                 let request = read_request(&mut stream).await.unwrap_or_default();
                 if let Ok(mut guard) = recorded.lock() {
                     guard.push(request.clone());
+                }
+                if let Ok(mut guard) = recorded_times.lock() {
+                    guard.push(Instant::now());
                 }
                 match handler(current, &request) {
                     Reply::Bytes(bytes) => {
@@ -63,6 +69,7 @@ impl Prepared {
         Self {
             port,
             requests,
+            times,
             task,
         }
     }
@@ -73,6 +80,13 @@ impl Prepared {
 
     pub fn requests(&self) -> Vec<Vec<u8>> {
         self.requests
+            .lock()
+            .map(|guard| guard.clone())
+            .unwrap_or_default()
+    }
+
+    pub fn times(&self) -> Vec<Instant> {
+        self.times
             .lock()
             .map(|guard| guard.clone())
             .unwrap_or_default()

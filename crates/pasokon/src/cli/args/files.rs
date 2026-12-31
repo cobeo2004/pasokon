@@ -3,7 +3,7 @@
 use clap::Args;
 
 /// A desktop path.
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub struct PathArgs {
     /// The path on the desktop.
     #[arg(allow_hyphen_values = true)]
@@ -11,7 +11,7 @@ pub struct PathArgs {
 }
 
 /// Write a desktop file.
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub struct WriteArgs {
     /// The path on the desktop.
     #[arg(allow_hyphen_values = true)]
@@ -22,7 +22,7 @@ pub struct WriteArgs {
 }
 
 /// Copy between this Mac and the desktop.
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub struct CopyArgs {
     /// The source path.
     #[arg(allow_hyphen_values = true)]

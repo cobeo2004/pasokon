@@ -97,7 +97,7 @@ impl DaemonClient {
                     let fresh = self.load_info()?;
                     if !retried && (fresh.port != info.port || fresh.pid != info.pid) {
                         info = fresh;
-                        token = self.choose_token(&info);
+                        token = info.token.clone();
                         retried = true;
                     } else {
                         return Err(daemon_not_running());

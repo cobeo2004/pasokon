@@ -4,7 +4,7 @@ use std::process::ExitCode;
 
 use serde_json::Value;
 
-use super::{bad_answer, stderr_line};
+use super::print::{bad_answer, stderr_line};
 use crate::client::ClientError;
 
 /// Reads the two streams of an `exec` result.
@@ -26,10 +26,16 @@ pub fn exec_notices(result: &Value) {
         .get("droppedBytes")
         .and_then(Value::as_u64)
         .unwrap_or(0);
+    let cut = result
+        .get("truncated")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
     if dropped > 0 {
         stderr_line(&format!(
             "pasokon: {dropped} bytes of output were left out."
         ));
+    } else if cut {
+        stderr_line("pasokon: some of the output was left out.");
     }
     if result
         .get("timedOut")
@@ -77,43 +83,6 @@ fn signal_number(name: &str) -> Option<u32> {
     signal_table(key)
 }
 
-#[cfg(target_os = "macos")]
-fn signal_table(name: &str) -> Option<u32> {
-    Some(match name {
-        "HUP" => 1,
-        "INT" => 2,
-        "QUIT" => 3,
-        "ILL" => 4,
-        "TRAP" => 5,
-        "ABRT" => 6,
-        "BUS" => 10,
-        "FPE" => 8,
-        "KILL" => 9,
-        "USR1" => 30,
-        "SEGV" => 11,
-        "USR2" => 31,
-        "PIPE" => 13,
-        "ALRM" => 14,
-        "TERM" => 15,
-        "URG" => 16,
-        "STOP" => 17,
-        "TSTP" => 18,
-        "CONT" => 19,
-        "CHLD" => 20,
-        "TTIN" => 21,
-        "TTOU" => 22,
-        "IO" => 23,
-        "XCPU" => 24,
-        "XFSZ" => 25,
-        "VTALRM" => 26,
-        "PROF" => 27,
-        "WINCH" => 28,
-        "SYS" => 12,
-        _ => return None,
-    })
-}
-
-#[cfg(not(target_os = "macos"))]
 fn signal_table(name: &str) -> Option<u32> {
     Some(match name {
         "HUP" => 1,

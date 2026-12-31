@@ -9,8 +9,9 @@ use super::super::args::{
     ClickArgs, DragArgs, LaunchAppArgs, MoveMouseArgs, PressKeyArgs, ScreenshotArgs, ScrollArgs,
     SetWindowFrameArgs, TypeTextArgs, WindowIdArgs,
 };
-use super::super::input;
-use super::{Action, PrepareError, Prepared, object, simple, with, with_action};
+use super::prepare::{
+    Action, PrepareError, Prepared, object, read_text, simple, with, with_action,
+};
 
 pub(super) fn window_args(
     tool: &'static str,
@@ -135,13 +136,4 @@ pub(super) fn press_args(args: &PressKeyArgs, limit: Duration) -> Result<Prepare
     }
     with(&mut entries, "repeat", args.repeat.map(|v| json!(v)));
     Ok(simple("press_key", object(entries), limit))
-}
-
-fn read_text(value: &str) -> Result<String, PrepareError> {
-    input::text(value).map_err(|error| match error {
-        input::InputError::Terminal => {
-            PrepareError::Usage("content is needed on stdin, but stdin is a terminal".to_string())
-        }
-        input::InputError::Client(error) => PrepareError::Error(error),
-    })
 }

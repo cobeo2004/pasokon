@@ -1,20 +1,13 @@
 use serde_json::{Value, json};
 
-use super::harness;
-use super::prepared::request_json;
-use super::proxy::RecordingProxy;
-use super::support::Env;
-
-const SPACE: &str = "0123456789abcdef";
-
-struct Case {
-    command: &'static str,
-    tool: &'static str,
-    args: &'static [&'static str],
-    expected: Value,
+pub(super) struct Case {
+    pub(super) command: &'static str,
+    pub(super) tool: &'static str,
+    pub(super) args: &'static [&'static str],
+    pub(super) expected: Value,
 }
 
-fn cases(cwd: &str) -> Vec<Case> {
+pub(super) fn cases(cwd: &str) -> Vec<Case> {
     vec![
         Case {
             command: "space-list",
@@ -224,88 +217,4 @@ fn cases(cwd: &str) -> Vec<Case> {
             expected: json!({"waitSeconds": 5}),
         },
     ]
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn every_command_sends_the_exact_tool_name_and_json() {
-    let harness = harness::start().await;
-    let proxy = RecordingProxy::start(harness.port()).await;
-    let env = Env::new();
-    env.write_info(proxy.port, std::process::id(), harness.server.agent_token());
-    let cwd = env.cwd_string();
-    let all = cases(&cwd);
-    for (index, case) in all.iter().enumerate() {
-        let mut args: Vec<&str> = Vec::new();
-        if index % 2 == 0 {
-            args.extend(["--space", SPACE, "--json", case.command]);
-            args.extend(case.args.iter().copied());
-        } else {
-            args.push(case.command);
-            args.extend(["--space", SPACE, "--json"]);
-            args.extend(case.args.iter().copied());
-        }
-        let output = env.run(&args, &[], None);
-        let count = proxy.count();
-        assert_eq!(
-            count,
-            index + 1,
-            "command {} did not send one request: {}",
-            case.command,
-            super::support::stderr_text(&output)
-        );
-        let request = proxy.requests().pop().expect("request");
-        assert_eq!(
-            super::prepared::request_line(&request),
-            format!("POST /v1/agent/tools/{} HTTP/1.1", case.tool)
-        );
-        let expected = json!({
-            "space": {"id": SPACE, "cwd": cwd},
-            "agent": {"id": "cli", "label": "Agent"},
-            "args": case.expected
-        });
-        let actual = request_json(&request);
-        assert_eq!(
-            actual,
-            expected,
-            "command {} sent the wrong JSON: {}",
-            case.command,
-            super::support::stderr_text(&output)
-        );
-    }
-    assert_eq!(all.len(), 25, "dispatch tools in main");
-    assert_eq!(proxy.count(), 25);
-}
-
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn environment_agent_and_space_parts_reach_the_daemon() {
-    let harness = harness::start().await;
-    let proxy = RecordingProxy::start(harness.port()).await;
-    let env = Env::new();
-    env.write_info(proxy.port, std::process::id(), harness.server.agent_token());
-    let output = env.run(
-        &["space-list", "--json"],
-        &[
-            ("PASOKON_AGENT_ID", "env.id-1"),
-            ("PASOKON_AGENT_LABEL", "Env Bot"),
-            ("PASOKON_SPACE_ID", "fedcba9876543210"),
-        ],
-        None,
-    );
-    assert!(
-        output.status.success(),
-        "{}",
-        super::support::stderr_text(&output)
-    );
-    let request = proxy.requests().pop().expect("request");
-    assert_eq!(
-        request_json(&request),
-        json!({
-            "space": {
-                "env": "fedcba9876543210",
-                "cwd": env.cwd_string()
-            },
-            "agent": {"id": "env.id-1", "label": "Env Bot"},
-            "args": {}
-        })
-    );
 }

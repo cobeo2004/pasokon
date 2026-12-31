@@ -1,6 +1,10 @@
+use std::fs::OpenOptions;
 use std::net::TcpListener;
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::fs::symlink;
 use std::process::Command;
+use std::sync::mpsc;
+use std::time::Duration;
 
 use pasokon::client::{ClientError, read_info_in};
 use serde_json::json;
@@ -173,4 +177,38 @@ fn a_dead_pid_is_not_running_and_its_port_sees_no_connection() {
         listener.accept().is_err(),
         "the dead daemon's port must not be contacted"
     );
+}
+
+#[test]
+fn a_pipe_named_daemon_json_is_refused_without_blocking() {
+    let temp = TempDir::new().expect("temp dir");
+    let path = temp.path().join("daemon.json");
+    let status = Command::new("/usr/bin/mkfifo")
+        .arg(&path)
+        .status()
+        .expect("run mkfifo");
+    assert!(status.success(), "mkfifo failed");
+    let permissions = std::fs::Permissions::from_mode(0o600);
+    std::fs::set_permissions(&path, permissions).expect("fifo mode");
+    let dir = temp.path().to_path_buf();
+    let (sender, receiver) = mpsc::channel();
+    let handle = std::thread::spawn(move || {
+        let result = read_info_in(&dir);
+        let _ = sender.send(result);
+    });
+    match receiver.recv_timeout(Duration::from_secs(2)) {
+        Ok(result) => {
+            check(
+                result.expect_err("a pipe is not a regular file"),
+                "backend_failed",
+                UNREADABLE,
+            );
+            handle.join().expect("join reader");
+        }
+        Err(_) => {
+            let _ = OpenOptions::new().write(true).open(&path);
+            let _ = handle.join();
+            panic!("a pipe named daemon.json blocked the open");
+        }
+    }
 }

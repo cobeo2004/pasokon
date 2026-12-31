@@ -1,7 +1,7 @@
 ---
 summary: The pasokon CLI and shared daemon client: token, Space, retries, exit codes and takeover waiting
 paths: crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**
-updated: 0fc3b03
+updated: 678d589
 ---
 
 # CLI and client
@@ -10,9 +10,9 @@ updated: 0fc3b03
 shared client used by the CLI and later the MCP server: it never prints, chooses exit codes or uses clap
 (`crates/pasokon/src/client/mod.rs:1-12`). `src/main.rs` keeps `--version` and `daemon` before clap; everything
 else goes to `cli::run`, which parses with clap, prepares one request, and runs a current-thread runtime
-(`crates/pasokon/src/main.rs:5-22`, `crates/pasokon/src/cli/mod.rs:20-51`). Command names are tool names with
+(`crates/pasokon/src/main.rs:5-22`, `crates/pasokon/src/cli/run.rs:16-47`). Command names are tool names with
 underscores changed to dashes; the CLI test reads `dispatch.rs` with `include_str!` and fails when a dispatched tool
-has no command (`crates/pasokon/tests/cli/help.rs`, `crates/pasokon/src/cli/args/mod.rs:36-114`).
+has no command (`crates/pasokon/tests/cli/help.rs`, `crates/pasokon/src/cli/args/command.rs:34-110`).
 
 ## Which token and which Space
 
@@ -30,20 +30,20 @@ the current folder when it is UTF-8, and absent parts are left out for the daemo
 (`crates/pasokon/src/client/caller.rs:45-58`). The caller is `{id, label}`: id is the first of `PASOKON_AGENT_ID`,
 `ORCA_AGENT_SESSION_ID` or `cli` that the daemon would accept (1 to 128 of `A-Za-z0-9._-`); label is
 `PASOKON_AGENT_LABEL` when 1 to 80 characters without control characters, else `Agent`; never a process id
-(`caller.rs:33-43`, `caller.rs:60-71`). The agent id stays the same between calls because it holds the writer pen
+(`caller.rs:33-43`, `caller.rs:60-69`). The agent id stays the same between calls because it holds the writer pen
 for 30 seconds and receives a person's note.
 
 ## One request and what is tried again
 
 `client/http.rs` opens one loopback TCP connection (5 second connect limit), does a hyper HTTP/1 handshake, sends one
-`POST` with one `Host`, one `Authorization: Bearer` and `Content-Type: application/json`, and refuses any `Origin`
-(`crates/pasokon/src/client/http.rs:53-91`). It reads at most 32 MiB and reports `NotConnected`, `Lost` (after the
-request started to go out), `TimedOut`, `TooLarge`, or status and body (`http.rs:93-140`). It uses no proxy, pool,
+`POST` with one `Host`, one `Authorization: Bearer` and `Content-Type: application/json`, and sends no `Origin`
+(`crates/pasokon/src/client/http.rs:53-80`). It reads at most 32 MiB and reports `NotConnected`, `Lost` (after the
+request started to go out), `TimedOut`, `TooLarge`, or status and body (`http.rs:82-132`). It uses no proxy, pool,
 TLS or redirects, so proxy variables cannot see this traffic. The connection is driven in the same `select`, not a
 task that outlives the call: dropping the call closes the socket and the daemon cancels the work and kills a
-command (`http.rs:93-120`).
+command (`http.rs:82-109`).
 
-`DaemonClient::tool` applies the retry rules (`crates/pasokon/src/client/call.rs:60-115`):
+`DaemonClient::tool` applies the retry rules (`crates/pasokon/src/client/call.rs:61-115`):
 
 | Outcome | What happens and why |
 |---|---|
@@ -53,7 +53,7 @@ command (`http.rs:93-120`).
 | 200 / other | 200 returns the `result`; otherwise `error.code` and `error.message` arrive unchanged. Any other shape or a too-large answer is `backend_failed` "The service gave an answer pasokon does not understand." (`call.rs:90-95`, `call.rs:136-154`) |
 
 The exec time limit is its own timeout (60 s when absent) plus 120 s; every other tool gets 180 s
-(`crates/pasokon/src/cli/request/control.rs:11-22`). Bodies, tokens and answers stay out of `Debug` and errors:
+(`crates/pasokon/src/cli/request/control.rs:12-24`). Bodies, tokens and answers stay out of `Debug` and errors:
 `DaemonInfo` hides the token and `HttpOutcome` hides the body (`crates/pasokon/src/client/info.rs:34-42`,
 `crates/pasokon/src/client/http.rs:37-51`).
 
@@ -65,16 +65,16 @@ exactly including the last newline; `fs-write` sends UTF-8 as text and anything 
 when content is needed is usage exit 2 (`crates/pasokon/src/cli/input.rs:9-82`).
 
 With `--json`, stdout holds exactly one compact line: the result, or `{"error":{"code","message"}}`
-(`crates/pasokon/src/cli/output/mod.rs:42-64`). Without it, results are pretty JSON except `fs-read` writes raw
+(`crates/pasokon/src/cli/output/print.rs:36-62`). Without it, results are pretty JSON except `fs-read` writes raw
 bytes, `exec` sends its two streams to ours, `screenshot` writes a temporary 0600 file beside the target and renames
 it (printing path and size; with both `--json` and `--output` the JSON has `path`, `mimeType`, `width`, `height`
 instead of `image`), and `{}` prints nothing; errors print `pasokon: <message> (<code>)` on stderr
-(`crates/pasokon/src/cli/mod.rs:120-171`, `crates/pasokon/src/cli/output/file.rs:36-96`). A closed stdout ends
+(`crates/pasokon/src/cli/run.rs:116-167`, `crates/pasokon/src/cli/output/file.rs:36-90`). A closed stdout ends
 quietly with 1. Commands exit 0 on success, 1 on error, and 2 on bad usage with clap's text on stderr even with
 `--json`; `--help` and `help` print help on stdout with 0 and no command prints help on stderr with 2
-(`crates/pasokon/src/cli/mod.rs:53-73`). Without `--json`, `exec` exits like the command, 128 plus the signal, or
+(`crates/pasokon/src/cli/run.rs:49-69`). Without `--json`, `exec` exits like the command, 128 plus the signal, or
 124 on time-out, and prints stderr notices for left-out bytes and a time-out; with `--json` it exits 0 whenever the
-call worked (`crates/pasokon/src/cli/output/exec.rs:22-77`, `crates/pasokon/src/cli/mod.rs:141-152`).
+call worked (`crates/pasokon/src/cli/output/exec.rs:23-71`, `crates/pasokon/src/cli/run.rs:137-148`).
 
 ## Waiting for a person
 
@@ -85,5 +85,6 @@ first answer; a killed CLI leaves the request, and `takeover-status` picks it up
 A cut or timed-out **status** call may be asked again up to 3 times in a row, 1 s apart: asking is harmless because
 it only reads state, but a note is handed out once, so if the answer carrying a note was the one cut off that note
 is lost (`takeover.rs:44-67`). The help text of `type-text`, `exec`, `fs-write` and `request-human-takeover` says other programs of this user can
-see arguments, so secrets go through stdin (`crates/pasokon/src/cli/args/mod.rs:45`, `args/mod.rs:90`,
-`args/mod.rs:96`, `args/mod.rs:105`).
+see arguments, so secrets go through stdin (`crates/pasokon/src/cli/args/command.rs:41`, `command.rs:86`,
+`command.rs:92`, `command.rs:101`). The help of `type-text` and `press-key` says: put `--` before text that
+looks like an option, such as `-h` (`command.rs:86`, `command.rs:89`).

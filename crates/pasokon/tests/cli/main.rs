@@ -1,3 +1,4 @@
+mod copy;
 #[path = "../support/daemon_file.rs"]
 mod daemon_file;
 mod files;
@@ -7,6 +8,7 @@ mod help;
 #[path = "../support/http.rs"]
 mod http;
 mod input;
+mod limit;
 mod map;
 mod output;
 #[path = "../support/prepared.rs"]

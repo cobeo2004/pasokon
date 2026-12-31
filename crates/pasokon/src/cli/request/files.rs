@@ -1,13 +1,13 @@
 //! Tool arguments for the desktop file commands.
 
-use std::path::Path;
+use std::path::{Component, Path};
 use std::time::Duration;
 
 use serde_json::json;
 
 use super::super::args::{CopyArgs, PathArgs, WriteArgs};
 use super::super::input::{self, WriteContent};
-use super::{Action, PrepareError, Prepared, object, simple};
+use super::prepare::{Action, PrepareError, Prepared, map_input, object, simple};
 use crate::client::ClientError;
 
 pub(super) fn read_args(args: &PathArgs, limit: Duration) -> Result<Prepared, PrepareError> {
@@ -54,17 +54,19 @@ pub(super) fn copy_out_args(args: &CopyArgs, limit: Duration) -> Result<Prepared
     ))
 }
 
-fn map_input(error: input::InputError) -> PrepareError {
-    match error {
-        input::InputError::Terminal => {
-            PrepareError::Usage("content is needed on stdin, but stdin is a terminal".to_string())
-        }
-        input::InputError::Client(error) => PrepareError::Error(error),
-    }
-}
-
 fn absolute_path(path: &str) -> Result<String, PrepareError> {
-    let absolute = std::path::absolute(Path::new(path)).map_err(|_| bad_path())?;
+    let mut absolute = std::path::absolute(Path::new(path)).map_err(|_| bad_path())?;
+    // The service takes no `..`, so the folder is looked up here. A name that ends in one has none.
+    if absolute
+        .components()
+        .any(|part| part == Component::ParentDir)
+    {
+        let name = absolute.file_name().ok_or_else(bad_path)?.to_os_string();
+        let folder = absolute.parent().ok_or_else(bad_path)?;
+        absolute = std::fs::canonicalize(folder)
+            .map_err(|_| bad_path())?
+            .join(name);
+    }
     absolute
         .into_os_string()
         .into_string()

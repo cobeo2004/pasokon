@@ -3,7 +3,7 @@
 use clap::Args;
 
 /// A window id.
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub struct WindowIdArgs {
     /// The window id from list-windows.
     pub window_id: String,
@@ -13,7 +13,7 @@ pub struct WindowIdArgs {
 pub type FocusWindowArgs = WindowIdArgs;
 
 /// Move and resize a window.
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub struct SetWindowFrameArgs {
     /// The window id from list-windows.
     pub window_id: String,
@@ -32,7 +32,7 @@ pub struct SetWindowFrameArgs {
 }
 
 /// Launch an application.
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub struct LaunchAppArgs {
     /// The application name.
     #[arg(allow_hyphen_values = true)]
@@ -43,7 +43,7 @@ pub struct LaunchAppArgs {
 }
 
 /// Take a screenshot.
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub struct ScreenshotArgs {
     /// Where to write the image.
     #[arg(long, value_name = "FILE")]
@@ -51,7 +51,7 @@ pub struct ScreenshotArgs {
 }
 
 /// Click at a point.
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub struct ClickArgs {
     /// The x coordinate.
     #[arg(allow_hyphen_values = true)]
@@ -71,7 +71,7 @@ pub struct ClickArgs {
 }
 
 /// Move the pointer.
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub struct MoveMouseArgs {
     /// The x coordinate.
     #[arg(allow_hyphen_values = true)]
@@ -82,7 +82,7 @@ pub struct MoveMouseArgs {
 }
 
 /// Drag between two points.
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub struct DragArgs {
     /// The start x coordinate.
     #[arg(allow_hyphen_values = true)]
@@ -102,7 +102,7 @@ pub struct DragArgs {
 }
 
 /// Scroll at a point.
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub struct ScrollArgs {
     /// The x coordinate.
     #[arg(allow_hyphen_values = true)]
@@ -119,7 +119,7 @@ pub struct ScrollArgs {
 }
 
 /// Type text.
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub struct TypeTextArgs {
     /// The text to type, or - to read it from stdin.
     #[arg(allow_hyphen_values = true)]
@@ -127,7 +127,7 @@ pub struct TypeTextArgs {
 }
 
 /// Press a key.
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub struct PressKeyArgs {
     /// The key name.
     #[arg(allow_hyphen_values = true)]
