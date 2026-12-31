@@ -203,8 +203,10 @@ struct ErrAnswer {
     error: String,
 }
 
+pub(crate) const TAB_ID_LEN: usize = 32;
+
 pub(crate) fn valid_tab_id(text: &str) -> bool {
-    text.len() == 32
+    text.len() == TAB_ID_LEN
         && text
             .bytes()
             .all(|byte| matches!(byte, b'0'..=b'9' | b'A'..=b'F'))

@@ -2,6 +2,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse, type Server, type ServerSocket } from 'node:http'
 import type { DaemonSnapshot } from '../state/map.ts'
+import { FakeViewerHub, type FakeStreamPlan, type FakeViewerStream } from './fake-viewer.ts'
 import { agentLease, daemonSnapshot, humanLease } from './wire.ts'
 
 export const FAKE_OPERATOR_TOKEN = 'operator-token-OP-SECRET-7d1c'
@@ -20,11 +21,13 @@ export type FakeReply =
   | { json: unknown; status?: number }
   | { raw: string; status?: number; contentType?: string }
   | { hangUp: true }
+  | { stream: FakeStreamPlan }
 
 export type FakeDaemon = {
   readonly port: number
   readonly token: string
   readonly requests: FakeRequest[]
+  readonly viewers: FakeViewerStream[]
   snapshot(): DaemonSnapshot
   version(): number
   update(partial: Partial<DaemonSnapshot>): void
@@ -56,6 +59,7 @@ export async function createFakeDaemon(
   const requests: FakeRequest[] = []
   const waiters: Waiter[] = []
   const sockets = new Set<ServerSocket>()
+  const viewerHub = new FakeViewerHub()
 
   const send = (res: ServerResponse, reply: FakeReply): void => {
     if (res.destroyed) return
@@ -68,12 +72,17 @@ export async function createFakeDaemon(
       res.end(reply.raw)
       return
     }
+    if (!('json' in reply)) return
     res.writeHead(reply.status ?? 200, { 'content-type': 'application/json' })
     res.end(JSON.stringify(reply.json))
   }
 
-  const snapshotReply = (): FakeReply => ({ json: { version, snapshot: state } })
+  const deliver = (res: ServerResponse, reply: FakeReply): void => {
+    if ('stream' in reply) viewerHub.open(res, reply.stream)
+    else send(res, reply)
+  }
 
+  const snapshotReply = (): FakeReply => ({ json: { version, snapshot: state } })
   const flushWaiters = (): void => {
     const all = waiters.splice(0)
     for (const waiter of all) send(waiter.res, snapshotReply())
@@ -114,38 +123,29 @@ export async function createFakeDaemon(
       if (res.destroyed) return
       const host = req.headers.host
       if (host !== `127.0.0.1:${port}` || req.headers.origin !== undefined) {
-        send(res, {
-          status: 403,
-          json: { error: { code: 'forbidden', message: 'Forbidden.' } }
-        })
+        send(res, { status: 403, json: { error: { code: 'forbidden', message: 'Forbidden.' } } })
         return
       }
       if (req.headers.authorization !== `Bearer ${token}`) {
-        send(res, {
-          status: 401,
-          json: { error: { code: 'unauthorized', message: 'Unauthorized.' } }
-        })
+        send(res, { status: 401, json: { error: { code: 'unauthorized', message: 'Unauthorized.' } } })
         return
       }
       const overridden = daemon.override?.(request)
       if (overridden && typeof (overridden as Promise<FakeReply | undefined>).then === 'function') {
         void (overridden as Promise<FakeReply | undefined>).then((reply) => {
-          if (reply) send(res, reply)
+          if (reply) deliver(res, reply)
         })
         return
       }
       if (overridden) {
-        send(res, overridden as FakeReply)
+        deliver(res, overridden as FakeReply)
         return
       }
       if (request.method === 'GET' && path === '/v1/operator/snapshot') {
         const after = query.after === undefined ? undefined : Number(query.after)
         const waitMs = query.waitMs === undefined ? 0 : Number(query.waitMs)
         if (query.after !== undefined && !Number.isInteger(after)) {
-          send(res, {
-            status: 400,
-            json: { error: { code: 'invalid_input', message: 'The request is not valid.' } }
-          })
+          send(res, { status: 400, json: { error: { code: 'invalid_input', message: 'The request is not valid.' } } })
           return
         }
         if (after !== undefined && after === version && waitMs > 0) {
@@ -160,10 +160,7 @@ export async function createFakeDaemon(
         return
       }
       const run = path.match(/^\/v1\/operator\/spaces\/([^/]+)\/run$/)
-      if (request.method === 'POST' && run) {
-        send(res, { json: {} })
-        return
-      }
+      if (request.method === 'POST' && run) return send(res, { json: {} })
       const take = path.match(/^\/v1\/operator\/spaces\/([^/]+)\/take$/)
       if (request.method === 'POST' && take) {
         const id = decodeURIComponent(take[1]!)
@@ -172,26 +169,25 @@ export async function createFakeDaemon(
         return
       }
       const handBack = path.match(/^\/v1\/operator\/spaces\/([^/]+)\/hand-back$/)
-      if (request.method === 'POST' && handBack) {
-        send(res, { json: { lease: agentLease() } })
-        return
-      }
+      if (request.method === 'POST' && handBack) return send(res, { json: { lease: agentLease() } })
       const orphan = path.match(/^\/v1\/operator\/orphans\/([^/]+)\/run$/)
-      if (request.method === 'POST' && orphan) {
-        send(res, { json: { spaceId: null } })
-        return
-      }
+      if (request.method === 'POST' && orphan) return send(res, { json: { spaceId: null } })
       if (request.method === 'POST' && path === '/v1/operator/workspaces/sync') {
-        send(res, { json: { removed: [] } })
-        return
+        return send(res, { json: { removed: [] } })
       }
       if (request.method === 'POST' && path === '/v1/operator/workspaces/removed') {
-        send(res, { json: { spaceId: null } })
-        return
+        return send(res, { json: { spaceId: null } })
       }
-      if (request.method === 'PUT' && path === '/v1/operator/settings') {
-        send(res, { json: {} })
-        return
+      if (request.method === 'PUT' && path === '/v1/operator/settings') return send(res, { json: {} })
+      if (request.method === 'POST' && /^\/v1\/operator\/spaces\/[^/]+\/viewer$/.test(path)) {
+        return void viewerHub.open(res, { opened: 'auto' })
+      }
+      const viewerRoute = path.match(/^\/v1\/operator\/viewers\/([^/]+)\/(profile|key|input)$/)
+      if (request.method === 'POST' && viewerRoute) {
+        if (!viewerHub.known(decodeURIComponent(viewerRoute[1]!))) {
+          return send(res, { status: 404, json: { error: { code: 'viewer_gone', message: 'The picture was closed.' } } })
+        }
+        return send(res, { json: {} })
       }
       send(res, { status: 404, json: {} })
     })
@@ -210,6 +206,7 @@ export async function createFakeDaemon(
     port,
     token,
     requests,
+    viewers: viewerHub.streams,
     snapshot: () => state,
     version: () => version,
     update(partial) {

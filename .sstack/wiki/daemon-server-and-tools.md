@@ -1,7 +1,7 @@
 ---
 summary: The daemon process, its two HTTP doors, request checks and safe errors
 paths: crates/pasokon/src/daemon/auth/**, crates/pasokon/src/daemon/log.rs, crates/pasokon/src/daemon/process/**, crates/pasokon/src/daemon/server/*.rs, crates/pasokon/src/daemon/server/operator/**, crates/pasokon/src/daemon/server/wire/**, crates/pasokon/tests/process/**, crates/pasokon/tests/server/**
-updated: b245a44
+updated: 5917b81
 ---
 
 # Daemon and server
@@ -100,5 +100,5 @@ paths and loaded state are also hidden from debug output (`crates/pasokon/src/da
 
 ## Agent tools
 
-The tool route, cached connection, input turn, held input, time limits, commands and desktop files are in
-[agent-tools](agent-tools.md); the request checks and errors above apply to it as they do to the operator route.
+The tool table and catalog, cached connection, input turn, held input, time limits, commands, desktop files and the
+control number on calls are in [agent-tools](agent-tools.md) and [control-and-limits](control-and-limits.md); the request checks and errors above apply to it as they do to the operator route.

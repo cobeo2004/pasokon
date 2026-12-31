@@ -11,6 +11,7 @@ use super::desktop::{
     ScreenshotArgs, ScrollArgs, SetWindowFrameArgs, TypeTextArgs, WindowIdArgs,
 };
 use super::files::{CopyArgs, PathArgs, WriteArgs};
+use super::tools::ToolsArgs;
 
 /// Drive the desktop of an Orca workspace Space.
 #[derive(Parser)]
@@ -32,9 +33,20 @@ pub struct Cli {
     pub command: Command,
 }
 
-/// The pasokon commands, one for each daemon tool.
+/// The pasokon commands.
 #[derive(Subcommand)]
 pub enum Command {
+    /// The pasokon tool commands, one for each daemon tool.
+    #[command(flatten)]
+    Tool(ToolCommand),
+    /// List, search or describe the daemon tools.
+    #[command(name = "tools")]
+    Tools(ToolsArgs),
+}
+
+/// The pasokon commands, one for each daemon tool.
+#[derive(Subcommand)]
+pub enum ToolCommand {
     /// List the Spaces.
     #[command(name = "space-list")]
     SpaceList,

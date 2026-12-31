@@ -7,21 +7,16 @@ import { createClient, TIMEOUTS, type Client } from './daemon/client.ts'
 import { startWatch, type Watcher } from './daemon/watch.ts'
 import { realDeps, type Deps } from './deps.ts'
 import { registerLaunchHook } from './launch-hook.ts'
+import { createPosts } from './posts.ts'
 import { createRecheck, type Recheck } from './recheck.ts'
 import { registerRequests } from './requests/register.ts'
 import { readIdleMinutes, watchIdleSetting, type IdleSetting } from './settings.ts'
 import { checkPathCommand } from './sidecar/find.ts'
 import { createSupervisor, type Connection, type Supervisor } from './sidecar/supervisor.ts'
-import {
-  applyHealth,
-  healthDeadline,
-  healthOf,
-  initialHealth,
-  type HealthRecord,
-  type SidecarState
-} from './state/health.ts'
+import { applyHealth, healthDeadline, healthOf, initialHealth, type HealthRecord, type SidecarState } from './state/health.ts'
 import { mapSnapshot, type DaemonSnapshot } from './state/map.ts'
 import { createPublisher } from './state/publisher.ts'
+import { createViewerSlot, type ViewerSlot } from './viewer/slot.ts'
 import { followWorkspaces, type Follow } from './workspaces/follow.ts'
 import { createWorkspaces, type Workspaces } from './workspaces/list.ts'
 
@@ -38,6 +33,7 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
   let watcher: Watcher | null = null
   let supervisor!: Supervisor
   let client!: Client
+  let viewerSlot!: ViewerSlot
   let follow!: Follow
   let recheck: Recheck | null = null
   let idle: IdleSetting | null = null
@@ -46,9 +42,11 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
   let pathGen = 0
   let pendingIdle: number | null = null
 
+  const posts = createPosts({ orca, clock: deps.clock })
   const publisher = createPublisher({
     deps,
-    post: (snapshot) => orca.panels.post('state.changed', snapshot),
+    post: (snapshot) => posts.state(snapshot),
+    mayPostNow: () => posts.mayPostNow(),
     initial: {
       health: healthOf(health),
       spaces: [],
@@ -128,6 +126,7 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
 
   function onSidecar(state: SidecarState): void {
     if (stopped) return
+    if (state.kind !== 'ok' && state.kind !== 'checking') viewerSlot.lost()
     health = applyHealth(health, { type: 'sidecar', sidecar: state }, deps.clock.now())
     render()
   }
@@ -147,6 +146,7 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
 
   function onLost(): void {
     if (stopped) return
+    viewerSlot.lost()
     stopWatch()
     health = applyHealth(health, { type: 'daemonLost' }, deps.clock.now())
     render()
@@ -161,6 +161,9 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
     onLost
   })
   client = createClient({ deps, connection: () => supervisor.connection() })
+  viewerSlot = createViewerSlot({
+    deps, client, connection: () => supervisor.connection(), spaces: () => publisher.peek().spaces, posts
+  })
   follow = followWorkspaces({ orca, deps, client, workspaces, onChange: () => render() })
   recheck = createRecheck({
     client,
@@ -192,7 +195,8 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
         clipboard: deps.clipboard,
         recheckSetup: () => recheck?.start(),
         healthChecks: (): readonly HealthCheck[] => health.checks,
-        log
+        log,
+        viewerSlot
       })
       registerLaunchHook(orca, { workspaces, spaces: () => spaces })
       initialIdle = await readIdleMinutes(orca)
@@ -212,6 +216,7 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
     async deactivate() {
       if (stopped) return
       stopped = true
+      viewerSlot.deactivate()
       stopWatch()
       recheck?.stop()
       healthTimer?.()

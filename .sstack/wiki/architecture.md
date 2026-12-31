@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
 paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: f8e253b
+updated: 590170d
 ---
 
 # Architecture
@@ -9,7 +9,7 @@ updated: f8e253b
 pasokon gives an Orca workspace its own Docker desktop, driven by agents through tools and taken over by a person. In
 `main` the Rust side is a pure rules crate, a Docker/Cua backend, one `pasokon daemon` service with a loopback HTTP
 API and agent desktop tools, and the `pasokon` CLI with its shared daemon client. The Orca worker and plugin manifest
-are in `plugin/`; the MCP server, the viewer proxy and the worker's viewer requests are not in `main` yet.
+are in `plugin/`; the MCP server is not in `main` yet.
 
 ```mermaid
 flowchart LR
@@ -27,10 +27,11 @@ flowchart LR
 
 ## Parts and who talks to whom
 
-- **Agents** call the daemon's `/v1/agent/tools/{name}` route with an agent key. The 30 tools read,
-  manage and type into a desktop, drive a browser in it, run shell commands, move files, and ask for or wait on a person
-  (`crates/pasokon/src/daemon/server/agent/dispatch.rs:27-65`). The `pasokon` CLI drives them through the shared
-  `src/client/`; the MCP server is not built yet, and agents can still call the HTTP route directly. Desktop calls
+- **Agents** call the daemon's `/v1/agent/tools/{name}` route with an agent key. The 30 tools sit in one table in
+  `crates/pasokon/src/daemon/server/agent/tools/mod.rs` with catalog metadata and search in `crates/pasokon/src/catalog/`;
+  `dispatch.rs` runs the entry it finds (`crates/pasokon/src/daemon/server/agent/dispatch.rs:20-32`). The `pasokon` CLI drives
+  them through the shared `src/client/`, and `pasokon tools` reads the catalog without a daemon; the MCP server is not built
+  yet, and agents can still call the HTTP route directly. Desktop calls
   pass the [hub](daemon-hub.md) gate; the server is in [daemon-server-and-tools](daemon-server-and-tools.md), the tool
   route, commands and files are in [agent-tools](agent-tools.md), the browser tools are in
   [agent-browser](agent-browser.md), and the CLI and client are in [cli-and-client](cli-and-client.md).
@@ -64,7 +65,7 @@ Both keys are 32 random bytes as 64 lowercase hex, made new at each daemon start
 | Key | Where it goes | What it may do |
 |---|---|---|
 | Operator | Printed once on stdout in the daemon's ready line; held by the Orca worker by design (`crates/pasokon/src/daemon/process/run.rs:101-107`). Never in `daemon.json` | `/v1/operator`: read snapshot and long-poll; create Space; run start, resume, restart, suspend, stop, reset, delete, keep; take and hand back control; attach, stop or delete an orphan; sync or remove workspaces; change settings (`crates/pasokon/src/daemon/server/router.rs:209-221`) |
-| Agent | Written to the 0600 `daemon.json` in the data folder, readable by local agent clients (`crates/pasokon/src/daemon/auth/info_file.rs:14-22`, `crates/pasokon/src/daemon/process/run.rs:92-100`). Never on stdout | `/v1/agent/info` and `/v1/agent/tools/{name}`: the 30 desktop, look, manage, input, command, browser, file and takeover tools (`crates/pasokon/src/daemon/server/router.rs:222-227`, `crates/pasokon/src/daemon/server/agent/dispatch.rs:27-65`) |
+| Agent | Written to the 0600 `daemon.json` in the data folder, readable by local agent clients (`crates/pasokon/src/daemon/auth/info_file.rs:14-22`, `crates/pasokon/src/daemon/process/run.rs:92-100`). Never on stdout | `/v1/agent/info` and `/v1/agent/tools/{name}`: the 30 desktop, look, manage, input, command, browser, file and takeover tools (`crates/pasokon/src/daemon/server/router.rs:222-227`, `crates/pasokon/src/daemon/server/agent/tools/mod.rs:17-39`) |
 
 A key for one route group is refused on the other. Both require the exact loopback `Host` and refuse any `Origin`
 (`crates/pasokon/src/daemon/server/guard.rs:18-52`); details are in
@@ -81,16 +82,11 @@ daemon client. On the plugin side the worker, manifest, real pages, `plugin/src/
 Missing from `main`:
 
 - **MCP.** `src/mcp/` does not exist yet; slice 5e will use `src/client/` (`crates/pasokon/src/client/mod.rs:1-12`).
-- **Viewer.** There is no viewer page, ticket proxy, media stream or clipboard route in the daemon;
-  the server has only the operator and agent routes
-  (`crates/pasokon/src/daemon/server/router.rs:209-240`). The UI viewer is covered in
-  [viewer-and-video](viewer-and-video.md).
-- **Viewer requests in the worker.** `viewer.*`, `external.prepare`, `clipboard.*`, `teleport.*` and
-  `space.logs` answer `not_supported` with "This isn't here yet." until the live viewer and those
-  daemon routes exist ([orca-worker](orca-worker.md)).
+- **Other requests.** `external.prepare`, `clipboard.*`, `teleport.*` and `space.logs` still answer
+  `not_supported` with "This isn't here yet." ([orca-worker](orca-worker.md)).
 - **Other backends.** Only Docker is implemented; `Remote` and `Lume` are enum values
   without a backend (`crates/pasokon-core/src/registry/record.rs:8-17`). The command, five file tools and five browser
-  tools are in the dispatch table (`crates/pasokon/src/daemon/server/agent/dispatch.rs:27-65`); the browser is
+  tools are in the tool table (`crates/pasokon/src/daemon/server/agent/tools/`); the browser is
   described in [agent-browser](agent-browser.md).
 
 ## Where to start
@@ -107,6 +103,7 @@ Missing from `main`:
 | Orca worker, manifest and requests | [orca-worker](orca-worker.md) |
 | UI wiring and worker protocol | [ui-architecture](ui-architecture.md) |
 | Live picture, profiles and reopening | [viewer-and-video](viewer-and-video.md) |
+| Daemon viewer routes and person input | [daemon-viewer-and-input](daemon-viewer-and-input.md) |
 | Takeover strip, input queue and held keys | [input-and-takeover-ui](input-and-takeover-ui.md) |
 | Sidebar, full tab and `.pasokon` file | [sidebar-and-tab](sidebar-and-tab.md) |
 | Focus when something changes by itself | [focus](focus.md) |

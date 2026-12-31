@@ -50,7 +50,8 @@ async fn request_human_takeover_once_stops_after_the_first_answer() {
         parse_stdout_json(&output),
         json!({
             "state": "human_in_control",
-            "next": "A person is in control. Call takeover_status again to wait until they hand back."
+            "next": "A person is in control. Call takeover_status again to wait until they hand back.",
+            "epoch": 3
         })
     );
     assert_eq!(stderr_text(&output), "Waiting for a person.\n");
@@ -123,6 +124,7 @@ async fn request_human_takeover_waits_for_the_note_and_sends_the_request_once() 
     assert_eq!(output.status.code(), Some(0), "{}", stderr_text(&output));
     let value = parse_stdout_json(&output);
     assert_eq!(value["state"], "agent_in_control");
+    assert_eq!(value["epoch"], 4);
     assert_eq!(value["notes"], json!(["note for agent"]));
     assert_eq!(stderr_text(&output), "Waiting for a person.\n");
     let requests = proxy.requests();

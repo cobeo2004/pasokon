@@ -15,7 +15,7 @@ pub use clock::{Clock, SystemClock};
 pub use gate::CallContext;
 pub use hub::{
     BindingView, Hub, HubSnapshot, LeaseView, Operation, OperationHandle, SpaceStatus, SpaceView,
-    TakeOutcome, TakeoverState,
+    TakeOutcome, TakeoverAnswer, TakeoverState,
 };
 pub use server::RunningServer;
 pub use store::{Loaded, Store};

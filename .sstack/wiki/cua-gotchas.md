@@ -112,7 +112,7 @@ The driver's `set_window_frame` tool returned `suspected_noop` and left the boun
 `get_accessibility_tree` also has no driver tool of its own: it uses `get_window_state` with the tree on and screenshot
 off (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:192-193`,
 `crates/pasokon/src/daemon/desktop/look/tree.rs:55-66`). A launched terminal (`Terminal Emulator`) starts its `bash` shells in `/` and shows `: /` in the title even with
-`"cwd": "/home/cua"` in the request; use full paths (`crates/pasokon/src/daemon/desktop/manage/launch.rs:35-99`, `crates/pasokon/tests/live_docker/launch.rs:101-150`).
+`"cwd": "/home/cua"` in the request; use full paths (`crates/pasokon/src/daemon/desktop/manage/launch.rs:39-50`, `crates/pasokon/tests/live_docker/launch.rs:101-150`).
 
 ## Cua client time limits
 

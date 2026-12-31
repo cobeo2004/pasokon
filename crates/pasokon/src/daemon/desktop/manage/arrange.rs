@@ -2,6 +2,7 @@
 
 use cua_spacesd_client::pb;
 use pasokon_core::CoreError;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -11,19 +12,25 @@ use super::super::look::windows;
 use super::super::window_id;
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct FocusWindowArgs {
+pub(crate) struct FocusWindowArgs {
+    /// The window id from list_windows, such as 1:w1
     window_id: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct SetWindowFrameArgs {
+pub(crate) struct SetWindowFrameArgs {
+    /// The window id from list_windows, such as 1:w1
     window_id: String,
+    /// The new left edge in pixels
     x: f64,
+    /// The new top edge in pixels
     y: f64,
+    /// The new width in pixels
     width: f64,
+    /// The new height in pixels
     height: f64,
 }
 

@@ -4,31 +4,40 @@ use cua_spacesd_client::KeySpec;
 use cua_spacesd_client::pb;
 use cua_spacesd_client::pb::keyboard_request::Action as KeyboardAction;
 use pasokon_core::CoreError;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::super::call::Call;
 use super::super::errors;
 use super::actions::{Input, named};
-use super::pointer::modifiers;
+use super::buttons::{Modifier, modifiers};
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 const MAX_TEXT_CHARS: usize = 10_000;
 const TEXT_CHUNK_CHARS: usize = 40;
+const MIN_REPEAT: u32 = 1;
+const MAX_REPEAT: u32 = 50;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct TypeTextArgs {
+pub(crate) struct TypeTextArgs {
+    /// The text to type, 1 to 10000 characters
+    #[schemars(length(min = 1, max = MAX_TEXT_CHARS))]
     text: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct PressKeyArgs {
+pub(crate) struct PressKeyArgs {
+    /// One character, or a name such as Enter, Tab, Escape, Backspace, ArrowLeft, F5
     key: String,
+    /// Modifier keys held during the press: ctrl, alt, shift or meta
     #[serde(default)]
-    modifiers: Option<Vec<String>>,
+    modifiers: Option<Vec<Modifier>>,
+    /// How many times to press it, 1 to 50, default 1
     #[serde(default)]
+    #[schemars(range(min = MIN_REPEAT, max = MAX_REPEAT))]
     repeat: Option<u32>,
 }
 
@@ -71,10 +80,10 @@ pub(crate) async fn press_key(
     let spec = KeySpec::parse(&args.key).map_err(|_| errors::invalid_input())?;
     let key_input = spec.to_pb();
     let repeat = args.repeat.unwrap_or(1);
-    if !(1..=50).contains(&repeat) {
+    if !(MIN_REPEAT..=MAX_REPEAT).contains(&repeat) {
         return Err(errors::invalid_input());
     }
-    let keys = modifiers(args.modifiers.as_ref())?;
+    let keys = modifiers(args.modifiers.as_deref());
     let id = resolve_space(call, space).await?;
     call.input(id, move |hands| async move {
         for _ in 0..repeat {

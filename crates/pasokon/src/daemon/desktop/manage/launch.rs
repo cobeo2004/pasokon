@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use cua_spacesd_client::pb;
 use pasokon_core::CoreError;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -14,11 +15,14 @@ use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 const MAX_ARGS: usize = 32;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct LaunchAppArgs {
+pub(crate) struct LaunchAppArgs {
+    /// The application name
     name: String,
+    /// Arguments passed to the application after --, at most 32, default empty
     #[serde(default)]
+    #[schemars(length(max = MAX_ARGS))]
     args: Vec<String>,
 }
 

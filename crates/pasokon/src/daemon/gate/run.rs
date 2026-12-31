@@ -12,25 +12,11 @@ use crate::daemon::hub::{
     space_busy_error, space_not_found_error, space_not_running_error,
 };
 
+use super::action::{Action, Outcome};
 use super::running::{
     CallContext, CallGuard, StartWait, cancel_reason, owner_is_agent, running_call, wait_for_start,
     wait_human_takeover,
 };
-
-enum Action {
-    Proceed {
-        epoch: u64,
-        call_id: u64,
-        cancelled: CancellationToken,
-    },
-    StartIdle,
-    Wait(tokio::time::Instant),
-}
-
-enum Outcome<T> {
-    Done(Result<T, CoreError>),
-    Cancelled(CoreError),
-}
 
 impl Hub {
     /// Admits an agent call under the lease, then runs its work raced against cancellation.
@@ -45,7 +31,7 @@ impl Hub {
         F: FnOnce(CallContext) -> Fut,
         Fut: Future<Output = Result<T, CoreError>>,
     {
-        self.run_call_with_release(id, agent, kind, work, std::future::ready(()))
+        self.run_call_with_release(id, agent, kind, None, work, std::future::ready(()))
             .await
     }
 
@@ -55,6 +41,7 @@ impl Hub {
         id: SpaceId,
         agent: AgentRef,
         kind: CallKind,
+        expected_epoch: Option<u64>,
         work: F,
         release: R,
     ) -> Result<T, CoreError>
@@ -78,10 +65,15 @@ impl Hub {
                 }
                 let now = self.now();
                 let instant = tokio::time::Instant::now();
-                let owner = match inner.state.spaces.get(&id) {
-                    Some(record) => record.lease.owner(),
+                let (owner, lease_epoch) = match inner.state.spaces.get(&id) {
+                    Some(record) => (record.lease.owner(), record.lease.epoch()),
                     None => return Err(space_not_found_error()),
                 };
+                if expected_epoch
+                    .is_some_and(|expected| owner != Owner::Agent || lease_epoch != expected)
+                {
+                    return Err(human_in_control_error());
+                }
                 if owner != Owner::Agent {
                     human_since.get_or_insert(instant);
                     let human_wait = Duration::from_secs(u64::from(inner.limits.human_wait_s));

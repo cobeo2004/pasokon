@@ -3010,6 +3010,7 @@ dependencies = [
  "pasokon",
  "pasokon-core",
  "rustix",
+ "schemars",
  "serde",
  "serde_json",
  "subtle",

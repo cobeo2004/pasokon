@@ -1,6 +1,7 @@
 //! Typing into a page field, optionally clearing and submitting it.
 
 use pasokon_core::CoreError;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -11,16 +12,24 @@ use crate::daemon::server::agent::{SpaceSpec, parse_args};
 
 const MAX_TEXT_CHARS: usize = 10_000;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct TypeArgs {
+pub(crate) struct TypeArgs {
+    /// The tab id to type in
     #[serde(default)]
+    #[schemars(length(equal = helper::TAB_ID_LEN))]
     tab_id: Option<String>,
+    /// A CSS selector for the field
     #[serde(default)]
+    #[schemars(length(min = 1))]
     selector: Option<String>,
+    /// The text to type, at most 10000 characters
+    #[schemars(length(max = MAX_TEXT_CHARS))]
     text: String,
+    /// Clear the field first, default false
     #[serde(default)]
     clear: Option<bool>,
+    /// Submit the form after typing, default false
     #[serde(default)]
     submit: Option<bool>,
 }

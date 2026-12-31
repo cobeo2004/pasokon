@@ -4,6 +4,7 @@ use cua_spacesd_client::testing::{MOCK_PNG, MockDriver, MockDriverCall, mock_win
 use pasokon_core::Guest;
 use serde_json::{Value, json};
 
+use super::results::check_result;
 use super::support::{agent, assert_json, error_body};
 
 fn default_windows_json() -> Value {
@@ -67,9 +68,11 @@ async fn screen_size_windows_and_click_are_exact() {
         200,
         &json!({"result": {"width": 1280.0, "height": 800.0}}),
     );
+    check_result("get_screen_size", &response.json()["result"]);
 
     let response = harness.tool_id("list_windows", id, json!({})).await;
     assert_json(&response, 200, &json!({"result": default_windows_json()}));
+    check_result("list_windows", &response.json()["result"]);
 
     let response = harness
         .tool(
@@ -80,6 +83,7 @@ async fn screen_size_windows_and_click_are_exact() {
         )
         .await;
     assert_json(&response, 200, &json!({"result": {}}));
+    check_result("click", &response.json()["result"]);
     let pointer = harness.observed_pointer();
     let click = pointer
         .iter()
@@ -96,6 +100,7 @@ async fn screen_size_windows_and_click_are_exact() {
     assert_eq!(response.status, 200, "body: {}", response.text());
     let value = response.json();
     let result = &value["result"];
+    check_result("screenshot", result);
     assert_eq!(result["mimeType"], "image/jpeg");
     assert_eq!(result["width"], 1280);
     assert_eq!(result["height"], 800);
@@ -153,6 +158,7 @@ async fn move_desktop_scroll_type_and_keys_are_exact() {
         .tool_id("move_mouse", id, json!({"x": 55.5, "y": 66.5}))
         .await;
     assert_json(&response, 200, &json!({"result": {}}));
+    check_result("move_mouse", &response.json()["result"]);
     let pointer = harness.observed_pointer();
     assert!(pointer.last().expect("move").contains("Move("));
     assert!(pointer.last().expect("move").contains("x: 55.5"));
@@ -167,6 +173,7 @@ async fn move_desktop_scroll_type_and_keys_are_exact() {
             "windows": default_windows_json(),
         }}),
     );
+    check_result("get_desktop_state", &response.json()["result"]);
 
     let response = harness
         .tool_id(
@@ -176,6 +183,7 @@ async fn move_desktop_scroll_type_and_keys_are_exact() {
         )
         .await;
     assert_json(&response, 200, &json!({"result": {}}));
+    check_result("scroll", &response.json()["result"]);
     let scroll = harness
         .observed_pointer()
         .into_iter()
@@ -192,6 +200,7 @@ async fn move_desktop_scroll_type_and_keys_are_exact() {
         .tool_id("type_text", id, json!({"text": text}))
         .await;
     assert_json(&response, 200, &json!({"result": {}}));
+    check_result("type_text", &response.json()["result"]);
     let typed: Vec<String> = harness
         .observed_keyboard()
         .into_iter()
@@ -216,6 +225,7 @@ async fn move_desktop_scroll_type_and_keys_are_exact() {
         .tool_id("press_key", id, json!({"key": "enter", "repeat": 2}))
         .await;
     assert_json(&response, 200, &json!({"result": {}}));
+    check_result("press_key", &response.json()["result"]);
     let response = harness
         .tool_id(
             "press_key",
@@ -295,6 +305,7 @@ async fn launch_focus_and_set_frame_are_exact() {
         200,
         &json!({"result": {"pid": 1000, "windows": []}}),
     );
+    check_result("launch_app", &response.json()["result"]);
     let response = harness
         .tool_id("focus_window", id, json!({"windowId": "1:w1"}))
         .await;
@@ -304,6 +315,7 @@ async fn launch_focus_and_set_frame_are_exact() {
         200,
         &json!({"result": windows.get(0).expect("first window")}),
     );
+    check_result("focus_window", &response.json()["result"]);
     let response = harness
         .tool_id(
             "set_window_frame",
@@ -327,6 +339,7 @@ async fn launch_focus_and_set_frame_are_exact() {
             "state": "normal"
         }}),
     );
+    check_result("set_window_frame", &response.json()["result"]);
     let observed = harness
         .mock
         .state
@@ -378,6 +391,7 @@ async fn list_apps_uses_driver_and_returns_its_shape() {
             {"name": "Notes", "running": false, "launchPath": null}
         ]}),
     );
+    check_result("list_apps", &response.json()["result"]);
     let calls = calls.lock().expect("calls lock").clone();
     assert_eq!(calls, vec![("list_apps".to_string(), json!({}))]);
 }
@@ -412,6 +426,7 @@ async fn accessibility_tree_resolves_window_number_and_cuts_text() {
             "truncated": false,
         }}),
     );
+    check_result("get_accessibility_tree", &response.json()["result"]);
     let calls = calls.lock().expect("calls lock").clone();
     assert_eq!(calls.len(), 2);
     assert_eq!(calls[0], ("list_windows".to_string(), json!({"pid": 278})));
@@ -523,6 +538,7 @@ async fn space_list_and_info_show_workspace_status_and_control() {
                 "workspace": "Workspace",
                 "status": {"kind": "running"},
                 "control": "agent",
+                "epoch": 1,
             }),
         ),
         (
@@ -533,6 +549,7 @@ async fn space_list_and_info_show_workspace_status_and_control() {
                 "workspace": null,
                 "status": {"kind": "running"},
                 "control": "agent",
+                "epoch": 1,
             }),
         ),
     ];
@@ -547,6 +564,7 @@ async fn space_list_and_info_show_workspace_status_and_control() {
         )
         .await;
     assert_json(&response, 200, &json!({"result": {"spaces": expected}}));
+    check_result("space_list", &response.json()["result"]);
     let response = harness.tool_id("space_info", bound, json!({})).await;
     assert_json(
         &response,
@@ -557,8 +575,10 @@ async fn space_list_and_info_show_workspace_status_and_control() {
             "workspace": "Workspace",
             "status": {"kind": "running"},
             "control": "agent",
+            "epoch": 1,
         }}),
     );
+    check_result("space_info", &response.json()["result"]);
 }
 
 #[tokio::test]

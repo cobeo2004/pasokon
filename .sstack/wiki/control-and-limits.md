@@ -1,7 +1,7 @@
 ---
 summary: Core rules: takeover lease, limits and start gate, Space lookup, saved state and the idle pause
-paths: crates/pasokon-core/src/**, crates/pasokon-core/tests/**
-updated: 22e9556
+paths: crates/pasokon-core/src/**, crates/pasokon-core/tests/**, crates/pasokon/src/daemon/gate/run.rs, crates/pasokon/src/daemon/hub/takeover.rs
+updated: 5917b81
 ---
 
 # Control and limits
@@ -35,7 +35,7 @@ A reason must be non-blank and at most 500 characters; a timeout must be 1,000 t
 A hand-back note names the agent that requested a person, or any agent when the person took control unasked
 (`crates/pasokon-core/src/lease/control.rs:125-131`). There are at most 8 notes: a second note for one recipient
 replaces the first, and the oldest is dropped (`crates/pasokon-core/src/lease/control.rs:9`,
-`crates/pasokon-core/src/lease/control.rs:158-166`). `take_notes` only answers while the owner is `agent`; it returns
+`crates/pasokon-core/src/lease/control.rs:159-167`). `take_notes` only answers while the owner is `agent`; it returns
 notes for that agent and any-agent notes oldest first, keeps notes for other agents, and delivers each note once
 (`crates/pasokon-core/src/lease/control.rs:137-152`). `has_note_for` shares the same recipient check and reports whether
 a note waits for that agent without taking it, only while the owner is `agent` (`control.rs:154-157`, `control.rs:170-175`).
@@ -50,6 +50,10 @@ the writer and increments `running_changes`; `end_change` counts it down only if
 change (`crates/pasokon-core/src/lease/calls.rs:68-74`, `crates/pasokon-core/src/lease/types.rs:7`). Caller input
 requires owner `human` and the same epoch (`crates/pasokon-core/src/lease/calls.rs:78-87`).
 
+## The control number on a call
+
+An agent tool call may carry an optional `epoch` integer in its body (`crates/pasokon/src/daemon/server/agent/request.rs:28-36`). Inside the call gate's loop, under the same hub lock that reads the owner and before waiting, starting an idle Space, or touching the lease or `last_active_at`, an expected epoch that differs from the lease epoch, or a call while the owner is not `agent`, answers `human_in_control` at once (`crates/pasokon/src/daemon/gate/run.rs:68-76`). Every turn checks again, so a call that waited for a busy Space, a start or a person is refused too; without `epoch` nothing changes. The four daemon-side tools `space_list`, `space_info`, `request_human_takeover` and `takeover_status` accept and ignore it. `space_list` and `space_info` entries include `epoch`; `hub.takeover_status` returns `TakeoverAnswer { state, epoch }` using the epoch of the same `evaluate_takeover` read, never read again after the lock, and the three successful takeover JSON answers include `"epoch"` (`crates/pasokon/src/daemon/hub/takeover.rs:66-129`, `crates/pasokon/src/daemon/hub/types.rs:92-97`). The number is not secret and gives no right: a person's input still needs the operator key. See [agent-tools](agent-tools.md) and [daemon-hub](daemon-hub.md).
+
 ## A person has control
 
 Core defines `human_wait_s` (default 10, allowed 0 to 60) and `takeover_timeout_s` (default 900, allowed 1 to 3600)
@@ -58,7 +62,7 @@ Core defines `human_wait_s` (default 10, allowed 0 to 60) and `takeover_timeout_
 not `agent` until `human_wait_s` runs out, then answers `human_in_control`; a value of 0 refuses at once. Time spent
 waiting for a person does not use up the agent call's 30-second busy limit
 (`crates/pasokon/src/daemon/gate/run.rs:85-110`). `takeover_status` waits at most 45 seconds per call
-(`crates/pasokon/src/daemon/hub/takeover.rs:14`, `crates/pasokon/src/daemon/hub/takeover.rs:55-62`).
+(`crates/pasokon/src/daemon/hub/takeover.rs:15`, `crates/pasokon/src/daemon/hub/takeover.rs:66-72`).
 
 ## Finding a Space
 
@@ -69,7 +73,7 @@ match needs an absolute bound path whose path parts are a prefix of the folder's
 is ignored while `..` makes a path unusable (`crates/pasokon-core/src/registry/resolve.rs:23-43`,
 `crates/pasokon-core/src/registry/resolve.rs:55-80`). The daemon canonicalizes existing paths and rejects a relative
 agent `cwd` before calling core (`crates/pasokon/src/daemon/server/paths.rs:3-10`,
-`crates/pasokon/src/daemon/server/agent/request.rs:57-69`).
+`crates/pasokon/src/daemon/server/agent/request.rs:61-73`).
 
 ## Limits and the start gate
 

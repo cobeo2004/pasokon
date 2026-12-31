@@ -61,6 +61,7 @@ async fn unasked_note_is_announced_until_takeover_status_reads_it() {
         &json!({"result": {
             "state": "agent_in_control",
             "next": NEXT_AGENT,
+            "epoch": 3,
             "notes": [note],
         }}),
     );

@@ -8,7 +8,8 @@ use crate::daemon::gate::cancel_calls_locked;
 
 use super::state::{Hub, ensure_open};
 use super::types::{
-    TakeoverState, human_in_control_error, space_not_found_error, space_not_running_error,
+    TakeoverAnswer, TakeoverState, human_in_control_error, space_not_found_error,
+    space_not_running_error,
 };
 
 const MAX_STATUS_WAIT_MS: u64 = 45_000;
@@ -67,7 +68,7 @@ impl Hub {
         id: SpaceId,
         agent_id: &str,
         wait_ms: u64,
-    ) -> Result<TakeoverState, CoreError> {
+    ) -> Result<TakeoverAnswer, CoreError> {
         let wait = Duration::from_millis(wait_ms.min(MAX_STATUS_WAIT_MS));
         let deadline = tokio::time::Instant::now() + wait;
         let mut receiver = self.changes.subscribe();
@@ -79,10 +80,11 @@ impl Hub {
             let (evaluation, epoch) = self.evaluate_takeover(id, agent_id, now)?;
             let beginning = *beginning_epoch.get_or_insert(epoch);
             if epoch != beginning {
-                return Ok(match evaluation {
+                let state = match evaluation {
                     Evaluation::Return(state) => state,
                     Evaluation::Wait { expires_at } => TakeoverState::Waiting { expires_at },
-                });
+                };
+                return Ok(TakeoverAnswer { state, epoch });
             }
             match evaluation {
                 Evaluation::Return(state) => {
@@ -91,12 +93,12 @@ impl Hub {
                         || !working
                         || tokio::time::Instant::now() >= deadline
                     {
-                        return Ok(state);
+                        return Ok(TakeoverAnswer { state, epoch });
                     }
                     tokio::select! {
                         changed = receiver.changed() => {
                             if changed.is_err() {
-                                return Ok(state);
+                                return Ok(TakeoverAnswer { state, epoch });
                             }
                         }
                         _ = tokio::time::sleep_until(deadline) => {}
@@ -105,12 +107,18 @@ impl Hub {
                 Evaluation::Wait { expires_at } => {
                     asked_while_human = Some(false);
                     if tokio::time::Instant::now() >= deadline {
-                        return Ok(TakeoverState::Waiting { expires_at });
+                        return Ok(TakeoverAnswer {
+                            state: TakeoverState::Waiting { expires_at },
+                            epoch,
+                        });
                     }
                     tokio::select! {
                         changed = receiver.changed() => {
                             if changed.is_err() {
-                                return Ok(TakeoverState::Waiting { expires_at });
+                                return Ok(TakeoverAnswer {
+                                    state: TakeoverState::Waiting { expires_at },
+                                    epoch,
+                                });
                             }
                         }
                         _ = tokio::time::sleep_until(deadline) => {}
