@@ -7,9 +7,10 @@ use rquickjs::{Ctx, Function};
 use serde_json::Value;
 
 use super::bridge;
+use super::issued::Issued;
 use super::limits::MAX_IMAGE_BYTES;
 use super::report::Image;
-use super::session::{Issued, Session};
+use super::session::Session;
 
 const INVALID: &str = "The image is not valid.";
 const LIMIT: &str = "A script can attach at most 4 pictures.";

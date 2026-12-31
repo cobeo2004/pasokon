@@ -9,13 +9,14 @@ use serde_json::Value as JsonValue;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
+use super::active::WaitActive;
 use super::bridge::{self, ScriptPromise};
 use super::limits::{
     HEAP_BYTES, MAX_TIMEOUT_SECONDS, MIN_TIMEOUT_SECONDS, SCRIPT_BYTES, STACK_BYTES,
     THREAD_STACK_BYTES,
 };
 use super::report::{self, Ending, Report, ScriptError};
-use super::session::{Session, WaitActive};
+use super::session::Session;
 use super::stop::{CancelGuard, PollStart, Stop, Tracked};
 use crate::client::DaemonClient;
 

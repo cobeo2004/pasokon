@@ -8,8 +8,9 @@ use serde_json::{Value, json};
 
 use super::bridge;
 use super::clock::Clock;
+use super::issued::Issued;
 use super::limits::{MAX_CALLS, TOOL_LIMIT_SECONDS};
-use super::session::{Issued, Session};
+use super::session::Session;
 use super::stop::Reason;
 
 /// How one script tool call ended.

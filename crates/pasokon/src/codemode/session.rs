@@ -1,17 +1,14 @@
 //! One run's Space, epoch, call count, slots and takeover lock.
 
-use std::collections::HashMap;
-use std::future::Future;
-use std::pin::Pin;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
-use std::task::{Context, Poll};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::sync::{RwLock, Semaphore};
 
 use super::clock::Clock;
+use super::issued::{ErrorTable, Issued};
 use super::limits::{MAX_CONCURRENT, MAX_IMAGES, SPACE_INFO_LIMIT_SECONDS};
 use super::report::{Image, Report};
 use super::stop::Stop;
@@ -20,37 +17,12 @@ use crate::client::DaemonClient;
 
 const BAD_ANSWER: &str = "The service gave an answer pasokon does not understand.";
 
-#[derive(Clone)]
-pub struct Issued {
-    pub id: u64,
-    pub code: String,
-    pub message: String,
-    pub tool: Option<String>,
-}
-
-impl Issued {
-    pub fn marker(&self) -> String {
-        json!({
-            "id": self.id,
-            "code": self.code,
-            "message": self.message,
-            "tool": self.tool,
-        })
-        .to_string()
-    }
-}
-
-struct ErrorTable {
-    next: u64,
-    entries: HashMap<u64, Issued>,
-}
-
 pub struct Session {
     pub client: DaemonClient,
     epoch: AtomicU64,
     next_call: AtomicUsize,
     calls_made: AtomicUsize,
-    active: AtomicUsize,
+    pub(super) active: AtomicUsize,
     pub slots: Semaphore,
     pub takeover: RwLock<()>,
     clock: Arc<Clock>,
@@ -102,10 +74,7 @@ impl Session {
             clock,
             stop,
             on_takeover,
-            errors: Mutex::new(ErrorTable {
-                next: 1,
-                entries: HashMap::new(),
-            }),
+            errors: Mutex::new(ErrorTable::new()),
             images: Mutex::new(Vec::new()),
             logs: Mutex::new(Logs::new()),
         }))
@@ -137,13 +106,6 @@ impl Session {
         self.active.load(Ordering::SeqCst)
     }
 
-    pub fn enter_active(self: &Arc<Self>) -> ActiveGuard {
-        self.active.fetch_add(1, Ordering::SeqCst);
-        ActiveGuard {
-            session: Arc::clone(self),
-        }
-    }
-
     pub fn clock(&self) -> Arc<Clock> {
         Arc::clone(&self.clock)
     }
@@ -168,16 +130,7 @@ impl Session {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        let id = table.next;
-        table.next = table.next.saturating_add(1);
-        let issued = Issued {
-            id,
-            code: code.into(),
-            message: message.into(),
-            tool: tool.map(str::to_string),
-        };
-        table.entries.insert(id, issued.clone());
-        issued
+        table.issue(code, message, tool)
     }
 
     pub fn issued(&self, id: u64) -> Option<Issued> {
@@ -185,7 +138,7 @@ impl Session {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
         };
-        table.entries.get(&id).cloned()
+        table.issued(id)
     }
 
     pub fn add_image(&self, image: Image) -> Result<u64, ()> {
@@ -222,29 +175,5 @@ impl Session {
             Err(poisoned) => poisoned.into_inner(),
         };
         logs.clone()
-    }
-}
-pub struct ActiveGuard {
-    session: Arc<Session>,
-}
-
-impl Drop for ActiveGuard {
-    fn drop(&mut self) {
-        self.session.active.fetch_sub(1, Ordering::SeqCst);
-    }
-}
-
-pub struct WaitActive {
-    pub session: Arc<Session>,
-}
-impl Future for WaitActive {
-    type Output = ();
-
-    fn poll(self: Pin<&mut Self>, _cx: &mut Context<'_>) -> Poll<Self::Output> {
-        if self.session.active() == 0 {
-            Poll::Ready(())
-        } else {
-            Poll::Pending
-        }
     }
 }

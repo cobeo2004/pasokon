@@ -1,10 +1,12 @@
 //! The in-process QuickJS script engine and its host bridge.
 
+mod active;
 mod bridge;
 mod calls;
 mod clock;
 mod engine;
 mod images;
+mod issued;
 pub mod limits;
 mod report;
 mod session;

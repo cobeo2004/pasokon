@@ -10,9 +10,10 @@ use rquickjs::{Array, Coerced, Ctx, FromJs, Function, Object, Promise, Value};
 use super::calls;
 use super::clock;
 use super::images;
+use super::issued::Issued;
 use super::limits::ERROR_CHARS;
 use super::report::ScriptError;
-use super::session::{Issued, Session};
+use super::session::Session;
 use super::text;
 
 const PRELUDE: &str = include_str!("prelude.js");
