@@ -1,5 +1,5 @@
 use std::os::unix::process::ExitStatusExt;
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use cua_spacesd_client::pb;
@@ -15,17 +15,29 @@ async fn ctrl_c_during_exec_ends_the_command_on_the_desktop() {
     let env = Env::new();
     env.write_harness(&harness);
     let space = id.to_string();
-    let child = env.spawn(
-        &[
+    // Reset SIGINT so the child still dies from it when cargo test is a background job.
+    let script = "import os, signal, sys; signal.signal(signal.SIGINT, signal.SIG_DFL); os.execv(sys.argv[1], sys.argv[1:])";
+    let child = Command::new("/usr/bin/python3")
+        .env_clear()
+        .env("HOME", &env.home)
+        .current_dir(&env.cwd)
+        .arg("-I")
+        .arg("-c")
+        .arg(script)
+        .arg(env!("CARGO_BIN_EXE_pasokon"))
+        .args([
             "--space",
             &space,
             "exec",
             "--timeout-seconds",
             "600",
             "sleep 300000",
-        ],
-        &[],
-    );
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn pasokon");
     let child_pid = child.id();
     wait_until(
         || async {

@@ -86,6 +86,15 @@ fn command_help_is_one_sentence_and_names_secret_safe_stdin() {
         assert!(stdout.contains("--space"), "{name}: {stdout}");
         assert!(stdout.contains("--json"), "{name}: {stdout}");
     }
+    for name in ["type-text", "press-key"] {
+        let output = env.run(&[name, "--help"], &[], None);
+        assert_eq!(output.status.code(), Some(0), "{name}");
+        let stdout = stdout_text(&output);
+        assert!(
+            stdout.contains("Put -- before text that looks like an option, such as -h"),
+            "{name}: {stdout}"
+        );
+    }
     let takeover = stdout_text(&env.run(&["request-human-takeover", "--help"], &[], None));
     assert!(takeover.contains("killed"), "{takeover}");
     assert!(takeover.contains("takeover-status"), "{takeover}");
@@ -125,5 +134,17 @@ fn dispatch_names_all_have_a_command() {
             commands.contains(&dashed.as_str()),
             "dispatch tool {tool} has no command {dashed}"
         );
+    }
+}
+
+#[test]
+fn clap_types_do_not_implement_debug() {
+    for source in [
+        include_str!("../../src/cli/args/command.rs"),
+        include_str!("../../src/cli/args/control.rs"),
+        include_str!("../../src/cli/args/desktop.rs"),
+        include_str!("../../src/cli/args/files.rs"),
+    ] {
+        assert!(!source.contains("Debug"));
     }
 }

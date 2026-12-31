@@ -3,7 +3,7 @@
 use clap::Args;
 
 /// Run a shell command.
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub struct ExecArgs {
     /// The desktop folder to run in.
     #[arg(long, value_name = "PATH")]
@@ -17,7 +17,7 @@ pub struct ExecArgs {
 }
 
 /// Ask a person for control.
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub struct RequestHumanTakeoverArgs {
     /// Why a person is needed, or - to read it from stdin.
     #[arg(allow_hyphen_values = true)]
@@ -31,7 +31,7 @@ pub struct RequestHumanTakeoverArgs {
 }
 
 /// Wait for a person.
-#[derive(Debug, Args)]
+#[derive(Args)]
 pub struct TakeoverStatusArgs {
     /// How many seconds to wait for a change.
     #[arg(long, value_name = "N", allow_hyphen_values = true)]

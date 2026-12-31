@@ -5,24 +5,27 @@ use std::time::Duration;
 use serde_json::json;
 
 use super::super::args::{ExecArgs, RequestHumanTakeoverArgs, TakeoverStatusArgs};
-use super::super::input::{self, InputError};
-use super::{Action, PrepareError, Prepared, object, simple, with, with_action};
+use super::prepare::{
+    Action, PrepareError, Prepared, object, read_text, simple, with, with_action,
+};
 
 const EXEC_DEFAULT_SECONDS: u32 = 60;
 const EXEC_EXTRA_SECONDS: u64 = 120;
 const MAX_CLIENT_SECONDS: u64 = 86_400;
 
-pub(super) fn exec_args(
-    args: &ExecArgs,
-    _default_limit: Duration,
-) -> Result<Prepared, PrepareError> {
-    let command = read_text(&args.command)?;
-    let seconds = args.timeout_seconds.unwrap_or(EXEC_DEFAULT_SECONDS);
-    let limit = Duration::from_secs(
+/// The client time limit for an `exec` call: its own time plus 120 seconds.
+pub fn exec_limit(timeout_seconds: Option<u32>) -> Duration {
+    let seconds = timeout_seconds.unwrap_or(EXEC_DEFAULT_SECONDS);
+    Duration::from_secs(
         u64::from(seconds)
             .saturating_add(EXEC_EXTRA_SECONDS)
             .min(MAX_CLIENT_SECONDS),
-    );
+    )
+}
+
+pub(super) fn exec_args(args: &ExecArgs) -> Result<Prepared, PrepareError> {
+    let command = read_text(&args.command)?;
+    let limit = exec_limit(args.timeout_seconds);
     let mut entries = vec![("command", json!(command))];
     with(&mut entries, "cwd", args.cwd.as_ref().map(|v| json!(v)));
     with(
@@ -64,17 +67,4 @@ pub(super) fn status_args(
     );
     let prepared = simple("takeover_status", object(entries), limit);
     Ok(with_action(prepared, Action::TakeoverStatus))
-}
-
-fn read_text(value: &str) -> Result<String, PrepareError> {
-    input::text(value).map_err(map_input)
-}
-
-fn map_input(error: InputError) -> PrepareError {
-    match error {
-        InputError::Terminal => {
-            PrepareError::Usage("content is needed on stdin, but stdin is a terminal".to_string())
-        }
-        InputError::Client(error) => PrepareError::Error(error),
-    }
 }

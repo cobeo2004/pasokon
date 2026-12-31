@@ -42,17 +42,56 @@ async fn text_keeps_umlauts_emoji_a_last_newline_and_leading_dashes() {
     assert!(output.status.success(), "{}", stderr_text(&output));
     let request = server.requests().pop().expect("request");
     assert_eq!(request_json(&request)["args"], json!({"reason": "-reason"}));
+
+    let output = env.run(&["--json", "type-text", "--", "-h"], &[], None);
+    assert!(output.status.success(), "{}", stderr_text(&output));
+    let request = server.requests().pop().expect("request");
+    assert_eq!(request_json(&request)["args"], json!({"text": "-h"}));
+
+    let output = env.run(&["--json", "press-key", "--", "-h"], &[], None);
+    assert!(output.status.success(), "{}", stderr_text(&output));
+    let request = server.requests().pop().expect("request");
+    assert_eq!(request_json(&request)["args"], json!({"key": "-h"}));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn stdin_over_limits_fails_before_anything_is_sent() {
+async fn stdin_at_the_limit_is_sent_and_one_byte_more_is_refused() {
     let server = Prepared::start(|_, _| Reply::Bytes(ok_result(&json!({})))).await;
     let env = Env::new();
     env.write_info(server.port, std::process::id(), "tok");
     let text_limit = 256 * 1024;
     let write_limit = 1024 * 1024;
+    let at_text = vec![b'a'; text_limit];
+    let at_write = vec![b'a'; write_limit];
     let over_text = vec![b'a'; text_limit + 1];
     let over_write = vec![b'a'; write_limit + 1];
+
+    let output = env.run(&["type-text", "-", "--json"], &[], Some(&at_text));
+    assert!(output.status.success(), "{}", stderr_text(&output));
+    let request = server.requests().pop().expect("request");
+    assert_eq!(
+        request_json(&request)["args"]["text"]
+            .as_str()
+            .expect("text")
+            .len(),
+        text_limit
+    );
+
+    let output = env.run(
+        &["fs-write", "/home/cua/max", "--json"],
+        &[],
+        Some(&at_write),
+    );
+    assert!(output.status.success(), "{}", stderr_text(&output));
+    let request = server.requests().pop().expect("request");
+    let args = &request_json(&request)["args"];
+    assert_eq!(
+        args["content"].as_str().expect("content").len(),
+        write_limit
+    );
+    assert!(args.get("encoding").is_none());
+    assert_eq!(server.count(), 2, "both exact-limit inputs were sent");
+
     let cases: Vec<(Vec<&str>, &[u8])> = vec![
         (vec!["type-text", "-", "--json"], &over_text),
         (vec!["exec", "-", "--json"], &over_text),
@@ -72,14 +111,14 @@ async fn stdin_over_limits_fails_before_anything_is_sent() {
         );
         assert!(output.stderr.is_empty(), "args: {args:?}");
     }
-    assert_eq!(server.count(), 0, "nothing may be sent over the limit");
+    assert_eq!(server.count(), 2, "nothing may be sent over the limit");
 
     let output = env.run(&["type-text", "-", "--json"], &[], Some(b"\xff\xfe"));
     assert_eq!(output.status.code(), Some(1));
     let error = parse_stdout_json(&output);
     assert_eq!(error["error"]["code"], "invalid_input");
     assert!(output.stderr.is_empty());
-    assert_eq!(server.count(), 0, "bad UTF-8 is refused locally");
+    assert_eq!(server.count(), 2, "bad UTF-8 is refused locally");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

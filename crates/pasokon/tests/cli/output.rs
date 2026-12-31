@@ -122,6 +122,23 @@ async fn exec_exit_codes_streams_notices_and_json_mode() {
         3 => Reply::Bytes(ok_result(&exec_result(None, None, true, "", "", 0))),
         4 => Reply::Bytes(ok_result(&exec_result(Some(0), None, false, "a", "", 7))),
         5 => Reply::Bytes(ok_result(&exec_result(
+            None,
+            Some("USR1"),
+            false,
+            "",
+            "",
+            0,
+        ))),
+        6 => Reply::Bytes(ok_result(&json!({
+            "exitCode": 0,
+            "signal": null,
+            "timedOut": false,
+            "stdout": "a",
+            "stderr": "",
+            "truncated": true,
+            "droppedBytes": 0
+        }))),
+        7 => Reply::Bytes(ok_result(&exec_result(
             Some(3),
             None,
             false,
@@ -129,7 +146,7 @@ async fn exec_exit_codes_streams_notices_and_json_mode() {
             "json-err",
             0,
         ))),
-        6 => Reply::Bytes(ok_result(&exec_result(
+        8 => Reply::Bytes(ok_result(&exec_result(
             None,
             Some("KILL"),
             false,
@@ -173,6 +190,18 @@ async fn exec_exit_codes_streams_notices_and_json_mode() {
     assert_eq!(
         stderr_text(&output),
         "pasokon: 7 bytes of output were left out.\n"
+    );
+
+    let output = env.run(&["exec", "echo"], &[], None);
+    assert_eq!(output.status.code(), Some(138), "SIGUSR1 is 10 on Linux");
+    assert!(output.stderr.is_empty());
+
+    let output = env.run(&["exec", "echo"], &[], None);
+    assert_eq!(output.status.code(), Some(0));
+    assert_eq!(output.stdout, b"a");
+    assert_eq!(
+        stderr_text(&output),
+        "pasokon: some of the output was left out.\n"
     );
 
     let output = env.run(&["exec", "echo", "--json"], &[], None);

@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use base64::Engine as _;
 use serde_json::{Value, json};
 
-use super::bad_answer;
+use super::print::bad_answer;
 use crate::client::ClientError;
 
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
@@ -54,13 +54,10 @@ pub fn screenshot_save(result: &Value, output: &Path) -> Result<u64, ClientError
         match options.open(&temp) {
             Ok(mut file) => {
                 let written = file.write_all(&bytes).and_then(|()| file.flush());
+                let written = written
+                    .and_then(|()| file.set_permissions(std::fs::Permissions::from_mode(0o600)));
                 drop(file);
                 if written.is_err() {
-                    let _ = std::fs::remove_file(&temp);
-                    return Err(save_failed());
-                }
-                let permissions = std::fs::Permissions::from_mode(0o600);
-                if std::fs::set_permissions(&temp, permissions).is_err() {
                     let _ = std::fs::remove_file(&temp);
                     return Err(save_failed());
                 }
