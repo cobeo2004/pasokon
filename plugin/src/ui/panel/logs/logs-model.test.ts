@@ -62,3 +62,11 @@ test('blank lines among others are shown as they are', () => {
   const it = model({ lines: ['', 'one', ' ', 'two', ''] })
   assert.deepEqual([it.text, it.empty, it.save.disabled], ['\none\n \ntwo\n', null, false])
 })
+
+test('a cut log of only blank lines says there are none, without saying it was cut', () => {
+  for (const lines of [[], [''], ['  ', '']]) {
+    const it = model({ lines, truncated: true })
+    assert.deepEqual([it.note, it.empty], [null, 'No logs yet.'])
+  }
+  assert.equal(model({ lines: ['', 'one'], truncated: true }).note, 'Only the last lines are shown.')
+})

@@ -62,3 +62,16 @@ test('another Snapshot of the same computer moves nothing', async () => {
   await page.file(naming('app'))
   assert.ok(focus() === take)
 })
+
+for (const [what, ask, change] of [
+  ['More’s Reset question', (page: Page) => (press(page.button('More')), press(page.button('Reset…'))), { can: { ...space('app').can, reset: false } }],
+  ['the picture’s Stop question', (page: Page) => press(page.button('Stop')), { status: { kind: 'running' } as const }]
+] as const) {
+  test(`${what}, withdrawn by itself, leaves the focus on the computer’s name`, async () => {
+    const paused = { status: { kind: 'suspended', why: 'person' } as const }
+    const page = await on(paused)
+    ask(page)
+    await page.next({ spaces: [space('app', { ...paused, ...change }), space('docs', paused)] })
+    assert.ok(focus() === page.name())
+  })
+}

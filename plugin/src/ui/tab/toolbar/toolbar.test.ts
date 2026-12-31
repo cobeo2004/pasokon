@@ -82,13 +82,14 @@ test('a new Snapshot leaves an open menu open, with the focus where it was', () 
   assert.equal(focus(), second)
 })
 
-test('a menu that loses its items closes, and More takes the focus', () => {
+test('a menu that loses its items closes, and the computer’s name takes the focus', () => {
   const t = setUp()
   t.toolbar.update(app, all)
   t.clipboard.button.click()
   t.toolbar.update(app, { ...all, clipboard: [] })
   assert.equal(t.clipboard.list.hidden, true)
-  assert.equal(focus(), t.more.button)
+  assert.ok(focus() === t.name())
+  assert.equal(t.name().tabIndex, -1)
 })
 
 test('the name and status are kept together, apart from the menus', () => {

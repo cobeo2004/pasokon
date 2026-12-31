@@ -9,10 +9,10 @@ import type { Surface } from '../../view/surface/surface.ts'
 
 export function createActions(
   surface: Surface,
-  { onRefused, onLogs }: { onRefused: Refused; onLogs: (spaceId: string) => void }
+  { rest, onRefused, onLogs }: { rest: () => void; onRefused: Refused; onLogs: (spaceId: string) => void }
 ) {
   const openTab = el('button', { type: 'button', class: 'pk-button pk-open-tab' }, 'Open Full Tab')
-  const more = createSpaceMenu(surface, { remove: true, onRefused, onLogs })
+  const more = createSpaceMenu(surface, { remove: true, rest, onRefused, onLogs })
   const element = el(
     'div',
     { class: 'pk-actions-box' },

@@ -95,13 +95,13 @@ test('the form’s own refusal takes the focus from a field of the form, not fro
   }
 })
 
-test('a withdrawn Stop question gives the focus back to its button', () => {
+test('a withdrawn Stop question leaves the focus on the list’s heading', () => {
   const r = setUp()
   r.refuseStart(short)
   press(buttons(r.element, 'Stop…')[0]!)
   r.store.lost = true
   r.made.update()
-  assert.equal(fake.document.activeElement, buttons(r.element, 'Stop…')[0])
+  assert.ok(fake.document.activeElement === r.heading())
 })
 
 test('a Suspend refused after the list was closed is heard, and is not in the next list', async () => {

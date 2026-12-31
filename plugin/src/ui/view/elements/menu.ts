@@ -1,5 +1,6 @@
 // A button that opens a menu: arrow keys, Home, End, Escape, and a click outside closes it. A
-// disabled item stays reachable, so the reason it shows can be read.
+// disabled item stays reachable, so the reason it shows can be read. When the item with the focus
+// goes, the focus goes to the menu itself, where a space or Enter does nothing.
 
 import { el, setChildren, setText } from './el.ts'
 
@@ -26,7 +27,7 @@ export function menuMove(key: string, at: number, count: number): number | null 
 
 export function createMenu({ label, items = [] }: { label: string; items?: MenuItem[] }) {
   const button = el('button', { type: 'button', class: 'pk-button', 'aria-haspopup': 'menu', 'aria-expanded': 'false' }, label)
-  const list = el('div', { class: 'pk-menu-list', role: 'menu', 'aria-label': label, hidden: true })
+  const list = el('div', { class: 'pk-menu-list', role: 'menu', 'aria-label': label, tabIndex: -1, hidden: true })
   const element = el('div', { class: 'pk-menu' }, button, list)
   const doc = element.ownerDocument
   const rows = new Map<string, { node: HTMLButtonElement; label: HTMLElement; note: HTMLElement; item: MenuItem }>()
@@ -75,11 +76,14 @@ export function createMenu({ label, items = [] }: { label: string; items?: MenuI
   }
 
   function update(next: MenuItem[]): void {
-    const at = nodes().indexOf(doc.activeElement as HTMLElement)
+    const held = nodes().find((node) => node === doc.activeElement)
     setChildren(list, next.map(row))
     for (const [id, { node }] of rows) if (!node.isConnected) rows.delete(id)
-    // The item that had the focus went away: its neighbour takes it.
-    if (at >= 0 && !list.contains(doc.activeElement)) nodes()[Math.min(at, list.children.length - 1)]?.focus()
+    if (!held) return
+    // An item that only moved was taken out and put back, which drops its focus. One that has gone
+    // does not hand it to a neighbour: a space there would run that one.
+    const to = list.contains(held) ? held : list
+    if (doc.activeElement !== to) to.focus()
   }
 
   button.addEventListener('click', () => (list.hidden ? open() : close(true)))

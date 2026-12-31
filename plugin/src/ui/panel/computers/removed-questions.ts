@@ -12,11 +12,14 @@ export function createRemovedQuestions(
   surface: Surface,
   {
     rowOf,
-    say
+    say,
+    rest
   }: {
     /** The list's row for a computer, its button first. */
     rowOf: (spaceId: string) => HTMLElement | null
     say: (text: string) => void
+    /** Puts the focus on the list's heading, as a question withdrawn by itself does. */
+    rest: () => void
   }
 ) {
   const confirm = createConfirm()
@@ -44,14 +47,17 @@ export function createRemovedQuestions(
     const question = made.get(spaceId)
     if (!space || !question) return
     question.element.append(confirm.element)
-    confirm.ask({
-      ...confirmText('delete', space),
-      opener: question.remove,
-      onAnswer: (yes) => {
-        asking = null
-        if (yes) void send(spaceId, 'delete')
-      }
-    })
+    confirm.ask(
+      {
+        ...confirmText('delete', space),
+        opener: question.remove,
+        onAnswer: (yes) => {
+          asking = null
+          if (yes) void send(spaceId, 'delete')
+        }
+      },
+      rest
+    )
     // Set afterwards: asking first answers any question still open, which clears this.
     asking = spaceId
   }
@@ -79,8 +85,9 @@ export function createRemovedQuestions(
 
   function drop(spaceId: string): void {
     const question = made.get(spaceId)!
-    const had = question.element.contains(surface.document.activeElement)
+    // First, and a question that had the focus places it itself.
     if (asking === spaceId) confirm.cancel()
+    const had = question.element.contains(surface.document.activeElement)
     question.element.remove()
     made.delete(spaceId)
     refused.delete(spaceId)

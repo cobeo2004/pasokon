@@ -106,4 +106,5 @@ Missing from `main`:
 | Live picture, profiles and reopening | [viewer-and-video](viewer-and-video.md) |
 | Takeover strip, input queue and held keys | [input-and-takeover-ui](input-and-takeover-ui.md) |
 | Sidebar, full tab and `.pasokon` file | [sidebar-and-tab](sidebar-and-tab.md) |
+| Focus when something changes by itself | [focus](focus.md) |
 | UI fakes, fixture worker and headless checks | [plugin-testing](plugin-testing.md) |

@@ -133,3 +133,13 @@ for (const where of ['note', 'strip'] as const) {
     assert.deepEqual(strip.scrolled, [])
   })
 }
+
+test('the note that opens is brought into view once the lines above it are drawn', async () => {
+  const strip = setUp(space('app', { lease: humanLease(2) }))
+  let scrolled = 0
+  strip.note.scrollIntoView = () => void scrolled++
+  strip.openNote()
+  assert.equal(scrolled, 0, 'not while the others are still to draw')
+  await settle()
+  assert.equal(scrolled, 1)
+})

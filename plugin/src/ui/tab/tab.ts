@@ -32,8 +32,10 @@ export function startTab({ orca, document }: { orca: OrcaFrameApi; document: Doc
     move: () => (surface.space ? toolbar.name.focus() : (document.activeElement as HTMLElement).blur())
   })
   const strip = createLeaseStrip(surface)
-  const screen = createScreen(surface)
-  const more = createSpaceMenu(surface, { remove: false })
+  // Where a question withdrawn by itself leaves the focus.
+  const rest = () => toolbar.name.focus()
+  const screen = createScreen(surface, { rest })
+  const more = createSpaceMenu(surface, { remove: false, rest })
   const message = createMessage((run, ms) => {
     const timer = view.setTimeout(run, ms)
     return () => view.clearTimeout(timer)
