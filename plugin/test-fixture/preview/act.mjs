@@ -120,6 +120,8 @@ export function actSteps({ send, evaluate, worker, held, answer }) {
     repeat: (name) => keyEvent('keyDown', name, MODIFIERS[name] ?? 0, true),
     wheel: ([x, y, deltaX, deltaY]) => mouse('mouseWheel', [x, y], { deltaX, deltaY }),
     wait: (ms) => sleep(ms),
+    /** Holds every animation and transition at this many ms, so that a still can show it part way. */
+    freeze: (ms) => evaluate(`for (const moving of document.getAnimations()) { moving.pause(); moving.currentTime = ${Number(ms)} }`),
     /** The frame's size changes under the page. */
     resize: ([width, height]) => send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false }),
     /** The tab's file changes under it. */
