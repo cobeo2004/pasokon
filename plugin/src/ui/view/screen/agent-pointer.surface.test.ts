@@ -21,8 +21,8 @@ const SPACES = [space('app'), space('web')]
 /** The Snapshot's computers with `app` changed. */
 const withApp = (over: Partial<Space>) => ({ spaces: [space('app', over), space('web')] })
 
-async function on(make: typeof panelPage | typeof tabPage, { painted = true } = {}) {
-  const page = await make(fake.document, snapshot(1, { spaces: SPACES, running: { count: 2, max: 3 } }))
+async function on<M extends typeof panelPage | typeof tabPage>(make: M, { painted = true } = {}) {
+  const page: Awaited<ReturnType<M>> = await (make as any)(fake.document, snapshot(1, { spaces: SPACES, running: { count: 2, max: 3 } }))
   let seq = 0
   const paint = () => page.post('viewer.frame', frame(++seq, { viewerId: 'v1', codec: 'jpeg', key: true }))
   if (painted) await paint()
