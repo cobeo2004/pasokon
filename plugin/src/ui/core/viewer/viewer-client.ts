@@ -2,6 +2,7 @@
 // The surface feeds in what the worker posts and what the person does.
 
 import type { Frame, FrameCodec, Snapshot, ViewerEnd } from '../../../protocol.ts'
+import { createFailures } from './failures.ts'
 import { createHeartbeat } from './heartbeat.ts'
 import { createOpenTry } from './open.ts'
 import { createProfile, HIDDEN_MS } from './profile.ts'
@@ -10,7 +11,6 @@ import { createSilenceWatch } from './silence.ts'
 import { newViewer, type Ended, type Viewer } from './viewer.ts'
 import type { Request } from '../state/store.ts'
 
-const LASTED_MS = 10_000
 /** How long after a person's press a retry still takes over: later, they may have moved on. */
 const ASK_LASTS_MS = 2_000
 
@@ -38,7 +38,7 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
   let state: ViewerState = { kind: 'closed' }
   let spaceId = ''
   let viewer: Viewer | null = null
-  let failures = 0
+  const failures = createFailures(now)
   /** When a person last asked for the picture. */
   let pressedAt = -Infinity
   let hiddenAt: number | null = null
@@ -115,7 +115,7 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
    */
   function failure(message: string | null, takeOver = false): void {
     drop()
-    if (++failures >= 2) setState({ kind: 'failed', spaceId, message })
+    if (failures.count()) setState({ kind: 'failed', spaceId, message })
     else void connect(stillAsked(takeOver), true)
   }
 
@@ -171,7 +171,7 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
      */
     open(id: string, takeOver: boolean, askedAt = now()): void {
       spaceId = id
-      failures = 0
+      failures.forget()
       reopen.forgetGone()
       profile.used()
       if (takeOver) pressedAt = askedAt
@@ -194,9 +194,7 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
       if (!draw) return
       // Frames that draw nothing are silence too, or deltas with no key frame would wait for ever.
       silence.restart(mine)
-      mine.liveAt ??= now()
-      // Only a picture that lasted starts the count again, or one that dies at once reopens for ever.
-      if (now() - mine.liveAt >= LASTED_MS) failures = 0
+      failures.drawn(mine)
       if (state.kind !== 'live') setState({ kind: 'live', spaceId })
       onFrame(next)
     },
@@ -237,7 +235,7 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
      * and a picture given up on is opened again. A refused one still waits for the Snapshot.
      */
     contactBack(): void {
-      failures = 0
+      failures.forget()
       reopen.forgetGone()
       if (state.kind === 'failed' && !reopen.waiting()) void connect(false)
     },
