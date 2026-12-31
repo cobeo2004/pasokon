@@ -2,6 +2,7 @@
 // picture filling what is left, with the More menu's question and the results over it.
 
 import type { OrcaFrameApi } from 'orca/frame'
+import { moveFocusOnChange } from '../view/elements/computer-change.ts'
 import { el, setText } from '../view/elements/el.ts'
 import { createLeaseStrip } from '../view/lease/lease-strip.ts'
 import { createScreen } from '../view/screen/screen.ts'
@@ -21,6 +22,14 @@ export function startTab({ orca, document }: { orca: OrcaFrameApi; document: Doc
     document,
     // The file alone says which Space.
     choose: (_snapshot, _selection, file) => ({ shownId: spaceIn(file), picked: null })
+  })
+  // Typing never goes on to another computer. As the focus leaves the picture, its held keys go too.
+  // Before any part is made, so that it hears of a change before anything is redrawn.
+  moveFocusOnChange(surface, {
+    parts: () => [toolbar.element, strip.element, stage],
+    stays: () => [toolbar.name, strip.words],
+    // With no computer to show, hiding does not always blur.
+    move: () => (surface.space ? toolbar.name.focus() : (document.activeElement as HTMLElement).blur())
   })
   const strip = createLeaseStrip(surface)
   const screen = createScreen(surface)
@@ -62,18 +71,11 @@ export function startTab({ orca, document }: { orca: OrcaFrameApi; document: Doc
     el('div', { class: 'pk-tab-said' }, message.element, more.failure)
   )
   const nothing = el('p', { class: 'pk-tab-nothing' })
-  let shownId: string | null = null
-
   function render(): void {
     const space = surface.space
     toolbar.update(space, { clipboard: clipboard.items(space), sendKeys: sendKeys.items(space) })
     more.update(space)
     message.about(space?.id ?? null)
-    // Typing never goes on to another computer: when the file moves to one, or to none, the picture
-    // loses the focus, and with it the held keys. Hiding does not always blur.
-    const id = space?.id ?? null
-    if (id !== shownId && stage.contains(document.activeElement)) (document.activeElement as HTMLElement).blur()
-    shownId = id
     screen.element.hidden = stage.hidden = !space
     nothing.hidden = Boolean(space)
     const { snapshot, lost } = surface.store

@@ -164,6 +164,8 @@ export const SCENARIOS = {
   'lease-human-timed-out': withLease(humanTimedOut),
 
   // the sidebar
+  /** `agent-working` once the person has switched to the other workspace. */
+  'docs-focused': snapshot([space({ lease: agentActive }), docs, bot], { focused: { ...DOCS, local: true } }),
   'another-asks': snapshot([appAtWork, docsAsks]),
   'two-ask': snapshot([appAtWork, space({ id: 'bot', name: 'Research bot', workspace: null, lease: asking(2) }), docsAsks]),
   /** The person holds `app` while focus has moved to `docs`, whose agent asks. */

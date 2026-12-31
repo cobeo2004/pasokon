@@ -99,11 +99,11 @@ test('the name and status are kept together, apart from the menus', () => {
   assert.equal(menus.children.length, 3)
 })
 
-test('a menu open for one Space closes when another is shown, and its button keeps the focus', () => {
+test('a menu open for one Space closes when another is shown, and gives its button no focus', () => {
   const t = setUp()
   t.toolbar.update(app, all)
   t.clipboard.button.click()
   t.toolbar.update(space('docs'), all)
   assert.equal(t.clipboard.list.hidden, true)
-  assert.equal(focus(), t.clipboard.button)
+  assert.notEqual(focus(), t.clipboard.button)
 })
