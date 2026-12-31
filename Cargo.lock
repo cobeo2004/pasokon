@@ -2961,6 +2961,7 @@ dependencies = [
  "getrandom 0.4.4",
  "pasokon",
  "pasokon-core",
+ "rustix",
  "serde",
  "serde_json",
  "subtle",

@@ -8,6 +8,16 @@ use super::types::{
 };
 
 impl Hub {
+    /// Returns the bound workspace folder of a Space, if any.
+    pub fn workspace_path(&self, id: SpaceId) -> Option<String> {
+        let inner = self.lock();
+        inner
+            .state
+            .spaces
+            .get(&id)
+            .and_then(|record| record.binding.as_ref().map(|binding| binding.path.clone()))
+    }
+
     /// Resolves which Space an explicit id, environment id or folder refers to.
     pub fn resolve(
         &self,

@@ -1,6 +1,8 @@
+mod commands;
 #[path = "../support/contract/mod.rs"]
 mod contract;
 mod daemon;
+mod files;
 #[path = "../support/http.rs"]
 mod http;
 mod life;

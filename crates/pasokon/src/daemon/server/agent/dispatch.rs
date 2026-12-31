@@ -7,6 +7,8 @@ use super::request::SpaceSpec;
 use super::spaces;
 use super::takeover;
 use crate::daemon::desktop::Call;
+use crate::daemon::desktop::command;
+use crate::daemon::desktop::files;
 use crate::daemon::desktop::input::{keyboard, pointer};
 use crate::daemon::desktop::look::{apps, screen, tree, windows};
 use crate::daemon::desktop::manage::{arrange, launch};
@@ -47,6 +49,12 @@ pub(crate) async fn run(
         "scroll" => pointer::scroll(call, space, args).await,
         "type_text" => keyboard::type_text(call, space, args).await,
         "press_key" => keyboard::press_key(call, space, args).await,
+        "exec" => command::exec(call, space, args).await,
+        "fs_read" => files::fs_read(call, space, args).await,
+        "fs_write" => files::fs_write(call, space, args).await,
+        "fs_list" => files::fs_list(call, space, args).await,
+        "fs_copy_in" => files::fs_copy_in(call, space, args).await,
+        "fs_copy_out" => files::fs_copy_out(call, space, args).await,
         _ => Err(unknown_tool()),
     }
 }

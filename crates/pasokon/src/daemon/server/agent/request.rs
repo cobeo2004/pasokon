@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
-use super::super::body::{JsonBody, PathParam};
+use super::super::body::{PathParam, ToolJsonBody};
 use super::super::error::ApiError;
 use super::super::paths;
 use super::super::router::AppState;
@@ -79,7 +79,7 @@ impl Drop for CallerGone {
 pub(crate) async fn call_tool(
     State(state): State<AppState>,
     PathParam(name): PathParam,
-    JsonBody(body): JsonBody<ToolBody>,
+    ToolJsonBody(body): ToolJsonBody<ToolBody>,
 ) -> Result<Json<ToolResponse>, ApiError> {
     let agent = validate_agent(body.agent).map_err(ApiError::from_core)?;
     let caller_gone = CancellationToken::new();

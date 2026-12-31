@@ -1,7 +1,7 @@
 ---
 summary: The hub: one operation per Space, state and reconciliation, pause ownership, call gate and close
 paths: crates/pasokon/src/backend/mod.rs, crates/pasokon/src/backend/space_backend.rs, crates/pasokon/src/backend/types.rs, crates/pasokon/src/backend/fake/**, crates/pasokon/src/daemon/hub/**, crates/pasokon/src/daemon/gate/**, crates/pasokon/src/daemon/store/**, crates/pasokon/src/daemon/timers/**, crates/pasokon/src/daemon/clock.rs, crates/pasokon/tests/backend/fake*.rs, crates/pasokon/tests/support/contract/**, crates/pasokon/tests/daemon/**
-updated: 0f2b80f
+updated: b4d8130
 ---
 
 # Daemon hub
@@ -9,8 +9,8 @@ updated: 0f2b80f
 The hub owns saved Spaces, live backend runtimes, running operations, running agent calls and the change counter. Its
 mutable state sits behind one standard mutex; the start gate has its own Tokio mutex because a start holds it across
 backend calls (`crates/pasokon/src/daemon/hub/state.rs:43-76`). A snapshot is a read-only copy built under the lock
-(`crates/pasokon/src/daemon/hub/view.rs:23-105`). Core rules are in [control-and-limits](control-and-limits.md); HTTP
-and tools in [daemon-server-and-tools](daemon-server-and-tools.md).
+(`crates/pasokon/src/daemon/hub/view.rs:32-115`). Core rules are in [control-and-limits](control-and-limits.md); HTTP
+in [daemon-server-and-tools](daemon-server-and-tools.md), and tools and held input in [agent-tools](agent-tools.md).
 
 ## One backend trait and a fake
 
@@ -51,11 +51,11 @@ Each operation has a serial; completion or gate acceptance applies only when tha
 bumped when an operation starts, ends or is refused (`crates/pasokon/src/daemon/hub/state.rs:246-249`); it stops a list
 that began before an operation from overwriting newer state, and it is the version the desktop client cache watches to
 reconnect after a power change (`crates/pasokon/src/daemon/hub/reconcile.rs:84-153`,
-`crates/pasokon/src/daemon/desktop/connections.rs:90-107`). Snapshot status chooses `busy` while an operation runs, then
+`crates/pasokon/src/daemon/desktop/connections.rs:92-109`). Snapshot status chooses `busy` while an operation runs, then
 `failed` after a failed operation, then runtime power (with `by_person` on a pause); before the first list it says
 Docker could not be checked yet, and after it a saved Space with no runtime says "This desktop is missing. Reset or
-delete it." (`crates/pasokon/src/daemon/hub/view.rs:36-61`). `running` counts Spaces whose actual runtime runs, even
-while busy or failed (`crates/pasokon/src/daemon/hub/view.rs:28-35`,
+delete it." (`crates/pasokon/src/daemon/hub/view.rs:46-71`). `running` counts Spaces whose actual runtime runs, even
+while busy or failed (`crates/pasokon/src/daemon/hub/view.rs:38-45`,
 `crates/pasokon/tests/daemon/idle_failures.rs:75-110`).
 
 ## Saved state and reconciliation
@@ -132,7 +132,7 @@ waiting for a person or takeover at once, and hand back during closing keeps its
 ## The agent call gate
 
 Every desktop read, change and input tool runs through `Hub::run_call` or `Hub::run_call_with_release`
-(`crates/pasokon/src/daemon/desktop/call.rs:21-112`). The four daemon-side tools (`space_list`, `space_info`,
+(`crates/pasokon/src/daemon/desktop/call.rs:30-157`). The four daemon-side tools (`space_list`, `space_info`,
 `request_human_takeover`, `takeover_status`) do not pass this gate; they read a snapshot or call hub methods directly
 (`crates/pasokon/src/daemon/server/agent/spaces.rs:29-54`, `crates/pasokon/src/daemon/server/agent/takeover.rs:29-69`).
 Inside the gate, closing returns `daemon_not_running`; a person or pending request waits up to `human_wait_s`; a delete
