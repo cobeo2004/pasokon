@@ -1,3 +1,4 @@
+mod browser;
 mod commands;
 #[path = "../support/contract/mod.rs"]
 mod contract;
