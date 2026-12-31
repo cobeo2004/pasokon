@@ -1,5 +1,6 @@
 //! The rmcp ServerHandler for both modes.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -35,15 +36,17 @@ pub struct Server {
     pub(crate) shutdown: CancellationToken,
     pub(crate) runs: Arc<Semaphore>,
     pub(crate) progress_interval: Duration,
+    pub(crate) program: PathBuf,
 }
 
 impl Server {
-    /// Builds one server with its run limit, shutdown token and progress interval.
+    /// Builds one server with its run limit, shutdown token, progress interval and child program.
     pub fn new(
         client: DaemonClient,
         mode: Mode,
         shutdown: CancellationToken,
         progress_interval: Duration,
+        program: PathBuf,
     ) -> Self {
         Self {
             client,
@@ -51,6 +54,7 @@ impl Server {
             shutdown,
             runs: Arc::new(Semaphore::new(MAX_RUNS)),
             progress_interval,
+            program,
         }
     }
 }

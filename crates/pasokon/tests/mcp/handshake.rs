@@ -186,6 +186,6 @@ async fn a_failed_handshake_exits_one() {
     let env = Env::new();
     let mut wire = super::support::Wire::start(&env, &["mcp"], &[]);
     wire.close_stdin().await;
-    let status = wire.wait_exit(Duration::from_secs(3)).await.expect("exit");
+    let status = wire.wait_exit(Duration::from_secs(10)).await.expect("exit");
     assert_eq!(status.code(), Some(1));
 }

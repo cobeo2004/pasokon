@@ -50,6 +50,8 @@ pub enum Command {
     /// Run the MCP server over stdin and stdout.
     #[command(name = "mcp")]
     Mcp(McpArgs),
+    #[command(name = "script-worker", hide = true)]
+    ScriptWorker,
 }
 
 /// The pasokon commands, one for each daemon tool.

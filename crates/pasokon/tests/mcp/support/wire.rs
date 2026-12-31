@@ -75,15 +75,12 @@ impl Wire {
             next_id: AtomicI64::new(1),
         }
     }
-
     pub fn pid(&self) -> u32 {
         self.child.id()
     }
-
     pub fn next_id(&self) -> i64 {
         self.next_id.fetch_add(1, Ordering::SeqCst)
     }
-
     pub async fn send(&self, value: &Value) {
         let mut bytes = serde_json::to_vec(value).expect("JSON message");
         bytes.push(b'\n');
@@ -102,7 +99,6 @@ impl Wire {
         .expect("write task");
         result.expect("write MCP message");
     }
-
     pub async fn notify(&self, method: &str, params: Option<Value>) {
         let mut value = json!({"jsonrpc": "2.0", "method": method});
         if let Some(params) = params
@@ -112,7 +108,6 @@ impl Wire {
         }
         self.send(&value).await;
     }
-
     pub async fn send_request(&self, id: i64, method: &str, params: Value) {
         let value = json!({
             "jsonrpc": "2.0",
@@ -122,13 +117,11 @@ impl Wire {
         });
         self.send(&value).await;
     }
-
     pub async fn request(&mut self, method: &str, params: Value) -> Value {
         let id = self.next_id();
         self.send_request(id, method, params).await;
         self.read_until_id(id, Duration::from_secs(10)).await
     }
-
     pub async fn handshake(&mut self) -> Value {
         let response = self
             .request(
@@ -147,13 +140,11 @@ impl Wire {
         self.notify("notifications/initialized", None).await;
         response["result"].clone()
     }
-
     pub async fn call_tool(&mut self, name: &str, arguments: Value) -> Value {
         let mut id = self.next_id();
         self.send_tool_call(&mut id, name, arguments).await;
         self.read_until_id(id, Duration::from_secs(10)).await
     }
-
     pub async fn send_tool_call(&self, id: &mut i64, name: &str, arguments: Value) {
         let value = json!({
             "jsonrpc": "2.0",
@@ -163,7 +154,6 @@ impl Wire {
         });
         self.send(&value).await;
     }
-
     pub async fn read_message(&mut self, timeout: Duration) -> Option<Value> {
         let line = match tokio::time::timeout(timeout, self.lines.recv()).await {
             Ok(Some(line)) => line,
@@ -171,7 +161,6 @@ impl Wire {
         };
         Some(serde_json::from_str(&line).expect("stdout line is JSON"))
     }
-
     pub async fn read_until_id(&mut self, id: i64, timeout: Duration) -> Value {
         let deadline = tokio::time::Instant::now() + timeout;
         loop {
@@ -189,7 +178,6 @@ impl Wire {
             }
         }
     }
-
     pub async fn close_stdin(&self) {
         let stdin = Arc::clone(&self.stdin);
         let _ = tokio::task::spawn_blocking(move || {
@@ -199,7 +187,6 @@ impl Wire {
         })
         .await;
     }
-
     pub async fn wait_exit(&mut self, timeout: Duration) -> Option<ExitStatus> {
         let deadline = tokio::time::Instant::now() + timeout;
         loop {
@@ -212,7 +199,6 @@ impl Wire {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     }
-
     pub fn signal(&self, name: &str) {
         let status = Command::new("kill")
             .arg(format!("-{name}"))
@@ -221,7 +207,6 @@ impl Wire {
             .expect("run kill");
         assert!(status.success(), "kill -{name} failed");
     }
-
     pub fn stderr_text(&self) -> String {
         let bytes = match self.stderr.lock() {
             Ok(guard) => guard.clone(),
@@ -229,20 +214,17 @@ impl Wire {
         };
         String::from_utf8_lossy(&bytes).into_owned()
     }
-
     pub fn finish_stderr(&mut self) -> String {
         if let Some(handle) = self.stderr_thread.take() {
             let _ = handle.join();
         }
         self.stderr_text()
     }
-
     pub fn finish_stdout(&mut self) {
         if let Some(handle) = self.stdout_thread.take() {
             let _ = handle.join();
         }
     }
-
     pub fn raw_lines(&self) -> Vec<String> {
         match self.raw_lines.lock() {
             Ok(guard) => guard.clone(),

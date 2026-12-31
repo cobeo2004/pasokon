@@ -2,13 +2,13 @@
 
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 const AGENT_ID_MAX: usize = 128;
 const AGENT_LABEL_MAX: usize = 80;
 
 /// The agent id and label sent with every tool call.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Agent {
     /// The stable agent id.
     pub id: String,
@@ -17,7 +17,7 @@ pub struct Agent {
 }
 
 /// How a call names its Space; the daemon picks when parts are absent.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Space {
     /// An explicit Space id.
     #[serde(skip_serializing_if = "Option::is_none")]

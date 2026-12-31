@@ -1,27 +1,24 @@
+use std::process::Stdio;
 use std::time::Duration;
 
-use pasokon::client::{Agent, DaemonClient, Space};
-use pasokon::mcp::{Mode, Server};
 use pasokon_core::{Owner, Private, SpaceId};
-use rmcp::service::serve_server_with_ct;
 use serde_json::{Value, json};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, ReadHalf, WriteHalf};
-use tokio_util::sync::CancellationToken;
+use tokio::io::{
+    AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader, ReadHalf, WriteHalf,
+};
 
 use super::daemon_file;
 use super::harness::{self, Harness};
 use super::wait::wait_until;
 
-const INTERVAL: Duration = Duration::from_millis(80);
-
-struct Channel {
-    writer: WriteHalf<DuplexStream>,
-    reader: BufReader<ReadHalf<DuplexStream>>,
+struct Channel<S> {
+    writer: WriteHalf<S>,
+    reader: BufReader<ReadHalf<S>>,
     next_id: i64,
 }
 
-impl Channel {
-    fn new(io: DuplexStream) -> Self {
+impl<S: AsyncRead + AsyncWrite + Unpin> Channel<S> {
+    fn new(io: S) -> Self {
         let (read, write) = tokio::io::split(io);
         Self {
             writer: write,
@@ -99,47 +96,71 @@ impl Channel {
     }
 }
 
-async fn start(
-    harness: &Harness,
-    id: SpaceId,
-) -> (
-    Channel,
-    CancellationToken,
-    tokio::task::JoinHandle<()>,
-    tempfile::TempDir,
-) {
-    let data = tempfile::TempDir::new().expect("temp data dir");
+struct Helper {
+    child: std::process::Child,
+    _home: tempfile::TempDir,
+}
+
+impl Drop for Helper {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+async fn start(harness: &Harness, id: SpaceId) -> (Channel<tokio::net::TcpStream>, Helper) {
+    let temp = tempfile::TempDir::new().expect("temp home");
+    let home = temp.path().join("home");
+    let data = daemon_file::data_dir(&home);
     daemon_file::write_info(
-        data.path(),
+        &data,
         harness.port(),
         std::process::id(),
         harness.server.agent_token(),
     );
-    let client = DaemonClient::with_data_dir(
-        Agent {
-            id: "mcp-progress-test".to_string(),
-            label: "MCP Progress".to_string(),
-        },
-        Space {
-            id: Some(id.to_string()),
-            env: None,
-            cwd: None,
-        },
-        |_| None,
-        data.path().to_path_buf(),
-    );
-    let (server_io, client_io) = tokio::io::duplex(1024 * 1024);
-    let shutdown = CancellationToken::new();
-    let server = Server::new(client, Mode::CodeMode, shutdown.clone(), INTERVAL);
-    let service_ct = CancellationToken::new();
-    let cancel = service_ct.clone();
-    let service = tokio::spawn(async move {
-        if let Ok(running) = serve_server_with_ct(server, server_io, cancel).await {
-            let _ = running.waiting().await;
+    let port_file = temp.path().join("port");
+    let exe = std::env::current_exe().expect("test executable");
+    let child = std::process::Command::new(exe)
+        .env("HOME", &home)
+        .env_remove("PASOKON_TOKEN")
+        .env("PROGRESS_HELPER_PORT", &port_file)
+        .env("PROGRESS_HELPER_SPACE", id.to_string())
+        .args([
+            "--exact",
+            "progress_helper::serve",
+            "--ignored",
+            "--test-threads=1",
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn progress helper");
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    let port = loop {
+        if let Ok(text) = std::fs::read_to_string(&port_file)
+            && let Ok(port) = text.trim().parse::<u16>()
+        {
+            break port;
         }
-    });
-    let channel = Channel::new(client_io);
-    (channel, shutdown, service, data)
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "progress helper did not start"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    };
+    let stream = loop {
+        match tokio::net::TcpStream::connect(("127.0.0.1", port)).await {
+            Ok(stream) => break stream,
+            Err(_) if tokio::time::Instant::now() < deadline => {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            Err(_) => panic!("cannot connect to progress helper"),
+        }
+    };
+    let mut channel = Channel::new(stream);
+    channel.handshake().await;
+    (channel, Helper { child, _home: temp })
 }
 
 fn report(response: &Value) -> Value {
@@ -157,8 +178,7 @@ fn is_progress(message: &Value) -> bool {
 async fn progress_comes_with_a_token_with_messages_and_not_without_one() {
     let harness = harness::start().await;
     let id = harness.create_space("Desk").await;
-    let (mut channel, shutdown, service, _data) = start(&harness, id).await;
-    channel.handshake().await;
+    let (mut channel, _helper) = start(&harness, id).await;
 
     let script = "await sleep(200);\nreturn await pasokon.requestHumanTakeover({ reason: 'help', timeoutSeconds: 30 });";
     channel.execute(10, script, Some("tok-1")).await;
@@ -182,7 +202,7 @@ async fn progress_comes_with_a_token_with_messages_and_not_without_one() {
                 .filter(|space| space.lease.owner == Owner::AgentRequestedHuman)
                 .map(|_| ())
         },
-        Duration::from_secs(3),
+        Duration::from_secs(5),
     )
     .await;
     let taken = harness.hub.take(id).await.expect("take");
@@ -244,7 +264,4 @@ async fn progress_comes_with_a_token_with_messages_and_not_without_one() {
         }
     };
     assert_eq!(report(&response)["result"], json!("done"));
-
-    shutdown.cancel();
-    service.abort();
 }

@@ -1,11 +1,14 @@
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use pasokon_core::SpaceId;
 use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
 
 use super::harness::{self, Harness};
-use super::support::{CountingProxy, Env, Wire, code};
+use super::support::{Env, Wire, child_pids, children, code};
 
 async fn desk() -> (Harness, SpaceId, Env) {
     let harness = harness::start().await;
@@ -61,7 +64,7 @@ async fn two_execute_calls_at_once_both_answer() {
         json!({"script": "await sleep(150); return 'two';", "timeoutSeconds": 10}),
     )
     .await;
-    let answers = collect(&mut wire, &[first, second], Duration::from_secs(5)).await;
+    let answers = collect(&mut wire, &[first, second], Duration::from_secs(10)).await;
     assert_eq!(report(&answers[&first])["result"], json!("one"));
     assert_eq!(report(&answers[&second])["result"], json!("two"));
     wire.close_stdin().await;
@@ -70,11 +73,26 @@ async fn two_execute_calls_at_once_both_answer() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn five_execute_calls_never_run_more_than_four_at_once() {
-    let (harness, id, env) = desk().await;
-    let proxy = CountingProxy::start(harness.port(), Duration::from_millis(200)).await;
-    env.write_info(proxy.port, std::process::id(), harness.server.agent_token());
+    let (_harness, id, env) = desk().await;
     let space = id.to_string();
     let mut wire = code(&env, Some(&space)).await;
+    let server_pid = wire.pid();
+    let stop = CancellationToken::new();
+    let max = Arc::new(AtomicUsize::new(0));
+    let sampling = tokio::spawn({
+        let stop = stop.clone();
+        let max = Arc::clone(&max);
+        async move {
+            loop {
+                let count = child_pids(server_pid).len();
+                max.fetch_max(count, Ordering::SeqCst);
+                if stop.is_cancelled() {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        }
+    });
     let mut ids = Vec::new();
     for _ in 0..5 {
         let mut id = wire.next_id();
@@ -82,28 +100,29 @@ async fn five_execute_calls_never_run_more_than_four_at_once() {
         wire.send_tool_call(
             &mut id,
             "execute",
-            json!({"script": "await pasokon.getScreenSize(); return 'ok';", "timeoutSeconds": 20}),
+            json!({"script": "await sleep(1500); return 'ok';", "timeoutSeconds": 20}),
         )
         .await;
     }
-    let answers = collect(&mut wire, &ids, Duration::from_secs(10)).await;
+    let answers = collect(&mut wire, &ids, Duration::from_secs(15)).await;
+    stop.cancel();
+    let _ = sampling.await;
     for id in &ids {
         let value = report(&answers[id]);
         assert_eq!(value["ok"], json!(true), "{value}");
         assert_eq!(value["result"], json!("ok"), "{value}");
     }
     assert!(
-        proxy.max_active() <= 4,
-        "max active was {}",
-        proxy.max_active()
+        max.load(Ordering::SeqCst) <= 4,
+        "more than 4 ran: {}",
+        max.load(Ordering::SeqCst)
     );
-    assert_eq!(proxy.max_active(), 4, "calls did not run four at a time");
-    let screen_calls = proxy
-        .paths()
-        .iter()
-        .filter(|path| path.ends_with("/v1/agent/tools/get_screen_size"))
-        .count();
-    assert_eq!(screen_calls, 5);
+    assert_eq!(
+        max.load(Ordering::SeqCst),
+        4,
+        "calls did not run four at a time"
+    );
+    assert!(children(server_pid).is_empty());
     wire.close_stdin().await;
     let _ = wire.wait_exit(Duration::from_secs(3)).await;
 }

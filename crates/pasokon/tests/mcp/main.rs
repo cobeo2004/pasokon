@@ -1,4 +1,5 @@
 #![allow(dead_code)]
+mod child;
 mod concurrency;
 mod direct;
 mod execute;
@@ -6,6 +7,7 @@ mod handshake;
 mod notes;
 mod privacy;
 mod progress;
+mod progress_helper;
 mod search;
 mod stopping;
 mod support;

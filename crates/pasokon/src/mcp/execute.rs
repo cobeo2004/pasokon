@@ -11,10 +11,12 @@ use serde_json::Value;
 
 use super::answer;
 use super::server::{self, Server};
+use super::spawn;
+use super::wire::ScriptLine;
+use crate::codemode::Report;
 use crate::codemode::limits::{
     DEFAULT_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS, MIN_TIMEOUT_SECONDS, SCRIPT_BYTES,
 };
-use crate::codemode::{self, Report};
 
 /// The fixed error message for wrong `execute` arguments.
 pub const ARGUMENTS_MESSAGE: &str = "The arguments are script and timeoutSeconds.";
@@ -72,10 +74,6 @@ pub async fn call(
         return cancelled_report();
     }
     let waiting = Arc::new(AtomicBool::new(false));
-    let callback_waiting = Arc::clone(&waiting);
-    let on_takeover: Arc<dyn Fn() + Send + Sync> = Arc::new(move || {
-        callback_waiting.store(true, Ordering::SeqCst);
-    });
     let start = Instant::now();
     let progress = match context.meta.get_progress_token() {
         Some(token) => {
@@ -106,25 +104,26 @@ pub async fn call(
         }
         None => None,
     };
-    let timeout = Duration::from_secs(u64::from(timeout));
-    let run = codemode::run_with(
-        &server.client,
-        args.script,
-        timeout,
-        cancel.clone(),
-        Some(on_takeover),
-    );
-    let report = tokio::select! {
-        biased;
-        _ = cancel.cancelled() => Report::fixed("cancelled", "The script was cancelled."),
-        report = run => report,
+    let line = ScriptLine {
+        agent: server.client.agent().clone(),
+        space: server.client.space().clone(),
+        script: args.script,
+        timeout_seconds: u64::from(timeout),
     };
+    let outcome = spawn::run(&server.program, &line, cancel.clone(), Arc::clone(&waiting)).await;
     if let Some(task) = progress {
         task.abort();
     }
     cancel_watcher.abort();
     drop(permit);
-    answer::report(&report)
+    match outcome {
+        spawn::Outcome::Final(line) => answer::final_line(&line),
+        spawn::Outcome::Cancelled => cancelled_report(),
+        spawn::Outcome::Failed => answer::report(&Report::fixed(
+            "backend_failed",
+            "The script could not be run.",
+        )),
+    }
 }
 
 fn arguments_error() -> CallToolResult {

@@ -4,6 +4,7 @@ use base64::Engine as _;
 use rmcp::model::{CallToolResult, ContentBlock};
 use serde_json::{Value, json};
 
+use super::wire::FinalLine;
 use crate::client::Answer;
 use crate::codemode::{Image, Report};
 
@@ -33,7 +34,22 @@ pub fn cancelled() -> CallToolResult {
 
 /// The report as compact JSON, then one picture block per attached picture.
 pub fn report(report: &Report) -> CallToolResult {
-    let value = match serde_json::to_value(report) {
+    let text = compact(&report_value(report));
+    let mut content = Vec::with_capacity(report.images.len() + 1);
+    content.push(ContentBlock::text(text));
+    for image in &report.images {
+        content.push(image_block(image));
+    }
+    if report.ok {
+        CallToolResult::success(content)
+    } else {
+        CallToolResult::error(content)
+    }
+}
+
+/// The report as its compact JSON value, with the same key order as `pasokon run --json`.
+pub fn report_value(report: &Report) -> Value {
+    match serde_json::to_value(report) {
         Ok(value) => value,
         Err(_) => json!({
             "ok": false,
@@ -45,14 +61,20 @@ pub fn report(report: &Report) -> CallToolResult {
             "callsMade": 0,
             "images": []
         }),
-    };
-    let text = compact(&value);
-    let mut content = Vec::with_capacity(report.images.len() + 1);
-    content.push(ContentBlock::text(text));
-    for image in &report.images {
-        content.push(image_block(image));
     }
-    if report.ok {
+}
+
+/// The answer from one script child's final line.
+pub fn final_line(line: &FinalLine) -> CallToolResult {
+    let mut content = Vec::with_capacity(line.images.len() + 1);
+    content.push(ContentBlock::text(line.text.clone()));
+    for image in &line.images {
+        content.push(ContentBlock::image(
+            image.data.clone(),
+            image.mime_type.clone(),
+        ));
+    }
+    if line.ok {
         CallToolResult::success(content)
     } else {
         CallToolResult::error(content)
