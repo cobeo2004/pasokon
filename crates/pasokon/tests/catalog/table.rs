@@ -40,22 +40,6 @@ fn described(name: &str) -> catalog::ToolAnswer {
     }
 }
 
-fn camel_case(name: &str) -> String {
-    let mut out = String::new();
-    for (index, part) in name.split('_').enumerate() {
-        if index == 0 {
-            out.push_str(part);
-        } else {
-            let mut chars = part.chars();
-            if let Some(first) = chars.next() {
-                out.extend(first.to_uppercase());
-                out.push_str(chars.as_str());
-            }
-        }
-    }
-    out
-}
-
 #[test]
 fn names_are_unique_and_match_the_expected_list() {
     let table = catalog::table();
@@ -80,7 +64,7 @@ fn every_tool_converts_and_has_a_short_description_and_example() {
             "{} description ends with a full stop",
             info.name
         );
-        let prefix = format!("await pasokon.{}(", camel_case(info.name));
+        let prefix = format!("await pasokon.{}(", catalog::camel_case(info.name));
         assert!(
             info.example.starts_with(&prefix),
             "{} example is {}",

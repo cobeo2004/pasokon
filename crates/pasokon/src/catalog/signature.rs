@@ -5,6 +5,7 @@ use serde_json::Value;
 
 use super::schema;
 use super::tool::ToolInfo;
+use crate::catalog::camel_case;
 
 const SCHEMA_ERROR: &str = "The tool schema could not be read.";
 
@@ -125,22 +126,6 @@ fn string_type(object: &serde_json::Map<String, Value>) -> Result<String, CoreEr
         names.push(format!("'{name}'"));
     }
     Ok(names.join(" | "))
-}
-
-fn camel_case(name: &str) -> String {
-    let mut result = String::new();
-    for (index, part) in name.split('_').enumerate() {
-        if index == 0 {
-            result.push_str(part);
-        } else {
-            let mut chars = part.chars();
-            if let Some(first) = chars.next() {
-                result.extend(first.to_uppercase());
-                result.push_str(chars.as_str());
-            }
-        }
-    }
-    result
 }
 
 fn schema_error() -> CoreError {
