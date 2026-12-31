@@ -2,13 +2,14 @@
 // The surface feeds in what the worker posts and what the person does.
 
 import type { Frame, FrameCodec, Snapshot, ViewerEnd } from '../../../protocol.ts'
+import { createEnds } from './ends.ts'
 import { createFailures } from './failures.ts'
 import { createHeartbeat } from './heartbeat.ts'
 import { createOpenTry } from './open.ts'
 import { createProfile, HIDDEN_MS } from './profile.ts'
 import { createReopen } from './reopen.ts'
 import { createSilenceWatch } from './silence.ts'
-import { newViewer, type Ended, type Viewer } from './viewer.ts'
+import { newViewer, type Viewer } from './viewer.ts'
 import type { Request } from '../state/store.ts'
 
 /** How long after a person's press a retry still takes over: later, they may have moved on. */
@@ -75,8 +76,9 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
     open: () => void connect(false),
     cancelRetry: () => cancelRetry?.()
   })
+  const ends = createEnds({ current, drop, spaceId: () => spaceId, setState, failure, reopen })
   const tryOpen = createOpenTry({
-    request, now, codecs, current, drop, setState, failure, ended, retryIn,
+    request, now, codecs, current, drop, setState, failure, ended: ends.ended, retryIn,
     spaceId: () => spaceId,
     rev: () => snapshot?.rev,
     wanted: profile.wanted,
@@ -129,28 +131,7 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
     await tryOpen(mine, takeOver, stalled)
   }
 
-  function ended(event: Ended): void {
-    const mine = viewer
-    if (!mine) return
-    if (mine.id === null) return void mine.early.push(event)
-    if (mine.id !== event.viewerId) return
-    drop(false)
-    if (event.why === 'stream_failed') return failure(event.message)
-    setState({ kind: 'ended', spaceId, why: event.why, message: event.message })
-    if (event.why === 'timed_out') reopen.timedOut()
-    if (event.why === 'space_stopped' || event.why === 'sidecar_lost') reopen.untilNews()
-    // `displaced` waits for the person.
-  }
-
-  /** The worker no longer knows the viewer and never said why: it may have restarted. */
-  function gone(): void {
-    drop(false)
-    if (reopen.goneLately()) return setState({ kind: 'failed', spaceId, message: null })
-    setState({ kind: 'ended', spaceId, why: 'timed_out', message: '' })
-    reopen.gone()
-  }
-
-  const heartbeat = createHeartbeat({ request, now, setTimer, current, onRev, onUnanswered, onGone: gone, onTick: profile.sync })
+  const heartbeat = createHeartbeat({ request, now, setTimer, current, onRev, onUnanswered, onGone: ends.gone, onTick: profile.sync })
 
   function close(): void {
     reopen.forget()
@@ -199,7 +180,7 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
       onFrame(next)
     },
     /** A `viewer.ended` post. */
-    ended,
+    ended: ends.ended,
     onSnapshot(next: Snapshot): void {
       snapshot = next
       const key = leaseKey()
