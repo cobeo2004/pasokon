@@ -12,16 +12,22 @@ use tempfile::TempDir;
 use crate::http;
 use crate::setup;
 
-const AGENT: &str = r#"{"id":"live-agent","label":"Live Agent"}"#;
+pub(crate) const AGENT: &str = r#"{"id":"live-agent","label":"Live Agent"}"#;
 const FORM_TITLE: &str = "CUA Fixture Form";
 
-struct Deploy {
-    port: u16,
-    operator: String,
-    agent: String,
+pub(crate) struct Deploy {
+    pub(crate) port: u16,
+    pub(crate) operator: String,
+    pub(crate) agent: String,
 }
 
-async fn op(port: u16, token: &str, method: &str, target: &str, body: Value) -> http::Response {
+pub(crate) async fn op(
+    port: u16,
+    token: &str,
+    method: &str,
+    target: &str,
+    body: Value,
+) -> http::Response {
     http::request(
         port,
         method,
@@ -32,7 +38,7 @@ async fn op(port: u16, token: &str, method: &str, target: &str, body: Value) -> 
     .await
 }
 
-async fn tool(deploy: &Deploy, id: SpaceId, name: &str, args: Value) -> http::Response {
+pub(crate) async fn tool(deploy: &Deploy, id: SpaceId, name: &str, args: Value) -> http::Response {
     let body = json!({
         "space": {"id": id.to_string()},
         "agent": serde_json::from_str::<Value>(AGENT).expect("agent"),
@@ -48,13 +54,13 @@ async fn tool(deploy: &Deploy, id: SpaceId, name: &str, args: Value) -> http::Re
     .await
 }
 
-async fn tool_ok(deploy: &Deploy, id: SpaceId, name: &str, args: Value) -> Value {
+pub(crate) async fn tool_ok(deploy: &Deploy, id: SpaceId, name: &str, args: Value) -> Value {
     let response = tool(deploy, id, name, args).await;
     assert_eq!(response.status, 200, "{name}: {}", response.text());
     response.json()["result"].clone()
 }
 
-async fn start_daemon(
+pub(crate) async fn start_daemon(
     backend: &pasokon::backend::cua::DockerBackend,
     state_path: &std::path::Path,
     limits: Limits,
@@ -91,7 +97,7 @@ async fn snapshot(deploy: &Deploy) -> Value {
     response.json()["snapshot"].clone()
 }
 
-async fn wait_space(deploy: &Deploy, id: SpaceId, kind: &str) -> Value {
+pub(crate) async fn wait_space(deploy: &Deploy, id: SpaceId, kind: &str) -> Value {
     let deadline = Instant::now() + Duration::from_secs(240);
     loop {
         let snap = snapshot(deploy).await;

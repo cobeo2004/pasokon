@@ -14,6 +14,7 @@ use tempfile::TempDir;
 
 use super::http;
 
+pub mod calls;
 pub mod proxy;
 
 pub struct ManualClock {

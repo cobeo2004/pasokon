@@ -1,0 +1,183 @@
+use std::time::{Duration, Instant};
+
+use cua_spacesd_client::pb;
+use serde_json::json;
+
+use super::support::calls::{body, spawn_tool, started_count, wait_pid};
+use super::support::{agent, assert_json, error_body};
+
+const INVALID: &str = "The request is not valid.";
+const MISSING: &str = "0000000000000000";
+
+#[tokio::test]
+async fn exec_exit_code_and_arguments_are_exact() {
+    let harness = super::support::start().await;
+    let id = harness.create_space("Desk").await;
+    let response = harness
+        .tool_id(
+            "exec",
+            id,
+            json!({"command": "echo hello", "cwd": "/tmp", "timeoutSeconds": 5}),
+        )
+        .await;
+    assert_json(
+        &response,
+        200,
+        &json!({"result": {
+            "exitCode": 0,
+            "signal": null,
+            "timedOut": false,
+            "stdout": "hello\n",
+            "stderr": "",
+            "truncated": false,
+        }}),
+    );
+    let started = harness.mock.state.started_processes();
+    assert_eq!(started.len(), 1);
+    let request = &started[0];
+    let config = request.config.as_ref().expect("config");
+    assert_eq!(config.command, "/bin/sh");
+    assert_eq!(config.args, vec!["-c", "echo hello"]);
+    assert_eq!(config.cwd, "/tmp");
+    assert_eq!(config.timeout.as_ref().map(|t| t.seconds), Some(5));
+    assert_eq!(config.user, "");
+    assert!(request.kill_on_disconnect);
+    assert!(!request.tag.is_empty());
+    assert_eq!(
+        harness
+            .mock
+            .state
+            .sudo_runs
+            .load(std::sync::atomic::Ordering::Relaxed),
+        0
+    );
+
+    let response = harness
+        .tool_id("exec", id, json!({"command": "exit 7"}))
+        .await;
+    assert_json(
+        &response,
+        200,
+        &json!({"result": {
+            "exitCode": 7,
+            "signal": null,
+            "timedOut": false,
+            "stdout": "",
+            "stderr": "failed\n",
+            "truncated": false,
+        }}),
+    );
+    let config = harness.mock.state.started_processes()[1]
+        .config
+        .clone()
+        .expect("config");
+    assert_eq!(config.cwd, "/home/cua");
+    assert_eq!(config.timeout.as_ref().map(|t| t.seconds), Some(60));
+}
+
+#[tokio::test]
+async fn exec_arguments_limits_inside_and_outside() {
+    let harness = super::support::start().await;
+    let id = harness.create_space("Desk").await;
+    let too_long = "a".repeat(32_769);
+    let max_cwd = format!("/{}", "c".repeat(4_095));
+    let too_long_cwd = format!("/{}", "c".repeat(4_096));
+    let response = harness.tool_id("exec", id, json!({"command": "a"})).await;
+    assert_eq!(response.status, 200, "body: {}", response.text());
+    assert!(response.json()["result"].get("stdout").is_some());
+    for args in [
+        json!({"command": format!("echo {}", "a".repeat(32_763))}),
+        json!({"command": "echo ok", "cwd": max_cwd}),
+        json!({"command": "echo ok", "cwd": "/", "timeoutSeconds": 1}),
+        json!({"command": "echo ok", "timeoutSeconds": 600}),
+    ] {
+        let response = harness.tool_id("exec", id, args).await;
+        assert_eq!(response.status, 200, "body: {}", response.text());
+        assert_eq!(response.json()["result"]["exitCode"], 0);
+    }
+    for args in [
+        json!({"command": ""}),
+        json!({"command": too_long}),
+        json!({"command": "a", "cwd": "relative"}),
+        json!({"command": "a", "cwd": too_long_cwd}),
+        json!({"command": "a", "cwd": "/tmp/\u{0}x"}),
+        json!({"command": "a", "timeoutSeconds": 0}),
+        json!({"command": "a", "timeoutSeconds": 601}),
+        json!({"command": "a", "timeoutSeconds": 5.5}),
+        json!({"command": "a", "secret": true}),
+    ] {
+        let response = harness.tool_id("exec", id, args).await;
+        assert_json(&response, 400, &error_body("invalid_input", INVALID));
+    }
+    let before = started_count(&harness);
+    let response = harness
+        .tool(
+            "exec",
+            json!({"id": MISSING}),
+            agent("agent-a", "Agent A"),
+            json!({"command": "echo hi"}),
+        )
+        .await;
+    assert_json(
+        &response,
+        404,
+        &error_body("space_not_found", "Space not found."),
+    );
+    assert_eq!(started_count(&harness), before);
+}
+
+#[tokio::test]
+async fn exec_signal_and_timeout_are_results() {
+    let harness = super::support::start().await;
+    let id = harness.create_space("Desk").await;
+    let task = spawn_tool(
+        harness.port(),
+        harness.agent_headers(),
+        "exec",
+        body(
+            &id.to_string(),
+            "agent-a",
+            json!({"command": "sleep 300000", "timeoutSeconds": 600}),
+        ),
+    );
+    let pid = wait_pid(&harness).await;
+    harness
+        .client
+        .signal_group(cua_spacesd_client::ProcessRef::Pid(pid), pb::Signal::Kill)
+        .await
+        .expect("signal");
+    let response = task.await.expect("task");
+    assert_json(
+        &response,
+        200,
+        &json!({"result": {
+            "exitCode": null,
+            "signal": "KILL",
+            "timedOut": false,
+            "stdout": "",
+            "stderr": "",
+            "truncated": false,
+        }}),
+    );
+    let started = Instant::now();
+    let response = harness
+        .tool_id(
+            "exec",
+            id,
+            json!({"command": "sleep 5000", "timeoutSeconds": 1}),
+        )
+        .await;
+    assert_json(
+        &response,
+        200,
+        &json!({"result": {
+            "exitCode": null,
+            "signal": "KILL",
+            "timedOut": true,
+            "stdout": "",
+            "stderr": "",
+            "truncated": false,
+        }}),
+    );
+    assert!(started.elapsed() < Duration::from_secs(3));
+}

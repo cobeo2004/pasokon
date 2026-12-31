@@ -47,11 +47,11 @@ impl ReplyProxy {
                                 Ok(0) | Err(_) => break,
                                 Ok(n) => {
                                     let matched = needle_match(&needle, &mut tail, &buf[..n]);
-                                    if server_write.write_all(&buf[..n]).await.is_err() {
-                                        break;
-                                    }
                                     if matched {
                                         hold_for_up.send_replace(true);
+                                    }
+                                    if server_write.write_all(&buf[..n]).await.is_err() {
+                                        break;
                                     }
                                 }
                             }
