@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use tokio::sync::watch;
 
 use crate::support::decode::{OpenReq, ShotReq};
-use crate::support::input_decode::{KeyboardCall, PointerCall};
+use crate::support::input_decode::{KeyCall, KeyboardCall, PointerCall};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OpenMode {
@@ -48,6 +48,7 @@ pub struct State {
     pub(crate) hold_keyboard_at: Mutex<Option<usize>>,
     pub(crate) fail_keyboard_at: Mutex<Option<(usize, i32)>>,
     pub(crate) fail_keyboard_delivery: Mutex<bool>,
+    pub(crate) refused_key: Mutex<Option<KeyCall>>,
     pub(crate) delay_pointer: Mutex<Option<(usize, Arc<tokio::sync::Notify>)>>,
     pub(crate) changed: watch::Sender<u64>,
 }
@@ -87,6 +88,7 @@ impl State {
             hold_keyboard_at: Mutex::new(None),
             fail_keyboard_at: Mutex::new(None),
             fail_keyboard_delivery: Mutex::new(false),
+            refused_key: Mutex::new(None),
             delay_pointer: Mutex::new(None),
             changed,
         }
@@ -148,6 +150,11 @@ impl State {
 
     pub fn fail_next_keyboard_delivery(&self) {
         *self.fail_keyboard_delivery.lock().unwrap() = true;
+    }
+
+    /// Refuses every press and lift of one key, like a desktop without it.
+    pub fn refuse_key(&self, key: KeyCall) {
+        *self.refused_key.lock().unwrap() = Some(key);
     }
 
     pub fn delay_pointer_at(&self, count: usize) -> Arc<tokio::sync::Notify> {

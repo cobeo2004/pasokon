@@ -126,6 +126,18 @@ pub enum KeyboardCall {
     Other,
 }
 
+impl KeyboardCall {
+    pub fn uses(&self, wanted: &KeyCall) -> bool {
+        match self {
+            Self::Press { key, .. } | Self::Down { key } | Self::Up { key } => {
+                key.as_ref() == Some(wanted)
+            }
+            Self::Hotkey { keys } => keys.contains(wanted),
+            Self::Type { .. } | Self::Other => false,
+        }
+    }
+}
+
 pub fn decode_keyboard(req: &[u8]) -> KeyboardCall {
     let fields = Fields::parse(req);
     if let Some(action) = fields.message(2) {

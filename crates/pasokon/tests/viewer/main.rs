@@ -4,9 +4,11 @@ mod support;
 
 mod input;
 mod input_checks;
+mod input_ended;
 mod input_handback;
 mod input_keys;
 mod input_midbatch;
+mod input_refused;
 mod input_turn;
 mod privacy;
 mod release_owner;

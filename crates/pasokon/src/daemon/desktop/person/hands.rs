@@ -12,6 +12,7 @@ use pasokon_core::CoreError;
 use super::super::connection::Connection;
 use super::super::input::Held;
 use super::super::look::screen::primary_size;
+use super::allowed::{Allowed, Refused};
 use super::events::{Button, InputEvent};
 use super::keys;
 use super::scroll::ScrollState;
@@ -63,21 +64,24 @@ impl PersonHands {
 pub(crate) async fn send_event(
     person: &mut PersonHands,
     connection: &Connection,
+    allowed: Allowed<'_>,
     event: InputEvent,
-) -> Result<(), CoreError> {
+) -> Result<(), Refused> {
     match event {
         InputEvent::Move { x, y, .. } => {
             let position = point(person, connection, x, y).await?;
+            allowed()?;
             let action = PointerAction::Move(pb::PointerMove {
                 position: Some(position),
                 duration: None,
             });
-            send_pointer(connection, action).await
+            Ok(send_pointer(connection, action).await?)
         }
         InputEvent::Button {
             button, down, x, y, ..
         } => {
             let position = point(person, connection, x, y).await?;
+            allowed()?;
             let code = button.mouse_code();
             let held = Held::Button(code);
             let record = connection.connections().held();
@@ -109,13 +113,14 @@ pub(crate) async fn send_event(
                 return Ok(());
             }
             let position = point(person, connection, x, y).await?;
+            allowed()?;
             let action = PointerAction::Scroll(pb::PointerScroll {
                 position: Some(position),
                 delta_x: lines.dx,
                 delta_y: lines.dy,
                 unit: pb::ScrollUnit::Line as i32,
             });
-            send_pointer(connection, action).await
+            Ok(send_pointer(connection, action).await?)
         }
         InputEvent::Key {
             key,
@@ -123,18 +128,19 @@ pub(crate) async fn send_event(
             down,
             repeat,
             ..
-        } => key_event(person, connection, &key, &code, down, repeat).await,
+        } => key_event(person, connection, allowed, &key, &code, down, repeat).await,
     }
 }
 
 async fn key_event(
     person: &mut PersonHands,
     connection: &Connection,
+    allowed: Allowed<'_>,
     key: &str,
     code: &str,
     down: bool,
     repeat: bool,
-) -> Result<(), CoreError> {
+) -> Result<(), Refused> {
     let record = connection.connections().held();
     let space = connection.space_id();
     if !down {
@@ -169,15 +175,16 @@ async fn key_event(
         Err(ClientError::DeliveryFailed(_)) if character.is_some() => {
             person.keys.remove(code);
             record.remove(space, &Held::Key(input));
+            allowed()?;
             let text = character.unwrap_or_default();
             let action = KeyboardAction::Type(pb::KeyboardType {
                 text,
                 mode: pb::TextEntryMode::Keystrokes as i32,
                 delay: None,
             });
-            send_keyboard(connection, action).await
+            Ok(send_keyboard(connection, action).await?)
         }
-        Err(error) => Err(connection.fail(error)),
+        Err(error) => Err(connection.fail(error).into()),
     }
 }
 

@@ -91,12 +91,21 @@ pub(crate) fn handle(path: &str, payload: &[u8], state: &State) -> Reply {
     }
     if path.ends_with("/Keyboard") {
         let call = input_decode::decode_keyboard(payload);
+        let refused = state
+            .refused_key
+            .lock()
+            .unwrap()
+            .as_ref()
+            .is_some_and(|key| call.uses(key));
         let count = {
             let mut keyboards = state.keyboards.lock().unwrap();
             keyboards.push(call);
             keyboards.len()
         };
         state.bump();
+        if refused {
+            return Reply::with_details(9, delivery_failed_status());
+        }
         if std::mem::take(&mut *state.fail_keyboard_delivery.lock().unwrap()) {
             return Reply::with_details(9, delivery_failed_status());
         }

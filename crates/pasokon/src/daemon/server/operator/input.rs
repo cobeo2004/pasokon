@@ -7,7 +7,9 @@ use super::super::body::{JsonBody, PathParam};
 use super::super::error::ApiError;
 use super::super::router::AppState;
 use super::super::wire::requests::Empty;
+use crate::daemon::desktop::person::allowed::Refused;
 use crate::daemon::desktop::person::events::InputBody;
+use crate::daemon::hub::person::process_input;
 
 pub(crate) async fn person_input(
     State(state): State<AppState>,
@@ -20,8 +22,12 @@ pub(crate) async fn person_input(
     if !body.valid() {
         return Err(ApiError::invalid());
     }
-    crate::daemon::hub::person::process_input(&state.connections, &state.hub, space, body)
+    let live = || state.viewers.space_of(&viewer_id) == Some(space);
+    process_input(&state.connections, &state.hub, space, body, live)
         .await
-        .map_err(ApiError::from_core)?;
+        .map_err(|refused| match refused {
+            Refused::ViewerGone => ApiError::viewer_gone(),
+            Refused::Core(error) => ApiError::from_core(error),
+        })?;
     Ok(Json(Empty {}))
 }

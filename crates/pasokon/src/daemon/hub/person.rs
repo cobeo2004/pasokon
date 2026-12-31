@@ -10,6 +10,7 @@ use super::types::space_not_running_error;
 use crate::daemon::desktop::Connections;
 use crate::daemon::desktop::connection::Connection;
 use crate::daemon::desktop::input::held::lift_all;
+use crate::daemon::desktop::person::allowed::Refused;
 use crate::daemon::desktop::person::events::{InputBody, join_moves};
 use crate::daemon::desktop::person::hands::{PersonHands, send_event};
 
@@ -57,13 +58,21 @@ impl Hub {
     }
 }
 
-/// Checks the batch, then sends its events one at a time under the person lock.
+/// Sends the batch one event at a time under the person lock, while `live` says
+/// its viewer is still the open one.
 pub(crate) async fn process_input(
     connections: &Arc<Connections>,
     hub: &Hub,
     space: SpaceId,
     body: InputBody,
-) -> Result<(), CoreError> {
+    live: impl Fn() -> bool + Send + Sync,
+) -> Result<(), Refused> {
+    let allowed = || {
+        if !live() {
+            return Err(Refused::ViewerGone);
+        }
+        hub.person_input(space, body.epoch).map_err(Refused::Core)
+    };
     let connection = connections.acquire(space).await?;
     let person_lock = connections.person(space);
     let initial_buttons = {
@@ -73,17 +82,44 @@ pub(crate) async fn process_input(
     let events = join_moves(body.events, &initial_buttons);
     if events.is_empty() {
         let _person = person_lock.lock().await;
-        hub.person_input(space, body.epoch)?;
-        return Ok(());
+        return allowed();
     }
     for event in events {
         let mut person = person_lock.clone().lock_owned().await;
-        hub.person_input(space, body.epoch)?;
-        prepare(&mut person, &connection, body.epoch).await?;
-        send_event(&mut person, &connection, event).await?;
-        drop(person);
+        allowed()?;
+        let sent = async {
+            prepare(&mut person, &connection, body.epoch).await?;
+            allowed()?;
+            send_event(&mut person, &connection, &allowed, event).await
+        }
+        .await;
+        if !live() {
+            // The viewer's own release may have given up waiting for this lock.
+            if hub.human_owns(space) {
+                let deadline = tokio::time::Instant::now() + RELEASE_LIMIT;
+                lift_before(&mut person, &connection, deadline).await;
+            }
+            return Err(Refused::ViewerGone);
+        }
+        sent?;
     }
     Ok(())
+}
+
+/// Lifts everything by the deadline, or leaves it to the next input or agent call.
+async fn lift_before(
+    person: &mut PersonHands,
+    connection: &Connection,
+    deadline: tokio::time::Instant,
+) {
+    let held = connection.connections().held();
+    match tokio::time::timeout_at(deadline, lift_all(connection, held, &[])).await {
+        Ok(Ok(())) => person.clear_held(),
+        _ => {
+            person.epoch = None;
+            connection.require_reset();
+        }
+    }
 }
 
 async fn prepare(
@@ -125,17 +161,7 @@ pub(crate) async fn release_on_viewer_end(hub: &Hub, connection: &Connection) {
             if !hub.human_owns(space) {
                 return;
             }
-            let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-            let released =
-                tokio::time::timeout(remaining, lift_all(connection, connections.held(), &[]))
-                    .await;
-            match released {
-                Ok(Ok(())) => person.clear_held(),
-                _ => {
-                    person.epoch = None;
-                    connection.require_reset();
-                }
-            }
+            lift_before(&mut person, connection, deadline).await;
         }
         Err(_) => {
             if hub.human_owns(space) {
@@ -161,19 +187,7 @@ pub(crate) async fn release_and_hand_back(
     };
     if hub.lease_matches_human(space, epoch) {
         match connections.cached_connection(space) {
-            Some(connection) => {
-                let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-                let released =
-                    tokio::time::timeout(remaining, lift_all(&connection, connections.held(), &[]))
-                        .await;
-                match released {
-                    Ok(Ok(())) => person.clear_held(),
-                    _ => {
-                        person.epoch = None;
-                        connection.require_reset();
-                    }
-                }
-            }
+            Some(connection) => lift_before(&mut person, &connection, deadline).await,
             None => connections.require_reset(space),
         }
     }
