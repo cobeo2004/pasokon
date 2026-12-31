@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { check, LIVE } from './harness.mjs'
-import { asked, click } from './sidebar-steps.mjs'
+import { asked, click, scenario } from './sidebar-steps.mjs'
 
 const run = (op) => ({ fixture: { name: 'space.run', input: { spaceId: 'app', op } } })
 const onList = (page) => page.evaluate(`document.activeElement.matches('.pk-menu-list:not([hidden])')`)
@@ -47,3 +47,17 @@ for (const [where, [options, menus]] of Object.entries(PAGES)) {
     assert.equal(await page.evaluate('document.activeElement.textContent'), 'More')
   })
 }
+
+check('full tab: a menu with nothing left to list closes onto the computer’s name', { page: 'tab' }, async (page) => {
+  await page.waitFor(LIVE)
+  await click(page, '.pk-tab-menus', 'Clipboard')
+  await page.act(scenario('no-extras'))
+  await sleep(600)
+  assert.equal(await page.evaluate(`document.activeElement.matches('.pk-tab-name')`), true, 'on the name')
+  await page.clearCalls()
+  await page.act({ type: ' ' })
+  await page.act({ key: 'Enter' })
+  await sleep(600)
+  assert.deepEqual(await asked(page), [])
+  assert.equal(await page.evaluate(`document.querySelectorAll('.pk-menu-list:not([hidden])').length`), 0)
+})
