@@ -11,6 +11,10 @@ use crate::daemon::server::agent::{SpaceSpec, parse_args};
 
 const MAX_TEXT_BYTES: usize = 32 * 1024;
 const MAX_ELEMENTS: usize = 200;
+const MAX_NAME_CHARS: usize = 200;
+const MAX_VALUE_CHARS: usize = 1_000;
+const MAX_TITLE_CHARS: usize = 500;
+const MAX_URL_CHARS: usize = 8_192;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -76,7 +80,10 @@ pub(crate) async fn browser_state(
 
 fn validate(result: &StateResult) -> Result<(), CoreError> {
     for tab in &result.tabs {
-        if !helper::valid_tab_id(&tab.tab_id) {
+        if !helper::valid_tab_id(&tab.tab_id)
+            || tab.title.chars().count() > MAX_TITLE_CHARS
+            || tab.url.chars().count() > MAX_URL_CHARS
+        {
             return Err(errors::desktop_failed());
         }
     }
@@ -85,6 +92,8 @@ fn validate(result: &StateResult) -> Result<(), CoreError> {
     };
     if !helper::valid_tab_id(&page.tab_id)
         || !result.tabs.iter().any(|tab| tab.tab_id == page.tab_id)
+        || page.title.chars().count() > MAX_TITLE_CHARS
+        || page.url.chars().count() > MAX_URL_CHARS
         || page.text.len() > MAX_TEXT_BYTES
         || page.elements.len() > MAX_ELEMENTS
     {
@@ -95,11 +104,17 @@ fn validate(result: &StateResult) -> Result<(), CoreError> {
             .into_iter()
             .all(f64::is_finite);
         let password_ok = element.role != "password" || element.value.is_none();
+        let value_ok = element
+            .value
+            .as_ref()
+            .is_none_or(|value| value.chars().count() <= MAX_VALUE_CHARS);
         if element.selector.is_empty()
+            || element.name.chars().count() > MAX_NAME_CHARS
             || !coordinates_ok
             || element.width < 0.0
             || element.height < 0.0
             || !password_ok
+            || !value_ok
         {
             return Err(errors::desktop_failed());
         }

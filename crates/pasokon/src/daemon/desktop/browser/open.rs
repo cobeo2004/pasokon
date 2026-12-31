@@ -10,6 +10,8 @@ use super::helper;
 use crate::daemon::server::agent::{SpaceSpec, parse_args};
 
 const MAX_URL_BYTES: usize = 8_192;
+const MAX_URL_CHARS: usize = 8_192;
+const MAX_TITLE_CHARS: usize = 500;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -42,7 +44,10 @@ pub(crate) async fn browser_open(
     });
     let value = helper::change(call, space, request).await?;
     let result: OpenResult = serde_json::from_value(value).map_err(|_| errors::desktop_failed())?;
-    if !helper::valid_tab_id(&result.tab_id) {
+    if !helper::valid_tab_id(&result.tab_id)
+        || result.url.chars().count() > MAX_URL_CHARS
+        || result.title.chars().count() > MAX_TITLE_CHARS
+    {
         return Err(errors::desktop_failed());
     }
     serde_json::to_value(result).map_err(|_| errors::desktop_failed())

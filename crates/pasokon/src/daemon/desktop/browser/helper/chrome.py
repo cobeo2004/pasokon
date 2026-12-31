@@ -3,8 +3,8 @@ import json
 import os
 import subprocess
 import time
-import types
 import urllib.request
+from urllib.parse import urlparse
 
 PROFILE = "/home/cua/.pasokon/browser"
 CHROMIUM = "/usr/bin/chromium"
@@ -19,9 +19,10 @@ def _http_json(port, path, timeout=0.6):
             raw = resp.read(1024 * 1024)
             if resp.status != 200:
                 return None
-            return json.loads(raw.decode("utf-8"))
+            return clean_data(json.loads(raw.decode("utf-8")))
     except Exception:
         return None
+
 
 def _port_file():
     try:
@@ -38,21 +39,31 @@ def _version(port):
     data = _http_json(port, "/json/version")
     return data if isinstance(data, dict) else None
 
-def find_port():
-    found = _port_file()
-    if not found:
-        return None
-    port = found[0]
-    return port if _version(port) is not None else None
 
-def _pid_alive(pid):
-    try:
-        os.kill(pid, 0)
-        return True
-    except PermissionError:
-        return True
-    except Exception:
-        return False
+def _ws_path(version):
+    if not isinstance(version, dict):
+        return None
+    ws = version.get("webSocketDebuggerUrl")
+    if not isinstance(ws, str) or not ws.startswith("ws://"):
+        return None
+    return urlparse(ws).path
+
+
+def find_port(wait=0.0):
+    deadline = time.monotonic() + wait
+    while True:
+        found = _port_file()
+        if found:
+            port, path = found
+            version = _version(port)
+            if _ws_path(version) == path:
+                return port
+        if not _our_chromium_alive():
+            return None
+        if time.monotonic() >= deadline:
+            raise CdpTimeout()
+        time.sleep(0.05)
+
 
 def _lock_pid():
     try:
@@ -62,10 +73,30 @@ def _lock_pid():
     tail = target.rsplit("-", 1)[-1]
     return int(tail) if tail.isdigit() else None
 
+
+def _is_our_chromium(pid):
+    try:
+        with open("/proc/%d/cmdline" % pid, "rb") as handle:
+            raw = handle.read()
+    except OSError:
+        return False
+    args = raw.split(b"\0")
+    expected = ("--user-data-dir=" + PROFILE).encode("utf-8")
+    return expected in args
+
+
+def _our_chromium_alive():
+    pid = _lock_pid()
+    if pid is None:
+        return False
+    return _is_our_chromium(pid)
+
+
 def _cleanup():
-    if os.path.lexists(PROFILE + "/SingletonLock"):
+    lock_path = PROFILE + "/SingletonLock"
+    if os.path.lexists(lock_path):
         pid = _lock_pid()
-        if pid is None or _pid_alive(pid):
+        if pid is not None and _is_our_chromium(pid):
             return False
         for name in ("SingletonLock", "SingletonSocket", "SingletonCookie"):
             try:
@@ -78,8 +109,12 @@ def _cleanup():
         pass
     return True
 
+
 def ensure_browser():
-    port = find_port()
+    try:
+        port = find_port()
+    except CdpTimeout:
+        port = None
     if port is not None:
         return port
     os.makedirs("/home/cua/.pasokon", mode=0o700, exist_ok=True)
@@ -94,26 +129,40 @@ def ensure_browser():
         return None
     try:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
-        port = find_port()
+        try:
+            port = find_port()
+        except CdpTimeout:
+            port = None
         if port is not None:
             return port
         if not _cleanup():
             return None
         args = [
-            CHROMIUM, "--user-data-dir=" + PROFILE,
+            CHROMIUM,
+            "--user-data-dir=" + PROFILE,
             "--remote-debugging-address=127.0.0.1",
             "--remote-debugging-port=0", "--no-first-run",
-            "--no-default-browser-check", "about:blank",
+            "--no-default-browser-check",
+            "about:blank",
         ]
         devnull = open(os.devnull, "wb")
         try:
-            subprocess.Popen(args, stdin=devnull, stdout=devnull, stderr=devnull,
-                             start_new_session=True, close_fds=True)
+            subprocess.Popen(
+                args,
+                stdin=devnull,
+                stdout=devnull,
+                stderr=devnull,
+                start_new_session=True,
+                close_fds=True,
+            )
         finally:
             devnull.close()
         deadline = time.monotonic() + 10.0
         while time.monotonic() < deadline:
-            port = find_port()
+            try:
+                port = find_port()
+            except CdpTimeout:
+                port = None
             if port is not None:
                 return port
             time.sleep(0.05)
@@ -125,12 +174,16 @@ def ensure_browser():
             pass
         lock.close()
 
+
 def _valid_id(tab_id):
-    return (isinstance(tab_id, str) and len(tab_id) == 32
-            and all(char in "0123456789ABCDEF" for char in tab_id))
+    if not isinstance(tab_id, str) or len(tab_id) != 32:
+        return False
+    return all(char in "0123456789ABCDEF" for char in tab_id)
+
 
 def _text(value):
     return value if isinstance(value, str) else ""
+
 
 def list_tabs(port):
     data = _http_json(port, "/json/list", 1.0)
@@ -146,20 +199,27 @@ def list_tabs(port):
         ws = item.get("webSocketDebuggerUrl")
         if not isinstance(ws, str) or not ws.startswith("ws://"):
             ws = "ws://127.0.0.1:%d/devtools/page/%s" % (port, tab_id)
-        tabs.append({"tabId": tab_id, "title": _text(item.get("title")),
-                     "url": _text(item.get("url")), "ws": ws})
+        tabs.append({
+            "tabId": tab_id,
+            "title": _text(item.get("title")),
+            "url": _text(item.get("url")),
+            "ws": ws,
+        })
     return tabs
 
+
 def browser_ws_url(port):
+    found = _port_file()
     version = _version(port)
     if isinstance(version, dict):
         ws = version.get("webSocketDebuggerUrl")
         if isinstance(ws, str) and ws.startswith("ws://"):
-            return ws
-    found = _port_file()
-    if found and found[1].startswith("/"):
+            if found is None or _ws_path(version) == found[1]:
+                return ws
+    if found and found[0] == port and found[1].startswith("/"):
         return "ws://127.0.0.1:%d%s" % (port, found[1])
     return None
+
 
 def new_tab(port):
     ws = browser_ws_url(port)
@@ -167,15 +227,23 @@ def new_tab(port):
         return None
     conn = Cdp(ws)
     try:
-        result = conn.call("Target.createTarget",
-                           {"url": "about:blank", "newWindow": False, "background": False}, 5.0)
+        result = conn.call(
+            "Target.createTarget",
+            {
+                "url": "about:blank",
+                "newWindow": False,
+                "background": False,
+            },
+            5.0,
+        )
         tab_id = result.get("targetId") if isinstance(result, dict) else None
     finally:
         conn.close()
     if not _valid_id(tab_id):
         return None
-    return {"tabId": tab_id, "title": "", "url": "about:blank",
-            "ws": "ws://127.0.0.1:%d/devtools/page/%s" % (port, tab_id)}
-
-chrome = types.SimpleNamespace(ensure_browser=ensure_browser, find_port=find_port,
-                               list_tabs=list_tabs, new_tab=new_tab)
+    return {
+        "tabId": tab_id,
+        "title": "",
+        "url": "about:blank",
+        "ws": "ws://127.0.0.1:%d/devtools/page/%s" % (port, tab_id),
+    }

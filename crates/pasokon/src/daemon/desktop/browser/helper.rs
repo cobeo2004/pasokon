@@ -21,7 +21,20 @@ const PROGRAM: &str = concat!(
     "\n",
     include_str!("helper/cdp.py"),
     "\n",
-    include_str!("helper/page.py"),
+    "STATE_JS = r\"\"\"",
+    include_str!("helper/js/state.js"),
+    "\"\"\"\n",
+    "CLICK_JS = r\"\"\"",
+    include_str!("helper/js/click.js"),
+    "\"\"\"\n",
+    "TYPE_JS = r\"\"\"",
+    include_str!("helper/js/type.js"),
+    "\"\"\"\n",
+    include_str!("helper/open.py"),
+    "\n",
+    include_str!("helper/state.py"),
+    "\n",
+    include_str!("helper/act.py"),
     "\n",
     include_str!("helper/main.py"),
 );
@@ -34,6 +47,8 @@ const NO_ELEMENT: &str = "There is no such element on the page.";
 const TAB_GONE: &str = "That tab is not open any more.";
 const COVERED: &str = "Something covers that element.";
 const NO_ANSWER: &str = "The page does not answer. It may show a dialog: take a screenshot.";
+const NOT_TEXT: &str = "That element does not take text.";
+const NO_PAGE_OPEN: &str = "No page is open. Use browser_open first.";
 
 pub(crate) fn no_page() -> CoreError {
     CoreError::new(ErrorCode::InvalidInput, NO_PAGE)
@@ -53,6 +68,14 @@ pub(crate) fn covered() -> CoreError {
 
 pub(crate) fn no_answer() -> CoreError {
     CoreError::new(ErrorCode::BackendFailed, NO_ANSWER)
+}
+
+pub(crate) fn not_text() -> CoreError {
+    CoreError::new(ErrorCode::InvalidInput, NOT_TEXT)
+}
+
+pub(crate) fn no_page_open() -> CoreError {
+    CoreError::new(ErrorCode::InvalidInput, NO_PAGE_OPEN)
 }
 
 pub(crate) fn value_too_large() -> CoreError {
@@ -156,6 +179,8 @@ fn parse_envelope(answer: Value) -> Result<Value, CoreError> {
             "tab_gone" => Err(tab_gone()),
             "covered" => Err(covered()),
             "no_answer" => Err(no_answer()),
+            "not_text" => Err(not_text()),
+            "no_page_open" => Err(no_page_open()),
             "value_too_large" => Err(value_too_large()),
             "backend" => Err(errors::desktop_failed()),
             _ => Err(errors::desktop_failed()),
