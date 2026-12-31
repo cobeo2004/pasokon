@@ -100,12 +100,13 @@ not taken.
 
 `send` reads the Mac with `/usr/bin/pbpaste -Prefer txt`, gets the cached connection, takes the per-Space person lock
 (`Connections::person`), checks `person_input` again with the same epoch, then calls `set_clipboard` within
-`timeouts().request` while still holding the lock, so a hand back cannot land after it. `fetch` calls `get_clipboard`
-within `timeouts().request`, refuses text over 1 MiB with `file_too_large` "The clipboard holds more than 1 MB of
-text.", checks `person_input` again with the same epoch, then writes the Mac. Empty text either way answers `{bytes: 0}`
-and leaves the other side alone. `tests/viewer/clipboard/races.rs` covers a hand back while `pbpaste` runs (nothing
-reaches the desktop) and while `get_clipboard` runs (the Mac is not changed), and a caller that goes away while the
-spawned work finishes.
+`timeouts().request` while still holding the lock. A hand back waits up to 1 s for a send that is setting the
+desktop's clipboard; a slower one can still land after it. A fetch checks the lease just before pbcopy starts, so its
+write can end after a hand back. `fetch` calls `get_clipboard` within `timeouts().request`, refuses text over 1 MiB
+with `file_too_large` "The clipboard holds more than 1 MB of text.", checks `person_input` again with the same epoch,
+then writes the Mac. Empty text either way answers `{bytes: 0}` and leaves the other side alone.
+`tests/viewer/clipboard/races.rs` covers a hand back while `pbpaste` runs (nothing reaches the desktop) and while
+`get_clipboard` runs (the Mac is not changed), and a caller that goes away while the spawned work finishes.
 
 `HostClipboard` in `crates/pasokon/src/daemon/desktop/clipboard/host.rs` runs its two tools by absolute path
 (`/usr/bin/pbpaste` and `/usr/bin/pbcopy` by default) with a clean environment, `LC_ALL=en_US.UTF-8`, stderr null,
