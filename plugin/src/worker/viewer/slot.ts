@@ -9,6 +9,7 @@ import type { Connection } from '../sidecar/supervisor.ts'
 import { createAgentSender, type AgentSender } from './agent.ts'
 import { END_MESSAGES, mapEnded, problem } from './ends.ts'
 import { createFrameSender, type FrameSender } from './frames.ts'
+import { createHold } from './hold.ts'
 import { createKeyRequests } from './keys.ts'
 import type { DaemonEndWhy, FrameRecord } from './records.ts'
 import { openViewerStream, type ViewerStream } from './stream.ts'
@@ -40,6 +41,7 @@ export function createViewerSlot(options: Options): ViewerSlot {
   const { deps, client, connection, spaces, posts } = options
   const clock = deps.clock
   const keys = createKeyRequests({ clock, client })
+  const hold = createHold({ clock })
   let slot: Viewer | null = null
   let pendingOpen: Pending | null = null
   let cancelSilence: (() => void) | null = null
@@ -72,7 +74,10 @@ export function createViewerSlot(options: Options): ViewerSlot {
     if (slot !== viewer) return
     const { id, panel } = viewer
     drop(viewer)?.resolve(problem('viewer_gone'))
-    if (id !== null) posts.ended({ viewerId: id, why, message: END_MESSAGES[why] }, panel)
+    if (id !== null) {
+      hold.remember(id, panel, why)
+      posts.ended({ viewerId: id, why, message: END_MESSAGES[why] }, panel)
+    }
   }
   function scheduleSilence(viewer: Viewer): void {
     cancelSilence?.(); cancelSilence = null
@@ -141,6 +146,10 @@ export function createViewerSlot(options: Options): ViewerSlot {
     if (old && old.panel !== context.panel && !silent && !input.takeOver) {
       return Promise.resolve(problem('viewer_elsewhere'))
     }
+    if (!old && !input.takeOver && hold.blocks(context.panel)) {
+      return Promise.resolve(problem('viewer_elsewhere'))
+    }
+    hold.opened()
     if (old) {
       if (old.id === null) finishOpening(old, problem('viewer_gone'))
       else if (old.panel !== context.panel) endViewer(old, silent ? 'timed_out' : 'displaced')
@@ -217,6 +226,7 @@ export function createViewerSlot(options: Options): ViewerSlot {
       return true
     },
     close(viewerId) {
+      hold.closed(viewerId)
       const viewer = slot
       if (viewer && viewer.id !== null && viewer.id === viewerId) drop(viewer)
     },
@@ -231,6 +241,7 @@ export function createViewerSlot(options: Options): ViewerSlot {
       else endViewer(viewer, 'sidecar_lost')
     },
     deactivate() {
+      hold.clear()
       const viewer = slot
       if (viewer) drop(viewer)?.resolve(problem('viewer_gone'))
     }
