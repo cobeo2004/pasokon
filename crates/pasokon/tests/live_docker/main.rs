@@ -11,6 +11,7 @@ mod http;
 mod launch;
 mod life;
 mod memory;
+mod mcp;
 mod orphan;
 #[path = "../process/support.rs"]
 mod process_support;
