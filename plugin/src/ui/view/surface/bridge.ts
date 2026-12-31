@@ -2,7 +2,7 @@
 // and the tab's document, the settings, and the person's two asks of Orca itself.
 
 import type { OrcaFrameApi, SaveAsOptions } from 'orca/frame'
-import type { Frame, Result, Snapshot, ViewerEnd } from '../../../protocol.ts'
+import type { AgentAction, Frame, Result, Snapshot, ViewerEnd } from '../../../protocol.ts'
 import { errorText, fail } from '../../core/result.ts'
 import type { Request } from '../../core/state/store.ts'
 
@@ -41,11 +41,13 @@ export function createBridge(orca: OrcaFrameApi) {
       state: (snapshot: Snapshot) => void
       frame: (frame: Frame) => void
       ended: (event: { viewerId: string; why: ViewerEnd; message: string }) => void
+      agent: (event: { viewerId: string; actions: AgentAction[] }) => void
     }): { dispose(): void }[] {
       return [
         orca.plugin.on('state.changed', handlers.state),
         orca.plugin.on('viewer.frame', handlers.frame),
-        orca.plugin.on('viewer.ended', handlers.ended)
+        orca.plugin.on('viewer.ended', handlers.ended),
+        orca.plugin.on('viewer.agent', handlers.agent)
       ]
     },
     /** The tab's document, now and as it changes. Null where Orca gives the frame none. */

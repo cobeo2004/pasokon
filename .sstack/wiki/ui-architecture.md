@@ -1,7 +1,7 @@
 ---
 summary: UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
-paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/picture.ts, plugin/src/ui/view/surface/settling.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/shown-space.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css, plugin/src/worker/main.ts
-updated: b912b6a
+paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/picture.ts, plugin/src/ui/view/surface/settling.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/agent-posts.ts, plugin/src/ui/view/surface/shown-space.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css, plugin/src/worker/main.ts
+updated: 7516c54
 ---
 
 # UI architecture
@@ -34,7 +34,7 @@ flowchart TD
 - `core/` has no DOM and imports nothing from `view/`. Time, timers and `request` are passed in,
   which is why tests can drive it with a fake clock (PR #1).
 - `createSurface` wires store, picture, input, control and the settling clock, and both pages build
-  on what it returns (`plugin/src/ui/view/surface/surface.ts:25`). The picture is the viewer client
+  on what it returns (`plugin/src/ui/view/surface/surface.ts:26`). The picture is the viewer client
   and the player wired to each other (`plugin/src/ui/view/surface/picture.ts:8`). Only the bridge
   calls `orca` (`plugin/src/ui/view/surface/bridge.ts:1`), so a change in Orca's frame API lands in
   one file.
@@ -43,20 +43,23 @@ flowchart TD
 
 ## One Snapshot, from the worker to the screen
 
-1. The worker posts `state.changed` (`plugin/src/protocol.ts:288`). The surface also asks
-   `state.get` when it opens (`plugin/src/ui/view/surface/surface.ts:185`).
+1. The worker posts `state.changed` (`plugin/src/protocol.ts:287`). The surface also asks
+   `state.get` when it opens (`plugin/src/ui/view/surface/surface.ts:189`).
 2. The store keeps it unless its `rev` is older (`plugin/src/ui/core/state/store.ts:84`).
-3. `update` runs (`plugin/src/ui/view/surface/surface.ts:108`). The settling clock hears the health
+3. `update` runs (`plugin/src/ui/view/surface/surface.ts:109`). The settling clock hears the health
    first, so that no part takes away what is about to be kept
-   (`plugin/src/ui/view/surface/surface.ts:111`). `follow` picks the shown computer with the page's
+   (`plugin/src/ui/view/surface/surface.ts:112`). `follow` picks the shown computer with the page's
    own `choose` and feeds the viewer client. `bind` tells control and input that
-   the lease, viewer, contact or health moved (`plugin/src/ui/view/surface/surface.ts:74`). Then
+   the lease, viewer, contact or health moved (`plugin/src/ui/view/surface/surface.ts:75`). Then
    each part renders itself.
 
 Video frames skip all of this: they go from the bridge to the viewer client and the player
-(`plugin/src/ui/view/surface/surface.ts:168`). The first paint is the exception: the player tells
+(`plugin/src/ui/view/surface/surface.ts:171`). The first paint is the exception: the player tells
 the client, the state turns `live`, so `bind` runs and the parts redraw
-(`plugin/src/ui/view/surface/picture.ts:27`, `plugin/src/ui/view/surface/surface.ts:128-131`).
+(`plugin/src/ui/view/surface/picture.ts:27`, `plugin/src/ui/view/surface/surface.ts:129-132`).
+`viewer.agent` skips it too: `view/surface/agent-posts.ts` hands it to `onAgent`
+(`plugin/src/ui/view/surface/surface.ts:208`), and `view/screen/agent-pointer.ts` draws it, with its
+pure parts in `core/agent/`: what to show, where the word goes and how a post plays.
 
 `ready` follows the live health. `settling` is for drawing only: true for up to 3 s after health
 leaves `ok`, then the parts draw what is true
@@ -70,7 +73,7 @@ leaves `ok`, then the parts draw what is true
 - A key or pointer on the picture: `bind` runs first, so a press is judged against the newest
   lease (`plugin/src/ui/view/surface/input.ts:116`). The queue then sends `viewer.input` with the
   viewer id and lease epoch (`plugin/src/ui/view/surface/input.ts:89`).
-- A button such as Start or Stop: `space.run` (`plugin/src/ui/view/screen/screen.ts:73`). The
+- A button such as Start or Stop: `space.run` (`plugin/src/ui/view/screen/screen.ts:76`). The
   effect arrives in a later Snapshot.
 
 ## The contract
@@ -102,7 +105,7 @@ until the `rev` caught up.
 | Rate limited | Orca refused the call | error code `rate_limited` | Waits `retryAfterMs`. Says nothing about the worker (`plugin/src/ui/core/state/store.ts:116`) |
 
 Two unanswered heartbeats only trigger a `state.get`; only its failure says contact is lost
-(`plugin/src/ui/view/surface/surface.ts:133`).
+(`plugin/src/ui/view/surface/surface.ts:134`).
 
 ## Errors are values
 
@@ -123,8 +126,8 @@ writes `textContent` (`plugin/src/ui/view/elements/el.ts:31`).
 
 ## Stylesheets
 
-A page links `base.css`, `screen/screen.css`, `lease/lease.css`, `elements/menu.css`, then
-`panel.css` or `tab.css`, then any part's own sheet (`plugin/test-fixture/pages/panel.html:6`,
+A page links `base.css`, `screen/screen.css`, `screen/agent-pointer.css`, `lease/lease.css`,
+`elements/menu.css`, then `panel.css` or `tab.css`, then any part's own sheet (`plugin/test-fixture/pages/panel.html:6`,
 `plugin/test-fixture/pages/tab.html:6`, PR #14). Later rules win, so the order matters.
 `[hidden]` is forced to hide whatever a component's rules say
 (`plugin/src/ui/view/base.css:18`).
@@ -140,6 +143,7 @@ A page links `base.css`, `screen/screen.css`, `lease/lease.css`, `elements/menu.
 | Add a tab button | `tab/tab.ts` and `tab/toolbar/` |
 | Change input timing | `core/pacing.ts`, `core/input/input-queue.ts`, `core/input/held.ts` |
 | Change the picture | `core/viewer/` (the client; `elsewhere.ts`, `failures.ts`, `ends.ts`), `view/screen/player.ts`, `view/surface/picture.ts`, the profiles in `protocol.ts` |
+| Change the agent's pointer | `core/agent/`, `view/screen/agent-pointer.ts` and `.css`, its words in `view/words.ts` |
 
 The type check names no file for a new `space.run` operation, so the list in that row is all there
 is to go by. A new status or busy `op` does fail it in `view/words.ts`, and a status in

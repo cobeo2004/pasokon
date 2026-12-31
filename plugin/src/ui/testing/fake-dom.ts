@@ -1,5 +1,6 @@
 // Just enough of a document to drive the views in Node: a tree, focus, listeners and a click. It has
-// no layout and no styles; what only a browser can show is covered by the page checks.
+// no layout and no styles; what only a browser can show is covered by the page checks. Sizes are 0
+// unless a test gives an element its own.
 
 type Listener = (event: FakeEvent) => void
 export type FakeEvent = {
@@ -20,6 +21,9 @@ export class FakeElement {
   className = ''
   hidden = false
   dataset: Record<string, string> = {}
+  style: Record<string, string> = {}
+  offsetWidth = 0
+  offsetHeight = 0
   private own = ''
   private attributes = new Map<string, string>()
   private listeners = new Map<string, Set<Listener>>()
@@ -122,6 +126,9 @@ export class FakeElement {
   }
   /** Nothing here has a place to be scrolled to. */
   scrollIntoView(): void {}
+  getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
+    return { left: 0, top: 0, width: 0, height: 0 }
+  }
 
   /** Every element under this one that passes. */
   all(test: (node: FakeElement) => boolean): FakeElement[] {
@@ -134,6 +141,7 @@ export function fakeDocument() {
     activeElement: null as FakeElement | null,
     body: null as unknown as FakeElement,
     createElement: (tag: string): FakeElement => new FakeElement(tag, document),
+    createElementNS: (_namespace: string, tag: string): FakeElement => document.createElement(tag),
     createTextNode(text: string): FakeElement {
       const node = new FakeElement('#text', document)
       node.textContent = text
@@ -143,7 +151,14 @@ export function fakeDocument() {
     removeEventListener() {},
     defaultView: {
       setTimeout: (run: () => void, ms: number) => setTimeout(run, ms),
-      clearTimeout: (timer: number) => clearTimeout(timer)
+      clearTimeout: (timer: number) => clearTimeout(timer),
+      /** Motion is wanted, unless a test says otherwise. */
+      matchMedia: (_query: string) => ({ matches: false }),
+      ResizeObserver: class {
+        constructor(_resized: () => void) {}
+        observe(_target: unknown) {}
+        disconnect() {}
+      }
     }
   }
   document.body = new FakeElement('body', document)

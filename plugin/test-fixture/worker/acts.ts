@@ -8,7 +8,7 @@ import type { ScriptedAct } from '../scripted.ts'
 import { SIDEBAR_SCENARIOS } from '../sidebar-scenarios.ts'
 import type { Call, Requests } from './requests.ts'
 import { gone, unknown, type State } from './state.ts'
-import type { Streams } from './stream.ts'
+import type { Streams, Told } from './stream.ts'
 import type { registerViewer } from './viewer.ts'
 
 const ALL = { ...SCENARIOS, ...SIDEBAR_SCENARIOS }
@@ -21,6 +21,8 @@ export type Act =
   /** Every request fails, heartbeats included, and nothing is posted, until `online`. */
   | { do: 'offline' | 'online' }
   | { do: 'end'; why: ViewerEnd }
+  /** The agent does this on the computer watched. An empty list says to hide the pointer. */
+  | { do: 'agent'; actions: Told[]; apartMs?: number }
   | { do: 'rate_limited'; times?: number; retryAfterMs?: number }
   | { do: 'stale_lease'; times?: number }
   | ScriptedAct
@@ -83,6 +85,7 @@ export function registerActs(
     } else {
       if (!streams.current()) return gone()
       if (act.do === 'end') streams.end(act.why)
+      else if (act.do === 'agent') streams.agent(act.actions, act.apartMs)
       else if (act.do === 'skip_seq') streams.skipSeq()
       else streams.newEpoch()
     }

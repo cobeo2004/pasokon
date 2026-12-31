@@ -1,7 +1,7 @@
 ---
 summary: Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
-paths: plugin/src/ui/core/input/**, plugin/src/ui/core/pacing.ts, plugin/src/ui/core/pacing.test.ts, plugin/src/ui/view/lease/**, plugin/src/ui/view/surface/input.ts, plugin/src/ui/view/surface/control.ts, plugin/src/ui/view/surface/focus-kept.ts, plugin/src/ui/view/screen/screen-input.ts
-updated: b912b6a
+paths: plugin/src/ui/core/input/**, plugin/src/ui/core/pacing.ts, plugin/src/ui/core/pacing.test.ts, plugin/src/ui/view/lease/**, plugin/src/ui/view/surface/input.ts, plugin/src/ui/view/surface/control.ts, plugin/src/ui/view/surface/focus-kept.ts, plugin/src/ui/view/screen/screen-input.ts, plugin/src/ui/core/agent/agent-model.ts, plugin/src/ui/view/screen/agent-pointer.css
+updated: 7516c54
 ---
 
 # Input and takeover
@@ -26,14 +26,17 @@ queued is still sent first, for up to 2 s (`plugin/src/ui/view/surface/control.t
 
 - The UI lays no lease change over the Snapshot until the worker answers
   (`plugin/src/ui/view/surface/control.ts:61`). `lease.take` answers once the backend holds the lease
-  (`plugin/src/protocol.ts:240`), so the UI claims no control that has not been given.
+  (`plugin/src/protocol.ts:239`), so the UI claims no control that has not been given.
 - The click that takes control is not sent to the computer
   (`plugin/src/ui/view/screen/screen-input.ts:70`, PR #5): it was made on a picture the person
   did not control yet. Enter on the canvas takes control the same way.
-- The strip and the line about lost typing never show `stale_lease`: the next Snapshot says who
-  has control (`plugin/src/ui/view/surface/control.ts:45`). The Clipboard menu does show it, as
-  "Control of this computer has changed." (`plugin/src/ui/tab/menus/clipboard-model.ts:36`,
-  the words at `plugin/src/ui/core/result.ts:20`).
+- The strip and the line about lost typing never show `stale_lease`: the next Snapshot says who has
+  control (`plugin/src/ui/view/surface/control.ts:45`). The Clipboard menu does show it, as "Control
+  of this computer has changed." (`plugin/src/ui/tab/menus/clipboard-model.ts:36`,
+  `plugin/src/ui/core/result.ts:20`).
+- What the agent does is drawn over the picture ([actions](viewer-and-video.md#the-agents-actions)).
+  It takes no click, focus or key (`plugin/src/ui/view/screen/agent-pointer.css:9`) and goes at the
+  press of Take Control, before the answer (`plugin/src/ui/core/agent/agent-model.ts:70`).
 
 ## The request budget
 
@@ -78,10 +81,9 @@ Keys from a Mac (`plugin/src/ui/core/input/keys.ts:33`):
 - Control+Option alone, let go, leaves the picture for Orca's own keys
   (`plugin/src/ui/core/input/keys.ts:112`).
 - Command+V pastes the computer's own clipboard, and the UI says so once per page
-  (`plugin/src/ui/view/screen/screen.ts:162`).
-
-Chords that this computer or Orca would take come from the Send keys menu in the full tab
-(`plugin/src/ui/core/input/send-keys.ts:32`).
+  (`plugin/src/ui/view/screen/screen.ts:165`).
+- Chords that this computer or Orca would take come from the Send keys menu in the full tab
+  (`plugin/src/ui/core/input/send-keys.ts:32`).
 
 ## Lost typing
 
@@ -94,8 +96,7 @@ only if it held a press or a scroll, and not if it answers `stale_lease` or `vie
 Input dropped while it still waits is said, if it held a key press, click or scroll, when contact
 is lost, when pasokon stops being ready, and when a hand back that dropped it fails for another
 reason than `stale_lease` (`plugin/src/ui/view/surface/control.ts:91`). A computer that stops, or a
-lease or viewer that moves on, drops it without a word
-(`plugin/src/ui/view/surface/input.ts:138-159`).
+lease or viewer that moves on, drops it silently (`plugin/src/ui/view/surface/input.ts:138-159`).
 
 The message stays at least 3 s (`plugin/src/ui/view/surface/input.ts:12`, commit ce33123),
 since typing on would otherwise remove it unread. It goes once a later press or scroll has got
@@ -146,5 +147,4 @@ count (`plugin/src/ui/view/surface/input.ts:93`). A new lease removes the messag
     `hasFocus()`. None sends keys to a computer. Whether they take the keyboard from Orca has
     to be tried inside Orca.
 
-  The rules for menus, questions and closing lists, and both pages' rule for when the computer on
-  show changes, are in [focus](focus.md).
+  Menus, questions, closing lists and a change of the computer on show: [focus](focus.md).
