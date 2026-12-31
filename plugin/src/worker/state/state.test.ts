@@ -1,9 +1,15 @@
 import { afterEach, assert, test } from 'orca/testing'
+import { realFiles } from '../deps.ts'
+import { MISSING_RETRY_MS } from '../sidecar/supervisor.ts'
 import { createFakeDaemon } from '../testing/fake-daemon.ts'
-import { createFakeSpawner } from '../testing/fake-spawn.ts'
+import { createFakeSpawner, type FakeBehavior } from '../testing/fake-spawn.ts'
 import { startWorker, stopRig, until, waitHealth, type Rig } from '../testing/rig.ts'
 import { daemonSnapshot, daemonSpace } from '../testing/wire.ts'
-import { SIDECAR_STOPPED_DETAIL } from './health.ts'
+import {
+  MISSING_DETAIL,
+  SIDECAR_NOT_STARTED_DETAIL,
+  SIDECAR_STOPPED_DETAIL
+} from './health.ts'
 
 let rig: Rig | null = null
 afterEach(async () => {
@@ -63,4 +69,119 @@ test('a snapshot with a Docker error on the first snapshot blocks health and sho
   assert.equal(docker.status, 'failed')
   assert.equal(docker.detail, 'Docker is not answering.')
   assert.equal(snapshot.spaces.length, 0)
+})
+
+async function failedStart(behavior: FakeBehavior, advance = 0): Promise<void> {
+  const daemon = await createFakeDaemon()
+  const spawner = createFakeSpawner({
+    ready: () => ({ port: daemon.port, token: daemon.token }),
+    behavior
+  })
+  const r = await startWorker({ daemon, spawner })
+  rig = r
+  if (advance > 0) await r.clock.advance(advance)
+  const blocked = await until(
+    () => r.worker.request('state.get'),
+    (snapshot) =>
+      snapshot.health.checks.find((check) => check.id === 'sidecar')?.detail ===
+      SIDECAR_NOT_STARTED_DETAIL
+  )
+  assert.equal(blocked.health.state, 'blocked')
+  spawner.behavior = { kind: 'ready' }
+  await r.clock.advance(1000)
+  await waitHealth(r, 'ok')
+  await stopRig(r)
+  rig = null
+}
+
+test('every failed first start shows the did-not-start sentence, blocks health, then a good start is ok', async () => {
+  await failedStart({
+    kind: 'exitBeforeLine',
+    stderr: 'usage: pasokon daemon --stdio-parent\n'
+  })
+  await failedStart({ kind: 'brokenLine' })
+  await failedStart({ kind: 'badPort' })
+  await failedStart({ kind: 'badToken' })
+  await failedStart({ kind: 'silent' }, 60_000)
+})
+
+test('a spawn that throws shows the did-not-start sentence and blocks health', async () => {
+  const daemon = await createFakeDaemon()
+  const spawner = createFakeSpawner({
+    ready: () => ({ port: daemon.port, token: daemon.token })
+  })
+  const original = spawner.spawn
+  let spawnThrows = true
+  spawner.spawn = (path, args, options) => {
+    if (spawnThrows && args[0] === 'daemon' && args[1] === '--stdio-parent') {
+      throw new Error('spawn failed')
+    }
+    return original(path, args, options)
+  }
+  const r = await startWorker({ daemon, spawner })
+  rig = r
+  const blocked = await until(
+    () => r.worker.request('state.get'),
+    (snapshot) =>
+      snapshot.health.checks.find((check) => check.id === 'sidecar')?.detail ===
+      SIDECAR_NOT_STARTED_DETAIL
+  )
+  assert.equal(blocked.health.state, 'blocked')
+  spawnThrows = false
+  await r.clock.advance(1000)
+  await waitHealth(r, 'ok')
+})
+
+test('missing then a binary that crashes shows the did-not-start sentence, then ready is ok', async () => {
+  const daemon = await createFakeDaemon()
+  const spawner = createFakeSpawner({
+    ready: () => ({ port: daemon.port, token: daemon.token }),
+    behavior: { kind: 'exitBeforeLine', stderr: 'usage\n' }
+  })
+  let installed = false
+  const files = {
+    ...realFiles,
+    isExecutableFile: (path: string) =>
+      installed && path === '/usr/local/bin/pasokon'
+  }
+  const r = await startWorker({ daemon, spawner, files })
+  rig = r
+  const missing = await until(
+    () => r.worker.request('state.get'),
+    (snapshot) =>
+      snapshot.health.checks.find((check) => check.id === 'sidecar')?.detail === MISSING_DETAIL
+  )
+  assert.equal(missing.health.state, 'blocked')
+  installed = true
+  await r.clock.advance(MISSING_RETRY_MS)
+  const crashed = await until(
+    () => r.worker.request('state.get'),
+    (snapshot) =>
+      snapshot.health.checks.find((check) => check.id === 'sidecar')?.detail ===
+      SIDECAR_NOT_STARTED_DETAIL
+  )
+  assert.equal(crashed.health.state, 'blocked')
+  spawner.behavior = { kind: 'ready' }
+  await r.clock.advance(1000)
+  await waitHealth(r, 'ok')
+})
+
+test('ready:false still shows the daemon own message and blocks health', async () => {
+  const daemon = await createFakeDaemon()
+  const spawner = createFakeSpawner({
+    ready: () => ({ port: daemon.port, token: daemon.token }),
+    behavior: { kind: 'readyFalse', message: 'Another pasokon service is already running.' }
+  })
+  const r = await startWorker({ daemon, spawner })
+  rig = r
+  const blocked = await until(
+    () => r.worker.request('state.get'),
+    (snapshot) =>
+      snapshot.health.checks.find((check) => check.id === 'sidecar')?.detail ===
+      'Another pasokon service is already running.'
+  )
+  assert.equal(blocked.health.state, 'blocked')
+  spawner.behavior = { kind: 'ready' }
+  await r.clock.advance(1000)
+  await waitHealth(r, 'ok')
 })

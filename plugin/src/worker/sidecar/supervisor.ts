@@ -1,7 +1,7 @@
 // The daemon child across restarts: discovery, back-off, connection and stopping.
 
 import type { Deps } from '../deps.ts'
-import type { SidecarState } from '../state/health.ts'
+import { SIDECAR_NOT_STARTED_DETAIL, type SidecarState } from '../state/health.ts'
 import { findSidecar } from './find.ts'
 import { startProcess, type FirstLine, type ProcessRun } from './process.ts'
 
@@ -83,6 +83,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     activeRun = 0
     connection = null
     clearReadyReset()
+    setSidecar({ kind: 'failed', detail: SIDECAR_NOT_STARTED_DETAIL })
     failures += 1
     scheduleRetry(retryDelay())
     noteOutcome()
@@ -191,6 +192,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
             options.onLost?.()
             scheduleRetry(retryDelay())
           } else {
+            setSidecar({ kind: 'failed', detail: SIDECAR_NOT_STARTED_DETAIL })
             failures += 1
             scheduleRetry(retryDelay())
             noteOutcome()
@@ -200,6 +202,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     } catch {
       active = null
       activeRun = 0
+      setSidecar({ kind: 'failed', detail: SIDECAR_NOT_STARTED_DETAIL })
       failures += 1
       scheduleRetry(retryDelay())
       noteOutcome()

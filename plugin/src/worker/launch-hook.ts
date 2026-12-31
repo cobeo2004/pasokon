@@ -18,7 +18,7 @@ export function registerLaunchHook(
   orca.hooks.on('agent.launch.before', (event, next) => {
     try {
       if (typeof event.workspaceId !== 'string' || event.workspaceId.length === 0) return
-      const workspace = workspaces.findLocal(event.workspaceId)
+      const workspace = workspaces.findLocalForLaunch(event.workspaceId)
       if (!workspace) return
       const space = spaces().find((candidate) => candidate.workspace?.id === workspace.id)
       if (!space) return

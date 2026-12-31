@@ -16,6 +16,7 @@ export const MISSING_DETAIL =
 export const MISSING_FIX = 'cargo install --locked --path crates/pasokon'
 export const PATH_FAILED_DETAIL = "Agents can't find the pasokon command in their terminals."
 export const SIDECAR_STOPPED_DETAIL = 'The pasokon service stopped.'
+export const SIDECAR_NOT_STARTED_DETAIL = 'The pasokon service did not start.'
 export const DOCKER_BLOCK_MS = 12_000
 
 export type HealthRecord = {

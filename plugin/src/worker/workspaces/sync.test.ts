@@ -9,6 +9,7 @@ const local = (id: string): WorkspaceRow => ({
   name: `name-${id}`,
   path: `/Users/me/${id}`,
   hostId: null,
+  projectId: null,
   local: true
 })
 
@@ -17,6 +18,7 @@ const remote = (id: string): WorkspaceRow => ({
   name: `name-${id}`,
   path: `/home/me/${id}`,
   hostId: 'ssh:box',
+  projectId: null,
   local: false
 })
 

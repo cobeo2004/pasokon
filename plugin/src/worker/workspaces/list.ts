@@ -8,6 +8,7 @@ export type WorkspaceRow = {
   name: string
   path: string
   hostId: string | null
+  projectId: string | null
   local: boolean
 }
 
@@ -43,6 +44,7 @@ export type Workspaces = {
   last(): ListResult | null
   localRows(): { id: string; name: string; path: string }[]
   findLocal(id: string): WorkspaceRow | null
+  findLocalForLaunch(id: string): WorkspaceRow | null
   setFocused(id: string | null): void
   focused(): Focused
 }
@@ -73,12 +75,14 @@ export function createWorkspaces(
       const list = Array.isArray(answer?.workspaces) ? answer.workspaces : []
       rows = list.map((row) => {
         const hostId = typeof row.hostId === 'string' ? row.hostId : null
+        const projectId = typeof row.projectId === 'string' ? row.projectId : null
         const path = typeof row.path === 'string' ? row.path : ''
         return {
           id: String(row.id),
           name: String(row.name),
           path,
           hostId,
+          projectId,
           local: isLocalWorkspace({ hostId, path })
         }
       })
@@ -97,6 +101,18 @@ export function createWorkspaces(
     findLocal: (id) => {
       const row = rows.find((candidate) => candidate.id === id)
       return row && row.local ? row : null
+    },
+    findLocalForLaunch: (id) => {
+      const direct = rows.find((candidate) => candidate.id === id)
+      if (direct) return direct.local ? direct : null
+      const split = id.indexOf('::')
+      if (split < 0) return null
+      const projectId = id.slice(0, split)
+      const path = id.slice(split + 2)
+      const matches = rows.filter(
+        (candidate) => candidate.projectId === projectId && candidate.path === path
+      )
+      return matches.length === 1 && matches[0]!.local ? matches[0]! : null
     },
     setFocused(id) {
       focusedId = id

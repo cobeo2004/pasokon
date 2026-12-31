@@ -102,6 +102,10 @@ export type FakeBehavior =
   | { kind: 'wrongProtocol' }
   | { kind: 'wrongVersion' }
   | { kind: 'half' }
+  | { kind: 'exitBeforeLine'; stderr?: string }
+  | { kind: 'brokenLine' }
+  | { kind: 'badPort' }
+  | { kind: 'badToken' }
 
 export type FakeSpawnRecord = {
   path: string
@@ -193,6 +197,27 @@ function spawnImpl(spawner: FakeSpawner, path: string, args: string[], options: 
         })
       } else if (behavior.kind === 'half') {
         child.emitStdout('{"ready":true')
+      } else if (behavior.kind === 'exitBeforeLine') {
+        if (behavior.stderr) child.emitStderr(behavior.stderr)
+        child.close(2)
+      } else if (behavior.kind === 'brokenLine') {
+        child.emitStdout('usage: pasokon daemon --stdio-parent\n')
+      } else if (behavior.kind === 'badPort') {
+        child.emitLine({
+          ready: true,
+          port: 'not-a-port',
+          operatorToken: ready.token,
+          version: WORKER_VERSION,
+          protocol: 1
+        })
+      } else if (behavior.kind === 'badToken') {
+        child.emitLine({
+          ready: true,
+          port: ready.port,
+          operatorToken: '',
+          version: WORKER_VERSION,
+          protocol: 1
+        })
       }
     })
     return child
