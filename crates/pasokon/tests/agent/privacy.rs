@@ -248,4 +248,32 @@ async fn child_body() {
         &error_body("path_not_allowed", "That path is outside the workspace."),
     );
     check(&response);
+
+    let response = harness
+        .tool_id(
+            "browser_open",
+            id,
+            json!({"url": format!("ftp://{SECRET}")}),
+        )
+        .await;
+    assert_json(&response, 400, &error_body("invalid_input", INVALID));
+    check(&response);
+    let response = harness
+        .tool_id(
+            "browser_eval",
+            id,
+            json!({"script": format!("{SECRET}{}", "a".repeat(32_769))}),
+        )
+        .await;
+    assert_json(&response, 400, &error_body("invalid_input", INVALID));
+    check(&response);
+    let response = harness
+        .tool_id(
+            "browser_click",
+            id,
+            json!({"selector": format!("#{SECRET}"), "extra": SECRET}),
+        )
+        .await;
+    assert_json(&response, 400, &error_body("invalid_input", INVALID));
+    check(&response);
 }

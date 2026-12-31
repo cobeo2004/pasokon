@@ -1,4 +1,5 @@
 mod body;
+mod browser;
 mod command_cancel;
 mod command_kill;
 mod command_output;

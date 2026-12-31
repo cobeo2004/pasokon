@@ -14,6 +14,7 @@ use tempfile::TempDir;
 
 use super::http;
 
+pub mod browser;
 pub mod calls;
 pub mod grpc_web;
 pub mod proxy;
