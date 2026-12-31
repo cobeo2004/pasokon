@@ -18,7 +18,7 @@ const movedOn = space('app', { lease: agentLease(3) })
 async function noteWithFocus(run?: (show: (next: Space) => void) => Promise<unknown>) {
   const strip = setUp(space('app', { lease: humanLease(2) }))
   strip.openNote()
-  assert.equal(fake.document.activeElement, strip.note)
+  assert.ok(fake.document.activeElement === strip.note)
   if (run) {
     strip.answerHandBack(() => run(strip.show))
     enter(strip.note, false, true)
@@ -32,7 +32,7 @@ test('a note closed by a lease that moved elsewhere leaves the focus on the word
   for (const before of [undefined, async () => fail('backend_failed', 'The computer did not answer.')]) {
     const strip = await noteWithFocus(before)
     strip.show(movedOn)
-    assert.equal(fake.document.activeElement, strip.text)
+    assert.ok(fake.document.activeElement === strip.text)
     assert.equal(strip.text.tabIndex, -1)
   }
 })
@@ -52,14 +52,14 @@ for (const [when, next, result] of [
 ] as const) {
   test(`${when} leaves the focus on the words`, async () => {
     const strip = await noteWithFocus(async (show) => (next && show(next), result()))
-    assert.equal(fake.document.activeElement, strip.text)
+    assert.ok(fake.document.activeElement === strip.text)
   })
 }
 
 test('Cancel leads back to Hand Back, as it is the person’s own press', async () => {
   const strip = await noteWithFocus()
   strip.cancel()
-  assert.equal(fake.document.activeElement, strip.handBack)
+  assert.ok(fake.document.activeElement === strip.handBack)
 })
 
 test('with the strip hidden as the note closes, the focus is left alone', async () => {
