@@ -20,7 +20,6 @@ test('every later request answers not_supported with its sentence, and no daemon
   const r = await start()
   const before = r.requests().length
   const cases: [string, unknown][] = [
-    ['external.prepare', { spaceId: 'app' }],
     ['teleport.apps', { spaceId: 'app' }],
     ['teleport.plan', { spaceId: 'app', appId: 'browser' }],
     ['teleport.run', { spaceId: 'app', planId: 'plan-1', include: ['bookmarks'] }],
@@ -36,7 +35,6 @@ test('every later request answers not_supported with its sentence, and no daemon
 test('the later requests still check their input at the edge', async () => {
   const r = await start()
   const bad: [string, unknown][] = [
-    ['external.prepare', { spaceId: '' }],
     ['teleport.apps', {}],
     ['teleport.plan', { spaceId: 'app', appId: '' }],
     ['teleport.run', { spaceId: 'app', planId: 'p', include: [1] }],

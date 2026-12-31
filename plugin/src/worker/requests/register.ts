@@ -11,6 +11,7 @@ import type { ViewerSlot } from '../viewer/slot.ts'
 import type { Workspaces } from '../workspaces/list.ts'
 import { failed } from './input.ts'
 import { createClipboardRequests } from './clipboard.ts'
+import { createExternalRequests } from './external.ts'
 import { createLaterRequests } from './later.ts'
 import { createLeaseRequests } from './lease.ts'
 import { createSetupRequests } from './setup.ts'
@@ -52,6 +53,7 @@ export function registerRequests(parts: RequestParts): void {
   const tab = createTabRequests({ orca, client, workspaces, publisher, files })
   const later = createLaterRequests()
   const clipboard = createClipboardRequests({ client })
+  const external = createExternalRequests({ client })
   const viewer = createViewerRequests({ slot: parts.viewerSlot, client, publisher })
 
   const handlers: Handlers = {
@@ -71,7 +73,7 @@ export function registerRequests(parts: RequestParts): void {
     'viewer.close': (input) => viewer.close(input),
     'viewer.input': (input) => viewer.input(input),
     'tab.open': (input) => tab.open(input),
-    'external.prepare': (input) => later.externalPrepare(input),
+    'external.prepare': (input) => external.prepare(input),
     'clipboard.send': (input) => clipboard.send(input),
     'clipboard.fetch': (input) => clipboard.fetch(input),
     'teleport.apps': (input) => later.teleportApps(input),

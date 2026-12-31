@@ -51,6 +51,7 @@ test('sync and remove post to the operator routes with the change timeout', asyn
   const calls: { method: string; path: string; body: unknown; timeout: number }[] = []
   const client: Client = {
     ready: () => true,
+    port: () => null,
     async get() {
       return { ok: true, body: {} }
     },

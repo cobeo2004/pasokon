@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
-paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/src/codemode/**, crates/pasokon/src/mcp/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, crates/pasokon/tests/codemode/**, crates/pasokon/tests/mcp/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: fdcb8f4
+paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/src/codemode/**, crates/pasokon/src/mcp/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, crates/pasokon/tests/codemode/**, crates/pasokon/tests/mcp/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
+updated: 0869acc
 ---
 
 # Architecture
@@ -44,8 +44,9 @@ flowchart LR
   real binary; see [orca-worker](orca-worker.md). The fixture (`plugin/test-fixture/worker.ts:1`)
   remains for the UI page checks.
 - **The daemon** owns saved state, starts and stops desktops through the backend, enforces control
-  and limits, and serves both keys. Its HTTP surface is `/v1/operator` and `/v1/agent`
-  (`crates/pasokon/src/daemon/server/router.rs:86-93`). `--version` and `pasokon daemon --stdio-parent` are handled
+  and limits, and serves both keys. Its HTTP surface is `/v1/operator`, `/v1/agent` and the
+  external viewer's `/x` with its own guard ([external-viewer](external-viewer.md))
+  (`crates/pasokon/src/daemon/server/router.rs:101`). `--version` and `pasokon daemon --stdio-parent` are handled
   before clap; every other command goes to the CLI (`crates/pasokon/src/main.rs:5-22`,
   `crates/pasokon/src/cli/run.rs:17-51`).
 - **`pasokon-core`** holds pure rules with no Cua, network or file system: the lease, limits, start
@@ -80,14 +81,16 @@ In `main`: `pasokon-core` with lease, limits, start gate, registry and their tes
 backend, failing/holdable fake, shared backend contract, ignored live Docker tests, the hub with reconciliation and
 timers, the gate, state store, auth, desktop tools, HTTP server and process lifecycle, the CLI with its shared
 daemon client, the Code Mode QuickJS engine with its `pasokon run` command, and the MCP stdio server `pasokon mcp`. On
-the plugin side the worker, manifest, real pages, `plugin/src/ui` and `plugin/test-fixture` are present.
+the plugin side the worker, manifest, real pages, `plugin/src/ui` and `plugin/test-fixture` are present. The external
+viewer page surface is in the daemon and worker; see [external-viewer](external-viewer.md).
 
 Missing from `main`:
 
-- **Other requests.** `external.prepare`, `teleport.*` and `space.logs` still answer
+- **Other requests.** `teleport.*` and `space.logs` still answer
   `not_supported` with "This isn't here yet." ([orca-worker](orca-worker.md)). The clipboard is in:
   its two operator routes move text for a person and only its size reaches the page
-  ([daemon-viewer-and-input](daemon-viewer-and-input.md)).
+  ([daemon-viewer-and-input](daemon-viewer-and-input.md)). The external viewer is in
+  ([external-viewer](external-viewer.md)).
 - **Other backends.** Only Docker is implemented; `Remote` and `Lume` are enum values
   without a backend (`crates/pasokon-core/src/registry/record.rs:8-17`). The command, five file tools and five browser
   tools are in the tool table (`crates/pasokon/src/daemon/server/agent/tools/`); the browser is
@@ -110,6 +113,7 @@ Missing from `main`:
 | UI wiring and worker protocol | [ui-architecture](ui-architecture.md) |
 | Live picture, profiles and reopening | [viewer-and-video](viewer-and-video.md) |
 | Daemon viewer routes and person input | [daemon-viewer-and-input](daemon-viewer-and-input.md) |
+| External viewer pages, keys and closing | [external-viewer](external-viewer.md) |
 | Takeover strip, input queue and held keys | [input-and-takeover-ui](input-and-takeover-ui.md) |
 | Sidebar, full tab and `.pasokon` file | [sidebar-and-tab](sidebar-and-tab.md) |
 | Focus when something changes by itself | [focus](focus.md) |

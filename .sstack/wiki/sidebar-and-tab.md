@@ -1,7 +1,7 @@
 ---
 summary: Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
 paths: plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**
-updated: aec2050
+updated: e39bd32
 ---
 
 # Sidebar and full tab
@@ -128,8 +128,8 @@ Orca refuses a link that is not opened straight from a press, so the address is 
 More opens and the item waits for it (`plugin/src/ui/view/space/space-menu.ts:140`). The link
 works once. The external viewer is view only unless the person holds the lease, and hand back
 cuts it off (`plugin/src/protocol.ts:273`), which the note box says if the UI opened one
-(`plugin/src/ui/view/lease/lease-strip.ts:120`). The external viewer is not built yet; the worker's
-`external.prepare` answers `not_supported`.
+(`plugin/src/ui/view/lease/lease-strip.ts:120`). The worker's `external.prepare` asks the daemon for
+the one-time address; the daemon serves the page through `/x` ([external-viewer](external-viewer.md)).
 
 The clipboard's text never enters the page: the UI asks the worker to move it and learns only
 its size (`plugin/src/protocol.ts:276`). The items work only while the person has control with

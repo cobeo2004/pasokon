@@ -1,14 +1,15 @@
 ---
 summary: The daemon's live picture, agent pointer, person input and clipboard: routes, one viewer, gate, stills and release
 paths: crates/pasokon/src/daemon/desktop/viewer/**, crates/pasokon/src/daemon/desktop/input/**, crates/pasokon/src/daemon/desktop/browser/**, crates/pasokon/src/daemon/desktop/connections.rs, crates/pasokon/src/daemon/desktop/person/**, crates/pasokon/src/daemon/desktop/input/held.rs, crates/pasokon/src/daemon/desktop/clipboard/**, crates/pasokon/src/daemon/hub/person.rs, crates/pasokon/src/daemon/server/operator/viewer.rs, crates/pasokon/src/daemon/server/operator/input.rs, crates/pasokon/src/daemon/server/operator/clipboard.rs, crates/pasokon/src/daemon/server/router.rs, crates/pasokon/src/daemon/server/start.rs, crates/pasokon/src/daemon/server/wire/viewer.rs, crates/pasokon/tests/viewer/**, crates/pasokon/tests/live_docker/viewer*.rs, crates/pasokon/tests/live_docker/clipboard.rs
-updated: 5f33918
+updated: 0869acc
 ---
 
 # Daemon viewer and person input
 
 This is the daemon side of the live picture and a person's mouse and keyboard: four operator routes, one viewer in the
 whole daemon, a bounded record stream, H.264 with a size gate, JPEG stills, and input admitted under a per-Space person
-lock. A viewer client and the worker are described in [viewer-and-video](viewer-and-video.md); agent tools and their held input are
+lock. The external viewer's browser page is separate and uses Cua's own viewer through `/x`; see
+[external-viewer](external-viewer.md). A viewer client and the worker are described in [viewer-and-video](viewer-and-video.md); agent tools and their held input are
 in [agent-tools](agent-tools.md); core rules are in [control-and-limits](control-and-limits.md).
 
 ## Routes and the open handshake
@@ -98,6 +99,7 @@ lock or release fails, hand back still runs and the connection is marked for res
 way only while the lease owner is Human; a watching viewer that closes or is replaced sends nothing and leaves the
 agent's held input and reset mark alone. An event whose viewer ended lifts everything before it gives up the person
 lock and answers `viewer_gone`, so a press that outlasts the viewer's own 1 s release is still lifted.
+Handing back first closes external viewer pages (`ExternalViewers::close(space)`) before taking the person lock, holding its bar until `hub.hand_back` answers; see [external-viewer](external-viewer.md).
 
 `person/keys.rs` maps modifier codes to plain/right keys and `AltGraph` to `KEY_ALT_RIGHT`, named keys, one space,
 F1-F21 and one Unicode character; `Dead`, `Process`, `Unidentified` and media keys are ignored. Key Up uses the stored

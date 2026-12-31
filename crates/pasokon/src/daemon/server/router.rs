@@ -10,6 +10,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::agent;
 use super::error::{no_store, not_found};
+use super::external;
 use super::guard::{self, GuardState};
 use super::operator;
 use crate::daemon::Hub;
@@ -27,6 +28,7 @@ pub(crate) struct AppState {
     pub(crate) clipboard: Arc<HostClipboard>,
     pub(crate) shutdown: CancellationToken,
     pub(crate) data_dir: PathBuf,
+    pub(crate) port: u16,
 }
 
 pub(super) fn build_router(
@@ -44,12 +46,17 @@ pub(super) fn build_router(
         token: tokens.operator.clone(),
     };
     let agent_guard = GuardState {
-        host,
+        host: host.clone(),
         token: tokens.agent.clone(),
+    };
+    let external_guard = external::GuardState {
+        host: host.clone(),
+        origin: format!("http://{host}"),
     };
     let operator_routes: Router<AppState> = Router::new()
         .route("/snapshot", get(operator::get_snapshot))
         .route("/spaces", post(operator::create_space))
+        .route("/spaces/{id}/external", post(operator::prepare_external))
         .route("/spaces/{id}/run", post(operator::run_space))
         .route("/spaces/{id}/take", post(operator::take_control))
         .route("/spaces/{id}/hand-back", post(operator::hand_back_control))
@@ -78,6 +85,18 @@ pub(super) fn build_router(
         .fallback(not_found)
         .method_not_allowed_fallback(not_found)
         .route_layer(middleware::from_fn_with_state(agent_guard, guard::guard));
+    let external_routes: Router<AppState> = Router::new()
+        .route("/{first}", get(external::enter))
+        .route("/{sid}/viewer/", get(external::index))
+        .route("/{sid}/viewer/{file}", get(external::file))
+        .route("/{sid}/media", get(external::connect))
+        .route("/{sid}/{service}/{method}", post(external::call))
+        .fallback(external::not_found)
+        .method_not_allowed_fallback(external::not_found)
+        .route_layer(middleware::from_fn_with_state(
+            external_guard,
+            external::guard,
+        ));
     let data_dir = hub.data_dir().to_path_buf();
     let state = AppState {
         hub,
@@ -86,10 +105,12 @@ pub(super) fn build_router(
         clipboard,
         shutdown,
         data_dir,
+        port,
     };
     Router::new()
         .nest("/v1/operator", operator_routes)
         .nest("/v1/agent", agent_routes)
+        .nest("/x", external_routes)
         .fallback(not_found)
         .method_not_allowed_fallback(not_found)
         .layer(middleware::from_fn(no_store))

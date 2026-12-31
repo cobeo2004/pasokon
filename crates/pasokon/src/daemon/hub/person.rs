@@ -59,6 +59,16 @@ impl Hub {
         })
     }
 
+    /// Returns the lease owner and epoch of a Space, if it exists.
+    pub(crate) fn lease_now(&self, id: SpaceId) -> Option<(Owner, u64)> {
+        let inner = self.lock();
+        inner
+            .state
+            .spaces
+            .get(&id)
+            .map(|record| (record.lease.owner(), record.lease.epoch()))
+    }
+
     pub(crate) fn human_owns(&self, id: SpaceId) -> bool {
         let inner = self.lock();
         inner
@@ -190,19 +200,37 @@ pub(crate) async fn release_and_hand_back(
     epoch: u64,
     note: Option<Private>,
 ) -> Result<Option<Request>, CoreError> {
+    let owner = match hub.lease_now(space) {
+        Some((owner, now)) if now == epoch && owner != Owner::Agent => owner,
+        _ => return hub.hand_back(space, epoch, note),
+    };
+    let viewers = connections.external();
+    let bar = viewers.close(space).await;
+    if owner == Owner::AgentRequestedHuman {
+        // A declined request: nobody took control, so nothing is held.
+        let result = hub.hand_back(space, epoch, note);
+        drop(bar);
+        return result;
+    }
     let lock = connections.person(space);
     let deadline = tokio::time::Instant::now() + RELEASE_LIMIT;
-    let Ok(mut person) = tokio::time::timeout_at(deadline, lock.lock_owned()).await else {
-        connections.require_reset(space);
-        return hub.hand_back(space, epoch, note);
-    };
-    if hub.lease_matches_human(space, epoch) {
-        match connections.cached_connection(space) {
-            Some(connection) => lift_before(&mut person, &connection, deadline).await,
-            None => connections.require_reset(space),
+    let result = match tokio::time::timeout_at(deadline, lock.lock_owned()).await {
+        Ok(mut person) => {
+            if hub.lease_matches_human(space, epoch) {
+                match connections.cached_connection(space) {
+                    Some(connection) => lift_before(&mut person, &connection, deadline).await,
+                    None => connections.require_reset(space),
+                }
+            }
+            let result = hub.hand_back(space, epoch, note);
+            drop(person);
+            result
         }
-    }
-    let result = hub.hand_back(space, epoch, note);
-    drop(person);
+        Err(_) => {
+            connections.require_reset(space);
+            hub.hand_back(space, epoch, note)
+        }
+    };
+    drop(bar);
     result
 }

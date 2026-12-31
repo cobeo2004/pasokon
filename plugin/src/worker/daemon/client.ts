@@ -12,6 +12,7 @@ export type ClientAnswer = { ok: true; body: unknown } | { ok: false; error: Fai
 
 export type Client = {
   ready(): boolean
+  port(): number | null
   get(path: string, timeoutMs?: number): Promise<ClientAnswer>
   post(path: string, body: unknown, timeoutMs?: number): Promise<ClientAnswer>
   put(path: string, body: unknown, timeoutMs?: number): Promise<ClientAnswer>
@@ -102,6 +103,7 @@ export function createClient({ deps, connection }: { deps: Deps; connection: () 
 
   return {
     ready: () => connection() !== null,
+    port: () => connection()?.port ?? null,
     get: (path, timeoutMs = TIMEOUTS.rest) => send('GET', path, undefined, timeoutMs),
     post: (path, body, timeoutMs = TIMEOUTS.change) => send('POST', path, body, timeoutMs),
     put: (path, body, timeoutMs = TIMEOUTS.change) => send('PUT', path, body, timeoutMs)

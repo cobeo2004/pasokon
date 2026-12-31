@@ -160,7 +160,7 @@ test('orphans, can flags, workspaces, running and backendError map', () => {
   assert.deepEqual(space.can, {
     teleport: false,
     clipboard: true,
-    externalViewer: false,
+    externalViewer: true,
     reset: true,
     suspend: true
   })

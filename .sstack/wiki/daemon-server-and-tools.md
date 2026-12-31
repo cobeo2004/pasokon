@@ -1,12 +1,13 @@
 ---
-summary: The daemon process, its two HTTP doors, request checks and safe errors
-paths: crates/pasokon/src/daemon/auth/**, crates/pasokon/src/daemon/log.rs, crates/pasokon/src/daemon/process/**, crates/pasokon/src/daemon/server/*.rs, crates/pasokon/src/daemon/server/operator/**, crates/pasokon/src/daemon/server/wire/**, crates/pasokon/tests/process/**, crates/pasokon/tests/server/**
-updated: 5f33918
+summary: The daemon process, its two HTTP doors, the /x viewer surface, request checks and safe errors
+paths: crates/pasokon/src/daemon/auth/**, crates/pasokon/src/daemon/log.rs, crates/pasokon/src/daemon/process/**, crates/pasokon/src/daemon/server/*.rs, crates/pasokon/src/daemon/server/operator/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/wire/**, crates/pasokon/tests/process/**, crates/pasokon/tests/server/**, crates/pasokon/tests/external/**
+updated: 0869acc
 ---
 
 # Daemon and server
 
-The `pasokon daemon` process starts the [hub](daemon-hub.md) and serves it on loopback for two callers. Core rules are
+The `pasokon daemon` process starts the [hub](daemon-hub.md) and serves it on loopback for two callers, plus the
+external viewer's own `/x` surface ([external-viewer](external-viewer.md)). Core rules are
 in [control-and-limits](control-and-limits.md); Cua behaviour is in [cua-gotchas](cua-gotchas.md); the agent tool route,
 its cached connection, input, commands and desktop files are in [agent-tools](agent-tools.md).
 
@@ -66,7 +67,7 @@ and the agent token only in the 0600 `daemon.json` (`crates/pasokon/src/daemon/a
 `crates/pasokon/src/daemon/process/run.rs:107-115`). Tokens are compared in constant time and never logged
 (`crates/pasokon/src/daemon/auth/tokens.rs:31-34`, `crates/pasokon/src/daemon/log.rs:49-68`).
 
-Every registered route is behind its group's guard: exactly one `Host` header equal to `127.0.0.1:<port>`, no `Origin`
+Every `/v1` route is behind its group's guard: exactly one `Host` header equal to `127.0.0.1:<port>`, no `Origin`
 header, and exactly one `Authorization: Bearer <token>` matching that group's key
 (`crates/pasokon/src/daemon/server/guard.rs:18-52`). A wrong Host or any Origin is 403; a missing, wrong or other
 group's token is 401 (`crates/pasokon/tests/server/guard.rs:12-178`). An unknown path answers 404 `{}` even without a
@@ -74,6 +75,12 @@ key, and is logged as refused 404 (`crates/pasokon/src/daemon/server/router.rs:9
 `crates/pasokon/src/daemon/server/error.rs:124-132`, `crates/pasokon/tests/server/guard.rs:223-247`). A wrong method on
 a real route passes the guard first: 403 without the right Host or with an Origin, 401 without that group's key, and 404
 `{}` only with the right key (`crates/pasokon/src/daemon/server/router.rs:72-80`).
+
+`/x` is not a third operator or agent door: it has its own middleware (`crates/pasokon/src/daemon/server/external/guard.rs`)
+with the same exact Host, an allowed-or-required Origin for POST and WebSocket, `Sec-Fetch-Site` only `none` or
+`same-origin`, and its own nonce, page key and media-ticket checks; an operator or agent token never opens it and the page
+key never opens `/v1`. Its answers are fixed HTML or filtered headers, and it logs only the refused status; see
+[external-viewer](external-viewer.md).
 
 Bodies are capped at 256 KiB on every route except the agent tool route, which takes 6 MiB + 256 KiB, and a body over
 the limit is 413 `file_too_large`; bad JSON is 400 `invalid_input` "The request is not valid."
