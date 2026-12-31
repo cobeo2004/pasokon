@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { check, YOURS, LIVE, HELD, textOf, shown, reads, focusIsCanvas, count, picture, at, control, sent, short } from './harness.mjs'
+import { click } from './sidebar-steps.mjs'
 
 const HINT = "Agents can't click or type until you hand back. Press Control+Option to leave the desktop."
 
@@ -171,4 +172,52 @@ check('a click with no press does nothing where there is no live picture', { sce
   await page.evaluate(`document.querySelector('.pk-canvas').click()`)
   await sleep(400)
   assert.equal(count(await page.calls(), 'lease.take'), 0)
+})
+
+const keys = async (page) => sent(await page.calls()).filter((event) => event.kind === 'key').map(short)
+
+// The answer must not take the keyboard from where the person has gone on to type.
+for (const [how, target] of [['the button', '.pk-take'], ['a click on the picture', '.pk-canvas']]) {
+  check(`Take Control by ${how}, answered while a name is being typed, leaves the typing there`, {}, async (page) => {
+    await page.waitFor(LIVE)
+    await page.act({ hold: 'lease.take' })
+    await page.act({ click: target })
+    await click(page, '.pk-new', 'New computer')
+    await page.waitFor(`document.activeElement.id === 'pk-new-name'`)
+    await page.act({ type: 'my' })
+    await page.act({ release: 'lease.take' })
+    await reads(page, '.pk-strip-text', YOURS)
+    await page.act({ type: 'box' })
+    await sleep(600)
+    assert.equal(await page.evaluate(`document.getElementById('pk-new-name').value`), 'mybox')
+    assert.deepEqual(await keys(page), [])
+  })
+}
+
+check('Take Control answered with the person still there gives the picture the keys', {}, async (page) => {
+  await page.waitFor(LIVE)
+  await page.act({ hold: 'lease.take' })
+  await page.act({ click: '.pk-take' })
+  await page.act({ release: 'lease.take' })
+  await page.waitFor(HELD)
+  await page.act({ type: 'a' })
+  await sleep(600)
+  assert.deepEqual(await keys(page), ['KeyA+', 'KeyA-'])
+})
+
+// Another view hands back while the note is being written here. What is typed next is still meant
+// for the note, and a space must not press Take Control.
+check('a note closed by another view leaves a space and letters pressing nothing', {}, async (page) => {
+  await control(page)
+  await page.act({ click: '.pk-hand-back' })
+  await page.act({ type: 'hi' })
+  await page.act({ fixture: { name: 'lease.handBack', input: { spaceId: 'app', epoch: 2, note: '' } } })
+  await page.waitFor(`document.querySelector('.pk-note').hidden`, { what: 'the note to close' })
+  await page.clearCalls()
+  await page.act({ type: ' ab' })
+  await page.act({ key: 'Enter' })
+  await sleep(600)
+  assert.equal(count(await page.calls(), 'lease.take'), 0)
+  assert.deepEqual(await keys(page), [])
+  assert.equal(await page.evaluate(`document.activeElement.className`), 'pk-strip-text')
 })

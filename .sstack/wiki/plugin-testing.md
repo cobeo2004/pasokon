@@ -1,7 +1,7 @@
 ---
 summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
-updated: d911d98
+updated: c8621a8
 ---
 
 # Plugin testing
@@ -44,7 +44,9 @@ requests the UI made, the last 5,000 of them (`plugin/test-fixture/worker/reques
   longer than `settle`'s 30 turns needs another call (`plugin/src/ui/testing/fake-clock.ts:4`).
 - Start from a rig: `surface-rig.ts`, `viewer-rig.ts`, `queue-rig.ts`, `control-rig.ts`,
   `player-rig.ts`, or `fake-host.ts` for a whole surface over a worker that can be cut off,
-  rate limited or made to fail.
+  rate limited or made to fail. `panel-page.ts` and `tab-page.ts` start a whole page.
+- Compare fake elements with `assert.ok(a === b)`. A failed `assert.equal` on two of them takes
+  minutes to print their trees.
 - A fake surface must have `ready`. Without it controls turn off and nothing fails the type
   check (`plugin/src/ui/testing/fake-surface.ts:26`).
 - `privacy.test.ts` holds the rule that typed text, tokens and log lines reach no log,
@@ -92,10 +94,21 @@ requests in order found no drift in PR #14.
 - `test-fixture/.build` is a copy made by `build.mjs` (`plugin/test-fixture/build.mjs:12`).
   Rebuild it before testing the built plugin, or the old code is what passes. Page checks and
   previews read the sources, not the copy.
-- `fixture.act` with `stale_lease` makes `lease.handBack` answer that
-  (`plugin/test-fixture/worker/spaces.ts:104`). The fixture cannot refuse a lease request with
-  another error, such as `backend_failed`, and leave the rest working. A check that needs that
-  replaces `window.orca.plugin.request` in the page
+- `fixture.act` with `stale_lease` makes the next `viewer.input` or `lease.handBack`, whichever
+  comes first, answer that (`plugin/test-fixture/worker/viewer.ts:55`,
+  `plugin/test-fixture/worker/spaces.ts:104`); `times` can cover both. A rate limit or a gone
+  viewer set in the fixture is answered before `stale_lease`
+  (`plugin/test-fixture/worker/viewer.ts:49-55`), so then the next `viewer.input` is not the one
+  that answers it. The fixture cannot refuse a lease request with another error, such as
+  `backend_failed`, and leave the rest working. A check that needs that replaces
+  `window.orca.plugin.request` in the page
   (`plugin/test-fixture/checks/reason-in-view.check.mjs:19`).
+- A page check's `document.hasFocus()` is true: `preview/page.mjs` turns focus emulation on
+  (`plugin/test-fixture/preview/page.mjs:89`). Only a unit test can say otherwise.
+- The page checks can hang. Seen once (31 Dec 2026, cause unknown): a full run, under three
+  minutes alone, sat at no CPU for ten; node held no socket to Chrome, which still ran with one
+  check's page open. Pending calls already fail when that socket closes and each is timed out
+  after 15 s (`plugin/test-fixture/preview/chrome.mjs:31`), so what it waited on is not known.
+  SIGINT to the runner closes its Chrome and profile.
 - The test host gives every caller the panel id `test-panel`, so worker tests with two
   surfaces wrap it (`plugin/test-fixture/worker/rig.ts:14`).

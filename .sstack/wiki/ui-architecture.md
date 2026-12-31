@@ -1,7 +1,7 @@
 ---
 summary: UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
 paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/shown-space.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css
-updated: 6e8bb7c
+updated: c8621a8
 ---
 
 # UI architecture
@@ -54,7 +54,7 @@ exception: it turns the state `live`, so `bind` runs and the parts redraw
 
 ## One press, back to the worker
 
-- Take Control: `lease.take` (`plugin/src/ui/view/surface/control.ts:51`). The answered lease is
+- Take Control: `lease.take` (`plugin/src/ui/view/surface/control.ts:55`). The answered lease is
   laid over the Snapshot by epoch until a fresh `state.get` arrives
   (`plugin/src/ui/view/surface/shown-space.ts:24`), so the UI never goes back to the old owner.
 - A key or pointer on the picture: `bind` runs first, so a press is judged against the newest

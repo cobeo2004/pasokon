@@ -6,7 +6,7 @@ import { el, setChildren, setText } from '../../view/elements/el.ts'
 import type { Surface } from '../../view/surface/surface.ts'
 import { confirmText } from '../../view/words.ts'
 import { answered } from '../controls/answered.ts'
-import { keepingFocus, onShow, typing } from '../controls/focus.ts'
+import { focusBack, keepingFocus, typing, type Opened } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { isRoomError, noRoomModel, offeredOp, overtaken, type Asked, type Refusal } from './no-room-model.ts'
 import { createRoomRow } from './room-row.ts'
@@ -28,7 +28,7 @@ export function createNoRoom(
   const tail = el('p', { class: 'pk-room-tail' })
   const note = el('p', { class: 'pk-room-note' })
   const again: HTMLButtonElement = pressButton('', { target: () => target(), run: () => tryAgain() })
-  const close = pressButton('Close', { target: () => 'close', run: shut })
+  const close = pressButton('Close', { target: () => 'close', run: () => shut(true) })
   const againRefused = el('p', { class: 'pk-error pk-refused' })
   const confirm = createConfirm()
   /** Where the question about trying again sits. */
@@ -50,7 +50,7 @@ export function createNoRoom(
   /** Counts refusals and closes, so the answer to an earlier try says nothing. */
   let turn = 0
   let closes = 0
-  let opener: HTMLElement | null = null
+  let opened: Opened = { opener: null, shown: null }
   let repeating = false
   let repeatRefused: string | null = null
   /** The row a question is about. */
@@ -78,7 +78,8 @@ export function createNoRoom(
     confirm.cancel()
   }
 
-  function shut(): void {
+  /** `pressed`: the person closed it, with Close. */
+  function shut(pressed = false): void {
     if (!refusal) return
     const inside = element.contains(surface.document.activeElement)
     refusal = null
@@ -87,8 +88,7 @@ export function createNoRoom(
     failures.clear()
     update()
     if (!inside) return
-    if (opener && opener !== surface.document.body && opener.isConnected && onShow(opener)) opener.focus()
-    else onClosed()
+    if (!focusBack(opened, { pressed, shown: surface.space?.id ?? null, body: surface.document.body })) onClosed()
   }
 
   async function act(spaceId: string, op: 'suspend' | 'stop'): Promise<void> {
@@ -221,7 +221,7 @@ export function createNoRoom(
     offer(what: Asked, error: Failure, { focus = true, form }: { focus?: boolean; form?: Element } = {}): boolean {
       if (!isRoomError(error.code)) return false
       const active = surface.document.activeElement as HTMLElement | null
-      if (!refusal || !element.contains(active)) opener = active
+      if (!refusal || !element.contains(active)) opened = { opener: active, shown: surface.space?.id ?? null }
       reset()
       down = false
       refusal = { ...what, error }

@@ -175,12 +175,14 @@ test('Close drops the lines and gives the focus back to what opened it', async (
   assert.equal(r.element.textContent!.includes('private'), false)
 })
 
-test('with what opened it gone, the focus goes where it is told', () => {
-  const r = setUp()
-  r.open()
-  r.more.hidden = true
-  press(r.button('Close'))
-  assert.equal(r.elsewhere(), 1)
+test('with what opened it gone, or the picture, the focus goes where it is told', () => {
+  for (const spoil of [{ hidden: true }, { tagName: 'canvas' }]) {
+    const r = setUp()
+    r.open()
+    Object.assign(r.more, spoil)
+    press(r.button('Close'))
+    assert.equal(r.elsewhere(), 1)
+  }
 })
 
 test('it closes when its computer goes, and leaves the focus alone if it was elsewhere', async () => {
@@ -189,7 +191,7 @@ test('it closes when its computer goes, and leaves the focus alone if it was els
   await r.answer(lines('x'))
   r.next([space('bot')])
   assert.deepEqual([seen(r.element), r.text()], [false, ''])
-  assert.equal(fake.document.activeElement, r.more)
+  assert.equal(r.elsewhere(), 1)
   const away = setUp()
   away.open()
   const other = fake.document.createElement('button')

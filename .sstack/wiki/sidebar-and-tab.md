@@ -1,7 +1,7 @@
 ---
 summary: Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
 paths: plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**
-updated: d911d98
+updated: c8621a8
 ---
 
 # Sidebar and full tab
@@ -12,17 +12,17 @@ Both sit on one surface ([ui-architecture](ui-architecture.md)) and share the sc
 
 ## How they differ
 
-| | Sidebar (`plugin/src/ui/panel/panel.ts:27`) | Full tab (`plugin/src/ui/tab/tab.ts:16`) |
+| | Sidebar (`plugin/src/ui/panel/panel.ts:28`) | Full tab (`plugin/src/ui/tab/tab.ts:17`) |
 |---|---|---|
-| Computer shown | Chosen by rules below | The one its file names (`plugin/src/ui/tab/tab.ts:23`) |
+| Computer shown | Chosen by rules below | The one its file names (`plugin/src/ui/tab/tab.ts:24`) |
 | Picture, at most | 960 px, 12 fps | 1600 px, 15 fps (`plugin/src/protocol.ts:30`) |
-| Actions | Open Full Tab; More with Logs and Delete | Toolbar: Clipboard, Send keys, More without Logs or Delete (`plugin/src/ui/tab/tab.ts:27`) |
+| Actions | Open Full Tab; More with Logs and Delete | Toolbar: Clipboard, Send keys, More without Logs or Delete (`plugin/src/ui/tab/tab.ts:36`) |
 | Not ready | Setup stands where the computer was | Says "Checking…", or to open the sidebar once health is `blocked` (`plugin/src/ui/view/screen/screen-model.ts:71`) |
 
 `panel.ts` also connects the parts: a refusal in one opens the no-room list, a new computer
 asks to be shown, and the logs stand where the list of computers does. Its live regions sit
 outside everything that gets hidden, or their first words go unheard
-(`plugin/src/ui/panel/panel.ts:97`).
+(`plugin/src/ui/panel/panel.ts:105`).
 
 ## Which computer the sidebar shows
 
@@ -40,6 +40,28 @@ A computer just made or re-attached is shown when a Snapshot holds it, for up to
   computer the person holds (PR #12).
 - Known limit (PR #15): a computer made while another is controlled, and ready after a newer one,
   is not announced.
+
+## When the computer on show changes
+
+In both pages, no focus stays on a control of the old one's. The same button, in the same place,
+now acts on the new computer: a space there could take its control, hand it back or open a menu
+that erases it, and what was typed next could reach it. A focus in the old one's part (in the
+full tab the toolbar, strip and picture) goes to the new one's name, where a key does nothing, or
+stays on the strip's words while they are on show
+(`plugin/src/ui/view/elements/computer-change.ts:11`).
+
+- That function must listen before any part of the page, to note where the focus is before the
+  strip or a menu redraws. It moves it once all have
+  (`plugin/src/ui/view/elements/computer-change.ts:43`).
+- A menu closed by the change does not focus its button
+  (`plugin/src/ui/view/space/space-menu.ts:149`, `plugin/src/ui/tab/toolbar/toolbar.ts:29`).
+- With no computer to show, the sidebar goes to the logs or the list
+  (`plugin/src/ui/panel/panel.ts:56`) and the full tab blurs (`plugin/src/ui/tab/tab.ts:32`).
+- The list of computers, New computer, the logs and other parts are left alone.
+- Known: with Suspend focused in More, a suspend from elsewhere puts Resume in its place, and a
+  space resumes.
+- Known: when lost contact cancels a Delete question, the focus returns to Delete…, and a space
+  asks again once contact is back.
 
 ## No room
 
@@ -64,8 +86,15 @@ A start refused for `space_limit_reached` or `not_enough_memory`
   that was refused does not count, since its answer is what they await
   (`plugin/src/ui/panel/no-room/no-room.ts:230`, commit 614aa5b).
 
-A refusal of the start that comes with Take Control opens the list without taking focus, since
-the canvas has it (`plugin/src/ui/panel/panel.ts:33`).
+A refusal of the start that comes with Take Control opens the list without taking focus: the
+picture may have it, or the person may be typing elsewhere (`plugin/src/ui/panel/panel.ts:36`).
+
+## When a list closes
+
+The No room list and the logs give the focus back to what opened them only when the person pressed
+Close, on the computer they were opened on. Otherwise, as when one closes by itself, it goes to a
+heading (`plugin/src/ui/panel/controls/focus.ts:24`): a key meant for the list would press
+whatever got the focus. Never to the picture, where what is typed next goes to the computer.
 
 ## Setup
 
@@ -75,13 +104,15 @@ above if the person has it or an agent asks for them, so it can still be handed 
 
 Once ready, a check that still fails gets one closed row at the foot, "1 thing needs fixing".
 It never opens by itself, so a usable sidebar does not rearrange under the person, and it goes
-once nothing is left to fix (`plugin/src/ui/panel/setup/fixes.ts:50`).
+once nothing is left to fix (`plugin/src/ui/panel/setup/fixes.ts:52`).
 
 A Snapshot never closes an open New computer form, ready or not
 (`plugin/src/ui/panel/new-computer/new-computer.ts:133`).
 
-Known limit (PR #15): a computer made while pasokon is not ready leaves the focus nowhere when
-the form closes.
+Create does nothing while pasokon is not ready (`plugin/src/ui/panel/new-computer/new-computer.ts:84`).
+Known limit (PR #15): a computer asked for while it was ready, and answered after it stopped being
+so, leaves the focus nowhere when the form closes
+(`plugin/src/ui/panel/new-computer/new-computer.ts:109`).
 
 ## The `.pasokon` file
 
@@ -97,14 +128,11 @@ is name a computer that already exists: the id must match a strict pattern
 (`plugin/src/ui/tab/space-file.ts:6`), and opening it starts nothing and changes no control
 (PR #9). At most it brings that computer's live picture to the tab.
 
-If the file moves to another computer, the picture loses focus, so typing cannot carry on there
-(`plugin/src/ui/tab/tab.ts:75`).
-
 ## Small tabs
 
 The lease strip and its note scroll while the strip's buttons stay in view
 (`plugin/src/ui/tab/tab.css:12`), and the picture keeps a minimum height
-(`plugin/src/ui/tab/tab.css:115`).
+(`plugin/src/ui/tab/tab.css:120`).
 
 Known limit (PR #15): at 400x350 and smaller, a note reopened after a failed hand back is partly
 cut off; at 400x300 a long reason shows only its first line.
@@ -115,7 +143,7 @@ Orca refuses a link that is not opened straight from a press, so the address is 
 More opens and the item waits for it (`plugin/src/ui/view/space/space-menu.ts:129`). The link
 works once. The external viewer is view only unless the person holds the lease, and hand back
 cuts it off (`plugin/src/protocol.ts:256`), which the note box says if the UI opened one
-(`plugin/src/ui/view/lease/lease-strip.ts:117`). The worker that does the cutting is not built.
+(`plugin/src/ui/view/lease/lease-strip.ts:120`). The worker that does the cutting is not built.
 
 The clipboard's text never enters the page: the UI asks the worker to move it and learns only
 its size (`plugin/src/protocol.ts:259`). The items work only while the person has control with

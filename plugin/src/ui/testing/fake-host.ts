@@ -125,7 +125,7 @@ export function fakeHost(
     requestAnimationFrame: (run: () => void) => run(),
     createImageBitmap: async () => ({ width: 640, height: 400, close() {} })
   }
-  const document = { ...events, visibilityState: 'visible', defaultView: view, createElement: () => canvas }
+  const document = { ...events, visibilityState: 'visible', defaultView: view, createElement: () => canvas, body: {}, activeElement: null, hasFocus: () => true }
   const orca = {
     locale: 'en-AU',
     plugin: {

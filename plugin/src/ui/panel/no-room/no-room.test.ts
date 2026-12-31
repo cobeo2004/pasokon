@@ -126,3 +126,20 @@ test('a Suspend refused after a newer refusal took the open list still shows on 
   await r.answer(fail('space_busy', 'It is busy.'))
   assert.deepEqual(read(r.element, 'pk-refused'), ['It is busy.'])
 })
+
+// Keys sent to the picture go to the computer, and whoever was last on a button did not mean that.
+test('a list opened from the picture does not give the focus back to it, however it closes', () => {
+  for (const close of ['snapshot', 'press']) {
+    const r = setUp()
+    const canvas = fake.document.createElement('canvas')
+    fake.document.body.append(canvas)
+    canvas.focus()
+    r.refuseStart()
+    buttons(r.element, 'Suspend')[0]!.focus()
+    if (close === 'snapshot') r.next([{ ...app, status: { kind: 'running' } }, web, bot])
+    else press(r.button('Close'))
+    assert.equal(seen(r.element), false, close)
+    assert.notEqual(fake.document.activeElement, canvas, close)
+    assert.equal(r.elsewhere(), 1, close)
+  }
+})
