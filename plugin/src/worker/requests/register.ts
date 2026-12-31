@@ -1,0 +1,95 @@
+// One place that registers every request of the contract, typed by PluginRequests.
+
+import type { PluginRequestOutput, PluginRequests } from 'orca'
+import type { OrcaWorkerApi, PanelRequestContext } from 'orca/worker'
+import type { HealthCheck } from '../../protocol.ts'
+import type { Client } from '../daemon/client.ts'
+import { backendFailed } from '../daemon/errors.ts'
+import type { Clipboard, Files } from '../deps.ts'
+import type { Publisher } from '../state/publisher.ts'
+import type { Workspaces } from '../workspaces/list.ts'
+import { failed } from './input.ts'
+import { createLaterRequests } from './later.ts'
+import { createLeaseRequests } from './lease.ts'
+import { createSetupRequests } from './setup.ts'
+import { createSpaceRequests } from './spaces.ts'
+import { createTabRequests } from './tab.ts'
+
+type ContractKey = Exclude<keyof PluginRequests, `fixture.${string}`>
+
+type Handler<K extends ContractKey> = (
+  input: unknown,
+  context: PanelRequestContext
+) => PluginRequestOutput<K> | Promise<PluginRequestOutput<K>>
+
+type Handlers = { [K in ContractKey]: Handler<K> }
+
+export type RequestParts = {
+  orca: OrcaWorkerApi
+  client: Client
+  workspaces: Workspaces
+  publisher: Publisher
+  files: Files
+  clipboard: Clipboard
+  recheckSetup: () => void
+  healthChecks: () => readonly HealthCheck[]
+  log: (line: string) => void
+}
+
+export function registerRequests(parts: RequestParts): void {
+  const { orca, client, workspaces, publisher, files } = parts
+  const spaces = createSpaceRequests({ client, workspaces, publisher })
+  const lease = createLeaseRequests({ client })
+  const setup = createSetupRequests({
+    recheckSetup: parts.recheckSetup,
+    checks: parts.healthChecks,
+    clipboard: parts.clipboard
+  })
+  const tab = createTabRequests({ orca, client, workspaces, publisher, files })
+  const later = createLaterRequests({ publisher })
+
+  const handlers: Handlers = {
+    'state.get': () => publisher.get(),
+    'setup.recheck': () => setup.recheck(),
+    'setup.run': (input) => setup.run(input),
+    'setup.copyCommand': (input) => setup.copyCommand(input),
+    'space.create': (input) => spaces.create(input),
+    'space.run': (input) => spaces.run(input),
+    'space.logs': (input) => later.spaceLogs(input),
+    'orphan.run': (input) => spaces.orphanRun(input),
+    'lease.take': (input) => lease.take(input),
+    'lease.handBack': (input) => lease.handBack(input),
+    'viewer.open': (input) => later.viewerOpen(input),
+    'viewer.setProfile': (input) => later.viewerSetProfile(input),
+    'viewer.heartbeat': () => later.viewerHeartbeat(),
+    'viewer.close': (input) => later.viewerClose(input),
+    'viewer.input': (input) => later.viewerInput(input),
+    'tab.open': (input) => tab.open(input),
+    'external.prepare': (input) => later.externalPrepare(input),
+    'clipboard.send': (input) => later.clipboardSend(input),
+    'clipboard.fetch': (input) => later.clipboardFetch(input),
+    'teleport.apps': (input) => later.teleportApps(input),
+    'teleport.plan': (input) => later.teleportPlan(input),
+    'teleport.run': (input) => later.teleportRun(input)
+  }
+
+  const register = orca.panels.handle as unknown as (
+    name: string,
+    handler: (input: unknown, context: PanelRequestContext) => unknown
+  ) => void
+
+  for (const name of Object.keys(handlers) as ContractKey[]) {
+    register(String(name), async (input: unknown, context: PanelRequestContext) => {
+      try {
+        return await handlers[name](input, context)
+      } catch {
+        parts.log(`request ${String(name)} failed`)
+        if (name === 'state.get') return publisher.peek()
+        if (name === 'viewer.heartbeat') {
+          return { rev: publisher.heartbeatRev(), viewer: 'gone' }
+        }
+        return failed(backendFailed())
+      }
+    })
+  }
+}
