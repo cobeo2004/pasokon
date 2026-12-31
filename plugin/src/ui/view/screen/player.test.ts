@@ -162,6 +162,15 @@ test('each picture put on the canvas is told once, after it is drawn', async () 
   assert.deepEqual(drawnThen, [1, 2])
 })
 
+test('with no 2D context nothing is drawn, so nothing is told', () => {
+  const r = rig({ canvas: { width: 0, height: 0, getContext: () => null } })
+  r.player.push(key(1))
+  const picture = r.decoder().output()
+  r.web.paint()
+  assert.deepEqual(r.events, [])
+  assert.equal(picture.closes, 1)
+})
+
 test('a picture dropped by stop between its arrival and its paint is never told', () => {
   const r = rig()
   r.player.push(key(1))

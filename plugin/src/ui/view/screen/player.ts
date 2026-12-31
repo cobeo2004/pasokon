@@ -66,7 +66,7 @@ export function createPlayer(deps: PlayerDeps) {
     context?.drawImage(pending, 0, 0)
     pending.close()
     pending = null
-    deps.onPainted()
+    if (context) deps.onPainted()
   }
 
   /** Keeps only the newest picture. Superseded ones are closed here, painted or not. */

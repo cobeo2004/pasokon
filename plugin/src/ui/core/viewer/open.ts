@@ -76,7 +76,8 @@ export function createOpenTry({
       if (!answer.ok) {
         if (quietly) return quiet.none()
         if (answer.error.code === 'viewer_elsewhere') {
-          // Not a failure: a person put the picture elsewhere, and only a person brings it here.
+          // Not a failure: another view has the picture. Only a person takes it from there; elsewhere.ts
+          // asks whether it is free again.
           drop(false)
           return setState({ kind: 'ended', spaceId: spaceId(), why: 'displaced', message: answer.error.message })
         }

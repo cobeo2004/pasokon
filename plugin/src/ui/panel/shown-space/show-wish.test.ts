@@ -151,6 +151,17 @@ test('so is one answered first and in a Snapshot after the newer, or along with 
   }
 })
 
+test('the older one is said as the wanted one, on show already under the person’s control, is shown', () => {
+  // As the focused workspace’s own is shown before its answer comes, and the person takes it.
+  const r = setUp([space('app')], space('two', { lease: humanLease(2) }))
+  const older = r.wish.ask()
+  const newer = r.wish.ask()
+  older('one')
+  newer('two')
+  r.arrive('app', 'two', 'one')
+  assert.deepEqual([r.said, r.shown], [[ready('one')], ['two']])
+})
+
 test('with no computer under the person’s control, the older one is neither announced nor shown', () => {
   for (const first of [false, true]) {
     const r = setUp()

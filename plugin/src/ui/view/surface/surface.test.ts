@@ -151,6 +151,17 @@ test('leaving the page closes the viewer and stops everything', async () => {
   assert.deepEqual([...r.listeners.values()].map((set) => set.size).filter(Boolean), [])
 })
 
+test('disposed while pasokon has only just stopped being ready, it leaves no timer for the 3 s', async () => {
+  const r = rig()
+  await settle()
+  r.answers['state.get'] = () => snapshot(9, { spaces: [space('app')], health: { state: 'blocked', checks: [] } })
+  await r.surface.store.refresh()
+  await settle()
+  assert.equal(r.surface.settling, true)
+  r.surface.dispose()
+  assert.equal(r.clock.pending(), 0)
+})
+
 test('what the person asked for by opening the surface lasts 2 s, however late the first answer is', async () => {
   for (const [late, takes] of [[1900, true], [3000, false]] as const) {
     const r = rig()

@@ -35,6 +35,7 @@ export function createShowWish(surface: Surface, { say }: { say: (text: string) 
     if (surface.busy === 'taking') return false
     // The wanted one last, so that its words are the ones heard.
     const ready: string[] = []
+    let shown = false
     for (const id of [...waiting.keys()].sort((a, b) => Number(a === wanted) - Number(b === wanted))) {
       const found = surface.store.snapshot?.spaces.find((space) => space.id === id)
       if (!found) continue
@@ -43,11 +44,11 @@ export function createShowWish(surface: Surface, { say }: { say: (text: string) 
       if (on && on.id !== id && on.lease.owner === 'human') ready.push(`${found.name} is ready to show.`)
       else if (id === wanted) {
         surface.show(id)
-        return true
+        shown = true
       }
     }
     if (ready.length) say(ready.join(' '))
-    return false
+    return shown
   }
 
   function want(spaceId: string): void {
