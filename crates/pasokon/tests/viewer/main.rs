@@ -2,6 +2,7 @@
 mod http;
 mod support;
 
+mod clipboard;
 mod input;
 mod input_checks;
 mod input_ended;
