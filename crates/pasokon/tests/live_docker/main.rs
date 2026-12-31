@@ -10,6 +10,7 @@ mod files;
 mod http;
 mod launch;
 mod life;
+mod mcp;
 mod memory;
 mod orphan;
 #[path = "../process/support.rs"]

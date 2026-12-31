@@ -5,6 +5,7 @@ mod command;
 mod control;
 mod desktop;
 mod files;
+mod mcp;
 mod run;
 mod tools;
 
@@ -18,5 +19,6 @@ pub use desktop::{
     SetWindowFrameArgs, TypeTextArgs, WindowIdArgs,
 };
 pub use files::{CopyArgs, PathArgs, WriteArgs};
+pub use mcp::McpArgs;
 pub use run::RunArgs;
 pub use tools::{ToolsArgs, ToolsCommand};

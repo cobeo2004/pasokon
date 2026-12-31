@@ -1,17 +1,18 @@
 ---
-summary: The pasokon CLI and shared daemon client: token, Space, retries, exit codes, takeover waiting and pasokon run
+summary: The pasokon CLI and shared daemon client: token, Space, retries, limits, exit codes, takeover waiting and run
 paths: crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**
-updated: 9e7594f
+updated: bb01c5c
 ---
 
 # CLI and client
 
 `pasokon` is the agent-facing command line over the daemon's `/v1/agent/tools/{name}` route. `src/client/` is the
-shared client used by the CLI and later the MCP server: it never prints, chooses exit codes or uses clap
+shared client used by the CLI and the MCP server: it never prints, chooses exit codes or uses clap
 (`crates/pasokon/src/client/mod.rs:1-13`). `src/main.rs` keeps `--version` and `daemon` before clap; everything
 else goes to `cli::run`, which parses with clap, prepares one request, and runs a current-thread runtime
 (`crates/pasokon/src/main.rs:5-22`, `crates/pasokon/src/cli/run.rs:17-51`). `pasokon run` is picked there too and has
-its own runner in `src/cli/script.rs`; its engine is in [codemode](codemode.md). Command names are tool names with
+its own runner in `src/cli/script.rs`; its engine is in [codemode](codemode.md). `pasokon mcp` is picked there too and
+runs the stdio server in [mcp](mcp.md). Command names are tool names with
 underscores changed to dashes; `Command` flattens `ToolCommand` beside `Tools` and `prepare` takes the tool command in a full
 match (`crates/pasokon/src/cli/args/command.rs:38-50`, `crates/pasokon/src/cli/request/prepare.rs:60`). The CLI help test reads
 the tool table and fails when a table tool has no command (`crates/pasokon/tests/cli/help.rs`).
@@ -45,7 +46,8 @@ the current folder when it is UTF-8, and absent parts are left out for the daemo
 (`crates/pasokon/src/client/caller.rs:45-58`). The caller is `{id, label}`: id is the first of `PASOKON_AGENT_ID`,
 `ORCA_AGENT_SESSION_ID` or `cli` that the daemon would accept (1 to 128 of `A-Za-z0-9._-`); label is
 `PASOKON_AGENT_LABEL` when 1 to 80 characters without control characters, else `Agent`; never a process id
-(`caller.rs:33-43`, `caller.rs:60-69`). The agent id stays the same between calls because it holds the writer pen
+(`caller.rs:33-43`, `caller.rs:60-69`). `agent_with_fallback` takes the fallback and is used by MCP with `mcp-<pid>`;
+the CLI keeps `cli`. The agent id stays the same between calls because it holds the writer pen
 for 30 seconds and receives a person's note.
 
 ## One request and what is tried again
@@ -69,8 +71,9 @@ Space id and no env or cwd, which is how a script stays on one Space (`crates/pa
 | `Lost` / `TimedOut` | Never retried: the click may have happened. `backend_failed` says the action may have happened (`call.rs:151-156`, `crates/pasokon/src/client/error.rs:5-8`) |
 | 200 / other | 200 returns `result` and optional boolean `noteWaiting` (missing is false, any other type is `bad_answer`); otherwise `error.code` and `error.message` arrive unchanged. Any other shape or a too-large answer is `backend_failed` "The service gave an answer pasokon does not understand." (`call.rs:135-140`, `call.rs:195-208`) |
 
-The exec time limit is its own timeout (60 s when absent) plus 120 s; every other tool gets 180 s
-(`crates/pasokon/src/cli/request/control.rs:12-24`). Bodies, tokens and answers stay out of `Debug` and errors:
+The time limit lives in `crates/pasokon/src/client/limit.rs`: `tool_limit(name, &args)` gives `exec` its own timeout
+(60 s when absent) plus 120 s capped at 86,400 s, and every other tool 180 s; the CLI and direct MCP both use it, and
+`cli::exec_limit` wraps it for tests. Bodies, tokens and answers stay out of `Debug` and errors:
 `DaemonInfo` hides the token and `HttpOutcome` hides the body (`crates/pasokon/src/client/info.rs:34-42`,
 `crates/pasokon/src/client/http.rs:37-51`).
 

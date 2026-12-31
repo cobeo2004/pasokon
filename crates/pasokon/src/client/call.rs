@@ -173,6 +173,16 @@ impl DaemonClient {
         }
     }
 
+    /// The caller identity sent with every call.
+    pub fn agent(&self) -> &Agent {
+        &self.agent
+    }
+
+    /// The Space sent with every call.
+    pub fn space(&self) -> &Space {
+        &self.space
+    }
+
     fn load_info(&self) -> Result<DaemonInfo, ClientError> {
         match &self.data_dir {
             Some(dir) => info::read_in(dir),

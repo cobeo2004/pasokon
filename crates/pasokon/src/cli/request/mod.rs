@@ -6,6 +6,5 @@ mod desktop;
 mod files;
 mod prepare;
 
-#[cfg(feature = "testing")]
 pub use control::exec_limit;
 pub use prepare::{Action, PrepareError, Prepared, prepare};

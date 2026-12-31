@@ -53,6 +53,15 @@ fn agent_id_falls_back_through_valid_values_only() {
     let mut map = HashMap::new();
     map.insert("PASOKON_AGENT_ID".to_string(), "from-map".to_string());
     assert_eq!(agent(|name| map.get(name).cloned()).id, "from-map");
+
+    let fallback = pasokon::client::agent_with_fallback(lookup(&[]), "mcp-42");
+    assert_eq!(fallback.id, "mcp-42");
+    assert_eq!(fallback.label, "Agent");
+    let env = [("ORCA_AGENT_SESSION_ID", "orca-2")];
+    assert_eq!(
+        pasokon::client::agent_with_fallback(lookup(&env), "mcp-42").id,
+        "orca-2"
+    );
 }
 
 #[test]

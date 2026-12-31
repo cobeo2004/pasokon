@@ -2,13 +2,13 @@
 
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 const AGENT_ID_MAX: usize = 128;
 const AGENT_LABEL_MAX: usize = 80;
 
 /// The agent id and label sent with every tool call.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Agent {
     /// The stable agent id.
     pub id: String,
@@ -17,7 +17,7 @@ pub struct Agent {
 }
 
 /// How a call names its Space; the daemon picks when parts are absent.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Space {
     /// An explicit Space id.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -32,10 +32,18 @@ pub struct Space {
 
 /// Picks the agent id and label from a lookup over environment names.
 pub fn agent(lookup: impl Fn(&str) -> Option<String>) -> Agent {
+    agent_with_fallback(lookup, "cli")
+}
+
+/// Picks the agent id and label from a lookup, using `fallback` when no name gives one.
+pub fn agent_with_fallback(
+    lookup: impl Fn(&str) -> Option<String>,
+    fallback: impl Into<String>,
+) -> Agent {
     let id = ["PASOKON_AGENT_ID", "ORCA_AGENT_SESSION_ID"]
         .into_iter()
         .find_map(|name| lookup(name).filter(|value| valid_id(value)))
-        .unwrap_or_else(|| "cli".to_string());
+        .unwrap_or_else(|| fallback.into());
     let label = lookup("PASOKON_AGENT_LABEL")
         .filter(|value| valid_label(value))
         .unwrap_or_else(|| "Agent".to_string());

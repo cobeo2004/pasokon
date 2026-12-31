@@ -1,12 +1,12 @@
 ---
-summary: Code Mode scripts in QuickJS: what JS sees, limits, stopping, control number, report and pasokon run
-paths: crates/pasokon/src/codemode/**, crates/pasokon/src/cli/script.rs, crates/pasokon/src/cli/args/run.rs, crates/pasokon/tests/codemode/**
-updated: abd080b
+summary: Code Mode scripts in QuickJS: what JS sees, limits, stopping, control number, report, pasokon run and MCP
+paths: crates/pasokon/src/codemode/**, crates/pasokon/src/cli/script.rs, crates/pasokon/src/cli/args/run.rs, crates/pasokon/src/mcp/execute.rs, crates/pasokon/tests/codemode/**
+updated: d4d2c1b
 ---
 
 # Code Mode
 
-`pasokon run` and later MCP `execute` share one script engine in `crates/pasokon/src/codemode/`: `engine.rs` (entry and
+`pasokon run` and MCP `execute` share one script engine in `crates/pasokon/src/codemode/`: `engine.rs` (entry and
 evaluation), `thread.rs` (OS thread, runtime and interrupt handler), `session.rs`, `active.rs`, `issued.rs`,
 `calls.rs`, `takeover.rs`, `images.rs`, `bridge.rs`, `json.rs`, `text.rs`, `report.rs`, `ending.rs`, `stop.rs`,
 `watch.rs`, `clock.rs`, `limits.rs` and `prelude.js`. A script is plain async JavaScript (not TypeScript) that runs in
@@ -124,5 +124,9 @@ written still prints the report, one stderr line and exit 1. SIGINT and SIGTERM 
 `cancelled` and exit 130 or 143; a second signal exits at once. When the script asks for a person, the CLI's callback
 prints "Waiting for a person." on stderr (the engine never prints). A closed stdout exits 1 quietly.
 
-See [architecture](architecture.md), [cli-and-client](cli-and-client.md), [agent-tools](agent-tools.md) and
-[control-and-limits](control-and-limits.md).
+MCP `execute` runs this engine in a child process per script with a 1 to 300 second timeout and an optional takeover
+progress callback; its answers carry the report text and attached pictures (`crates/pasokon/src/mcp/execute.rs`, see
+[mcp](mcp.md)).
+
+See [architecture](architecture.md), [cli-and-client](cli-and-client.md), [agent-tools](agent-tools.md),
+[control-and-limits](control-and-limits.md) and [mcp](mcp.md).
