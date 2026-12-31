@@ -1,12 +1,11 @@
 //! The `pasokon run` command: reading a script, signals, pictures and output.
 
-use std::fs::{File, OpenOptions};
-use std::io::{IsTerminal, Read, Write};
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::fs::File;
+use std::io::{IsTerminal, Read};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
@@ -19,8 +18,6 @@ use crate::codemode::limits::{
     DEFAULT_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS, MIN_TIMEOUT_SECONDS, SCRIPT_BYTES,
 };
 use crate::codemode::{self, Report};
-
-static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
 enum ReadError {
     Usage(String),
@@ -44,7 +41,7 @@ pub(super) fn run(args: &RunArgs, space: Option<&str>, json: bool) -> ExitCode {
         }
     };
     if let Some(dir) = &args.out_dir
-        && let Err(error) = check_out_dir(dir)
+        && let Err(error) = output::check_out_dir(dir)
     {
         return print_failure(&error.code, &error.message, json);
     }
@@ -129,24 +126,6 @@ fn read_limited(reader: impl Read) -> Result<String, ReadError> {
     })
 }
 
-fn check_out_dir(dir: &Path) -> Result<(), ClientError> {
-    match std::fs::metadata(dir) {
-        Ok(metadata) if metadata.is_dir() => Ok(()),
-        Ok(_) => Err(ClientError::new(
-            "invalid_input",
-            "The output path is not a folder.",
-        )),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(ClientError::new(
-            "invalid_input",
-            "The output folder does not exist.",
-        )),
-        Err(_) => Err(ClientError::new(
-            "invalid_input",
-            "The output folder could not be read.",
-        )),
-    }
-}
-
 async fn execute(
     daemon: &DaemonClient,
     script: String,
@@ -185,7 +164,7 @@ async fn execute(
     let mut save_failed = false;
     if let Some(dir) = out_dir {
         for image in &report.images {
-            match save_picture(dir, &image.bytes) {
+            match output::save_picture(dir, &image.bytes) {
                 Ok(path) => paths.push(Some(path)),
                 Err(()) => {
                     paths.push(None);
@@ -247,63 +226,4 @@ fn print_failure(code: &str, message: &str, json: bool) -> ExitCode {
     };
     let _ = printed;
     ExitCode::from(1)
-}
-
-fn save_picture(dir: &Path, bytes: &[u8]) -> Result<PathBuf, ()> {
-    let target = reserve_name(dir)?;
-    for _ in 0..32 {
-        let number = NEXT_TEMP.fetch_add(1, Ordering::Relaxed);
-        let temp = dir.join(format!(".pasokon-pic-{}-{number}.tmp", std::process::id()));
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true).mode(0o600);
-        match options.open(&temp) {
-            Ok(mut file) => {
-                let written = file
-                    .write_all(bytes)
-                    .and_then(|()| file.flush())
-                    .and_then(|()| file.set_permissions(std::fs::Permissions::from_mode(0o600)));
-                drop(file);
-                if written.is_err() {
-                    let _ = std::fs::remove_file(&temp);
-                    let _ = std::fs::remove_file(&target);
-                    return Err(());
-                }
-                if std::fs::rename(&temp, &target).is_err() {
-                    let _ = std::fs::remove_file(&temp);
-                    let _ = std::fs::remove_file(&target);
-                    return Err(());
-                }
-                return Ok(target);
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(_) => {
-                let _ = std::fs::remove_file(&target);
-                return Err(());
-            }
-        }
-    }
-    let _ = std::fs::remove_file(&target);
-    Err(())
-}
-
-fn reserve_name(dir: &Path) -> Result<PathBuf, ()> {
-    let mut number = 1u64;
-    loop {
-        let candidate = dir.join(format!("pasokon-{number}.jpg"));
-        let mut options = OpenOptions::new();
-        options.write(true).create_new(true).mode(0o600);
-        match options.open(&candidate) {
-            Ok(file) => {
-                drop(file);
-                return Ok(candidate);
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
-                number = match number.checked_add(1) {
-                    Some(next) => next,
-                    None => return Err(()),
-                };
-            }
-            Err(_) => return Err(()),
-        }
-    }
 }

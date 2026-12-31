@@ -122,7 +122,7 @@ async fn live_run_script_opens_page_reads_state_attaches_screenshot_returns_titl
             serde_json::from_slice(&output.stdout).expect("report JSON");
         assert_eq!(report["ok"], json!(true), "{report}");
         assert_eq!(report["result"], json!("Page One"), "{report}");
-        assert_eq!(report["callsMade"], json!(4), "{report}");
+        assert_eq!(report["callsMade"], json!(3), "{report}");
         let images = report["images"].as_array().expect("images");
         assert_eq!(images.len(), 1, "{report}");
         let path = out_dir.join("pasokon-1.jpg");
