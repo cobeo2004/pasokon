@@ -1,7 +1,7 @@
 ---
 summary: Agent tool route, cached connection, input turn and held input, time limits, commands and desktop files
 paths: crates/pasokon/src/daemon/desktop/**, crates/pasokon/src/daemon/server/agent/**, crates/pasokon/tests/agent/**
-updated: 250ef6c
+updated: e4e8988
 ---
 
 # Agent tools

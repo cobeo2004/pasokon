@@ -1,7 +1,7 @@
 ---
 summary: The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time
 paths: plugin/src/ui/core/viewer/**, plugin/src/ui/view/screen/player.ts, plugin/src/ui/view/screen/player.test.ts, plugin/src/ui/view/screen/player.fallback.test.ts, plugin/src/ui/view/screen/screen.ts, plugin/src/ui/view/screen/screen-model.ts, plugin/src/ui/view/screen/screen.css
-updated: 01e2c3b
+updated: e4e8988
 ---
 
 # Viewer and video
@@ -130,4 +130,5 @@ viewer or not (`plugin/src/ui/core/viewer/heartbeat.ts:51-56`), so a backend tha
 use would never pause anything. The daemon takes no heartbeat route yet; a person's `viewer.input`
 does now move its idle clock through `Hub::person_input`, while watching does not
 ([daemon-viewer-and-input](daemon-viewer-and-input.md), [control-and-limits](control-and-limits.md)).
-An agent's request for a person and its time-out don't restart it.
+An agent's request for a person and its time-out don't restart it. Closing or replacing a viewer releases
+a person's held input only while the person owns the lease; a watching close leaves an agent's held input alone.
