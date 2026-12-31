@@ -10,7 +10,8 @@ use tokio_util::sync::CancellationToken;
 
 use super::super::connections::{AbortOnDrop, Connection};
 use super::super::errors;
-use super::actions::{Held, Input, changes, named};
+use super::actions::{Held, Input, changes};
+use super::held::lift_all_until;
 
 struct State {
     held: Vec<Held>,
@@ -95,53 +96,32 @@ impl Hands {
             return Err(self.refused_error());
         }
         let (presses, releases) = changes(&input);
+        let space = self.connection.space_id();
+        let record = self.connection.connections().held();
         for item in presses {
             if !state.held.contains(&item) {
-                state.held.push(item);
+                state.held.push(item.clone());
             }
+            record.add(space, item);
         }
         self.send(&input).await?;
         for item in releases {
             state.held.retain(|existing| existing != &item);
+            record.remove(space, &item);
         }
         Ok(())
     }
 
     async fn reset(&self) -> Result<(), CoreError> {
-        let limit = self.connection.timeouts().request;
-        for button in [
-            pb::MouseButton::Left,
-            pb::MouseButton::Middle,
-            pb::MouseButton::Right,
-        ] {
+        let record = self.connection.connections().held();
+        lift_all_until(&self.connection, record, &[], || {
             if self.refused() {
-                return Err(self.refused_error());
+                Some(self.refused_error())
+            } else {
+                None
             }
-            let action = PointerAction::Up(pb::PointerUp {
-                position: None,
-                button: button as i32,
-            });
-            self.connection
-                .request(limit, || self.connection.client().pointer(None, action))
-                .await?;
-        }
-        for key in [
-            pb::Key::Shift,
-            pb::Key::Control,
-            pb::Key::Alt,
-            pb::Key::Meta,
-        ] {
-            if self.refused() {
-                return Err(self.refused_error());
-            }
-            let action = KeyboardAction::Up(pb::KeyboardUp {
-                key: Some(named(key as i32)),
-            });
-            self.connection
-                .request(limit, || self.connection.client().keyboard(None, action))
-                .await?;
-        }
-        Ok(())
+        })
+        .await
     }
 
     async fn send(&self, input: &Input) -> Result<(), CoreError> {
@@ -176,6 +156,10 @@ impl Hands {
                     if let Some(index) = state.held.iter().rposition(|existing| existing == &item) {
                         state.held.remove(index);
                     }
+                    self.connection
+                        .connections()
+                        .held()
+                        .remove(self.connection.space_id(), &item);
                 }
                 Err(_) => failed = true,
             }

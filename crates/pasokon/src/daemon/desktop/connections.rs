@@ -12,6 +12,9 @@ use pasokon_core::{CoreError, SpaceId};
 
 use crate::daemon::Hub;
 
+use super::input::held::HeldRecord;
+use super::person::hands::PersonHands;
+
 /// Limits for every desktop request and for a normal call's final release.
 #[derive(Clone, Copy)]
 pub(crate) struct Timeouts {
@@ -43,6 +46,8 @@ pub(crate) struct Connections {
     hub: Arc<Hub>,
     entries: Mutex<BTreeMap<SpaceId, Entry>>,
     turns: Mutex<BTreeMap<SpaceId, Arc<tokio::sync::Mutex<()>>>>,
+    people: Mutex<BTreeMap<SpaceId, Arc<tokio::sync::Mutex<PersonHands>>>>,
+    held: HeldRecord,
     timeouts: Timeouts,
     #[cfg(feature = "testing")]
     fail_release: Arc<AtomicBool>,
@@ -54,6 +59,8 @@ impl Connections {
             hub,
             entries: Mutex::new(BTreeMap::new()),
             turns: Mutex::new(BTreeMap::new()),
+            people: Mutex::new(BTreeMap::new()),
+            held: HeldRecord::new(),
             timeouts,
             #[cfg(feature = "testing")]
             fail_release: Arc::new(AtomicBool::new(false)),
@@ -77,6 +84,51 @@ impl Connections {
             )
         };
         turn.lock_owned().await
+    }
+
+    pub(crate) fn try_turn(&self, id: SpaceId) -> Option<tokio::sync::OwnedMutexGuard<()>> {
+        let turn = {
+            let mut turns = match self.turns.lock() {
+                Ok(guard) => guard,
+                Err(poisoned) => poisoned.into_inner(),
+            };
+            Arc::clone(
+                turns
+                    .entry(id)
+                    .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(()))),
+            )
+        };
+        turn.try_lock_owned().ok()
+    }
+
+    pub(crate) fn person(&self, id: SpaceId) -> Arc<tokio::sync::Mutex<PersonHands>> {
+        let mut people = match self.people.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        Arc::clone(
+            people
+                .entry(id)
+                .or_insert_with(|| Arc::new(tokio::sync::Mutex::new(PersonHands::new()))),
+        )
+    }
+
+    pub(crate) fn held(&self) -> &HeldRecord {
+        &self.held
+    }
+
+    pub(crate) fn require_reset(&self, id: SpaceId) {
+        if let Some(entry) = self.lock().get(&id) {
+            entry
+                .reset_needed
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    pub(crate) fn cached_connection(self: &Arc<Self>, id: SpaceId) -> Option<Connection> {
+        let version = self.hub.power_version(id);
+        let entry = self.cached(id, version)?;
+        Some(self.connection(id, entry))
     }
 
     #[cfg(feature = "testing")]

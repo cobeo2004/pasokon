@@ -3,8 +3,10 @@
 use std::future::Future;
 
 use axum::body::Body;
+use axum::extract::Request;
 use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE};
 use axum::http::{HeaderValue, StatusCode};
+use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use pasokon_core::{CoreError, ErrorCode};
 use serde::Serialize;
@@ -75,6 +77,15 @@ impl ApiError {
             message: "Forbidden.".to_string(),
         }
     }
+
+    /// Refuses a viewer id that is unknown or has ended.
+    pub(crate) fn viewer_gone() -> Self {
+        Self {
+            status: StatusCode::NOT_FOUND,
+            code: "viewer_gone",
+            message: "The picture was closed.".to_string(),
+        }
+    }
 }
 
 impl IntoResponse for ApiError {
@@ -100,6 +111,31 @@ impl IntoResponse for ApiError {
             .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
         response
     }
+}
+
+pub(crate) async fn no_store(request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    response
+        .headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
+}
+
+pub(crate) async fn not_found() -> Response {
+    log::refused(404);
+    let mut response = Response::new(Body::from("{}"));
+    *response.status_mut() = StatusCode::NOT_FOUND;
+    response
+        .headers_mut()
+        .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    response
+}
+
+pub(crate) fn server_error() -> CoreError {
+    CoreError::new(
+        ErrorCode::BackendFailed,
+        "The local server could not start.",
+    )
 }
 
 #[derive(Serialize)]
