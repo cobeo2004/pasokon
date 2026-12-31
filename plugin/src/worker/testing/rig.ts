@@ -4,7 +4,7 @@ import type { JsonValue } from 'orca'
 import { mockHost, mountWorker, type MockHost, type TestWorker } from 'orca/testing'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { fakeClock } from '../../ui/testing/fake-clock.ts'
-import { realFiles, realHttp, type Clipboard, type Deps, type Files } from '../deps.ts'
+import { realFiles, realHttp, realStream, type Clipboard, type Deps, type Files, type Stream } from '../deps.ts'
 import activate, { deactivate } from '../main.ts'
 import { createFakeDaemon, type FakeDaemon, type FakeRequest } from './fake-daemon.ts'
 import { createFakeSpawner, type FakeBehavior, type FakeSpawner } from './fake-spawn.ts'
@@ -42,6 +42,7 @@ export type StartOptions = {
   clockStart?: number
   env?: Record<string, string | undefined>
   files?: Files
+  stream?: Stream
   workspaceList?: unknown
   settings?: Record<string, JsonValue>
   hostResults?: Record<string, unknown>
@@ -49,6 +50,15 @@ export type StartOptions = {
   spawnBehavior?: FakeBehavior
   clipboardOk?: boolean
   daemonToken?: string
+}
+
+/** The test host gives every caller the same panel id; map its contribution name to the panel id. */
+function withPanelIds(orca: OrcaWorkerApi): OrcaWorkerApi {
+  const handle = (name: string, run: (input: unknown, context: any) => unknown) =>
+    orca.panels.handle(name as 'x', (input, context) =>
+      run(input, { ...context, panel: { ...context.panel, id: context.panel.contributionId } })
+    )
+  return { ...orca, panels: { post: orca.panels.post, handle: handle as OrcaWorkerApi['panels']['handle'] } }
 }
 
 const DEFAULT_WORKSPACE_LIST = {
@@ -90,6 +100,7 @@ export async function startWorker(options: StartOptions = {}): Promise<Rig> {
     clock,
     spawn: spawner.spawn,
     http: realHttp,
+    stream: options.stream ?? realStream,
     files,
     clipboard,
     env: {
@@ -113,7 +124,7 @@ export async function startWorker(options: StartOptions = {}): Promise<Rig> {
   })
   const worker = await mountWorker(
     {
-      default: (orca: OrcaWorkerApi) => activate(orca, deps),
+      default: (orca: OrcaWorkerApi) => activate(withPanelIds(orca), deps),
       deactivate: () => deactivate()
     },
     {

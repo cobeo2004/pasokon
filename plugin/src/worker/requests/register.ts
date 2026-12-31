@@ -7,6 +7,7 @@ import type { Client } from '../daemon/client.ts'
 import { backendFailed } from '../daemon/errors.ts'
 import type { Clipboard, Files } from '../deps.ts'
 import type { Publisher } from '../state/publisher.ts'
+import type { ViewerSlot } from '../viewer/slot.ts'
 import type { Workspaces } from '../workspaces/list.ts'
 import { failed } from './input.ts'
 import { createLaterRequests } from './later.ts'
@@ -14,6 +15,7 @@ import { createLeaseRequests } from './lease.ts'
 import { createSetupRequests } from './setup.ts'
 import { createSpaceRequests } from './spaces.ts'
 import { createTabRequests } from './tab.ts'
+import { createViewerRequests } from './viewer.ts'
 
 type ContractKey = Exclude<keyof PluginRequests, `fixture.${string}`>
 
@@ -34,6 +36,7 @@ export type RequestParts = {
   recheckSetup: () => void
   healthChecks: () => readonly HealthCheck[]
   log: (line: string) => void
+  viewerSlot: ViewerSlot
 }
 
 export function registerRequests(parts: RequestParts): void {
@@ -46,7 +49,8 @@ export function registerRequests(parts: RequestParts): void {
     clipboard: parts.clipboard
   })
   const tab = createTabRequests({ orca, client, workspaces, publisher, files })
-  const later = createLaterRequests({ publisher })
+  const later = createLaterRequests()
+  const viewer = createViewerRequests({ slot: parts.viewerSlot, client, publisher })
 
   const handlers: Handlers = {
     'state.get': () => publisher.get(),
@@ -59,11 +63,11 @@ export function registerRequests(parts: RequestParts): void {
     'orphan.run': (input) => spaces.orphanRun(input),
     'lease.take': (input) => lease.take(input),
     'lease.handBack': (input) => lease.handBack(input),
-    'viewer.open': (input) => later.viewerOpen(input),
-    'viewer.setProfile': (input) => later.viewerSetProfile(input),
-    'viewer.heartbeat': () => later.viewerHeartbeat(),
-    'viewer.close': (input) => later.viewerClose(input),
-    'viewer.input': (input) => later.viewerInput(input),
+    'viewer.open': (input, context) => viewer.open(input, context),
+    'viewer.setProfile': (input) => viewer.setProfile(input),
+    'viewer.heartbeat': (input) => viewer.heartbeat(input),
+    'viewer.close': (input) => viewer.close(input),
+    'viewer.input': (input) => viewer.input(input),
     'tab.open': (input) => tab.open(input),
     'external.prepare': (input) => later.externalPrepare(input),
     'clipboard.send': (input) => later.clipboardSend(input),

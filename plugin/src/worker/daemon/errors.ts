@@ -11,6 +11,7 @@ const KEPT: ReadonlySet<string> = new Set<ErrorCode>([
   'space_limit_reached',
   'not_enough_memory',
   'stale_lease',
+  'viewer_gone',
   'invalid_input',
   'backend_failed'
 ])

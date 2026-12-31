@@ -1,7 +1,6 @@
 // The real pieces outside the plugin: time, timers, spawning, loopback HTTP, files and pbcopy.
 
 import { spawn as nodeSpawn } from 'node:child_process'
-import { request as nodeRequest } from 'node:http'
 import {
   accessSync,
   constants,
@@ -11,6 +10,9 @@ import {
   statSync,
   writeFileSync
 } from 'node:fs'
+import { realHttp, realStream } from './http.ts'
+
+export { realHttp, realStream } from './http.ts'
 
 export type Clock = { now(): number; setTimer(run: () => void, ms: number): () => void }
 
@@ -55,6 +57,19 @@ export type HttpCall = {
 
 export type Http = (call: HttpCall) => { abort(): void }
 
+export type StreamCall = {
+  port: number
+  method: string
+  path: string
+  headers: Record<string, string>
+  body: string | null
+  onHead: (status: number) => void
+  onData: (bytes: Uint8Array) => void
+  onEnd: () => void
+}
+
+export type Stream = (call: StreamCall) => { abort(): void }
+
 export type FileKind = 'missing' | 'file' | 'dir' | 'symlink' | 'other'
 
 export type Files = {
@@ -71,6 +86,7 @@ export type Deps = {
   clock: Clock
   spawn: Spawn
   http: Http
+  stream: Stream
   files: Files
   clipboard: Clipboard
   env: Record<string, string | undefined>
@@ -96,69 +112,6 @@ export const realSpawn: Spawn = (command, args, options) => {
     on: (event, listener) => void child.on(event, listener),
     kill: (signal) => void child.kill(signal),
     pid: child.pid
-  }
-}
-
-export const realHttp: Http = (call) => {
-  let settled = false
-  const finish = (outcome: HttpOutcome): void => {
-    if (settled) return
-    settled = true
-    call.onDone(outcome)
-  }
-  let request: ReturnType<typeof nodeRequest>
-  try {
-    request = nodeRequest(
-      {
-        host: '127.0.0.1',
-        port: call.port,
-        path: call.path,
-        method: call.method,
-        headers: call.headers,
-        agent: false
-      },
-      (res) => {
-        res.setEncoding('utf8')
-        let body = ''
-        let bytes = 0
-        const encoder = new TextEncoder()
-        res.on('data', (chunk: string) => {
-          if (settled) return
-          bytes += encoder.encode(String(chunk)).length
-          if (bytes > call.maxBytes) {
-            finish({ kind: 'too_large' })
-            res.destroy()
-            request.destroy()
-            return
-          }
-          body += String(chunk)
-        })
-        res.on('end', () => finish({ kind: 'response', status: res.statusCode ?? 0, body }))
-        res.on('aborted', () => finish({ kind: 'error' }))
-        res.on('error', () => finish({ kind: 'error' }))
-      }
-    )
-  } catch {
-    queueMicrotask(() => finish({ kind: 'error' }))
-    return { abort() {} }
-  }
-  request.on('error', () => finish({ kind: 'error' }))
-  if (call.body !== null) {
-    try {
-      request.write(call.body)
-    } catch {
-      finish({ kind: 'error' })
-    }
-  }
-  request.end()
-  return {
-    abort: () => {
-      try {
-        request.destroy()
-      } catch {
-        // already gone
-      }
-    }
   }
 }
 
@@ -236,6 +189,7 @@ export function realDeps(overrides: Partial<Deps> = {}): Deps {
     clock: realClock,
     spawn: realSpawn,
     http: realHttp,
+    stream: realStream,
     files: realFiles,
     clipboard: realClipboard,
     env: { ...process.env },
