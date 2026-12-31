@@ -13,6 +13,8 @@ export async function openPage(browser, origin, {
   width = page === 'tab' ? 1280 : 280,
   height,
   file = '{"version":1,"spaceId":"app"}',
+  /** As the system setting that asks pages to keep still. */
+  reducedMotion = false,
   /** Requests whose answers are kept back from the start, until a `release` step. */
   hold = []
 } = {}) {
@@ -87,6 +89,7 @@ export async function openPage(browser, origin, {
   await send('Log.enable')
   await send('Runtime.addBinding', { name: 'pkBridge' })
   await send('Emulation.setFocusEmulationEnabled', { enabled: true })
+  if (reducedMotion) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] })
   await send('Emulation.setDeviceMetricsOverride', { ...size, deviceScaleFactor: 1, mobile: false })
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${standIn})(${JSON.stringify(file)})` })
   await send('Page.navigate', { url: `${origin}/test-fixture/pages/${page}.html?theme=${theme}` })
