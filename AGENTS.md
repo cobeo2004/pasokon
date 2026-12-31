@@ -19,7 +19,7 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
     - `hub/` saved state, Space operations, control, agent calls, snapshots and close
     - `gate/` agent call cancellation; `store/` state file; `timers/` periodic work
     - `auth/` random tokens and the 0600 `daemon.json` info file
-    - `desktop/` cua-spacesd connections, driver calls, held-input hands, look, input, window management, `command/` (bounded command output and process groups) and `files/` (desktop file tools, guest paths and host workspace paths)
+    - `desktop/` cua-spacesd connections, driver calls, held-input hands, look, input, window management, `command/` (start, stop by tag, exit status and bounded output) and `files/` (desktop file tools, transfers, guest paths and host folder walks)
     - `server/` loopback HTTP API: per-role guard, safe extractors, paths, operator and agent routes (info and `tools/{name}`), and wire JSON shapes
     - `process/` daemon startup: environment re-exec, private folders, lock, stdin settings line, signals and ordered shutdown
     - `log.rs` one-line stderr events with no user text
