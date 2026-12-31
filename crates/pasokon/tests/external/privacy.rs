@@ -106,6 +106,7 @@ async fn child_body() {
         )
         .await,
         h.open_link(&format!("/x/{}", "b".repeat(64))).await,
+        h.open_link(&format!("/x/{}/watch", "b".repeat(64))).await,
         h.page_get(&page, "missing.txt").await,
     ];
     for response in responses {
@@ -142,6 +143,33 @@ async fn child_body() {
     .await;
     assert_eq!(wrong_origin.status, 403);
     assert!(wrong_origin.body.is_empty());
+
+    let watch_target = format!("/x/{}/watch", page.sid);
+    let watch_port = h.port();
+    let watch_host = h.host();
+    let watch = tokio::spawn(async move {
+        http::request(
+            watch_port,
+            "GET",
+            &watch_target,
+            &[("Host".to_string(), watch_host)],
+            b"",
+        )
+        .await
+    });
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let epoch = h.take(h.id).await;
+    let hand = h.hand_back(h.id, epoch).await;
+    assert_eq!(hand.status, 200, "{}", hand.text());
+    let watched = tokio::time::timeout(Duration::from_secs(1), watch)
+        .await
+        .expect("watch answered after hand back")
+        .expect("watch task");
+    assert_eq!(watched.status, 200);
+    assert!(watched.body.is_empty());
+    let closed_watch = h.watch(&page.sid).await;
+    assert_eq!(closed_watch.status, 401);
+    assert!(closed_watch.body.is_empty());
 
     let file = std::env::var("PASOKON_EXTERNAL_SECRETS_FILE").expect("secrets path");
     std::fs::write(file, secrets.join("\n")).expect("write secrets");

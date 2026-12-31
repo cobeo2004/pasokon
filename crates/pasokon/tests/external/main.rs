@@ -10,4 +10,5 @@ mod nonce;
 mod pages;
 mod privacy;
 mod view_only;
+mod watch;
 mod websocket;
