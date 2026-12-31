@@ -14,8 +14,12 @@ function added(tag: string): FakeElement {
   return node
 }
 
-const back = (opener: FakeElement | null) =>
-  focusBack(opener as unknown as HTMLElement | null, fake.document.body as unknown as Element)
+/** Closes what `opener` opened while `app` was on show: by the person, and still on `app`, unless said. */
+const back = (opener: FakeElement | null, { pressed = true, shown = 'app' as string | null } = {}) =>
+  focusBack(
+    { opener: opener as unknown as HTMLElement | null, shown: 'app' },
+    { pressed, shown, body: fake.document.body as unknown as Element }
+  )
 
 test('the focus goes back to a button or a field that is still on show', () => {
   for (const tag of ['button', 'input']) {
@@ -31,6 +35,13 @@ test('never to the picture, however it is written, nor to the body, to what is h
   const gone = fake.document.createElement('button')
   for (const opener of [added('canvas'), added('CANVAS'), fake.document.body, hidden, gone, null]) {
     assert.equal(back(opener), false)
+    assert.ok(fake.document.activeElement === null)
+  }
+})
+
+test('only when the person closed it, and on the computer it was opened on', () => {
+  for (const how of [{ pressed: false }, { shown: 'docs' }, { shown: null }, { pressed: false, shown: 'docs' }]) {
+    assert.equal(back(added('button'), how), false, JSON.stringify(how))
     assert.ok(fake.document.activeElement === null)
   }
 })

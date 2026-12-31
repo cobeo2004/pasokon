@@ -191,7 +191,7 @@ test('it closes when its computer goes, and leaves the focus alone if it was els
   await r.answer(lines('x'))
   r.next([space('bot')])
   assert.deepEqual([seen(r.element), r.text()], [false, ''])
-  assert.equal(fake.document.activeElement, r.more)
+  assert.equal(r.elsewhere(), 1)
   const away = setUp()
   away.open()
   const other = fake.document.createElement('button')

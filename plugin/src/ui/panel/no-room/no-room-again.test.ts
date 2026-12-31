@@ -27,7 +27,8 @@ test('Start waits for a place, then starts the first computer and closes the lis
   assert.deepEqual(r.calls, [['space.run', { spaceId: 'app', op: 'start' }]])
   await r.answer(done(null))
   assert.equal(seen(r.element), false)
-  assert.equal(fake.document.activeElement, r.outside, 'the focus is back where it was')
+  assert.ok(fake.document.activeElement !== r.outside)
+  assert.equal(r.elsewhere(), 1, 'it closed by itself, so the page puts the focus on a heading')
 })
 
 test('a newer refusal takes the place of the older one, whose answer then says nothing', async () => {

@@ -30,15 +30,18 @@ async function doNothing(page, name, computer) {
   assert.equal(await page.evaluate(`document.querySelectorAll('.pk-menu-list:not([hidden])').length`), 0, 'no menu')
 }
 
-/** In the sidebar: `arrange` on `app`, then `change`, which puts `computer` on show. */
-function sidebar(what, scenarioName, arrange, change, computer) {
+/**
+ * In the sidebar: `arrange` on `app`, then `change`, which puts `computer` on show. The focus goes to
+ * its name, or to the heading `at` names.
+ */
+function sidebar(what, scenarioName, arrange, change, computer, at = ['.pk-heading', computer]) {
   check(`${what}: a space, letters and Enter then do nothing`, { scenario: scenarioName }, async (page) => {
     await page.waitFor(LIVE)
     await arrange(page)
     await page.act(change)
     await reads(page, '.pk-heading', computer)
     await sleep(600)
-    await doNothing(page, '.pk-heading', computer)
+    await doNothing(page, ...at)
   })
 }
 
@@ -56,7 +59,9 @@ sidebar(
   'another-asks',
   async (page) => (await more(page), await click(page, '.pk-menu-list', 'Logs'), await sleep(300)),
   remove('app'),
-  'docs'
+  'docs',
+  // The logs stood where the list of computers does.
+  ['.pk-computers .pk-part-heading', 'Computers']
 )
 
 check('Hand Back focused as its computer is deleted: a space opens no note', { scenario: 'two-ask' }, async (page) => {

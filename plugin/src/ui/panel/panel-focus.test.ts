@@ -59,12 +59,12 @@ for (const [what, open] of [
   })
 }
 
-test('logs that close with their computer leave the focus on the name, not on More', async () => {
+test('logs that close with their computer leave the focus on the list’s heading, not on More', async () => {
   const page = await on()
   press(page.button('More'))
   press(page.button('Logs'))
   await page.next({ spaces: [docs], focused: DOCS })
-  assert.ok(focus() === heading(page))
+  assert.ok(focus() === withClass(page.part('pk-computers'), 'pk-part-heading')[0])
 })
 
 test('with no computer to show, the focus goes where the panel puts it then', async () => {
