@@ -1,7 +1,7 @@
 ---
 summary: The Orca plugin worker: daemon child, state, workspaces, requests, hook, attention and the decisions behind them
 paths: plugin/orca-plugin.json, plugin/src/worker/**, plugin/src/ui/panel/index.html, plugin/src/ui/tab/index.html
-updated: f8e253b
+updated: 71bd77a
 ---
 
 # Orca worker
@@ -87,6 +87,9 @@ process tests, and the rig that mounts the worker over them. Tests sit beside th
   `<projectId>::<absolute path>` id; folder workspaces use the same `folder:<id>` in both. The hook
   matches an equal id first, then one unique local row with the same `projectId` and exact path on
   either side of the first `::`, so an agent launched in a Git worktree gets `PASOKON_SPACE_ID` too.
+  The daemon applies the same first-`::` exact-path rule when syncing workspaces: a Space bound to
+  the raw id moves to the one `identity:` entry with that path if no Space holds that id yet, instead
+  of losing its binding.
 
 ## Tests
 
