@@ -1,7 +1,7 @@
 ---
 summary: What real Docker desktops taught us: stop, firewall helper, ownership, held input, screenless start, memory, pins
 paths: crates/pasokon/src/backend/cua/**, crates/pasokon/tests/live_docker/**, crates/pasokon/tests/backend/create.rs, crates/pasokon/tests/backend/memory.rs, crates/pasokon/tests/backend/owned.rs, crates/pasokon/tests/backend/home/**
-updated: e0ae8cb
+updated: 0f2b80f
 ---
 
 # Cua gotchas
@@ -57,9 +57,9 @@ the exact normalized name `pasokon-<id>` plus ownership, and none, several or an
 (`crates/pasokon/src/backend/cua/owned.rs:46-90`).
 
 Creation also checks that Cua reported no network warning and that every published port is bound to `127.0.0.1`;
-otherwise create fails and removes the container. If that removal fails, the container stays and is shown as an unknown
-desktop (`crates/pasokon/src/backend/cua/create.rs:38-57`, `crates/pasokon/src/backend/cua/create.rs:155-165`,
-`crates/pasokon/src/backend/cua/create.rs:191-208`).
+otherwise create fails and removes the container (`crates/pasokon/src/backend/cua/create.rs:38-57`,
+`crates/pasokon/src/backend/cua/create.rs:155-165`). If that removal fails, the container stays and its Space shows as
+failed; deleting or resetting the Space tries again (`crates/pasokon/src/daemon/hub/create.rs:186-189`).
 
 ## Keys and buttons stay down
 

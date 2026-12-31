@@ -1,7 +1,7 @@
 ---
 summary: The hub: one operation per Space, state and reconciliation, pause ownership, call gate and close
 paths: crates/pasokon/src/backend/mod.rs, crates/pasokon/src/backend/space_backend.rs, crates/pasokon/src/backend/types.rs, crates/pasokon/src/backend/fake/**, crates/pasokon/src/daemon/hub/**, crates/pasokon/src/daemon/gate/**, crates/pasokon/src/daemon/store/**, crates/pasokon/src/daemon/timers/**, crates/pasokon/src/daemon/clock.rs, crates/pasokon/tests/backend/fake*.rs, crates/pasokon/tests/support/contract/**, crates/pasokon/tests/daemon/**
-updated: e0ae8cb
+updated: 0f2b80f
 ---
 
 # Daemon hub
@@ -18,9 +18,9 @@ and tools in [daemon-server-and-tools](daemon-server-and-tools.md).
 (`crates/pasokon/src/backend/space_backend.rs:9-67`). The caller runs one operation at a time per Space; the backend
 does not lock (`crates/pasokon/src/backend/space_backend.rs:11`). `create` leaves a running Space and refuses an
 existing id as `invalid_input` without touching it; `cancel_create` is safe when idle and never deletes a finished
-Space, and a cancelled create returns `backend_failed`, "The create was cancelled." If its cleanup fails, the container
-stays and shows as an unknown desktop (`crates/pasokon/src/backend/space_backend.rs:23-39`,
-`crates/pasokon/src/backend/cua/create.rs:191-208`). `start` is a no-op on a running Space; `pause` refuses a stopped
+Space, and a cancelled create returns `backend_failed`, "The create was cancelled." (`crates/pasokon/src/backend/space_backend.rs:23-39`).
+If its cleanup fails, the hub tries the delete once more; if that fails too, the Space stays as failed with its container
+(`crates/pasokon/src/daemon/hub/cancel.rs:84-131`). `start` is a no-op on a running Space; `pause` refuses a stopped
 one; `connect` requires a running one (`crates/pasokon/src/backend/space_backend.rs:41-66`).
 
 `DockerBackend` implements it through embedded Cua (`crates/pasokon/src/backend/cua/docker_backend.rs:40-94`).
