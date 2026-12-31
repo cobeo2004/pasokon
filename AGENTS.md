@@ -26,6 +26,7 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
   - `src/cli/`, `src/mcp/` future commands
   - `tests/{backend,daemon,server,process,agent,live_docker,fixtures}/` backend, hub, in-process server, agent desktop-tool, command and file tests, ignored live Docker tests (including agent tools, commands and files) and fixtures
 - `plugin/` Orca plugin manifest, worker, UI and shared protocol
+- Wiki: `.sstack/wiki/` (start at `.sstack/wiki/architecture.md`; the generated index is `.sstack/wiki/index.md`).
 
 ## Checks (all must exit 0)
 
