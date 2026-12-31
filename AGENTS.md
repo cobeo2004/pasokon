@@ -30,9 +30,9 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
   - `src/mcp/` the `pasokon mcp` stdio server on rmcp 3.4.1: runtime, signals, stdin end and exit code (`serve.rs`, `input.rs`), the hand-written `ServerHandler` for both modes (`server.rs`), the two tool definitions and fixed texts (`tools.rs`), `search` (`search.rs`), `execute` with runs, progress and cancel (`execute.rs`), the hidden child command and its lines (`child.rs`, `spawn.rs`, `wire.rs`), the catalog as direct tools (`direct.rs`), and replies with text, image blocks and errors (`answer.rs`)
   - `tests/{client,cli}/` shared client and CLI binary tests
   - `tests/codemode/` QuickJS script tests: catalog, limits, isolation, control, pictures, errors, notes and native built-ins
-  - `tests/mcp/` MCP binary tests over raw JSON lines: handshake, search, execute, stopping, notes, concurrency and progress, direct mode, privacy, child processes and the ignored live flow
+  - `tests/mcp/` MCP binary tests over raw JSON lines: handshake, search, execute, stopping, notes, concurrency and progress, direct mode, privacy and child processes
   - `tests/catalog/` tool table, cleaned schema, signature, search and CLI case checks
-  - `tests/{backend,daemon,server,process,agent,viewer,live_docker,fixtures}/` backend, hub, in-process server, agent desktop-tool, viewer and person input, command, browser and file tests, ignored live Docker tests (including agent tools, commands, files, browser, the CLI, `pasokon run`, MCP and the viewer) and fixtures
+  - `tests/{backend,daemon,server,process,agent,viewer,live_docker,fixtures}/` backend, hub, in-process server, agent desktop-tool, viewer and person input, command, browser and file tests, ignored live Docker tests (including agent tools, commands, files, browser, the CLI, `pasokon run`, MCP in `tests/live_docker/mcp.rs`, and the viewer) and fixtures
   - `tests/support/` shared test helpers: the in-process agent harness (`harness.rs`), HTTP, prepared and recording loopback servers, `daemon.json` writing, and checks
 - `plugin/` Orca plugin:
   - `orca-plugin.json` manifest
