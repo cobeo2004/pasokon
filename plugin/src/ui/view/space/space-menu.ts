@@ -118,10 +118,7 @@ export function createSpaceMenu(
     if (asking && (asking.spaceId !== space?.id || items.find((i) => i.id === asking!.id)?.disabled !== null)) {
       confirm.cancel()
     }
-    const held = surface.document.activeElement as HTMLElement | null
     menu.update(items.map((item) => ({ ...item, run: () => run(item.id) })))
-    // One that leaves from above moves those below, which drops their focus and hands it to a neighbour.
-    if (held && menu.element.contains(held) && surface.document.activeElement !== held) held.focus()
     if (failed && failed.spaceId !== space?.id) failed = null
     setText(failure, failed?.message ?? '')
   }
