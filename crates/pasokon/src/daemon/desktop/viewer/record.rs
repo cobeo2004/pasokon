@@ -2,6 +2,8 @@
 
 use serde::Serialize;
 
+use super::agent::ActionOut;
+
 /// Why a viewer ended.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -31,6 +33,9 @@ pub(crate) enum Header<'a> {
     },
     Ended {
         why: EndWhy,
+    },
+    Agent {
+        actions: &'a [ActionOut],
     },
 }
 
@@ -73,4 +78,8 @@ pub(crate) fn frame(
 
 pub(crate) fn ended(why: EndWhy) -> Vec<u8> {
     encode(&Header::Ended { why }, &[])
+}
+
+pub(crate) fn agent(actions: &[ActionOut]) -> Vec<u8> {
+    encode(&Header::Agent { actions }, &[])
 }
