@@ -1,7 +1,7 @@
 ---
 summary: The daemon process, its two HTTP doors, request checks and safe errors
 paths: crates/pasokon/src/daemon/auth/**, crates/pasokon/src/daemon/log.rs, crates/pasokon/src/daemon/process/**, crates/pasokon/src/daemon/server/*.rs, crates/pasokon/src/daemon/server/operator/**, crates/pasokon/src/daemon/server/wire/**, crates/pasokon/tests/process/**, crates/pasokon/tests/server/**
-updated: 0fc3b03
+updated: e46a88b
 ---
 
 # Daemon and server

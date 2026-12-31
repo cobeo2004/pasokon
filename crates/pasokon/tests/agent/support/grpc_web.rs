@@ -11,6 +11,7 @@ pub struct Reply {
     pub messages: Vec<Vec<u8>>,
     pub status: i32,
     pub message: String,
+    pub hold: bool,
     keep_open: bool,
 }
 
@@ -20,16 +21,8 @@ impl Reply {
             messages,
             status: 0,
             message: String::new(),
+            hold: false,
             keep_open: false,
-        }
-    }
-
-    pub fn hold(messages: Vec<Vec<u8>>) -> Self {
-        Self {
-            messages,
-            status: 0,
-            message: String::new(),
-            keep_open: true,
         }
     }
 
@@ -38,7 +31,22 @@ impl Reply {
             messages: Vec::new(),
             status,
             message: String::new(),
+            hold: false,
             keep_open: false,
+        }
+    }
+
+    pub fn held(messages: Vec<Vec<u8>>) -> Self {
+        Self {
+            hold: true,
+            ..Self::ok(messages)
+        }
+    }
+
+    pub fn hold(messages: Vec<Vec<u8>>) -> Self {
+        Self {
+            keep_open: true,
+            ..Self::ok(messages)
         }
     }
 }
@@ -137,6 +145,22 @@ async fn serve(stream: tokio::net::TcpStream, handler: Handler) {
     }
     let payload = unframe(&body);
     let reply = handler(&path, payload);
+    if reply.hold {
+        let head = "HTTP/1.1 200 OK\r\ncontent-type: application/grpc-web+proto\r\ntransfer-encoding: chunked\r\nconnection: keep-alive\r\n\r\n";
+        let _ = write.write_all(head.as_bytes()).await;
+        for message in &reply.messages {
+            let mut frame_bytes = Vec::new();
+            frame(&mut frame_bytes, 0, message);
+            let size = format!("{:x}\r\n", frame_bytes.len());
+            let _ = write.write_all(size.as_bytes()).await;
+            let _ = write.write_all(&frame_bytes).await;
+            let _ = write.write_all(b"\r\n").await;
+        }
+        let _ = write.flush().await;
+        let mut byte = [0u8; 1];
+        let _ = reader.read(&mut byte).await;
+        return;
+    }
     let mut frames = Vec::new();
     for message in &reply.messages {
         frame(&mut frames, 0, message);

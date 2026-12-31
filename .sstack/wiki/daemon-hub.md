@@ -1,7 +1,7 @@
 ---
 summary: The hub: one operation per Space, state and reconciliation, pause ownership, call gate and close
 paths: crates/pasokon/src/backend/mod.rs, crates/pasokon/src/backend/space_backend.rs, crates/pasokon/src/backend/types.rs, crates/pasokon/src/backend/fake/**, crates/pasokon/src/daemon/hub/**, crates/pasokon/src/daemon/gate/**, crates/pasokon/src/daemon/store/**, crates/pasokon/src/daemon/timers/**, crates/pasokon/src/daemon/clock.rs, crates/pasokon/tests/backend/fake*.rs, crates/pasokon/tests/support/contract/**, crates/pasokon/tests/daemon/**
-updated: b4d8130
+updated: 1cc1fd0
 ---
 
 # Daemon hub
@@ -132,7 +132,7 @@ waiting for a person or takeover at once, and hand back during closing keeps its
 ## The agent call gate
 
 Every desktop read, change and input tool runs through `Hub::run_call` or `Hub::run_call_with_release`
-(`crates/pasokon/src/daemon/desktop/call.rs:30-157`). The four daemon-side tools (`space_list`, `space_info`,
+(`crates/pasokon/src/daemon/desktop/call.rs:30-190`). The four daemon-side tools (`space_list`, `space_info`,
 `request_human_takeover`, `takeover_status`) do not pass this gate; they read a snapshot or call hub methods directly
 (`crates/pasokon/src/daemon/server/agent/spaces.rs:29-54`, `crates/pasokon/src/daemon/server/agent/takeover.rs:29-69`).
 Inside the gate, closing returns `daemon_not_running`; a person or pending request waits up to `human_wait_s`; a delete

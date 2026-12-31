@@ -1,6 +1,6 @@
 //! Tool arguments for the desktop file commands.
 
-use std::path::{Component, Path};
+use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::json;
@@ -56,16 +56,20 @@ pub(super) fn copy_out_args(args: &CopyArgs, limit: Duration) -> Result<Prepared
 
 fn absolute_path(path: &str) -> Result<String, PrepareError> {
     let mut absolute = std::path::absolute(Path::new(path)).map_err(|_| bad_path())?;
-    // The service takes no `..`, so the folder is looked up here. A name that ends in one has none.
-    if absolute
-        .components()
-        .any(|part| part == Component::ParentDir)
-    {
-        let name = absolute.file_name().ok_or_else(bad_path)?.to_os_string();
-        let folder = absolute.parent().ok_or_else(bad_path)?;
+    // The service takes no `..`, so the way up to the last one is looked up here. What follows may be new.
+    let parts: Vec<Component> = absolute.components().collect();
+    if let Some(last) = parts.iter().rposition(|part| *part == Component::ParentDir) {
+        let rest: PathBuf = parts[last + 1..].iter().collect();
+        if rest.as_os_str().is_empty() {
+            return Err(bad_path());
+        }
+        let folder: PathBuf = parts[..=last].iter().collect();
         absolute = std::fs::canonicalize(folder)
             .map_err(|_| bad_path())?
-            .join(name);
+            .join(rest);
+        if path.ends_with('/') {
+            absolute.push("");
+        }
     }
     absolute
         .into_os_string()

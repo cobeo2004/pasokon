@@ -4,12 +4,14 @@ use super::harness;
 use super::prepared::{Prepared, Reply, error_response, request_json};
 use super::support::{Env, parse_stdout_json, stderr_text, stdout_text};
 
-const SECRETS: [&str; 5] = [
+const SECRETS: [&str; 7] = [
     "SECRET_TEXT_PRIVACY",
     "SECRET_STDIN_PRIVACY",
     "SECRET_COMMAND_PRIVACY",
     "SECRET_CONTENT_PRIVACY",
     "SECRET_REASON_PRIVACY",
+    "SECRET_BROWSER_TEXT_PRIVACY",
+    "SECRET_BROWSER_SCRIPT_PRIVACY",
 ];
 
 fn assert_clean(output: &std::process::Output) {
@@ -53,6 +55,16 @@ async fn secrets_and_tokens_never_appear_when_the_daemon_refuses() {
         (
             vec!["request-human-takeover", "SECRET_REASON_PRIVACY", "--once"],
             None,
+        ),
+        (vec!["browser-type", "SECRET_BROWSER_TEXT_PRIVACY"], None),
+        (
+            vec!["browser-type", "-"],
+            Some(b"SECRET_BROWSER_TEXT_PRIVACY\n"),
+        ),
+        (vec!["browser-eval", "SECRET_BROWSER_SCRIPT_PRIVACY"], None),
+        (
+            vec!["browser-eval", "-"],
+            Some(b"SECRET_BROWSER_SCRIPT_PRIVACY\n"),
         ),
     ];
     for (args, stdin) in cases {

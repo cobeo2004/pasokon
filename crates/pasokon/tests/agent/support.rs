@@ -1,3 +1,4 @@
+pub mod browser;
 pub mod calls;
 pub mod grpc_web;
 pub mod proxy;

@@ -65,6 +65,11 @@ fn command_help_is_one_sentence_and_names_secret_safe_stdin() {
         "type-text",
         "press-key",
         "exec",
+        "browser-open",
+        "browser-state",
+        "browser-click",
+        "browser-type",
+        "browser-eval",
         "fs-read",
         "fs-list",
         "fs-write",
@@ -73,7 +78,14 @@ fn command_help_is_one_sentence_and_names_secret_safe_stdin() {
     ] {
         assert!(root.contains(name), "missing command {name}");
     }
-    for name in ["type-text", "exec", "fs-write", "request-human-takeover"] {
+    for name in [
+        "type-text",
+        "exec",
+        "fs-write",
+        "request-human-takeover",
+        "browser-type",
+        "browser-eval",
+    ] {
         let output = env.run(&[name, "--help"], &[], None);
         assert_eq!(output.status.code(), Some(0), "{name}");
         let stdout = stdout_text(&output);
@@ -86,6 +98,11 @@ fn command_help_is_one_sentence_and_names_secret_safe_stdin() {
         assert!(stdout.contains("--space"), "{name}: {stdout}");
         assert!(stdout.contains("--json"), "{name}: {stdout}");
     }
+    let open = stdout_text(&env.run(&["browser-open", "--help"], &[], None));
+    assert!(
+        open.contains("other programs of this user can see arguments"),
+        "{open}"
+    );
     for name in ["type-text", "press-key"] {
         let output = env.run(&[name, "--help"], &[], None);
         assert_eq!(output.status.code(), Some(0), "{name}");
@@ -141,6 +158,7 @@ fn dispatch_names_all_have_a_command() {
 fn clap_types_do_not_implement_debug() {
     for source in [
         include_str!("../../src/cli/args/command.rs"),
+        include_str!("../../src/cli/args/browser.rs"),
         include_str!("../../src/cli/args/control.rs"),
         include_str!("../../src/cli/args/desktop.rs"),
         include_str!("../../src/cli/args/files.rs"),
