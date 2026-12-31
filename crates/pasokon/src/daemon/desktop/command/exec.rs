@@ -1,21 +1,20 @@
 //! Running a shell command on the desktop and collecting its bounded output.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
-use cua_spacesd_client::{
-    Command, Error as ClientError, ExitStatus, ProcessEvent, ProcessHandle, ProcessRef,
-    SpacesdClient, pb,
-};
+use cua_spacesd_client::{Command, ExitStatus, ProcessEvent};
 use pasokon_core::CoreError;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use super::output::Captured;
+use super::start::{self, StartOutcome};
+use super::status;
+use super::stop;
 use crate::daemon::desktop::call::{Call, Turn};
-use crate::daemon::desktop::connections::Connection;
+use crate::daemon::desktop::connection::Connection;
 use crate::daemon::desktop::errors;
 use crate::daemon::desktop::files::validate_guest_path;
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
@@ -24,9 +23,6 @@ const MAX_COMMAND_CHARS: usize = 32_768;
 const DEFAULT_CWD: &str = "/home/cua";
 const DEFAULT_TIMEOUT_S: u32 = 60;
 const EXTRA_SECONDS: u64 = 5;
-const KILL_WAIT: Duration = Duration::from_millis(400);
-
-static NEXT_TAG: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -36,23 +32,6 @@ struct ExecArgs {
     cwd: Option<String>,
     #[serde(default)]
     timeout_seconds: Option<u32>,
-}
-
-struct KillTarget {
-    client: SpacesdClient,
-    pid: u32,
-}
-
-struct Shared {
-    wanted: bool,
-    target: Option<KillTarget>,
-}
-
-enum StartOutcome {
-    Started(Box<ProcessHandle>),
-    Unwanted,
-    TimedOut,
-    Failed(ClientError),
 }
 
 pub(crate) async fn exec(call: &Call, space: &SpaceSpec, raw: Value) -> Result<Value, CoreError> {
@@ -65,32 +44,14 @@ pub(crate) async fn exec(call: &Call, space: &SpaceSpec, raw: Value) -> Result<V
     if !(1..=600).contains(&timeout_seconds) {
         return Err(errors::invalid_input());
     }
-    let cwd = match args.cwd {
-        Some(cwd) => cwd,
-        None => DEFAULT_CWD.to_string(),
-    };
-    validate_guest_path(&cwd)?;
+    if let Some(cwd) = &args.cwd {
+        validate_guest_path(cwd)?;
+    }
     let id = resolve_space(call, space).await?;
-    let shared = Arc::new(Mutex::new(Shared {
-        wanted: true,
-        target: None,
-    }));
+    let shared = stop::handle();
     let release_shared = Arc::clone(&shared);
     let release = async move {
-        let target = {
-            let mut guard = match release_shared.lock() {
-                Ok(guard) => guard,
-                Err(poisoned) => poisoned.into_inner(),
-            };
-            guard.wanted = false;
-            guard.target.take()
-        };
-        if let Some(target) = target {
-            let _ = target
-                .client
-                .signal_group(ProcessRef::Pid(target.pid), pb::Signal::Kill)
-                .await;
-        }
+        stop::stop(&release_shared).await;
     };
     let caller_gone = call.caller_gone.clone();
     call.change_with_release(
@@ -100,7 +61,7 @@ pub(crate) async fn exec(call: &Call, space: &SpaceSpec, raw: Value) -> Result<V
             run(
                 connection,
                 args.command,
-                cwd,
+                args.cwd,
                 timeout_seconds,
                 shared,
                 caller_gone,
@@ -115,57 +76,40 @@ pub(crate) async fn exec(call: &Call, space: &SpaceSpec, raw: Value) -> Result<V
 async fn run(
     connection: Connection,
     command: String,
-    cwd: String,
+    cwd: Option<String>,
     timeout_seconds: u32,
-    shared: Arc<Mutex<Shared>>,
+    shared: stop::Handle,
     caller_gone: CancellationToken,
 ) -> Result<Value, CoreError> {
-    let client = connection.client().clone();
-    let tag = new_tag();
+    if let Some(dir) = &cwd {
+        let request = connection.timeouts().request;
+        let client = connection.client().clone();
+        let path = dir.clone();
+        let entry = connection
+            .request_file(request, || async move { client.stat(&path).await })
+            .await?;
+        if matches!(
+            pb_file_type(&entry),
+            Ok(cua_spacesd_client::pb::FileType::File)
+        ) {
+            return Err(errors::not_folder());
+        }
+    }
+    let cwd = cwd.unwrap_or_else(|| DEFAULT_CWD.to_string());
+    let tag = stop::new_tag();
     let mut cmd = Command::shell(command)
         .cwd(cwd)
         .timeout(Duration::from_secs(u64::from(timeout_seconds)))
         .tag(tag.clone());
     cmd.kill_on_disconnect = true;
-    let start_limit = connection.timeouts().request;
-    let start_client = client.clone();
+    let start_connection = connection.clone();
     let start_shared = Arc::clone(&shared);
-    let mut start_task = tokio::spawn(async move {
-        match tokio::time::timeout(start_limit, start_client.spawn(cmd)).await {
-            Err(_) => {
-                let _ = start_client
-                    .signal_group(ProcessRef::Tag(tag), pb::Signal::Kill)
-                    .await;
-                StartOutcome::TimedOut
-            }
-            Ok(Err(error)) => StartOutcome::Failed(error),
-            Ok(Ok(handle)) => {
-                let wanted = {
-                    let mut guard = match start_shared.lock() {
-                        Ok(guard) => guard,
-                        Err(poisoned) => poisoned.into_inner(),
-                    };
-                    if guard.wanted {
-                        guard.target = Some(KillTarget {
-                            client: start_client.clone(),
-                            pid: handle.pid(),
-                        });
-                    }
-                    guard.wanted
-                };
-                if wanted {
-                    StartOutcome::Started(Box::new(handle))
-                } else {
-                    let _ = handle.signal_group(pb::Signal::Kill).await;
-                    StartOutcome::Unwanted
-                }
-            }
-        }
-    });
+    let start_tag = tag.clone();
+    let mut start_task = tokio::spawn(start::run(cmd, start_connection, start_tag, start_shared));
     let outcome = tokio::select! {
         biased;
         _ = caller_gone.cancelled() => {
-            mark_unwanted(&shared);
+            stop::stop(&shared).await;
             return Err(errors::caller_gone_error());
         }
         outcome = &mut start_task => match outcome {
@@ -176,10 +120,8 @@ async fn run(
     let mut handle = match outcome {
         StartOutcome::Started(handle) => *handle,
         StartOutcome::Unwanted => return Err(errors::caller_gone_error()),
-        StartOutcome::TimedOut => return Err(errors::timeout_error()),
-        StartOutcome::Failed(error) => return Err(connection.fail(error)),
+        StartOutcome::Failed(error) => return Err(error),
     };
-    let pid = handle.pid();
     let deadline = tokio::time::Instant::now()
         + Duration::from_secs(u64::from(timeout_seconds))
         + Duration::from_secs(EXTRA_SECONDS);
@@ -189,7 +131,7 @@ async fn run(
         let next = tokio::select! {
             biased;
             _ = caller_gone.cancelled() => {
-                kill_group(&client, pid).await;
+                stop::stop(&shared).await;
                 return Err(errors::caller_gone_error());
             }
             next = tokio::time::timeout_at(deadline, handle.next_event()) => next,
@@ -199,13 +141,16 @@ async fn run(
             Ok(Ok(Some(ProcessEvent::Stderr { data, .. }))) => stderr.push(&data),
             Ok(Ok(Some(ProcessEvent::Pty { data, .. }))) => stdout.push(&data),
             Ok(Ok(Some(ProcessEvent::Exit(exit)))) => break exit,
-            Ok(Ok(None)) => break ExitStatus::default(),
+            Ok(Ok(None)) => {
+                stop::stop(&shared).await;
+                return Err(errors::desktop_failed());
+            }
             Ok(Err(error)) => {
-                kill_group(&client, pid).await;
+                stop::stop(&shared).await;
                 return Err(connection.fail(error));
             }
             Err(_) => {
-                kill_group(&client, pid).await;
+                stop::stop(&shared).await;
                 break ExitStatus {
                     timed_out: true,
                     ..Default::default()
@@ -213,58 +158,23 @@ async fn run(
             }
         }
     };
+    let dropped = handle.dropped_bytes();
+    status::check(&status)?;
     let (stdout, stdout_cut) = stdout.finish();
     let (stderr, stderr_cut) = stderr.finish();
     Ok(json!({
         "exitCode": status.code,
-        "signal": signal_name(&status),
+        "signal": status::signal_name(&status),
         "timedOut": status.timed_out,
         "stdout": stdout,
         "stderr": stderr,
-        "truncated": stdout_cut || stderr_cut,
+        "truncated": stdout_cut || stderr_cut || dropped > 0,
+        "droppedBytes": dropped,
     }))
 }
 
-fn mark_unwanted(shared: &Arc<Mutex<Shared>>) {
-    let mut guard = match shared.lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    guard.wanted = false;
-}
-
-async fn kill_group(client: &SpacesdClient, pid: u32) {
-    let _ = tokio::time::timeout(
-        KILL_WAIT,
-        client.signal_group(ProcessRef::Pid(pid), pb::Signal::Kill),
-    )
-    .await;
-}
-
-fn signal_name(status: &ExitStatus) -> Option<&str> {
-    if let Some(name) = status.signal_name.as_deref()
-        && !name.is_empty()
-    {
-        return Some(name);
-    }
-    match status.signal {
-        Some(pb::Signal::Hup) => Some("HUP"),
-        Some(pb::Signal::Int) => Some("INT"),
-        Some(pb::Signal::Quit) => Some("QUIT"),
-        Some(pb::Signal::Kill) => Some("KILL"),
-        Some(pb::Signal::Usr1) => Some("USR1"),
-        Some(pb::Signal::Usr2) => Some("USR2"),
-        Some(pb::Signal::Term) => Some("TERM"),
-        Some(pb::Signal::Cont) => Some("CONT"),
-        Some(pb::Signal::Stop) => Some("STOP"),
-        Some(pb::Signal::Tstp) => Some("TSTP"),
-        Some(pb::Signal::Winch) => Some("WINCH"),
-        _ => None,
-    }
-}
-
-fn new_tag() -> String {
-    let random = getrandom::u64().unwrap_or_default();
-    let count = NEXT_TAG.fetch_add(1, Ordering::Relaxed);
-    format!("pasokon-exec-{random:016x}-{count:x}")
+fn pb_file_type(
+    entry: &cua_spacesd_client::pb::EntryInfo,
+) -> Result<cua_spacesd_client::pb::FileType, ()> {
+    cua_spacesd_client::pb::FileType::try_from(entry.r#type).map_err(|_| ())
 }
