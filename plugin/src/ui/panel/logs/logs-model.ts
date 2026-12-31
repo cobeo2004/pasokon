@@ -39,7 +39,7 @@ export function logsModel({
   return {
     title: `Logs for ${name}`,
     text: blank ? '' : (lines?.join('\n') ?? ''),
-    note: truncated ? 'Only the last lines are shown.' : null,
+    note: truncated && !blank ? 'Only the last lines are shown.' : null,
     empty: lines === null ? (refused ? null : 'Loading…') : blank ? 'No logs yet.' : null,
     refused,
     status: saved && SAVE_STATUS[saved],
