@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
-paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: 5917b81
+paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/src/codemode/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, crates/pasokon/tests/codemode/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
+updated: b3a70e4
 ---
 
 # Architecture
@@ -30,11 +30,13 @@ flowchart LR
 - **Agents** call the daemon's `/v1/agent/tools/{name}` route with an agent key. The 30 tools sit in one table in
   `crates/pasokon/src/daemon/server/agent/tools/mod.rs` with catalog metadata and search in `crates/pasokon/src/catalog/`;
   `dispatch.rs` runs the entry it finds (`crates/pasokon/src/daemon/server/agent/dispatch.rs:20-32`). The `pasokon` CLI drives
-  them through the shared `src/client/`, and `pasokon tools` reads the catalog without a daemon; the MCP server is not built
-  yet, and agents can still call the HTTP route directly. Desktop calls
+  them through the shared `src/client/`, and `pasokon tools` reads the catalog without a daemon; `pasokon run` executes
+  plain async JavaScript in an in-process QuickJS engine (`src/codemode/`) that can call only the same daemon tools; the
+  MCP server is not built yet, and agents can still call the HTTP route directly. Desktop calls
   pass the [hub](daemon-hub.md) gate; the server is in [daemon-server-and-tools](daemon-server-and-tools.md), the tool
   route, commands and files are in [agent-tools](agent-tools.md), the browser tools are in
-  [agent-browser](agent-browser.md), and the CLI and client are in [cli-and-client](cli-and-client.md).
+  [agent-browser](agent-browser.md), the CLI and client are in [cli-and-client](cli-and-client.md), and scripts and
+  `pasokon run` are in [codemode](codemode.md).
 - **The Orca worker** (`plugin/src/worker/main.ts:1`) starts the daemon as a child, sends the
   settings line on stdin, holds the operator token in memory, maps the daemon's snapshot and answers
   every request of `plugin/src/protocol.ts`. It is tested over a fake loopback daemon and against the
@@ -75,8 +77,8 @@ A key for one route group is refused on the other. Both require the exact loopba
 
 In `main`: `pasokon-core` with lease, limits, start gate, registry and their tests; `pasokon` with the Cua Docker
 backend, failing/holdable fake, shared backend contract, ignored live Docker tests, the hub with reconciliation and
-timers, the gate, state store, auth, desktop tools, HTTP server and process lifecycle, and the CLI with its shared
-daemon client. On the plugin side the worker, manifest, real pages, `plugin/src/ui` and
+timers, the gate, state store, auth, desktop tools, HTTP server and process lifecycle, the CLI with its shared
+daemon client, and the Code Mode QuickJS engine with its `pasokon run` command. On the plugin side the worker, manifest, real pages, `plugin/src/ui` and
 `plugin/test-fixture` are present.
 
 Missing from `main`:
@@ -100,6 +102,7 @@ Missing from `main`:
 |---|---|
 | Lease, limits, start gate, Space lookup, idle rule | [control-and-limits](control-and-limits.md) |
 | CLI, shared client, retries and exit codes | [cli-and-client](cli-and-client.md) |
+| Code Mode scripts, limits, stopping, report, `pasokon run` | [codemode](codemode.md) |
 | Hub operations, state file, reconciliation, call gate | [daemon-hub](daemon-hub.md) |
 | Daemon start/stop, HTTP checks and errors | [daemon-server-and-tools](daemon-server-and-tools.md) |
 | Agent tool route, connection, input, commands, files | [agent-tools](agent-tools.md) |

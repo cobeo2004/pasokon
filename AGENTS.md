@@ -15,8 +15,9 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
 - `crates/pasokon/` the `pasokon` binary:
   - `src/main.rs` picks the command
   - `src/catalog/` the tool catalog shared by the CLI and later MCP: tool metadata, schema cleaning, TypeScript signatures and search
-  - `src/cli/` the `pasokon` CLI: clap arguments (`args/`), command-to-tool requests (`request/`, including the five browser commands), stdin input, output and exit codes (`output/`), waiting for a person, and `tools list|search|describe` (`tools.rs`)
-  - `src/client/` the shared daemon client: `daemon.json`, caller identity, one-request HTTP, tool calls, retries and errors; no printing, exit codes or clap
+  - `src/cli/` the `pasokon` CLI: clap arguments (`args/`, including `args/run.rs`), command-to-tool requests (`request/`, including the five browser commands), stdin input, output and exit codes (`output/`), and `tools list|search|describe` (`tools.rs`); `script.rs` runs `pasokon run` with signals, pictures and reports
+  - `src/client/` the shared daemon client: `daemon.json`, caller identity, one-request HTTP, tool calls (`tool_at`), `for_space`, retries, errors and waiting for a person (`takeover.rs`); no printing, exit codes or clap
+  - `src/codemode/` the in-process QuickJS-NG script engine shared by `pasokon run` and later MCP: constants (`limits.rs`), `Report`/`ScriptError`/`Image` and error classification (`report.rs`), log and result caps (`text.rs`), pausable wall clock (`clock.rs`), the one stop and poll tracker (`stop.rs`), one run's Space/epoch/call count/slots/takeover lock (`session.rs`), tool calls and `requestHumanTakeover` (`calls.rs`), picture checks (`images.rs`), native bridge functions (`bridge.rs`), `prelude.js`, and the script thread/runtime/evaluation (`engine.rs`)
   - `src/backend/{cua,fake}/` the Docker Space backend through Cua, behind one trait, plus its in-memory fake for tests
   - `src/daemon/` the local service:
     - `hub/` saved state, Space operations, control, agent calls, person input admission and release, snapshots and close
@@ -28,8 +29,9 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
     - `log.rs` one-line stderr events with no user text
   - `src/mcp/` future MCP server, using `client/`
   - `tests/{client,cli}/` shared client and CLI binary tests
+  - `tests/codemode/` QuickJS script tests: catalog, limits, isolation, control, pictures and errors
   - `tests/catalog/` tool table, cleaned schema, signature, search and CLI case checks
-  - `tests/{backend,daemon,server,process,agent,viewer,live_docker,fixtures}/` backend, hub, in-process server, agent desktop-tool, viewer and person input, command, browser and file tests, ignored live Docker tests (including agent tools, commands, files, browser, the CLI and the viewer) and fixtures
+  - `tests/{backend,daemon,server,process,agent,viewer,live_docker,fixtures}/` backend, hub, in-process server, agent desktop-tool, viewer and person input, command, browser and file tests, ignored live Docker tests (including agent tools, commands, files, browser, the CLI, `pasokon run` and the viewer) and fixtures
   - `tests/support/` shared test helpers: the in-process agent harness (`harness.rs`), HTTP, prepared and recording loopback servers, `daemon.json` writing, and checks
 - `plugin/` Orca plugin:
   - `orca-plugin.json` manifest

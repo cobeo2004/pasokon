@@ -1,16 +1,17 @@
 ---
-summary: The pasokon CLI and shared daemon client: token, Space, retries, exit codes and takeover waiting
+summary: The pasokon CLI and shared daemon client: token, Space, retries, exit codes, takeover waiting and pasokon run
 paths: crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**
-updated: 7f14f51
+updated: b3a70e4
 ---
 
 # CLI and client
 
 `pasokon` is the agent-facing command line over the daemon's `/v1/agent/tools/{name}` route. `src/client/` is the
 shared client used by the CLI and later the MCP server: it never prints, chooses exit codes or uses clap
-(`crates/pasokon/src/client/mod.rs:1-12`). `src/main.rs` keeps `--version` and `daemon` before clap; everything
+(`crates/pasokon/src/client/mod.rs:1-13`). `src/main.rs` keeps `--version` and `daemon` before clap; everything
 else goes to `cli::run`, which parses with clap, prepares one request, and runs a current-thread runtime
-(`crates/pasokon/src/main.rs:5-22`, `crates/pasokon/src/cli/run.rs:16-47`). Command names are tool names with
+(`crates/pasokon/src/main.rs:5-22`, `crates/pasokon/src/cli/run.rs:16-47`). `pasokon run` is picked there too and has
+its own runner in `src/cli/script.rs`; its engine is in [codemode](codemode.md). Command names are tool names with
 underscores changed to dashes; `Command` flattens `ToolCommand` beside `Tools` and `prepare` takes the tool command in a full
 match (`crates/pasokon/src/cli/args/command.rs:38-50`, `crates/pasokon/src/cli/request/prepare.rs:60`). The CLI help test reads
 the tool table and fails when a table tool has no command (`crates/pasokon/tests/cli/help.rs`).
@@ -57,7 +58,9 @@ TLS or redirects, so proxy variables cannot see this traffic. The connection is 
 task that outlives the call: dropping the call closes the socket and the daemon cancels the work and kills a
 command (`http.rs:82-109`).
 
-`DaemonClient::tool` applies the retry rules (`crates/pasokon/src/client/call.rs:61-115`):
+`DaemonClient::tool` (and `tool_at`, which adds `"epoch"` to the body when given) applies the retry rules
+(`crates/pasokon/src/client/call.rs:61-129`). `for_space` makes a client with the same agent, lookup and data folder
+but exactly one Space id and no env or cwd, which is how a script stays on one Space (`call.rs:130`).
 
 | Outcome | What happens and why |
 |---|---|
@@ -104,13 +107,15 @@ exits 0 (`crates/pasokon/src/cli/run.rs:99-109`).
 
 ## Waiting for a person
 
-`request-human-takeover` prints "Waiting for a person." on stderr and sends the request once; while the answer is
-`waiting` or `human_in_control` it calls `takeover_status` with 45 s until `agent_in_control` or an error, pausing
-1 s when an answer came back in under 1 s (`crates/pasokon/src/cli/takeover.rs:10-42`). `--once` stops after the
-first answer; a killed CLI leaves the request, and `takeover-status` picks it up, as both the help and tests say.
-A cut or timed-out **status** call may be asked again up to 3 times in a row, 1 s apart: asking is harmless because
-it only reads state, but a note is handed out once, so if the answer carrying a note was the one cut off that note
-is lost (`takeover.rs:44-67`). The help text of `type-text`, `exec`, `fs-write`, `request-human-takeover`,
+The waiting logic lives in `client/takeover.rs` and prints nothing; the CLI prints "Waiting for a person." on stderr
+itself before calling it (`crates/pasokon/src/cli/run.rs:117-122`, `src/codemode/engine.rs:35` carries the CLI
+callback for scripts). `request_human` sends the request once; while the answer is `waiting` or `human_in_control` it
+calls `takeover_status` with 45 s until `agent_in_control` or an error, pausing 1 s when an answer came back in under
+1 s (`crates/pasokon/src/client/takeover.rs:15-41`). `--once` stops after the first answer; a killed CLI leaves the
+request, and `takeover-status` picks it up, as both the help and tests say. A cut or timed-out **status** call may be
+asked again up to 3 times in a row, 1 s apart: asking is harmless because it only reads state, but a note is handed
+out once, so if the answer carrying a note was the one cut off that note is lost (`takeover.rs:44-67`). The help text
+of `type-text`, `exec`, `fs-write`, `request-human-takeover`,
 `browser-type` and `browser-eval` says other programs of this user can see arguments, so secrets go through stdin;
 `browser-open` says other programs can see arguments (`crates/pasokon/src/cli/args/command.rs:44`, `command.rs:89`,
 `command.rs:95`, `command.rs:98`, `command.rs:107`, `command.rs:110`, `command.rs:119`). The help of `type-text` and

@@ -1,0 +1,104 @@
+---
+summary: Code Mode scripts in QuickJS: what JS sees, limits, stopping, control number, report and pasokon run
+paths: crates/pasokon/src/codemode/**, crates/pasokon/src/cli/script.rs, crates/pasokon/src/cli/args/run.rs, crates/pasokon/tests/codemode/**
+updated: b3a70e4
+---
+
+# Code Mode
+
+`pasokon run` and later MCP `execute` share one script engine in `crates/pasokon/src/codemode/`. A script is plain async
+JavaScript (not TypeScript) that runs in our own process in QuickJS-NG 0.18 through `rquickjs 0.15.0` with only
+`std`, `futures` and `parallel` enabled (`crates/pasokon/Cargo.toml`). Every run has a fresh OS thread named
+`pasokon-script` (4 MiB stack), a current-thread tokio runtime, one `AsyncRuntime` and one `AsyncContext::full`, all
+dropped at the end. The caller waits on a oneshot; a drop guard cancels a run whose caller future is dropped, and a
+panic in the script thread becomes `backend_failed` "The script could not be run." (`engine.rs:35-193`).
+
+## What a script sees
+
+`prelude.js` builds `pasokon`, `console` and `sleep` inside one closure and defines them as non-writable,
+non-configurable globals. It is built from the catalog list (`catalog::script_tools`, using `catalog::camel_case`), so
+`Object.keys(pasokon)` is every table tool in camelCase plus `attachImage` (`bridge.rs`, `prelude.js`). Each tool takes
+one plain object or nothing; its arguments are validated and `JSON.stringify`d by the saved original before the native
+call, and answers come back as JSON text parsed with the saved original `JSON.parse` (`prelude.js`). A non-object or
+unserializable argument rejects with `invalid_input` and is not counted. `console.log|info|debug|warn|error` appends
+one formatted line (`warn: ` and `error: ` prefixes; strings as-is, Errors as `Name: message`, others JSON);
+`sleep(ms)` accepts a number from 0 to 300000. `Atomics`, `SharedArrayBuffer` and `WebAssembly` are deleted.
+
+The native call, log, sleep and picture functions stay in the prelude closure and are never globals. Only a frozen
+`pasokon`, its frozen functions, frozen `console` and frozen `sleep` are exposed; the token, port, environment and
+host paths never enter JS. A script's own prototype changes cannot reach another tool or the token; boundary
+`JSON.stringify` temporarily hides inherited `toJSON` (`prelude.js`). Every run is fresh, so two runs share no state.
+
+## Limits
+
+The constants live in `limits.rs`: 32 MiB heap, 512 KiB JS stack, 64 KiB script source, 64 KiB result JSON and logs
+together, 50 tool calls, 4 concurrent calls, 4 attached pictures (decoded JPEG, at most 10 MiB), and a 1 to 300 second
+wall timeout (default 60). The script source is the body of `(async () => {` + script + `\n})()` evaluated as
+`script.js` in strict mode; that prefix adds no line, so a runtime error's first `script.js:<n>` stack frame (or a
+syntax error's own line number) becomes `error.line` (`engine.rs:194-241`, `bridge.rs`).
+
+Logs stop growing at 64 KiB while running (`text.rs:30`). At the end, result JSON and logs together fit 64 KiB: logs
+are guaranteed up to 16 KiB and the result gets the rest; a too-long result becomes a JSON string holding the start of
+its JSON, then logs fill what is left from the end, always on a character border, with `"truncated": true`
+(`text.rs:67`). OOM (including a caught and rethrown null) is `script_oom`; deep recursion is a `script_error`
+`RangeError`. An un-awaited call is waited for and adds `pasokon: N calls were not awaited.` when the script promise
+settles (`engine.rs:194-241`).
+
+## Stopping and control
+
+`Stop` holds the first reason only (later reasons never replace it), an atomic flag and a `CancellationToken`
+(`stop.rs`). Hard reasons are `script_timeout`, `cancelled`, `human_in_control`, `takeover_timeout` and
+`tool_call_limit_exceeded`. Always both ways:
+
+- the QuickJS interrupt handler answers true when the flag is set, the clock is over, the caller cancelled, or the
+  present poll of the script future lasted longer than the timeout. A poll wrapper records each poll's start so a
+  busy loop is caught even while the clock is paused (`stop.rs`, `engine.rs:92`).
+- the engine selects over the script future, the stop and the clock with the stop first (`biased`), then drops the
+  script future and the runtime (`engine.rs:92-193`).
+
+A tool call that sets a hard reason leaves its JS promise pending forever (`std::future::pending`), so `catch` and
+`finally` never run after `human_in_control` or a timeout. When the script finishes and a stop is set together, the
+stop wins. `Clock` is used time plus running-since with `pause`, `resume` and `wait_until_over`; it is paused while
+`requestHumanTakeover` holds the takeover write lock (`clock.rs`, `calls.rs:78`).
+
+Every run picks its Space once with `space_info` (30 s limit); a control other than `agent` is `human_in_control`, and
+the id is fixed through `DaemonClient::for_space`. Each ordinary call takes the read side of the takeover lock, then
+one of four slots, then reads the session epoch and calls `tool_at(..., 330 s, Some(epoch))`; a stale epoch makes the
+daemon answer `human_in_control`, which hard-stops the script (`calls.rs:38`, `session.rs:65`). Call number 51 is
+refused before sending; `callsMade` counts calls sent. `requestHumanTakeover` is a call like the others for the count:
+it takes the write side (waiting for running calls; later calls wait for it), pauses the clock with a guard, calls
+`client::takeover::request_human(client, args, false)`, updates the session epoch on `agent_in_control`, and resolves
+`{handedBack: true, humanNote}` where the notes are joined with `\n` or `humanNote` is null without notes;
+`takeover_timeout` and `human_in_control` stop the script (`calls.rs:78`).
+
+## Report and failures
+
+`Report` serializes as `{"ok":true,"result":…,"logs":[…],"callsMade":n,"images":[…]}` or, when failed,
+`{"ok":false,"error":{"code","message","line"?},"logs","callsMade","images"}`; `"truncated":true` appears only when
+true (`report.rs`). `Image` keeps its bytes outside JSON and only `width`, `height` and `mimeType` are serialized.
+`undefined` and functions become null. A returned value that is exactly a screenshot answer is attached and becomes
+`{"attachedImage": n}`; `attachImage` returns the 1-based number, rejects `invalid_input` for a bad shape/base64/JPEG
+or size, and rejects `image_limit_exceeded` on the fifth while the script goes on. Pictures attached before a stop are
+kept; a screenshot still on its way at a stop is not (`images.rs`, `report.rs:161`).
+
+A daemon tool error rejects the JS promise with an `Error` whose message, `code` and `tool` come from Rust; the script
+may catch it and go on. Uncaught, it keeps the daemon's code and message only if the rejected value is an error object
+the Rust side issued (kept in a numbered table and a closure `WeakMap`), so a forged `code` becomes `script_error`.
+`script_error` messages are `Name: message`, at most 2000 characters. Nothing in the engine logs; `Report`, `Image`
+and `ScriptError` have opaque `Debug` output.
+
+## `pasokon run`
+
+`pasokon run <file>`, `pasokon run -` and `pasokon run -e '<script>'` accept exactly one script source; `--timeout`
+is 1 to 300 seconds and `--out-dir` must already be a folder (`cli/args/run.rs`, `cli/script.rs:30`). Help says other
+programs of this user can see arguments, so secrets go through stdin or a file, and shows an example. The script is
+read before anything is sent (over 64 KiB `file_too_large`, not UTF-8 `invalid_input`). stdout is only the report
+(pretty, or one compact line with `--json`); exit 0 when `ok`, else 1. With `--out-dir`, pictures are written as
+`pasokon-<n>.jpg` with mode 0600 through a temporary file and rename, taking the next free number and never
+overwriting (`script.rs:252`); each written picture gets `path` in the report. A picture that cannot be written still
+prints the report, one stderr line and exit 1. SIGINT and SIGTERM cancel the run, print the report with `cancelled`
+and exit 130 or 143; a second signal exits at once. When the script asks for a person, the CLI's callback prints
+"Waiting for a person." on stderr (the engine never prints). A closed stdout exits 1 quietly.
+
+See [architecture](architecture.md), [cli-and-client](cli-and-client.md), [agent-tools](agent-tools.md) and
+[control-and-limits](control-and-limits.md).
