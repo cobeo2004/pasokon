@@ -65,7 +65,7 @@ async function surfaces() {
       setTimer: f.clock.setTimer,
       surface: kind,
       codecs: async () => ['h264', 'jpeg'],
-      onFrame() {},
+      onFrame: () => client.painted(),
       onState() {},
       onRev() {},
       onUnanswered() {}

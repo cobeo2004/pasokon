@@ -24,6 +24,7 @@ export function createPicture({
     createImageBitmap: (blob) => view.createImageBitmap(blob),
     requestAnimationFrame: (run) => view.requestAnimationFrame(run),
     now: deps.now,
+    onPainted: () => client.painted(),
     onNeedKey: () => client.needKey(),
     onJpegOnly: () => {
       const spaceId = followed()

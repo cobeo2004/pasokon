@@ -26,6 +26,8 @@ export function rig({ kind = 'panel' as 'panel' | 'tab', choose = selectSpace as
     }
   }
   let focused = 0
+  /** The animation frames waiting, while a test holds them. */
+  let paints: (() => void)[] | null = null
   const canvas = {
     width: 0,
     height: 0,
@@ -40,7 +42,7 @@ export function rig({ kind = 'panel' as 'panel' | 'tab', choose = selectSpace as
     performance: { now: clock.now },
     setTimeout: (run: () => void, ms: number) => clock.setTimer(run, ms),
     clearTimeout: (cancel: () => void) => cancel(),
-    requestAnimationFrame: (run: () => void) => run(),
+    requestAnimationFrame: (run: () => void) => void (paints ? paints.push(run) : run()),
     createImageBitmap: async () => ({ width: 640, height: 400, close() {} })
   }
   // The focus stays on the body, in a document that has it, unless a test says otherwise.
@@ -143,6 +145,9 @@ export function rig({ kind = 'panel' as 'panel' | 'tab', choose = selectSpace as
     /** When each `name` was asked, in ms since the surface opened. */
     times: (name: string) => calls.filter((call) => call.name === name).map((call) => call.at),
     opens: () => sent('viewer.open').map((input) => [input.spaceId, input.takeOver]),
+    /** No animation frame runs until `paint`. */
+    holdPaint: () => void (paints = []),
+    paint: () => paints?.splice(0).forEach((run) => run()),
     /** The events of every `viewer.input`, flattened to short names. */
     typed: () =>
       sent('viewer.input').flatMap((input) =>
