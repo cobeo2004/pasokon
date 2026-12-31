@@ -1,5 +1,5 @@
 // A whole page's browser and worker, for the rigs of both pages: a worker whose Snapshot a test
-// changes and whose other requests it answers by hand. There is no picture to draw.
+// changes and whose other requests it answers by hand. A picture is drawn only when a test posts one.
 
 import type { Snapshot } from '../../protocol.ts'
 import { done } from '../core/result.ts'
@@ -22,6 +22,7 @@ function withPicture(document: ReturnType<typeof fakeDocument>, clock: ReturnTyp
     setTimeout: (run: () => void, ms: number) => clock.setTimer(run, ms),
     clearTimeout: (cancel: () => void) => void (typeof cancel === 'function' && cancel()),
     requestAnimationFrame: (run: () => void) => run(),
+    createImageBitmap: async () => ({ width: 640, height: 400, close() {} }),
     addEventListener() {},
     removeEventListener() {},
     MutationObserver: class { observe() {} }
@@ -38,12 +39,15 @@ export function pageHost(document: ReturnType<typeof fakeDocument>, first: Snaps
   const calls: [string, any][] = []
   const waiting: ((answer: unknown) => void)[] = []
   const posts: Record<string, (payload: unknown) => void> = {}
+  /** While true every request fails, heartbeats included. */
+  let offline = false
   /** Tells the page its document changed. Only a tab has one. */
   let changeFile: (content: string) => void = () => {}
   const orca = {
     locale: 'en-AU',
     plugin: {
       request(name: string, input: unknown) {
+        if (offline) return Promise.reject(Object.assign(new Error('gone'), { code: 'action_failed' }))
         if (name === 'state.get') return Promise.resolve(current)
         if (name === 'viewer.heartbeat') return Promise.resolve({ rev: current.rev, viewer: 'live' })
         if (name.startsWith('viewer.')) return Promise.resolve(done({ viewerId: 'v1' }))
@@ -83,6 +87,14 @@ export function pageHost(document: ReturnType<typeof fakeDocument>, first: Snaps
     async file(content: string): Promise<void> {
       changeFile(content)
       await settle()
+    },
+    /** The worker posts something other than a Snapshot. */
+    async post(event: string, payload: unknown): Promise<void> {
+      posts[event]?.(payload)
+      await settle()
+    },
+    offline(on: boolean): void {
+      offline = on
     }
   }
 }

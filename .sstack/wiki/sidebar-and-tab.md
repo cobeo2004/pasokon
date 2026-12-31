@@ -1,7 +1,7 @@
 ---
 summary: Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
 paths: plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**
-updated: b29bc87
+updated: 7516c54
 ---
 
 # Sidebar and full tab
@@ -16,7 +16,7 @@ itself is in [focus](focus.md).
 | | Sidebar (`plugin/src/ui/panel/panel.ts:29`) | Full tab (`plugin/src/ui/tab/tab.ts:17`) |
 |---|---|---|
 | Computer shown | Chosen by rules below | The one its file names (`plugin/src/ui/tab/tab.ts:24`) |
-| Picture, at most | 960 px, 12 fps | 1600 px, 15 fps (`plugin/src/protocol.ts:30`) |
+| Picture, at most | 960 px, 12 fps | 1600 px, 15 fps (`plugin/src/protocol.ts:31`) |
 | Actions | Open Full Tab; More with Logs and Delete | Toolbar: Clipboard, Send keys, More without Logs or Delete (`plugin/src/ui/tab/tab.ts:38`) |
 | Not ready | After 3 s, Setup stands where the computer was | Says "Checking…"; after 3 s, to open the sidebar once health is `blocked` (`plugin/src/ui/view/screen/screen-model.ts:71`) |
 
@@ -79,7 +79,7 @@ it or an agent asks for them, so it can still be handed back
 
 A restart of the service takes health through `blocked` and `checking` back to `ok` within about
 2.5 s, so for those 3 s only the drawing holds back. The picture dims and says "Checking…"
-(`plugin/src/ui/view/screen/screen.ts:128`), the name stays, Setup and an open list of fixes are
+(`plugin/src/ui/view/screen/screen.ts:131`), the name stays, Setup and an open list of fixes are
 left as they are (`plugin/src/ui/panel/setup/setup.ts:125`,
 `plugin/src/ui/panel/setup/fixes.ts:44`). New computer stays, and so does Start one, disabled
 (`plugin/src/ui/panel/new-computer/start-one-model.ts:34-35`). Control does not wait: input stops
@@ -127,10 +127,10 @@ first line.
 Orca refuses a link that is not opened straight from a press, so the address is asked for when
 More opens and the item waits for it (`plugin/src/ui/view/space/space-menu.ts:140`). The link
 works once. The external viewer is view only unless the person holds the lease, and hand back
-cuts it off (`plugin/src/protocol.ts:256`), which the note box says if the UI opened one
+cuts it off (`plugin/src/protocol.ts:273`), which the note box says if the UI opened one
 (`plugin/src/ui/view/lease/lease-strip.ts:120`). The external viewer is not built yet; the worker's
 `external.prepare` answers `not_supported`.
 
 The clipboard's text never enters the page: the UI asks the worker to move it and learns only
-its size (`plugin/src/protocol.ts:259`). The items work only while the person has control with
+its size (`plugin/src/protocol.ts:276`). The items work only while the person has control with
 a live picture (`plugin/src/ui/tab/menus/reason.ts:12`).

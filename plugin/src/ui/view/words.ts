@@ -1,6 +1,7 @@
 // Every sentence both surfaces share (ui-plan sections 4, 5, 7 and 8). Pure.
 
 import type { Lease, Space, SpaceOp, SpaceStatus } from '../../protocol.ts'
+import type { WordKey } from '../core/agent/agent-model.ts'
 import type { ViewerState } from '../core/viewer/viewer-client.ts'
 
 type Surface = 'panel' | 'tab'
@@ -35,6 +36,17 @@ export const STOP = 'Stop'
 export const RESUME = 'Resume'
 export const RESTART = 'Restart'
 export const LOGS = 'Logs'
+
+/** The word beside the agent's pointer. It never says what was typed. */
+export const AGENT_WORDS: Record<WordKey, string> = {
+  click: 'Click',
+  double_click: 'Double-click',
+  right_click: 'Right-click',
+  drag: 'Drag',
+  scroll: 'Scroll',
+  type: 'Typing',
+  key: 'Key'
+}
 
 const BUSY: Record<SpaceOp, string> = {
   creating: 'Creating…',
