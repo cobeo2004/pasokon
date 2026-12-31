@@ -65,7 +65,7 @@ function scriptHarness(mode: string, extraEnv: Record<string, string> = {}, cloc
 function start(
   deps: Deps,
   log: (line: string) => void,
-  idleMinutes = 30
+  settings = { idleSuspendMinutes: 30, mcpMode: 'codemode' as const }
 ): {
   proc: ReturnType<typeof startProcess>
   first: Deferred<FirstLine>
@@ -77,7 +77,7 @@ function start(
   const exit = deferred<number | null>()
   const proc = startProcess({
     path: '/fake/pasokon',
-    idleMinutes,
+    settings,
     deps,
     log,
     onFirstLine: (line) => first.resolve(line),
@@ -89,7 +89,7 @@ function start(
 
 test('start writes the settings line, reads the ready line, and stop closes stdin without a signal', async () => {
   const h = scriptHarness('ready')
-  const run = start(h.deps, h.log, 45)
+  const run = start(h.deps, h.log, { idleSuspendMinutes: 45, mcpMode: 'direct' })
   const line = await run.first.promise
   assert.ok(line.ready)
   assert.equal(typeof line.port, 'number')
@@ -97,7 +97,9 @@ test('start writes the settings line, reads the ready line, and stop closes stdi
   assert.equal((line.operatorToken as string).length, 32)
   assert.equal(line.version, '0.1.0')
   assert.equal(line.protocol, 1)
-  assert.deepEqual(h.settings, ['{"protocol":1,"settings":{"idleSuspendMinutes":45}}\n'])
+  assert.deepEqual(h.settings, [
+    '{"protocol":1,"settings":{"idleSuspendMinutes":45,"mcpMode":"direct"}}\n'
+  ])
 
   await run.proc.stop()
   assert.equal(run.proc.ended, true)

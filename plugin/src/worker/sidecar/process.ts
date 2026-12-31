@@ -1,6 +1,7 @@
 // One run of the pasokon daemon: start it, read the first stdout line and always drain both pipes.
 
 import type { Deps } from '../deps.ts'
+import type { WorkerSettings } from '../settings.ts'
 
 export const FIRST_LINE_TIMEOUT_MS = 60_000
 export const MAX_LINE_BYTES = 64 * 1024
@@ -22,7 +23,7 @@ export type ProcessRun = {
 
 export type ProcessOptions = {
   path: string
-  idleMinutes: number
+  settings: WorkerSettings
   deps: Deps
   log: (line: string) => void
   onFirstLine: (line: FirstLine) => void
@@ -181,7 +182,10 @@ export function startProcess(options: ProcessOptions): ProcessRun {
 
   const settingsLine = JSON.stringify({
     protocol: 1,
-    settings: { idleSuspendMinutes: options.idleMinutes }
+    settings: {
+      idleSuspendMinutes: options.settings.idleSuspendMinutes,
+      mcpMode: options.settings.mcpMode
+    }
   })
   try {
     child.stdin.write(`${settingsLine}\n`)

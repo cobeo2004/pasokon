@@ -4,7 +4,7 @@ import type { Snapshot } from '../protocol.ts'
 import { fakeClock } from '../ui/testing/fake-clock.ts'
 import { realDeps, type Deps } from './deps.ts'
 import activate, { deactivate } from './main.ts'
-import { normalizeIdleMinutes, readIdleMinutes, watchIdleSetting } from './settings.ts'
+import { normalizeIdleMinutes, readSettings, watchSettings } from './settings.ts'
 import { createFakeDaemon } from './testing/fake-daemon.ts'
 import { createFakeSpawner } from './testing/fake-spawn.ts'
 import { until } from './testing/rig.ts'
@@ -89,7 +89,10 @@ test('reading the setting falls back to 30 when the host refuses it', async () =
       }
     }
   } as unknown as OrcaWorkerApi
-  assert.equal(await readIdleMinutes(orca), 30)
+  assert.deepEqual(await readSettings(orca), {
+    idleSuspendMinutes: 30,
+    mcpMode: 'codemode'
+  })
 })
 
 test('the settings watcher reports only real changes and ignores a failed read', async () => {
@@ -99,7 +102,8 @@ test('the settings watcher reports only real changes and ignores a failed read',
     settings: {
       get: async (key: string) => {
         if (key !== 'idleSuspendMinutes') return undefined
-        return value
+        if (value instanceof Error) throw value
+        return key === 'idleSuspendMinutes' ? value : undefined
       },
       onDidChange: (next: (change: { key: string }) => void) => {
         listener = next
@@ -108,7 +112,11 @@ test('the settings watcher reports only real changes and ignores a failed read',
     }
   } as unknown as OrcaWorkerApi
   const seen: number[] = []
-  const setting = watchIdleSetting(orca, 30, (minutes) => seen.push(minutes))
+  const setting = watchSettings(
+    orca,
+    { idleSuspendMinutes: 30, mcpMode: 'codemode' },
+    (settings) => seen.push(settings.idleSuspendMinutes)
+  )
   value = 30
   listener!({ key: 'idleSuspendMinutes' })
   await Promise.resolve()
@@ -117,7 +125,7 @@ test('the settings watcher reports only real changes and ignores a failed read',
   listener!({ key: 'idleSuspendMinutes' })
   await until(() => seen.length, (count) => count >= 1)
   assert.deepEqual(seen, [12])
-  assert.equal(setting.minutes(), 12)
+  assert.equal(setting.settings().idleSuspendMinutes, 12)
   value = 'nope'
   listener!({ key: 'idleSuspendMinutes' })
   await until(() => seen.length, (count) => count >= 2)
@@ -144,12 +152,12 @@ test('the worker starts the daemon with the setting and PUTs it when it changes'
     },
     env: { HOME: '/home/test', PATH: '/usr/local/bin', SHELL: '/bin/zsh' }
   }
-  const fake = fakeOrca({ idleSuspendMinutes: 30 })
+  const fake = fakeOrca({ idleSuspendMinutes: 30, mcpMode: 'codemode' })
   await activate(fake.orca, deps)
   try {
     await until(() => fake.state(), (snapshot) => snapshot.health.state === 'ok')
     assert.deepEqual(spawner.children[0]!.settings, [
-      '{"protocol":1,"settings":{"idleSuspendMinutes":30}}\n'
+      '{"protocol":1,"settings":{"idleSuspendMinutes":30,"mcpMode":"codemode"}}\n'
     ])
 
     const puts = () =>
@@ -158,11 +166,11 @@ test('the worker starts the daemon with the setting and PUTs it when it changes'
       )
     fake.changeSetting('idleSuspendMinutes', 45)
     await until(() => puts().length, (count) => count >= 1)
-    assert.deepEqual(puts()[0]!.body, { idleSuspendMinutes: 45 })
+    assert.deepEqual(puts()[0]!.body, { idleSuspendMinutes: 45, mcpMode: 'codemode' })
 
     fake.changeSetting('idleSuspendMinutes', 0)
     await until(() => puts().length, (count) => count >= 2)
-    assert.deepEqual(puts()[1]!.body, { idleSuspendMinutes: 30 })
+    assert.deepEqual(puts()[1]!.body, { idleSuspendMinutes: 30, mcpMode: 'codemode' })
 
     fake.changeSetting('idleSuspendMinutes', 'not a number')
     await new Promise<void>((resolve) => setImmediate(resolve))

@@ -112,7 +112,7 @@ export async function startWorker(options: StartOptions = {}): Promise<Rig> {
   }
   const host = mockHost({
     capabilities: ['workspace:read', 'workspace:write', 'notifications:show', 'settings:own'],
-    settings: options.settings ?? { idleSuspendMinutes: 30 },
+    settings: options.settings ?? { idleSuspendMinutes: 30, mcpMode: 'codemode' },
     results: {
       'workspace.list': options.workspaceList ?? DEFAULT_WORKSPACE_LIST,
       'notifications.show': { delivered: true },
