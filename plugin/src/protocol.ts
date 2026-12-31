@@ -22,6 +22,7 @@ export const LIMITS = {
   /** The worker closes a viewer it has not heard from for this long. */
   viewerSilenceMs: 7_000,
   maxInputEvents: 64,
+  maxAgentActions: 16,
   maxNoteChars: 2_000,
   maxReasonChars: 500,
   maxLogLines: 200
@@ -182,6 +183,23 @@ export type InputEvent =
   /** `key` and `code` as KeyboardEvent gives them, after Command is mapped to Control. */
   | { kind: 'key'; key: string; code: string; down: boolean; repeat: boolean; mods: Modifier[] }
 
+export type AgentActionKind =
+  | 'move' | 'click' | 'double_click' | 'right_click' | 'drag' | 'scroll' | 'type' | 'key'
+/** What the agent does with the mouse and keyboard, for showing only. Never the text or the key. */
+export type AgentAction = {
+  /** Rises by one per action within a viewer; a gap means that some were left out. */
+  seq: number
+  /** Milliseconds since 1970, when the action began. Only for the spacing inside one post. */
+  at: number
+  kind: AgentActionKind
+  /** 0 to 1 across the frame, as in InputEvent. For type and key: the last known place. Null when no place is known. */
+  x: number | null
+  y: number | null
+  /** Where a drag ends. Only for 'drag'. */
+  toX?: number
+  toY?: number
+}
+
 export type TeleportApp = { id: string; name: string }
 export type TeleportPlan = {
   planId: string
@@ -271,5 +289,7 @@ declare module 'orca' {
     /** Posted only to the viewer's own frame (`{ panel }`). */
     'viewer.frame': Frame
     'viewer.ended': { viewerId: string; why: ViewerEnd; message: string }
+    /** Posted only to the viewer's own frame. An empty list means: hide the pointer now. */
+    'viewer.agent': { viewerId: string; actions: AgentAction[] }
   }
 }
