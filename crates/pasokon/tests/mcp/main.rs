@@ -8,6 +8,7 @@ mod notes;
 mod privacy;
 mod progress;
 mod progress_helper;
+mod protocol;
 mod search;
 mod stopping;
 mod support;
