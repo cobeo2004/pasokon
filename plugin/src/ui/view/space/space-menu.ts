@@ -145,11 +145,8 @@ export function createSpaceMenu(
       // The address leads to the desktop that was running: one that stops comes back somewhere else.
       if (next?.id !== space?.id || next?.status.kind !== 'running') external.forget()
       // A menu left open would act on a Space other than the one it was opened for.
-      if (next?.id !== space?.id && menuOpen()) {
-        const had = menu.element.contains(surface.document.activeElement)
-        menu.close()
-        if (had) menu.button.focus()
-      }
+      // The page then places the focus, and never on its button (elements/computer-change.ts).
+      if (next?.id !== space?.id && menuOpen()) menu.close()
       space = next
       render()
     }

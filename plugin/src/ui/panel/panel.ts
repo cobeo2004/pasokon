@@ -3,6 +3,7 @@
 
 import type { OrcaFrameApi } from 'orca/frame'
 import { selectSpace } from '../core/state/store.ts'
+import { moveFocusOnChange } from '../view/elements/computer-change.ts'
 import { el } from '../view/elements/el.ts'
 import type { Refused } from '../view/screen/screen.ts'
 import { createSurface } from '../view/surface/surface.ts'
@@ -33,6 +34,12 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     // Control has been given. The canvas may have the focus, or the person may be typing elsewhere:
     // either way the list is announced and takes none.
     onStartRefused: (spaceId, error) => noRoom.offer({ kind: 'run', spaceId, op: 'resume' }, error, { focus: false })
+  })
+  // Before any part is made, so that it hears of a change before anything is redrawn.
+  moveFocusOnChange(surface, {
+    parts: () => [shown.part],
+    stays: () => shown.quiet,
+    move: () => (surface.space ? shown.focus() : toList())
   })
   const news = createAnnouncer()
   const wish = createShowWish(surface, { say: news.say })

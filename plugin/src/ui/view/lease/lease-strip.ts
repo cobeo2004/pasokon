@@ -184,5 +184,6 @@ export function createLeaseStrip(surface: Surface) {
   render()
 
   // A surface that hides what is around the strip places `announcers` outside it, where they can be heard.
-  return { element, announcers: [polite, urgent], dispose: unsubscribe }
+  // `words` is where a key does nothing: the focus may stay there when the computer changes.
+  return { element, words: text, announcers: [polite, urgent], dispose: unsubscribe }
 }

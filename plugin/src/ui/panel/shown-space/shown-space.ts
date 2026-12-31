@@ -36,6 +36,9 @@ export function createShownSpace(
     element,
     /** The lease's live regions, which must stay on show while this part is hidden. */
     announcers: strip.announcers,
+    /** What belongs to the computer on show, and where in it a key does nothing. */
+    part: section,
+    quiet: [heading, strip.words] as Element[],
     /** Puts the focus on the shown Space's name. */
     focus(): void {
       heading.focus({ preventScroll: true })
