@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
 paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: f8e253b
+updated: 9cbe30f
 ---
 
 # Architecture
@@ -9,7 +9,7 @@ updated: f8e253b
 pasokon gives an Orca workspace its own Docker desktop, driven by agents through tools and taken over by a person. In
 `main` the Rust side is a pure rules crate, a Docker/Cua backend, one `pasokon daemon` service with a loopback HTTP
 API and agent desktop tools, and the `pasokon` CLI with its shared daemon client. The Orca worker and plugin manifest
-are in `plugin/`; the MCP server, the viewer proxy and the worker's viewer requests are not in `main` yet.
+are in `plugin/`; the MCP server and the daemon's viewer routes are not in `main` yet.
 
 ```mermaid
 flowchart LR
@@ -81,13 +81,12 @@ daemon client. On the plugin side the worker, manifest, real pages, `plugin/src/
 Missing from `main`:
 
 - **MCP.** `src/mcp/` does not exist yet; slice 5e will use `src/client/` (`crates/pasokon/src/client/mod.rs:1-12`).
-- **Viewer.** There is no viewer page, ticket proxy, media stream or clipboard route in the daemon;
-  the server has only the operator and agent routes
-  (`crates/pasokon/src/daemon/server/router.rs:209-240`). The UI viewer is covered in
-  [viewer-and-video](viewer-and-video.md).
-- **Viewer requests in the worker.** `viewer.*`, `external.prepare`, `clipboard.*`, `teleport.*` and
-  `space.logs` answer `not_supported` with "This isn't here yet." until the live viewer and those
-  daemon routes exist ([orca-worker](orca-worker.md)).
+- **Viewer daemon routes.** The daemon's viewer routes, ticket proxy and media stream are on the
+  viewer branch, not merged into `main` yet. The worker's viewer requests and slot are built
+  (`plugin/src/worker/requests/viewer.ts`, `plugin/src/worker/viewer/slot.ts`) and connect once the
+  daemon side lands; the UI viewer is covered in [viewer-and-video](viewer-and-video.md).
+- **Other requests.** `external.prepare`, `clipboard.*`, `teleport.*` and `space.logs` still answer
+  `not_supported` with "This isn't here yet." ([orca-worker](orca-worker.md)).
 - **Other backends.** Only Docker is implemented; `Remote` and `Lume` are enum values
   without a backend (`crates/pasokon-core/src/registry/record.rs:8-17`). The command, five file tools and five browser
   tools are in the dispatch table (`crates/pasokon/src/daemon/server/agent/dispatch.rs:27-65`); the browser is
