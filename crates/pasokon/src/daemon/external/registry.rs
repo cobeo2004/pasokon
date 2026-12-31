@@ -18,6 +18,8 @@ const MAX_SESSIONS: usize = 8;
 struct Inner {
     nonces: Nonces,
     sessions: VecDeque<Arc<Session>>,
+    /// Sessions already taken out whose closing has not finished.
+    closing: Vec<Arc<Session>>,
     bars: BTreeMap<SpaceId, usize>,
 }
 
@@ -39,6 +41,7 @@ impl ExternalViewers {
             inner: Mutex::new(Inner {
                 nonces: Nonces::new(),
                 sessions: VecDeque::new(),
+                closing: Vec::new(),
                 bars: BTreeMap::new(),
             }),
             pages: Mutex::new(None),
@@ -120,6 +123,7 @@ impl ExternalViewers {
         while inner.sessions.len() >= MAX_SESSIONS {
             if let Some(old) = inner.sessions.pop_front() {
                 old.cut.cancel();
+                inner.closing.push(Arc::clone(&old));
                 evicted = Some(old);
             }
         }
@@ -134,15 +138,24 @@ impl ExternalViewers {
             .sessions
             .iter()
             .position(|session| Arc::ptr_eq(session, target))?;
-        inner.sessions.remove(index)
+        let session = inner.sessions.remove(index)?;
+        inner.closing.push(Arc::clone(&session));
+        Some(session)
     }
 
-    /// Bars a Space and takes its nonces and sessions out together.
-    pub(super) fn begin_close(&self, space: SpaceId) -> Vec<Arc<Session>> {
+    /// Bars a Space and takes its nonces and sessions out together. The second
+    /// list holds its sessions that something else is already closing.
+    pub(super) fn begin_close(&self, space: SpaceId) -> (Vec<Arc<Session>>, Vec<Arc<Session>>) {
         let mut inner = self.lock();
         let count = inner.bars.entry(space).or_insert(0);
         *count = count.saturating_add(1);
         inner.nonces.take_space(space);
+        let others = inner
+            .closing
+            .iter()
+            .filter(|session| session.space == space)
+            .cloned()
+            .collect();
         let mut taken = Vec::new();
         let mut keep = VecDeque::with_capacity(inner.sessions.len());
         while let Some(session) = inner.sessions.pop_front() {
@@ -154,7 +167,18 @@ impl ExternalViewers {
             }
         }
         inner.sessions = keep;
-        taken
+        inner.closing.extend(taken.iter().cloned());
+        (taken, others)
+    }
+
+    /// Forgets sessions whose closing has finished and wakes whoever waits for it.
+    pub(super) fn closing_done(&self, sessions: &[Arc<Session>]) {
+        self.lock()
+            .closing
+            .retain(|entry| !sessions.iter().any(|done| Arc::ptr_eq(entry, done)));
+        for session in sessions {
+            session.closed.cancel();
+        }
     }
 
     pub(super) fn end_close(&self, space: SpaceId) {

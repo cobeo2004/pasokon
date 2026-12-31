@@ -30,6 +30,8 @@ pub(crate) struct Session {
     cua_ticket: Private,
     client: SpacesdClient,
     pub(crate) cut: CancellationToken,
+    /// Fires when the session's closing has finished.
+    pub(super) closed: CancellationToken,
     media: Mutex<VecDeque<MediaSession>>,
     sockets: AtomicUsize,
     active: AtomicUsize,
@@ -55,6 +57,7 @@ impl Session {
             cua_ticket: Private::new(cua_ticket),
             client,
             cut: CancellationToken::new(),
+            closed: CancellationToken::new(),
             media: Mutex::new(VecDeque::new()),
             sockets: AtomicUsize::new(0),
             active: AtomicUsize::new(0),

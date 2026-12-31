@@ -30,12 +30,17 @@ impl Drop for Bar {
 impl ExternalViewers {
     /// Bars a Space, cuts its pages off and closes their media.
     pub(crate) async fn close(self: &Arc<Self>, space: SpaceId) -> Bar {
-        let sessions = self.begin_close(space);
+        let (sessions, others) = self.begin_close(space);
         let bar = Bar {
             viewers: Arc::clone(self),
             space,
         };
-        finish_sessions(self, sessions).await;
+        let others =
+            futures_util::future::join_all(others.iter().map(|session| session.closed.cancelled()));
+        let (_, _) = tokio::join!(
+            finish_sessions(self, sessions),
+            tokio::time::timeout(IDLE_WAIT + CLOSE_WAIT, others),
+        );
         bar
     }
 
@@ -74,6 +79,7 @@ pub(super) async fn finish_sessions(viewers: &Arc<ExternalViewers>, sessions: Ve
     if had_control {
         viewers.require_reset(space);
     }
+    viewers.closing_done(&sessions);
 }
 
 /// Sends one CloseMedia within a short wait; returns true when the Space answered.

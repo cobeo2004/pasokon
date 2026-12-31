@@ -200,11 +200,18 @@ pub(crate) async fn release_and_hand_back(
     epoch: u64,
     note: Option<Private>,
 ) -> Result<Option<Request>, CoreError> {
-    if !hub.lease_matches_human(space, epoch) {
-        return hub.hand_back(space, epoch, note);
-    }
+    let owner = match hub.lease_now(space) {
+        Some((owner, now)) if now == epoch && owner != Owner::Agent => owner,
+        _ => return hub.hand_back(space, epoch, note),
+    };
     let viewers = connections.external();
     let bar = viewers.close(space).await;
+    if owner == Owner::AgentRequestedHuman {
+        // A declined request: nobody took control, so nothing is held.
+        let result = hub.hand_back(space, epoch, note);
+        drop(bar);
+        return result;
+    }
     let lock = connections.person(space);
     let deadline = tokio::time::Instant::now() + RELEASE_LIMIT;
     let result = match tokio::time::timeout_at(deadline, lock.lock_owned()).await {

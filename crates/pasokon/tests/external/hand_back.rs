@@ -317,3 +317,89 @@ async fn a_body_that_stops_halfway_answers_401_and_does_not_delay_hand_back() {
     let text = String::from_utf8_lossy(&head);
     assert!(text.starts_with("HTTP/1.1 401"), "{text}");
 }
+
+#[tokio::test]
+async fn a_second_hand_back_waits_for_the_first_to_close_the_page() {
+    let h = Harness::start().await;
+    let epoch = h.take(h.id).await;
+    let page = h.open_page_for().await;
+    let _media = h
+        .open_media(&page, pb::SessionPolicy::AllowActivation)
+        .await;
+    let gate = h.state().hold_next_close();
+    let first = spawn_hand_back(&h, epoch);
+    h.state()
+        .wait(|state| (!state.closes().is_empty()).then_some(()))
+        .await;
+    let second = spawn_hand_back(&h, epoch);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(h.snapshot_space(h.id).await["lease"]["owner"], "human");
+    assert!(!first.is_finished() && !second.is_finished());
+    gate.notify_one();
+    let mut statuses = [
+        first.await.expect("first").status,
+        second.await.expect("second").status,
+    ];
+    statuses.sort_unstable();
+    assert_eq!(statuses, [200, 409]);
+    assert_eq!(h.snapshot_space(h.id).await["lease"]["owner"], "agent");
+}
+
+#[tokio::test]
+async fn a_hand_back_waits_for_a_page_the_ninth_one_pushed_out() {
+    let h = Harness::start().await;
+    let (other, handle) = h
+        .hub
+        .create("Other", pasokon_core::Guest::Linux, None)
+        .await
+        .expect("create starts");
+    handle.wait().await.expect("create finishes");
+    h.fake.set_client(other, h.client.clone());
+    let epoch = h.take(h.id).await;
+    let page = h.open_page_for().await;
+    let _media = h
+        .open_media(&page, pb::SessionPolicy::AllowActivation)
+        .await;
+    let gate = h.state().hold_next_close();
+    for _ in 0..8 {
+        h.open_page(other).await;
+    }
+    h.state()
+        .wait(|state| (!state.closes().is_empty()).then_some(()))
+        .await;
+    let hand_back = spawn_hand_back(&h, epoch);
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(h.snapshot_space(h.id).await["lease"]["owner"], "human");
+    gate.notify_one();
+    assert_eq!(hand_back.await.expect("hand back").status, 200);
+}
+
+#[tokio::test]
+async fn declining_an_agents_request_closes_its_view_only_page() {
+    let h = Harness::start().await;
+    let body = json!({
+        "agent": {"id": "agent-a", "label": "Agent A"},
+        "space": {"id": h.id.to_string()},
+        "args": {"reason": "sign in"}
+    });
+    let asked = http::request(
+        h.port(),
+        "POST",
+        "/v1/agent/tools/request_human_takeover",
+        &h.agent_headers(),
+        body.to_string().as_bytes(),
+    )
+    .await;
+    assert_eq!(asked.status, 200, "{}", asked.text());
+    let lease = h.snapshot_space(h.id).await["lease"].clone();
+    assert_eq!(lease["owner"], "agent_requested_human");
+    let page = h.open_page_for().await;
+    assert!(page.view_only);
+    let epoch = lease["epoch"].as_u64().expect("epoch");
+    let stale = h.hand_back(h.id, epoch + 100).await;
+    assert_eq!(stale.status, 409, "{}", stale.text());
+    assert_eq!(h.page_get(&page, "index.html").await.status, 200);
+    let response = h.hand_back(h.id, epoch).await;
+    assert_eq!(response.status, 200, "{}", response.text());
+    assert_closed_page(&h.page_get(&page, "index.html").await, 401);
+}
