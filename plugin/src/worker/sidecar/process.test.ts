@@ -2,6 +2,7 @@ import { assert, test } from 'orca/testing'
 import { fileURLToPath } from 'node:url'
 import { fakeClock } from '../../ui/testing/fake-clock.ts'
 import { realDeps, realSpawn, type Deps, type Spawn } from '../deps.ts'
+import type { WorkerSettings } from '../settings.ts'
 import { FakeChild } from '../testing/fake-spawn.ts'
 import {
   FIRST_LINE_TIMEOUT_MS,
@@ -65,7 +66,7 @@ function scriptHarness(mode: string, extraEnv: Record<string, string> = {}, cloc
 function start(
   deps: Deps,
   log: (line: string) => void,
-  settings = { idleSuspendMinutes: 30, mcpMode: 'codemode' as const }
+  settings: WorkerSettings = { idleSuspendMinutes: 30, mcpMode: 'codemode' }
 ): {
   proc: ReturnType<typeof startProcess>
   first: Deferred<FirstLine>
