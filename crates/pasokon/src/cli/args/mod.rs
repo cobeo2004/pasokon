@@ -1,0 +1,114 @@
+//! The clap command tree for `pasokon`.
+
+mod control;
+mod desktop;
+mod files;
+
+use clap::{Parser, Subcommand};
+
+pub use control::{ExecArgs, RequestHumanTakeoverArgs, TakeoverStatusArgs};
+pub use desktop::{
+    ClickArgs, DragArgs, FocusWindowArgs, LaunchAppArgs, MoveMouseArgs, PressKeyArgs,
+    ScreenshotArgs, ScrollArgs, SetWindowFrameArgs, TypeTextArgs, WindowIdArgs,
+};
+pub use files::{CopyArgs, PathArgs, WriteArgs};
+
+/// Drive the desktop of an Orca workspace Space.
+#[derive(Debug, Parser)]
+#[command(
+    name = "pasokon",
+    about = "Drive the desktop of an Orca workspace Space.",
+    disable_version_flag = true,
+    arg_required_else_help = true,
+    allow_negative_numbers = true
+)]
+pub struct Cli {
+    /// Space id to use instead of the environment or current folder.
+    #[arg(long, global = true, value_name = "ID")]
+    pub space: Option<String>,
+    /// Print exactly one line of JSON on stdout.
+    #[arg(long, global = true)]
+    pub json: bool,
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+/// The pasokon commands, one for each daemon tool.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// List the Spaces.
+    #[command(name = "space-list")]
+    SpaceList,
+    /// Show one Space's name, workspace, status and control.
+    #[command(name = "space-info")]
+    SpaceInfo,
+    /// Ask a person for control, showing the reason; other programs of this user can see arguments, so secrets go through stdin, and if this command is killed the request stays and takeover-status picks it up.
+    #[command(name = "request-human-takeover")]
+    RequestHumanTakeover(RequestHumanTakeoverArgs),
+    /// Wait for a person to take or hand back control.
+    #[command(name = "takeover-status")]
+    TakeoverStatus(TakeoverStatusArgs),
+    /// Read the desktop screen size.
+    #[command(name = "get-screen-size")]
+    GetScreenSize,
+    /// Save a screenshot of the desktop.
+    #[command(name = "screenshot")]
+    Screenshot(ScreenshotArgs),
+    /// Read the screen size, cursor position and windows of the desktop.
+    #[command(name = "get-desktop-state")]
+    GetDesktopState,
+    /// List the desktop windows.
+    #[command(name = "list-windows")]
+    ListWindows,
+    /// List the installed and running desktop applications.
+    #[command(name = "list-apps")]
+    ListApps,
+    /// Read the accessibility tree of a window.
+    #[command(name = "get-accessibility-tree")]
+    GetAccessibilityTree(WindowIdArgs),
+    /// Focus a window.
+    #[command(name = "focus-window")]
+    FocusWindow(FocusWindowArgs),
+    /// Move and resize a window.
+    #[command(name = "set-window-frame")]
+    SetWindowFrame(SetWindowFrameArgs),
+    /// Launch an application on the desktop.
+    #[command(name = "launch-app")]
+    LaunchApp(LaunchAppArgs),
+    /// Click at a point on the desktop.
+    #[command(name = "click")]
+    Click(ClickArgs),
+    /// Move the pointer to a point on the desktop.
+    #[command(name = "move-mouse")]
+    MoveMouse(MoveMouseArgs),
+    /// Drag from one point to another on the desktop.
+    #[command(name = "drag")]
+    Drag(DragArgs),
+    /// Scroll at a point on the desktop.
+    #[command(name = "scroll")]
+    Scroll(ScrollArgs),
+    /// Type text on the desktop; other programs of this user can see arguments, so secrets go through stdin.
+    #[command(name = "type-text")]
+    TypeText(TypeTextArgs),
+    /// Press a key on the desktop.
+    #[command(name = "press-key")]
+    PressKey(PressKeyArgs),
+    /// Run a shell command on the desktop and print its output; other programs of this user can see arguments, so secrets go through stdin.
+    #[command(name = "exec")]
+    Exec(ExecArgs),
+    /// Read a desktop file and write its bytes to stdout.
+    #[command(name = "fs-read")]
+    FsRead(PathArgs),
+    /// List one level of a desktop folder.
+    #[command(name = "fs-list")]
+    FsList(PathArgs),
+    /// Write a desktop file from stdin or --content; other programs of this user can see arguments, so secrets go through stdin.
+    #[command(name = "fs-write")]
+    FsWrite(WriteArgs),
+    /// Copy a file from this Mac into the desktop.
+    #[command(name = "fs-copy-in")]
+    FsCopyIn(CopyArgs),
+    /// Copy a file from the desktop to this Mac.
+    #[command(name = "fs-copy-out")]
+    FsCopyOut(CopyArgs),
+}
