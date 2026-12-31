@@ -3,14 +3,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use cua_spacesd_client::{Command, ExitStatus, ProcessEvent};
+use cua_spacesd_client::Command;
 use pasokon_core::CoreError;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
-use super::output::Captured;
-use super::start::{self, StartOutcome};
+use super::runner::{self, Capture, Limits, Request};
 use super::status;
 use super::stop;
 use crate::daemon::desktop::call::{Call, Turn};
@@ -23,6 +22,7 @@ const MAX_COMMAND_CHARS: usize = 32_768;
 const DEFAULT_CWD: &str = "/home/cua";
 const DEFAULT_TIMEOUT_S: u32 = 60;
 const EXTRA_SECONDS: u64 = 5;
+const KEEP_BYTES: usize = 32 * 1024;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -96,80 +96,30 @@ async fn run(
         }
     }
     let cwd = cwd.unwrap_or_else(|| DEFAULT_CWD.to_string());
-    let tag = stop::new_tag();
-    let mut cmd = Command::shell(command)
-        .cwd(cwd)
-        .timeout(Duration::from_secs(u64::from(timeout_seconds)))
-        .tag(tag.clone());
-    cmd.kill_on_disconnect = true;
-    let start_connection = connection.clone();
-    let start_shared = Arc::clone(&shared);
-    let start_tag = tag.clone();
-    let mut start_task = tokio::spawn(start::run(cmd, start_connection, start_tag, start_shared));
-    let outcome = tokio::select! {
-        biased;
-        _ = caller_gone.cancelled() => {
-            stop::stop(&shared).await;
-            return Err(errors::caller_gone_error());
-        }
-        outcome = &mut start_task => match outcome {
-            Ok(outcome) => outcome,
-            Err(_) => return Err(errors::desktop_failed()),
+    let cmd = Command::shell(command).cwd(cwd);
+    let request = Request {
+        command: cmd,
+        limits: Limits {
+            timeout: Duration::from_secs(u64::from(timeout_seconds)),
+            grace: Duration::from_secs(EXTRA_SECONDS),
         },
+        capture: Capture {
+            stdout: KEEP_BYTES,
+            stderr: KEEP_BYTES,
+        },
+        stdin: None,
     };
-    let mut handle = match outcome {
-        StartOutcome::Started(handle) => *handle,
-        StartOutcome::Unwanted => return Err(errors::caller_gone_error()),
-        StartOutcome::Failed(error) => return Err(error),
-    };
-    let deadline = tokio::time::Instant::now()
-        + Duration::from_secs(u64::from(timeout_seconds))
-        + Duration::from_secs(EXTRA_SECONDS);
-    let mut stdout = Captured::new();
-    let mut stderr = Captured::new();
-    let status = loop {
-        let next = tokio::select! {
-            biased;
-            _ = caller_gone.cancelled() => {
-                stop::stop(&shared).await;
-                return Err(errors::caller_gone_error());
-            }
-            next = tokio::time::timeout_at(deadline, handle.next_event()) => next,
-        };
-        match next {
-            Ok(Ok(Some(ProcessEvent::Stdout { data, .. }))) => stdout.push(&data),
-            Ok(Ok(Some(ProcessEvent::Stderr { data, .. }))) => stderr.push(&data),
-            Ok(Ok(Some(ProcessEvent::Pty { data, .. }))) => stdout.push(&data),
-            Ok(Ok(Some(ProcessEvent::Exit(exit)))) => break exit,
-            Ok(Ok(None)) => {
-                stop::stop(&shared).await;
-                return Err(errors::desktop_failed());
-            }
-            Ok(Err(error)) => {
-                stop::stop(&shared).await;
-                return Err(connection.fail(error));
-            }
-            Err(_) => {
-                stop::stop(&shared).await;
-                break ExitStatus {
-                    timed_out: true,
-                    ..Default::default()
-                };
-            }
-        }
-    };
-    let dropped = handle.dropped_bytes();
-    status::check(&status)?;
-    let (stdout, stdout_cut) = stdout.finish();
-    let (stderr, stderr_cut) = stderr.finish();
+    let output = runner::run(request, connection, shared, caller_gone).await?;
+    let (stdout, stdout_cut) = output.stdout.finish();
+    let (stderr, stderr_cut) = output.stderr.finish();
     Ok(json!({
-        "exitCode": status.code,
-        "signal": status::signal_name(&status),
-        "timedOut": status.timed_out,
+        "exitCode": output.status.code,
+        "signal": status::signal_name(&output.status),
+        "timedOut": output.status.timed_out,
         "stdout": stdout,
         "stderr": stderr,
-        "truncated": stdout_cut || stderr_cut || dropped > 0,
-        "droppedBytes": dropped,
+        "truncated": stdout_cut || stderr_cut || output.dropped > 0,
+        "droppedBytes": output.dropped,
     }))
 }
 

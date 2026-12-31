@@ -2,27 +2,31 @@
 
 use std::collections::VecDeque;
 
-const KEEP_BYTES: usize = 32 * 1024;
-
 pub(crate) struct Captured {
     head: Vec<u8>,
     tail: VecDeque<u8>,
     total: u64,
+    keep: usize,
 }
 
 impl Captured {
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(keep: usize) -> Self {
         Self {
             head: Vec::new(),
             tail: VecDeque::new(),
             total: 0,
+            keep,
         }
+    }
+
+    pub(crate) fn total(&self) -> u64 {
+        self.total
     }
 
     pub(crate) fn push(&mut self, data: &[u8]) {
         self.total = self.total.saturating_add(data.len() as u64);
         let mut rest = data;
-        let room = KEEP_BYTES.saturating_sub(self.head.len());
+        let room = self.keep.saturating_sub(self.head.len());
         if room > 0 {
             let take = room.min(rest.len());
             self.head.extend_from_slice(&rest[..take]);
@@ -30,7 +34,7 @@ impl Captured {
         }
         if !rest.is_empty() {
             self.tail.extend(rest);
-            let excess = self.tail.len().saturating_sub(KEEP_BYTES);
+            let excess = self.tail.len().saturating_sub(self.keep);
             if excess > 0 {
                 self.tail.drain(..excess);
             }
