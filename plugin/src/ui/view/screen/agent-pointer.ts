@@ -126,10 +126,19 @@ export function createAgentPointer(surface: Surface) {
     }
     pointer.hidden = !point
     layer.hidden = false
+    beside = line?.from ?? point
+    pill.className = 'pk-agent-pill'
+    pill.hidden = !word
+    setText(pill, word ? AGENT_WORDS[word] : '')
+    placeWord(picture)
     if (line) {
       void pointer.offsetWidth // the browser takes the start as where the move begins
       pointer.className = 'pk-agent-pointer pk-agent-pointer--drag'
       put(pointer, line.to)
+      // The word goes along, so that it stays beside the pointer.
+      pill.className = 'pk-agent-pill pk-agent-pill--drag'
+      beside = line.to
+      placeWord(picture)
       const ends = { x1: percent(line.from.x), y1: percent(line.from.y), x2: percent(line.to.x), y2: percent(line.to.y) }
       const drawn = svg('line', { class: 'pk-agent-line', ...ends, pathLength: '1' })
       mark(lines, drawn, still() ? LINE_FADE_MS : DRAG_MS + LINE_FADE_MS)
@@ -139,10 +148,6 @@ export function createAgentPointer(surface: Surface) {
       put(ring, point)
       mark(layer, ring, still() ? RING_MS : RING_MS + i * RING_APART_MS)
     }
-    beside = line?.to ?? point
-    pill.hidden = !word
-    setText(pill, word ? AGENT_WORDS[word] : '')
-    placeWord(picture)
   }
 
   const playback = createPlayback({ setTimer, show, clear: hide })
@@ -172,7 +177,9 @@ export function createAgentPointer(surface: Surface) {
     })
   ]
   const observer = new view.ResizeObserver(() => {
-    if (!layer.hidden) placeWord(fit())
+    if (layer.hidden) return
+    pill.className = 'pk-agent-pill' // it goes to its new place at once, as the pointer does
+    placeWord(fit())
   })
   observer.observe(surface.canvas)
 

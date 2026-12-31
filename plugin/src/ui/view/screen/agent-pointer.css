@@ -54,6 +54,12 @@
   line-height: 16px;
   white-space: nowrap;
 }
+/* A drag takes its word along. */
+.pk-agent-pill--drag {
+  transition:
+    left 400ms linear,
+    top 400ms linear;
+}
 
 /* A click's ring and a drag's line */
 .pk-agent-ring {

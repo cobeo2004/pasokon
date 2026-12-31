@@ -146,6 +146,27 @@ check('with motion, a drag glides from its start while its line grows', { page: 
   near(await tip(page), at(rect, 0.8, 0.8), 'the end')
 })
 
+check('with motion, a drag takes its word with it', { page: 'tab' }, async (page) => {
+  await shown(page, [click(0.2, 0.2)])
+  await sleep(200)
+  await tell(page, [drag(0.2, 0.2, 0.6, 0.6)])
+  await page.waitFor(`document.querySelector('.pk-agent-pill')?.textContent === 'Drag'`, { what: 'the drag' })
+  await page.evaluate(`for (const moving of document.getAnimations()) { moving.pause(); moving.currentTime = 200 }`)
+  const found = await tip(page)
+  near(found, at(await picture(page), 0.4, 0.4), 'half way')
+  const wordFromTip = async () => {
+    const [[x, y], pill] = [await tip(page), await box(page, '.pk-agent-pill')]
+    return [pill.left - x, pill.top - y]
+  }
+  near(await wordFromTip(), [16, 18], 'the word from the tip')
+
+  // After the drag a resize moves the word with the pointer, at once.
+  await page.evaluate(`for (const moving of document.getAnimations()) moving.finish()`)
+  await page.act({ resize: [900, 900] })
+  await sleep(100)
+  near(await wordFromTip(), [16, 18], 'the word after a resize')
+})
+
 for (const [kind, options] of [['the panel', { width: 300 }], ['the tab', { page: 'tab' }]]) {
   check(`${kind}: with motion reduced nothing runs, and each mark stands still for its time`, { ...options, reducedMotion: true }, async (page) => {
     const running = () => page.evaluate('document.getAnimations().length')
