@@ -5,6 +5,7 @@ mod input;
 mod output;
 mod request;
 mod run;
+mod script;
 mod tools;
 
 #[cfg(feature = "testing")]

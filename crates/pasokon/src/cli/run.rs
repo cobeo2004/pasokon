@@ -22,6 +22,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
     };
     let prepared = match &cli.command {
         Command::Tools(args) => return super::tools::run(args, cli.json),
+        Command::Run(args) => return super::script::run(args, cli.space.as_deref(), cli.json),
         Command::Tool(tool) => match request::prepare(tool, cli.json) {
             Ok(prepared) => prepared,
             Err(PrepareError::Usage(message)) => return output::usage_error(&message),

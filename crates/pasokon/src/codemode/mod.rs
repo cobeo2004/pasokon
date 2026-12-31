@@ -5,7 +5,7 @@ mod calls;
 mod clock;
 mod engine;
 mod images;
-mod limits;
+pub mod limits;
 mod report;
 mod session;
 mod stop;

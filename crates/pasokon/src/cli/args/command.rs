@@ -11,6 +11,7 @@ use super::desktop::{
     ScreenshotArgs, ScrollArgs, SetWindowFrameArgs, TypeTextArgs, WindowIdArgs,
 };
 use super::files::{CopyArgs, PathArgs, WriteArgs};
+use super::run::RunArgs;
 use super::tools::ToolsArgs;
 
 /// Drive the desktop of an Orca workspace Space.
@@ -42,6 +43,9 @@ pub enum Command {
     /// List, search or describe the daemon tools.
     #[command(name = "tools")]
     Tools(ToolsArgs),
+    /// Run a JavaScript file, stdin or -e script; other programs of this user can see arguments, so secrets go through stdin or a file.
+    #[command(name = "run")]
+    Run(RunArgs),
 }
 
 /// The pasokon commands, one for each daemon tool.
