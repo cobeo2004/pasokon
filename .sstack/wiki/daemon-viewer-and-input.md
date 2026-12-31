@@ -1,7 +1,7 @@
 ---
-summary: The daemon's live picture and a person's input: routes, one viewer, gate, stills, held input and release
-paths: crates/pasokon/src/daemon/desktop/viewer/**, crates/pasokon/src/daemon/desktop/person/**, crates/pasokon/src/daemon/desktop/input/held.rs, crates/pasokon/src/daemon/hub/person.rs, crates/pasokon/src/daemon/server/operator/viewer.rs, crates/pasokon/src/daemon/server/operator/input.rs, crates/pasokon/src/daemon/server/wire/viewer.rs, crates/pasokon/tests/viewer/**, crates/pasokon/tests/live_docker/viewer*.rs
-updated: dbb2af6
+summary: The daemon's live picture, person input and clipboard: routes, viewer, gate, stills, held input, release and text
+paths: crates/pasokon/src/daemon/desktop/viewer/**, crates/pasokon/src/daemon/desktop/person/**, crates/pasokon/src/daemon/desktop/input/held.rs, crates/pasokon/src/daemon/desktop/clipboard/**, crates/pasokon/src/daemon/hub/person.rs, crates/pasokon/src/daemon/server/operator/viewer.rs, crates/pasokon/src/daemon/server/operator/input.rs, crates/pasokon/src/daemon/server/operator/clipboard.rs, crates/pasokon/src/daemon/server/router.rs, crates/pasokon/src/daemon/server/start.rs, crates/pasokon/src/daemon/server/wire/viewer.rs, crates/pasokon/tests/viewer/**, crates/pasokon/tests/live_docker/viewer*.rs, crates/pasokon/tests/live_docker/clipboard.rs
+updated: b77a922
 ---
 
 # Daemon viewer and person input
@@ -88,6 +88,38 @@ sent once as `KeyboardType` and nothing is held. `person/scroll.rs` turns pixels
 remainder and clears it on a new epoch or a direction change. Neighbouring moves in a batch become the last one unless a
 button is held (`events.rs`). Positions are normalised to the primary display, capped at width - 1/height - 1, and the
 screen size is re-read after 5 s.
+
+## The clipboard
+
+Two operator routes move text for a person: `POST /v1/operator/spaces/{id}/clipboard/send` and `/fetch`, body `{}`,
+answer `{"bytes": n}` (`crates/pasokon/src/daemon/server/operator/clipboard.rs`). They are under the operator guard
+only; there is no agent clipboard route. `Hub::person_epoch` returns the lease epoch when the owner is `human`, else
+`stale_lease` with core's message "The lease has changed."; `person_input` then checks the Space runs
+(`crates/pasokon/src/daemon/hub/person.rs`). An agent never holds or waits for anything here, and the agents' turn is
+not taken.
+
+`send` reads the Mac with `/usr/bin/pbpaste -Prefer txt`, gets the cached connection, takes the per-Space person lock
+(`Connections::person`), checks `person_input` again with the same epoch, then calls `set_clipboard` within
+`timeouts().request` while still holding the lock. A hand back waits up to 1 s for a send that is setting the
+desktop's clipboard; a slower one can still land after it. A fetch checks the lease just before pbcopy starts, so its
+write can end after a hand back. `fetch` calls `get_clipboard` within `timeouts().request`, refuses text over 1 MiB
+with `file_too_large` "The clipboard holds more than 1 MB of text.", checks `person_input` again with the same epoch,
+then writes the Mac. Empty text either way answers `{bytes: 0}` and leaves the other side alone.
+`tests/viewer/clipboard/races.rs` covers a hand back while `pbpaste` runs (nothing reaches the desktop) and while
+`get_clipboard` runs (the Mac is not changed), and a caller that goes away while the spawned work finishes.
+
+`HostClipboard` in `crates/pasokon/src/daemon/desktop/clipboard/host.rs` runs its two tools by absolute path
+(`/usr/bin/pbpaste` and `/usr/bin/pbcopy` by default) with a clean environment, `LC_ALL=en_US.UTF-8`, stderr null,
+`kill_on_drop`, and a 5 s limit; it reads at most 1 MiB plus one byte and kills the tool after that. pbpaste text that
+is not UTF-8 is `invalid_input` "Your clipboard could not be read as text."; text starting `{\rtf` or `%!PS-Adobe`
+counts as empty. `write` refuses text starting `{\rtf` or `%!PS` with `invalid_input` "That computer's clipboard could
+not be copied as text.". Failures use the fixed sentences "Your clipboard could not be read." and "Your clipboard
+could not be changed." with `backend_failed`. Text is `Private` everywhere and only the byte size is answered: no log,
+error or `Debug` carries it or its size. A zero byte is kept exactly as Cua keeps it.
+
+Sent text stays in the desktop's clipboard after a hand back. Tests use small scripts in their own temporary folder
+through the `testing` `RunningServer::start_with_clipboard`; a test server started without it gets tool paths that do
+not exist, so no test ever reads or changes this Mac's clipboard.
 
 ## What live desktops taught
 

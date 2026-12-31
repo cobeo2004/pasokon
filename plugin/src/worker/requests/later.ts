@@ -17,16 +17,6 @@ export function createLaterRequests() {
     return notYet()
   }
 
-  async function clipboardSend(raw: unknown): Promise<Output<'clipboard.send'>> {
-    if (!isRecord(raw) || !isString(raw.spaceId) || raw.spaceId.length === 0) return invalid()
-    return notYet()
-  }
-
-  async function clipboardFetch(raw: unknown): Promise<Output<'clipboard.fetch'>> {
-    if (!isRecord(raw) || !isString(raw.spaceId) || raw.spaceId.length === 0) return invalid()
-    return notYet()
-  }
-
   async function teleportApps(raw: unknown): Promise<Output<'teleport.apps'>> {
     if (!isRecord(raw) || !isString(raw.spaceId) || raw.spaceId.length === 0) return invalid()
     return notYet()
@@ -54,5 +44,5 @@ export function createLaterRequests() {
     return notYet()
   }
 
-  return { externalPrepare, clipboardSend, clipboardFetch, teleportApps, teleportPlan, teleportRun, spaceLogs }
+  return { externalPrepare, teleportApps, teleportPlan, teleportRun, spaceLogs }
 }

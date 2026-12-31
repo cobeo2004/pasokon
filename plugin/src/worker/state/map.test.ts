@@ -159,7 +159,7 @@ test('orphans, can flags, workspaces, running and backendError map', () => {
   assert.equal(space.lastActiveAt, NOW + 50)
   assert.deepEqual(space.can, {
     teleport: false,
-    clipboard: false,
+    clipboard: true,
     externalViewer: false,
     reset: true,
     suspend: true

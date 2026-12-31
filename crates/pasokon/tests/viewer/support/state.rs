@@ -50,6 +50,11 @@ pub struct State {
     pub(crate) fail_keyboard_delivery: Mutex<bool>,
     pub(crate) refused_key: Mutex<Option<KeyCall>>,
     pub(crate) delay_pointer: Mutex<Option<(usize, Arc<tokio::sync::Notify>)>>,
+    pub(crate) clipboard_value: Mutex<Option<String>>,
+    pub(crate) clipboard_gets: Mutex<u32>,
+    pub(crate) clipboard_sets: Mutex<Vec<String>>,
+    pub(crate) clipboard_delay_get: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    pub(crate) clipboard_delay_set: Mutex<Option<Arc<tokio::sync::Notify>>>,
     pub(crate) changed: watch::Sender<u64>,
 }
 
@@ -90,6 +95,11 @@ impl State {
             fail_keyboard_delivery: Mutex::new(false),
             refused_key: Mutex::new(None),
             delay_pointer: Mutex::new(None),
+            clipboard_value: Mutex::new(None),
+            clipboard_gets: Mutex::new(0),
+            clipboard_sets: Mutex::new(Vec::new()),
+            clipboard_delay_get: Mutex::new(None),
+            clipboard_delay_set: Mutex::new(None),
             changed,
         }
     }
@@ -173,5 +183,33 @@ impl State {
 
     pub fn screenshot_count(&self) -> usize {
         self.screenshots.lock().unwrap().len()
+    }
+
+    pub fn set_clipboard_content(&self, text: Option<&str>) {
+        *self.clipboard_value.lock().unwrap() = text.map(str::to_string);
+    }
+
+    pub fn clipboard_content(&self) -> Option<String> {
+        self.clipboard_value.lock().unwrap().clone()
+    }
+
+    pub fn clipboard_get_count(&self) -> u32 {
+        *self.clipboard_gets.lock().unwrap()
+    }
+
+    pub fn clipboard_sets(&self) -> Vec<String> {
+        self.clipboard_sets.lock().unwrap().clone()
+    }
+
+    pub fn hold_next_clipboard_set(&self) -> Arc<tokio::sync::Notify> {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        *self.clipboard_delay_set.lock().unwrap() = Some(Arc::clone(&gate));
+        gate
+    }
+
+    pub fn hold_next_clipboard_get(&self) -> Arc<tokio::sync::Notify> {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        *self.clipboard_delay_get.lock().unwrap() = Some(Arc::clone(&gate));
+        gate
     }
 }

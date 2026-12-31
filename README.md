@@ -16,6 +16,8 @@ An Orca plugin that gives each workspace its own desktop computer, which agents 
    access Orca lists: `workspace:read`, `workspace:write`, `notifications:show` and
    `settings:own`. Orca only loads a trusted worker after that approval.
 
-The clipboard, teleport, external viewer and logs are not here yet; those requests answer that they
-are not supported yet. `pasokon mcp` serves the tools over stdio in code mode (`search` and
-`execute`, the default) or with `--mode direct`; see `.sstack/wiki/mcp.md`.
+The clipboard is here: while a person has control, "Send my clipboard to this computer" and "Copy
+this computer's clipboard to my Mac" move text through the daemon, and only its size reaches the
+page. The teleport, external viewer and logs are not here yet; those requests answer that they are
+not supported yet. `pasokon mcp` serves the tools over stdio in code mode (`search` and `execute`,
+the default) or with `--mode direct`; see `.sstack/wiki/mcp.md`.
