@@ -4,8 +4,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::output;
-use crate::client::{ClientError, DaemonClient};
+use super::{ClientError, DaemonClient};
 
 const STATUS_WAIT_SECONDS: u32 = 45;
 const STATUS_LIMIT: Duration = Duration::from_secs(180);
@@ -18,7 +17,6 @@ pub async fn request_human(
     args: Value,
     once: bool,
 ) -> Result<Value, ClientError> {
-    output::stderr_line("Waiting for a person.");
     let started = Instant::now();
     let mut answer = client
         .tool("request_human_takeover", args, STATUS_LIMIT)

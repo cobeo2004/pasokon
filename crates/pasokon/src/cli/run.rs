@@ -9,8 +9,7 @@ use serde_json::Value;
 use super::args::{Cli, Command};
 use super::output;
 use super::request::{self, Action, PrepareError, Prepared};
-use super::takeover;
-use crate::client::{self, ClientError, DaemonClient};
+use crate::client::{self, ClientError, DaemonClient, takeover};
 
 /// Runs the CLI for the arguments after the program name.
 pub fn run(args: Vec<OsString>) -> ExitCode {
@@ -115,6 +114,7 @@ async fn execute(client: &DaemonClient, prepared: Prepared, json: bool) -> ExitC
             Err(error) => report_error(&error, json),
         },
         Action::RequestHumanTakeover { once } => {
+            output::stderr_line("Waiting for a person.");
             match takeover::request_human(client, args, once).await {
                 Ok(value) => print_result(&value, json),
                 Err(error) => report_error(&error, json),
