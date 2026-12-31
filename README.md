@@ -17,4 +17,4 @@ An Orca plugin that gives each workspace its own desktop computer, which agents 
    `settings:own`. Orca only loads a trusted worker after that approval.
 
 The live viewer, clipboard, teleport, external viewer and logs are not here yet; those requests
-answer that they are not supported yet. `pasokon mcp` and the CLI commands are not built yet.
+answer that they are not supported yet. `pasokon mcp` is not built yet.

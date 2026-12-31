@@ -50,7 +50,9 @@ process tests, and the rig that mounts the worker over them. Tests sit beside th
   A wrong protocol or version stops the child and is not restarted by itself; `setup.recheck` tries
   once more. A missing binary is looked for every 30 s. Lost runs retry after 1, 2, 5, 10, 30, 30 s;
   being ready for 60 s resets that to 1 s. Each start has a new run number, so late lines, polls and
-  answers of an old run are dropped.
+  answers of an old run are dropped. A start that never gets a first line (exit, timeout, broken
+  line, bad port or token, or a spawn that throws) becomes `failed` with
+  "The pasokon service did not start." instead of staying `checking`.
 - **One token, never written down.** The operator token is only in the `Authorization` header during a
   request and in the ready line read from stdout. It is never logged, posted, stored or placed in a
   failure message.
@@ -78,6 +80,11 @@ process tests, and the rig that mounts the worker over them. Tests sit beside th
   characters, no control characters), and the command is never changed. One `notifications.show` per
   Space request epoch uses the Space's name only, never the reason, and the status bar changes to
   "Pasokon: needs you" until no Space waits.
+- **Two workspace id shapes.** `workspace.list` and `workspace.changed` name a Git worktree
+  `identity:<key>` when Orca knows its identity, while `agent.launch.before` gives the raw
+  `<projectId>::<absolute path>` id; folder workspaces use the same `folder:<id>` in both. The hook
+  matches an equal id first, then one unique local row with the same `projectId` and exact path on
+  either side of the first `::`, so an agent launched in a Git worktree gets `PASOKON_SPACE_ID` too.
 
 ## Tests
 
