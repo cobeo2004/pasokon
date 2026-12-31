@@ -53,12 +53,13 @@ export function createControl({
     leaseError = startError = null
     changed()
     const result = await ask(request('lease.take', { spaceId: space.id }))
+    const may = mayFocus() // at once, whatever the answer: it also stops listening
     busy = null
     // Closed meanwhile: there is nothing left to tell, and nothing to give the focus to.
     if (isDisposed()) return result
     if (result.ok) {
       shown.accept(space.id, result.value.lease)
-      if (shown.id === space.id && mayFocus()) canvas.focus({ preventScroll: true })
+      if (shown.id === space.id && may) canvas.focus({ preventScroll: true })
       const why = result.value.startError
       if (why && !onStartRefused?.(space.id, why) && shown.id === space.id) {
         startError = why.message

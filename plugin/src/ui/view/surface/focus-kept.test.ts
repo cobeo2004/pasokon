@@ -9,12 +9,24 @@ const element = () => ({}) as HTMLElement
 function asked(at: 'button' | 'canvas' | 'body') {
   const parts = { body: element(), canvas: element(), button: element() }
   let focus = true
-  const document = { body: parts.body, activeElement: parts[at] as Element, hasFocus: () => focus }
+  const listeners = new Set<(event: unknown) => void>()
+  const document = {
+    body: parts.body,
+    activeElement: parts[at] as Element,
+    hasFocus: () => focus,
+    addEventListener: (type: string, run: (event: unknown) => void) => void (type === 'focusin' && listeners.add(run)),
+    removeEventListener: (type: string, run: (event: unknown) => void) => void (type === 'focusin' && listeners.delete(run))
+  }
   const may = focusKept(document as unknown as Document, parts.canvas)
   return {
     ...parts,
     may,
-    moveTo: (next: HTMLElement) => void (document.activeElement = next),
+    listening: () => listeners.size,
+    /** The focus goes to `next`. As in a browser, going to the body is not a `focusin`. */
+    moveTo(next: HTMLElement) {
+      document.activeElement = next
+      if (next !== parts.body) for (const run of listeners) run({ target: next })
+    },
     leaveDocument: () => void (focus = false)
   }
 }
@@ -54,5 +66,41 @@ test('nor while the document is without the focus, wherever it is within it', ()
     const r = asked(at)
     r.leaveDocument()
     assert.equal(r.may(), false, at)
+  }
+})
+
+test('or on the body from the start, as after a screen reader’s click', () => {
+  assert.equal(asked('body').may(), true)
+})
+
+test('not on the body where the press came from the picture: the person left it', () => {
+  const r = asked('canvas')
+  r.moveTo(r.body)
+  assert.equal(r.may(), false)
+})
+
+test('nor on the body once a field has had it, from wherever the press came', () => {
+  for (const at of ['button', 'canvas', 'body'] as const) {
+    const r = asked(at)
+    r.moveTo(element())
+    r.moveTo(r.body)
+    assert.equal(r.may(), false, at)
+  }
+})
+
+test('the button getting it again before it is hidden does not count as a visit elsewhere', () => {
+  const r = asked('button')
+  r.moveTo(r.button)
+  r.moveTo(r.body)
+  assert.equal(r.may(), true)
+})
+
+test('nothing listens once the answer is in, whichever it is', () => {
+  for (const [at, may] of [['button', true], ['canvas', false]] as const) {
+    const r = asked(at)
+    r.moveTo(r.body)
+    assert.equal(r.listening(), 1)
+    assert.equal(r.may(), may)
+    assert.equal(r.listening(), 0)
   }
 })

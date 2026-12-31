@@ -220,3 +220,18 @@ test('a hand back answered after the surface closed asks for nothing more', asyn
   await settle()
   assert.equal(r.calls.length, asked)
 })
+
+test('nothing is left listening for the focus after Take Control is refused, or answered to a closed surface', async () => {
+  for (const value of [fail('backend_failed', 'The computer did not answer.'), done({ lease: humanLease(2) })]) {
+    const r = rig()
+    await settle()
+    const answer = late(r, 'lease.take')
+    const taking = r.surface.takeControl()
+    await settle()
+    assert.equal(r.listeners.get('focusin')?.size, 1)
+    if (value.ok) r.surface.dispose()
+    answer(value)
+    await taking
+    assert.equal(r.listeners.get('focusin')?.size, 0)
+  }
+})
