@@ -19,13 +19,25 @@
       return '';
     }
   };
-  const isPassword = (el) => {
+  const ownPassword = (el) => {
     if (el.tagName === 'INPUT' && el.type === 'password') {
       return true;
     }
+    const field = ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)
+      || el.hasAttribute('contenteditable');
     const auto = (el.getAttribute('autocomplete') || '').toLowerCase();
     const tokens = auto.split(/\s+/);
-    return tokens.includes('current-password') || tokens.includes('new-password');
+    return field
+      && (tokens.includes('current-password') || tokens.includes('new-password'));
+  };
+  // What sits inside a password field is part of its value.
+  const isPassword = (el) => {
+    for (let node = el; node; node = node.parentElement) {
+      if (ownPassword(node)) {
+        return true;
+      }
+    }
+    return false;
   };
   const roleOf = (el) => {
     if (isPassword(el)) {
@@ -49,9 +61,6 @@
     }
     if (el.tagName === 'INPUT') {
       const t = (el.type || 'text').toLowerCase();
-      if (t === 'password') {
-        return 'password';
-      }
       if (t === 'checkbox') {
         return 'checkbox';
       }
@@ -71,33 +80,26 @@
     }
     return 'generic';
   };
-  const textOf = (node) => {
-    if (!node) return '';
-    if (node.nodeType === 1 && isPassword(node)) return '';
-    if (node.nodeType !== 1) return node.textContent || '';
-    const fields = node.querySelectorAll(
-      'input, textarea, [contenteditable], [autocomplete]'
-    );
-    let holds = false;
-    for (const field of fields) {
-      if (field.tagName !== 'INPUT' && isPassword(field)) { holds = true; break; }
+  const textOf = (node, hidden = true) => {
+    if (isPassword(node)) return '';
+    const rendered = node.getClientRects().length > 0;
+    const inside = Array.from(
+      node.querySelectorAll('textarea, select, [contenteditable]')
+    ).filter(ownPassword);
+    if (inside.length === 0) {
+      return node.innerText || (hidden ? node.textContent : '') || '';
     }
-    if (!holds) return node.innerText || node.textContent || '';
+    // innerText of a rendered element leaves out what a textarea holds.
+    if (rendered && node.innerText && inside.every((el) => el.tagName === 'TEXTAREA')) {
+      return node.innerText;
+    }
     const parts = [];
     const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
-      const current = walker.currentNode;
-      let parent = current.parentElement;
-      let skip = false;
-      while (parent && parent !== node.parentElement) {
-        if (isPassword(parent) || parent.tagName === 'SCRIPT'
-            || parent.tagName === 'STYLE') {
-          skip = true;
-          break;
-        }
-        parent = parent.parentElement;
-      }
-      if (!skip) parts.push(current.nodeValue || '');
+      const parent = walker.currentNode.parentElement;
+      const skip = isPassword(parent) || parent.closest('script, style')
+        || (rendered && parent.getClientRects().length === 0);
+      if (!skip) parts.push(walker.currentNode.nodeValue || '');
     }
     return parts.join(' ');
   };
@@ -146,7 +148,7 @@
       return safe(el.value);
     }
     if (el.isContentEditable || el.hasAttribute('contenteditable')) {
-      return safe(el.innerText || el.textContent || '');
+      return safe(textOf(el));
     }
     return null;
   };
@@ -197,7 +199,7 @@
     return parts.join(' > ');
   };
   const bodyNode = document.body || document.documentElement;
-  let text = textOf(bodyNode) || '';
+  let text = textOf(bodyNode, false);
   let truncated = false;
   const chars = Array.from(text);
   if (chars.length > 32768) {

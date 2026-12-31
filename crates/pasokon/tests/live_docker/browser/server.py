@@ -117,6 +117,9 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "SECRET-TA</textarea>"
                 "<div id='ce-secret' contenteditable role='textbox' "
                 "autocomplete='new-password'>SECRET-CE</div>"
+                "<div id='ce-nest' contenteditable "
+                "autocomplete='current-password'><a href='#'>"
+                "SECRET-NEST</a></div>"
                 "<label id='wrap-label'>Pass "
                 "<textarea autocomplete='current-password'>SECRET-LAB</textarea>"
                 "</label>"
@@ -137,6 +140,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "<input id='pw' type='password' value='secret'>"
                 "<p>First paragraph</p><p>Second paragraph</p>"
                 "<div style='display:none'>Hidden text</div>"
+                "</body></html>"
+            )
+        elif path == "/empty.html":
+            self.send(
+                "<html><head><title>Empty</title></head><body>"
+                "<style>.a{content:\"STYLE-SOURCE\"}</style>"
+                "<div id='root'></div>"
+                "<script>const API=\"SCRIPT-SOURCE\";</script>"
                 "</body></html>"
             )
         elif path == "/move.html":

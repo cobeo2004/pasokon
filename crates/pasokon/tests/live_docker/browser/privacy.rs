@@ -5,6 +5,16 @@ use super::support::open_tab;
 use crate::tools::{Deploy, tool_ok};
 
 pub async fn run(deploy: &Deploy, id: SpaceId, base: &str) {
+    let empty = open_tab(deploy, id, &format!("{base}/empty.html"), false).await;
+    let empty_tab = empty["tabId"].as_str().expect("empty tab").to_string();
+    let state = tool_ok(deploy, id, "browser_state", json!({"tabId": empty_tab})).await;
+    let text = state["page"]["text"].as_str().expect("empty text");
+    assert!(text.trim().is_empty(), "page text: {text:?}");
+    let serialised = serde_json::to_string(&state).unwrap();
+    for marker in ["STYLE-SOURCE", "SCRIPT-SOURCE"] {
+        assert!(!serialised.contains(marker), "source left state: {marker}");
+    }
+
     let password = open_tab(deploy, id, &format!("{base}/password.html"), false).await;
     let password_tab = password["tabId"]
         .as_str()
@@ -22,6 +32,7 @@ pub async fn run(deploy: &Deploy, id: SpaceId, base: &str) {
         "SECRET-BY",
         "SECRET-NAMED",
         "SECRET-INNER",
+        "SECRET-NEST",
     ];
     for secret in secrets {
         assert!(!serialised.contains(secret), "secret left state: {secret}");
