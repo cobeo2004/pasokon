@@ -114,9 +114,14 @@ fn run_thread(
         let stop_handler = Arc::clone(&stop);
         let clock_handler = session.clock();
         let poll_handler = Arc::clone(&poll);
+        let cancel_handler = cancel.clone();
         quick
             .set_interrupt_handler(Some(Box::new(move || {
                 if stop_handler.is_set() {
+                    return true;
+                }
+                if cancel_handler.is_cancelled() {
+                    stop_handler.cancel();
                     return true;
                 }
                 if clock_handler.over() || poll_handler.too_long(timeout) {
