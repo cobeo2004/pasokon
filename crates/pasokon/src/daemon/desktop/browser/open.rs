@@ -1,6 +1,7 @@
 //! Opening a web page in our browser.
 
 use pasokon_core::CoreError;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -13,10 +14,13 @@ const MAX_URL_BYTES: usize = 8_192;
 const MAX_URL_CHARS: usize = 8_192;
 const MAX_TITLE_CHARS: usize = 500;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct OpenArgs {
+pub(crate) struct OpenArgs {
+    /// The page address
+    #[schemars(length(max = MAX_URL_BYTES))]
     url: String,
+    /// Open the page in a new tab, default false
     #[serde(default)]
     new_tab: Option<bool>,
 }

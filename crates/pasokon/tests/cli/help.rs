@@ -119,25 +119,13 @@ fn command_help_is_one_sentence_and_names_secret_safe_stdin() {
 
 #[test]
 fn dispatch_names_all_have_a_command() {
-    let source = include_str!("../../src/daemon/server/agent/dispatch.rs");
     let env = Env::new();
     let help = stdout_text(&env.run(&["--help"], &[], None));
-    let mut names = Vec::new();
-    for line in source.lines() {
-        let trimmed = line.trim();
-        if !trimmed.starts_with('"') {
-            continue;
-        }
-        let Some(end) = trimmed[1..].find('"') else {
-            continue;
-        };
-        let name = &trimmed[1..1 + end];
-        if !trimmed[end + 2..].contains("=>") {
-            continue;
-        }
-        names.push(name.to_string());
-    }
-    assert!(!names.is_empty(), "no tool names found in dispatch.rs");
+    let names: Vec<String> = pasokon::catalog::table()
+        .iter()
+        .map(|info| info.name.to_string())
+        .collect();
+    assert!(!names.is_empty(), "no tool names found in the catalog");
     let commands = help
         .lines()
         .skip_while(|line| line.trim() != "Commands:")
@@ -162,6 +150,7 @@ fn clap_types_do_not_implement_debug() {
         include_str!("../../src/cli/args/control.rs"),
         include_str!("../../src/cli/args/desktop.rs"),
         include_str!("../../src/cli/args/files.rs"),
+        include_str!("../../src/cli/args/tools.rs"),
     ] {
         assert!(!source.contains("Debug"));
     }

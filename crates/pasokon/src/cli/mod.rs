@@ -6,6 +6,7 @@ mod output;
 mod request;
 mod run;
 mod takeover;
+mod tools;
 
 #[cfg(feature = "testing")]
 pub use request::exec_limit;

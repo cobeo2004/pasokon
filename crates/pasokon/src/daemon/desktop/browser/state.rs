@@ -1,6 +1,7 @@
 //! Reading the browser's tabs and the current page's controls and text.
 
 use pasokon_core::CoreError;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -16,10 +17,12 @@ const MAX_VALUE_CHARS: usize = 1_000;
 const MAX_TITLE_CHARS: usize = 500;
 const MAX_URL_CHARS: usize = 8_192;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct StateArgs {
+pub(crate) struct StateArgs {
+    /// The tab id to read instead of the first tab
     #[serde(default)]
+    #[schemars(length(equal = helper::TAB_ID_LEN))]
     tab_id: Option<String>,
 }
 

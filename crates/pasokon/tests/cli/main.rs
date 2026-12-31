@@ -24,5 +24,6 @@ mod screenshot;
 mod signals;
 mod support;
 mod takeover;
+mod tools;
 #[path = "../support/wait.rs"]
 mod wait;

@@ -19,7 +19,7 @@ mod workspaces;
 pub use state::Hub;
 pub use types::{
     BindingView, HubSnapshot, LeaseView, Operation, OperationHandle, SpaceStatus, SpaceView,
-    TakeOutcome, TakeoverState,
+    TakeOutcome, TakeoverAnswer, TakeoverState,
 };
 
 pub(crate) use state::{Inner, RunningCall};

@@ -1,6 +1,7 @@
 use serde_json::json;
 
 use super::support::{TAB, TAB2, ok_answer, open_answer, tool};
+use crate::results::check_result;
 
 #[tokio::test]
 async fn browser_answers_keep_their_shapes_and_helper_command_is_fixed() {
@@ -72,18 +73,23 @@ async fn browser_answers_keep_their_shapes_and_helper_command_is_fixed() {
             "loading": false
         }}),
     );
+    check_result("browser_open", &response.json()["result"]);
     let response = tool(&harness, id, "browser_state", json!({})).await;
     crate::support::assert_json(&response, 200, &json!({"result": state["result"]}));
+    check_result("browser_state", &response.json()["result"]);
     let response = tool(&harness, id, "browser_click", json!({"selector": "#go"})).await;
     crate::support::assert_json(&response, 200, &json!({"result": {"x": 12.5, "y": 34.0}}));
+    check_result("browser_click", &response.json()["result"]);
     let response = tool(&harness, id, "browser_type", json!({"text": "hi"})).await;
     crate::support::assert_json(&response, 200, &json!({"result": {}}));
+    check_result("browser_type", &response.json()["result"]);
     let response = tool(&harness, id, "browser_eval", json!({"script": "1"})).await;
     crate::support::assert_json(
         &response,
         200,
         &json!({"result": {"value": {"a": [1, true, null]}}}),
     );
+    check_result("browser_eval", &response.json()["result"]);
     let response = tool(
         &harness,
         id,
@@ -92,6 +98,7 @@ async fn browser_answers_keep_their_shapes_and_helper_command_is_fixed() {
     )
     .await;
     crate::support::assert_json(&response, 200, &json!({"result": {"error": "Error: boom"}}));
+    check_result("browser_eval", &response.json()["result"]);
     let started = harness.mock.state.started_processes();
     assert_eq!(started.len(), 6);
     for request in &started {

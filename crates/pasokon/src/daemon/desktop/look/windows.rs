@@ -2,6 +2,7 @@
 
 use cua_spacesd_client::pb;
 use pasokon_core::CoreError;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value;
@@ -12,9 +13,9 @@ use super::super::errors;
 use super::super::window_id;
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct ListWindowsArgs {}
+pub(crate) struct ListWindowsArgs {}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

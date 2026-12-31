@@ -1,6 +1,7 @@
 //! Listing installed and running applications through the driver.
 
 use pasokon_core::CoreError;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -11,9 +12,9 @@ use super::super::driver;
 use super::super::errors;
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct ListAppsArgs {}
+pub(crate) struct ListAppsArgs {}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use clap::Parser;
 use serde_json::Value;
 
-use super::args::Cli;
+use super::args::{Cli, Command};
 use super::output;
 use super::request::{self, Action, PrepareError, Prepared};
 use super::takeover;
@@ -21,10 +21,13 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         Ok(cli) => cli,
         Err(error) => return print_clap_error(error),
     };
-    let prepared = match request::prepare(&cli) {
-        Ok(prepared) => prepared,
-        Err(PrepareError::Usage(message)) => return output::usage_error(&message),
-        Err(PrepareError::Error(error)) => return report_error(&error, cli.json),
+    let prepared = match &cli.command {
+        Command::Tools(args) => return super::tools::run(args, cli.json),
+        Command::Tool(tool) => match request::prepare(tool, cli.json) {
+            Ok(prepared) => prepared,
+            Err(PrepareError::Usage(message)) => return output::usage_error(&message),
+            Err(PrepareError::Error(error)) => return report_error(&error, cli.json),
+        },
     };
     let lookup = |name: &str| std::env::var(name).ok();
     let agent = client::agent(lookup);

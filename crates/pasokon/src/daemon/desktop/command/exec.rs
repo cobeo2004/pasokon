@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use cua_spacesd_client::Command;
 use pasokon_core::CoreError;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -15,22 +16,30 @@ use super::stop;
 use crate::daemon::desktop::call::{Call, Turn};
 use crate::daemon::desktop::connection::Connection;
 use crate::daemon::desktop::errors;
-use crate::daemon::desktop::files::validate_guest_path;
+use crate::daemon::desktop::files::{MAX_PATH_BYTES, validate_guest_path};
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 const MAX_COMMAND_CHARS: usize = 32_768;
 const DEFAULT_CWD: &str = "/home/cua";
 const DEFAULT_TIMEOUT_S: u32 = 60;
+const MIN_TIMEOUT_S: u32 = 1;
+const MAX_TIMEOUT_S: u32 = 600;
 const EXTRA_SECONDS: u64 = 5;
 const KEEP_BYTES: usize = 32 * 1024;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ExecArgs {
+pub(crate) struct ExecArgs {
+    /// The shell command to run, 1 to 32768 characters
+    #[schemars(length(min = 1, max = MAX_COMMAND_CHARS))]
     command: String,
+    /// The absolute desktop folder to run in, default /home/cua
     #[serde(default)]
+    #[schemars(length(max = MAX_PATH_BYTES))]
     cwd: Option<String>,
+    /// How many seconds the command may run, 1 to 600, default 60
     #[serde(default)]
+    #[schemars(range(min = MIN_TIMEOUT_S, max = MAX_TIMEOUT_S))]
     timeout_seconds: Option<u32>,
 }
 
@@ -41,7 +50,7 @@ pub(crate) async fn exec(call: &Call, space: &SpaceSpec, raw: Value) -> Result<V
         return Err(errors::invalid_input());
     }
     let timeout_seconds = args.timeout_seconds.unwrap_or(DEFAULT_TIMEOUT_S);
-    if !(1..=600).contains(&timeout_seconds) {
+    if !(MIN_TIMEOUT_S..=MAX_TIMEOUT_S).contains(&timeout_seconds) {
         return Err(errors::invalid_input());
     }
     if let Some(cwd) = &args.cwd {

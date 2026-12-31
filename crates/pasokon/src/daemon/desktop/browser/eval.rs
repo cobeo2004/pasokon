@@ -1,6 +1,7 @@
 //! Running a script in a page and returning its JSON value or thrown error.
 
 use pasokon_core::CoreError;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -13,11 +14,15 @@ const MAX_SCRIPT_CHARS: usize = 32_768;
 const MAX_VALUE_BYTES: usize = 64 * 1024;
 const MAX_ERROR_CHARS: usize = 500;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct EvalArgs {
+pub(crate) struct EvalArgs {
+    /// The tab id to run in
     #[serde(default)]
+    #[schemars(length(equal = helper::TAB_ID_LEN))]
     tab_id: Option<String>,
+    /// The script to run, at most 32768 characters
+    #[schemars(length(max = MAX_SCRIPT_CHARS))]
     script: String,
 }
 

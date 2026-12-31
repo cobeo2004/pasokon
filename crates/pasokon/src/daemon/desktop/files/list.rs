@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use cua_spacesd_client::pb;
 use pasokon_core::CoreError;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -16,9 +17,11 @@ const MAX_ENTRIES: usize = 1_000;
 const MAX_PAGES: usize = 20;
 const PAGE_SIZE: u32 = 1_000;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct ListArgs {
+pub(crate) struct ListArgs {
+    /// The absolute folder path on the desktop, at most 4096 bytes
+    #[schemars(length(max = guest_path::MAX_PATH_BYTES))]
     path: String,
 }
 
