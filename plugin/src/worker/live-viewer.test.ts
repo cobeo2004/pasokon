@@ -1,65 +1,15 @@
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
 import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { Frame, InputEvent } from '../protocol.ts'
 import { realDeps } from './deps.ts'
+import { dockerContextHost, runDocker } from './testing/live-env.ts'
 import activate, { deactivate } from './main.ts'
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
-
-/** The person's home, even when a test runner gives the process a private HOME. */
-function userHome(): string | undefined {
-  const user = process.env.USER ?? process.env.LOGNAME
-  if (!user) return process.env.HOME
-  try {
-    const line = readFileSync('/etc/passwd', 'utf8').split('\n').find((entry) => entry.startsWith(`${user}:`))
-    const home = line?.split(':')[5]
-    if (home) return home
-  } catch {
-    // no passwd file
-  }
-  return [`/Users/${user}`, `/home/${user}`].find((path) => existsSync(path)) ?? process.env.HOME
-}
-
-function runDocker(args: string[], env: Record<string, string | undefined>): Promise<{ code: number | null }> {
-  return new Promise((resolve) => {
-    let done = false
-    const finish = (code: number | null): void => { if (done) return; done = true; resolve({ code }) }
-    try {
-      const child = spawn('docker', args, { stdio: 'pipe', shell: false, env })
-      child.stdout?.on('data', () => {})
-      child.stderr?.on('data', () => {})
-      child.on('error', () => finish(null))
-      child.on('close', (code: unknown) => finish(typeof code === 'number' ? code : null))
-    } catch {
-      finish(null)
-    }
-  })
-}
-
-async function dockerContextHost(): Promise<string | null> {
-  const home = userHome()
-  const env = home ? { ...process.env, HOME: home } : process.env
-  return new Promise((resolve) => {
-    let out = ''
-    let done = false
-    const finish = (value: string | null): void => { if (done) return; done = true; resolve(value) }
-    try {
-      const child = spawn('docker', ['context', 'inspect', '--format', '{{.Endpoints.docker.Host}}'], {
-        stdio: 'pipe', shell: false, env
-      })
-      child.stdout?.on('data', (chunk: unknown) => { out += String(chunk) })
-      child.stderr?.on('data', () => {})
-      child.on('error', () => finish(null))
-      child.on('close', (code: unknown) => finish(code === 0 ? out.trim() || null : null))
-    } catch {
-      finish(null)
-    }
-  })
-}
 
 async function waitFor<T>(what: string, run: () => Promise<T> | T, ok: (value: T) => boolean, ms: number): Promise<T> {
   const deadline = Date.now() + ms
@@ -70,6 +20,20 @@ async function waitFor<T>(what: string, run: () => Promise<T> | T, ok: (value: T
     await sleep(200)
   }
 }
+
+function spawnExec(binary: string, spaceId: string, command: string, env: Record<string, string | undefined>) {
+  const child = spawn(binary, ['--space', spaceId, 'exec', command], { stdio: 'pipe', shell: false, env })
+  let output = ''
+  child.stdout?.on('data', (chunk: unknown) => { output += String(chunk) })
+  child.stderr?.on('data', (chunk: unknown) => { output += String(chunk) })
+  const closed = new Promise<number | null>((resolve) => {
+    child.on('error', () => resolve(null))
+    child.on('close', (code: unknown) => resolve(typeof code === 'number' ? code : null))
+  })
+  return { child, closed, output: () => output }
+}
+
+const MOVE_LOOP = `for i in $(seq 1 500); do xdotool search --name 'CUA Fixture Form' windowmove $((150 + (i*13)%500)) $((120 + (i*7)%300)) 2>/dev/null; sleep 0.03; done`
 
 test('the live viewer streams a tab, takes input, hands back, goes idle, pauses and deletes', async () => {
   const binary = process.env.PASOKON_BIN
@@ -105,6 +69,13 @@ test('the live viewer streams a tab, takes input, hands back, goes idle, pauses 
     }
   )
   let spaceId: string | null = null
+  let mover: ReturnType<typeof spawnExec> | null = null
+  const stopMover = async (): Promise<void> => {
+    if (!mover) return
+    try { mover.child.kill('SIGTERM') } catch { /* already gone */ }
+    await Promise.race([mover.closed, sleep(1000)])
+    mover = null
+  }
   try {
     const snapshot = await waitFor('the daemon ready', () => worker.request('state.get'), (next) => {
       const sidecar = next.health.checks.find((check) => check.id === 'sidecar')
@@ -127,6 +98,10 @@ test('the live viewer streams a tab, takes input, hands back, goes idle, pauses 
       if (space?.status.kind === 'failed') throw new Error(space.status.message)
       return space?.status.kind === 'running'
     }, 240_000)
+    const fixture = spawnExec(binary, id, 'cua-fixtures start form', env)
+    assert.equal(await fixture.closed, 0, `fixture start failed: ${fixture.output()}`)
+    mover = spawnExec(binary, id, MOVE_LOOP, env)
+    await sleep(300)
 
     const opened = await worker.request('viewer.open', {
       spaceId: id, profile: 'tab', codecs: ['h264', 'jpeg'], takeOver: true
@@ -154,18 +129,30 @@ test('the live viewer streams a tab, takes input, hands back, goes idle, pauses 
     let counted = 0
     let width = 0
     let height = 0
-    while (Date.now() - countStart < 5_000) {
+    let prevAt = countStart
+    let longestGap = 0
+    while (Date.now() - countStart < 12_000) {
       if (Date.now() - lastBeat > 1500) await beat()
-      const seen = framesSince(from)
-      counted = seen.length
-      for (const item of seen) {
+      const seen = worker.posts.slice(from)
+      for (const post of seen) {
+        if (post.event !== 'viewer.frame') continue
+        const item = post.payload as Frame
+        if (item.viewerId !== viewerId) continue
+        const at = Date.now()
+        longestGap = Math.max(longestGap, at - prevAt)
+        prevAt = at
+        counted += 1
         width = Math.max(width, item.width)
         height = Math.max(height, item.height)
       }
-      await sleep(100)
+      from = worker.posts.length
+      await sleep(50)
     }
-    console.log(`live viewer: tab ${width}x${height} ${(counted / 5).toFixed(1)} fps`)
-    assert.ok(counted > 0, 'no frames in 5 s')
+    const rate = counted / 12
+    console.log(`live viewer: tab ${width}x${height} ${rate.toFixed(1)} fps, longest gap ${(longestGap / 1000).toFixed(2)} s`)
+    assert.ok(rate >= 10, `tab frame rate too low: ${rate.toFixed(1)}`)
+    assert.ok(longestGap <= 2_000, `longest gap too long: ${longestGap} ms`)
+    await stopMover()
 
     const taken = await worker.request('lease.take', { spaceId: id })
     assert.ok(taken.ok, JSON.stringify(taken))
@@ -225,6 +212,7 @@ test('the live viewer streams a tab, takes input, hands back, goes idle, pauses 
       (result) => result.code !== 0, 60_000)
     spaceId = null
   } finally {
+    await stopMover()
     if (spaceId) {
       try {
         const state = await worker.request('state.get')
