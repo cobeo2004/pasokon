@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
 paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/tests/cli.rs
-updated: b4d8130
+updated: 1cc1fd0
 ---
 
 # Architecture
@@ -27,12 +27,12 @@ flowchart LR
 
 ## Parts and who talks to whom
 
-- **Agents** call the daemon's `/v1/agent/tools/{name}` route with an agent key. The 25 tools read,
-  manage and type into a desktop, run shell commands, move files, and ask for or wait on a person. There is no CLI or MCP
+- **Agents** call the daemon's `/v1/agent/tools/{name}` route with an agent key. The 30 tools read,
+  manage and type into a desktop, drive a browser in it, run shell commands, move files, and ask for or wait on a person. There is no CLI or MCP
   client in `main`; agents call the HTTP route directly for now
-  (`crates/pasokon/src/daemon/server/agent/dispatch.rs:26-59`). Desktop calls pass the [hub](daemon-hub.md) gate; the
-  server is in [daemon-server-and-tools](daemon-server-and-tools.md), and the tool route, commands and files are in
-  [agent-tools](agent-tools.md).
+  (`crates/pasokon/src/daemon/server/agent/dispatch.rs:27-65`). Desktop calls pass the [hub](daemon-hub.md) gate; the
+  server is in [daemon-server-and-tools](daemon-server-and-tools.md), the tool route, commands and files are in
+  [agent-tools](agent-tools.md), and the browser tools are in [agent-browser](agent-browser.md).
 - **The Orca worker** does not exist in `plugin/` yet. In the design it starts the daemon, sends the
   settings line on stdin, holds the operator key and passes messages between the UI and the
   daemon. The UI has run only against the fixture stand-in
@@ -61,7 +61,7 @@ Both keys are 32 random bytes as 64 lowercase hex, made new at each daemon start
 | Key | Where it goes | What it may do |
 |---|---|---|
 | Operator | Printed once on stdout in the daemon's ready line; held by the Orca worker by design (`crates/pasokon/src/daemon/process/run.rs:101-107`). Never in `daemon.json` | `/v1/operator`: read snapshot and long-poll; create Space; run start, resume, restart, suspend, stop, reset, delete, keep; take and hand back control; attach, stop or delete an orphan; sync or remove workspaces; change settings (`crates/pasokon/src/daemon/server/router.rs:209-221`) |
-| Agent | Written to the 0600 `daemon.json` in the data folder, readable by local agent clients (`crates/pasokon/src/daemon/auth/info_file.rs:14-22`, `crates/pasokon/src/daemon/process/run.rs:92-100`). Never on stdout | `/v1/agent/info` and `/v1/agent/tools/{name}`: the 25 desktop, look, manage, input, command, file and takeover tools (`crates/pasokon/src/daemon/server/router.rs:222-227`, `crates/pasokon/src/daemon/server/agent/dispatch.rs:26-59`) |
+| Agent | Written to the 0600 `daemon.json` in the data folder, readable by local agent clients (`crates/pasokon/src/daemon/auth/info_file.rs:14-22`, `crates/pasokon/src/daemon/process/run.rs:92-100`). Never on stdout | `/v1/agent/info` and `/v1/agent/tools/{name}`: the 30 desktop, look, manage, input, command, browser, file and takeover tools (`crates/pasokon/src/daemon/server/router.rs:222-227`, `crates/pasokon/src/daemon/server/agent/dispatch.rs:27-65`) |
 
 A key for one route group is refused on the other. Both require the exact loopback `Host` and refuse any `Origin`
 (`crates/pasokon/src/daemon/server/guard.rs:18-52`); details are in
@@ -86,10 +86,10 @@ Missing from `main`:
   test fixture; the fixture manifest is `plugin/test-fixture/manifest.json` and no root manifest or
   real worker is committed. The UI has run only against the stand-in worker
   ([plugin-testing](plugin-testing.md), PR #14).
-- **Other backends and tools.** Only Docker is implemented; `Remote` and `Lume` are enum values
-  without a backend. Browser agent tools are not in the dispatch table; the command and five file tools are
-  (`crates/pasokon-core/src/registry/record.rs:8-17`,
-  `crates/pasokon/src/daemon/server/agent/dispatch.rs:32-58`).
+- **Other backends.** Only Docker is implemented; `Remote` and `Lume` are enum values
+  without a backend (`crates/pasokon-core/src/registry/record.rs:8-17`). The command, five file tools and five browser
+  tools are in the dispatch table (`crates/pasokon/src/daemon/server/agent/dispatch.rs:27-65`); the browser is
+  described in [agent-browser](agent-browser.md).
 
 ## Where to start
 
@@ -99,6 +99,7 @@ Missing from `main`:
 | Hub operations, state file, reconciliation, call gate | [daemon-hub](daemon-hub.md) |
 | Daemon start/stop, HTTP checks and errors | [daemon-server-and-tools](daemon-server-and-tools.md) |
 | Agent tool route, connection, input, commands, files | [agent-tools](agent-tools.md) |
+| Browser tools, Chromium helper, privacy and cookies | [agent-browser](agent-browser.md) |
 | Real Docker/Cua traps and the backend | [cua-gotchas](cua-gotchas.md) |
 | UI wiring and worker protocol | [ui-architecture](ui-architecture.md) |
 | Live picture, profiles and reopening | [viewer-and-video](viewer-and-video.md) |
