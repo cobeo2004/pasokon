@@ -9,27 +9,18 @@ use serde_json::{Value, json};
 use super::bridge;
 use super::clock::Clock;
 use super::issued::Issued;
-use super::limits::{MAX_CALLS, TOOL_LIMIT_SECONDS};
+use super::limits::{ARGUMENT_BYTES, MAX_CALLS, TOOL_LIMIT_SECONDS};
 use super::session::Session;
 use super::stop::Reason;
 
 /// How one script tool call ended.
 pub enum Outcome {
-    /// The result serialized as JSON text.
     Value(String),
-    /// A tool error the script may catch.
     Error(Issued),
-    /// A hard stop that must leave the promise pending forever.
     HardStop,
 }
 
-/// Runs one script call and reports what JS should see.
 pub async fn run(session: Arc<Session>, tool: &'static str, args: Value) -> Outcome {
-    let number = session.next_call_number();
-    if number > MAX_CALLS {
-        session.stop().set(Reason::tool_call_limit_exceeded());
-        return Outcome::HardStop;
-    }
     if tool == "request_human_takeover" {
         return takeover(session, args).await;
     }
@@ -50,7 +41,7 @@ async fn normal(session: Arc<Session>, tool: &'static str, args: Value) -> Outco
     session.record_sent();
     let result = session
         .client
-        .tool_at(
+        .call_at(
             tool,
             args,
             Duration::from_secs(TOOL_LIMIT_SECONDS),
@@ -60,14 +51,22 @@ async fn normal(session: Arc<Session>, tool: &'static str, args: Value) -> Outco
     drop(permit);
     drop(read);
     match result {
-        Ok(value) => match serde_json::to_string(&value) {
-            Ok(text) => Outcome::Value(text),
-            Err(_) => Outcome::Error(session.issue(
-                "script_error",
-                "The result could not be written as JSON.",
-                Some(tool),
-            )),
-        },
+        Ok(answer) => {
+            if answer.note_waiting {
+                session.mark_note_waiting();
+            }
+            if tool == "takeover_status" {
+                session.clear_note_waiting();
+            }
+            match serde_json::to_string(&answer.result) {
+                Ok(text) => Outcome::Value(text),
+                Err(_) => Outcome::Error(session.issue(
+                    "script_error",
+                    "The result could not be written as JSON.",
+                    Some(tool),
+                )),
+            }
+        }
         Err(error) if error.code == "human_in_control" => {
             stop.set(Reason::new("human_in_control", error.message));
             Outcome::HardStop
@@ -89,6 +88,7 @@ async fn takeover(session: Arc<Session>, args: Value) -> Outcome {
     let outcome = match result {
         Ok(answer) => match answer.get("state").and_then(Value::as_str) {
             Some("agent_in_control") => {
+                session.clear_note_waiting();
                 if let Some(epoch) = answer.get("epoch").and_then(Value::as_u64) {
                     session.set_epoch(epoch);
                 }
@@ -161,7 +161,6 @@ impl Drop for Pause {
     }
 }
 
-/// Builds the native `call` function that starts one tool call promise.
 pub fn call_function<'js>(
     ctx: Ctx<'js>,
     session: Arc<Session>,
@@ -174,6 +173,11 @@ pub fn call_function<'js>(
                 let issued = session.issue("invalid_input", "There is no such tool.", None);
                 return bridge::rejected(ctx, &issued);
             };
+            if args_json.len() > ARGUMENT_BYTES {
+                let issued =
+                    session.issue("invalid_input", "The arguments are too large.", Some(tool));
+                return bridge::rejected(ctx, &issued);
+            }
             let parsed: Value = match serde_json::from_str(&args_json) {
                 Ok(value) => value,
                 Err(_) => {
@@ -185,6 +189,12 @@ pub fn call_function<'js>(
                     return bridge::rejected(ctx, &issued);
                 }
             };
+            let number = session.next_call_number();
+            if number > MAX_CALLS {
+                session.stop().set(Reason::tool_call_limit_exceeded());
+                let (promise, _resolve, _reject) = ctx.promise()?;
+                return Ok(promise.into_value());
+            }
             let (promise, resolve, reject) = ctx.promise()?;
             let guard = session.enter_active();
             let future_ctx = ctx.clone();
@@ -215,7 +225,6 @@ fn resolve(tools: &[(&'static str, String)], name: &str) -> Option<&'static str>
         .map(|(tool, _)| *tool)
 }
 
-/// Builds the native function that interns a JS-made error.
 pub fn issue_function<'js>(
     ctx: Ctx<'js>,
     session: Arc<Session>,

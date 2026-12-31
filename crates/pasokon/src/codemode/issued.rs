@@ -43,12 +43,19 @@ impl ErrorTable {
         message: impl Into<String>,
         tool: Option<&str>,
     ) -> Issued {
+        let code = code.into();
+        let message = message.into();
+        if let Some(existing) = self.entries.values().find(|entry| {
+            entry.code == code && entry.message == message && entry.tool.as_deref() == tool
+        }) {
+            return existing.clone();
+        }
         let id = self.next;
         self.next = self.next.saturating_add(1);
         let issued = Issued {
             id,
-            code: code.into(),
-            message: message.into(),
+            code,
+            message,
             tool: tool.map(str::to_string),
         };
         self.entries.insert(id, issued.clone());
@@ -57,5 +64,21 @@ impl ErrorTable {
 
     pub fn issued(&self, id: u64) -> Option<Issued> {
         self.entries.get(&id).cloned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn equal_errors_keep_one_entry() {
+        let mut table = ErrorTable::new();
+        let first = table.issue("invalid_input", "same", Some("sleep"));
+        for _ in 0..10_000 {
+            let again = table.issue("invalid_input", "same", Some("sleep"));
+            assert_eq!(again.id, first.id);
+        }
+        assert_eq!(table.entries.len(), 1);
     }
 }

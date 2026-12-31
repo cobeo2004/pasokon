@@ -33,16 +33,18 @@ impl Logs {
             return;
         }
         let room = TEXT_BYTES - self.bytes;
-        if line.len() <= room {
-            self.bytes += line.len();
+        let cost = line_cost(&line);
+        if cost <= room {
+            self.bytes += cost;
             self.entries.push(line);
             return;
         }
-        let prefix = prefix_chars(&line, room);
-        let used = prefix.len();
-        if used > 0 {
-            self.bytes += used;
-            self.entries.push(prefix.to_string());
+        if let Some(prefix) = fit_log_prefix(&line, room) {
+            let cost = line_cost(prefix);
+            if cost <= room {
+                self.bytes += cost;
+                self.entries.push(prefix.to_string());
+            }
         }
         self.cut = true;
     }
@@ -65,7 +67,7 @@ pub struct Capped {
 
 /// Caps result JSON and log text together at 64 KiB.
 pub fn cap(result: Option<Value>, logs: &Logs) -> Capped {
-    let log_bytes: usize = logs.entries.iter().map(String::len).sum();
+    let log_bytes: usize = logs.entries.iter().map(|line| line_cost(line)).sum();
     let reserved = log_bytes.min(LOGS_GUARANTEE);
     let mut truncated = logs.cut;
     let (result, result_len) = match result {
@@ -103,24 +105,50 @@ pub fn cap(result: Option<Value>, logs: &Logs) -> Capped {
     }
 }
 
-/// The longest prefix of `text` that fits in `max` bytes on a character border.
-pub fn prefix_chars(text: &str, max: usize) -> &str {
-    if text.len() <= max {
-        return text;
-    }
-    let mut end = max;
-    while end > 0 && !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    &text[..end]
-}
-
 /// Clips text to at most `max` characters.
 pub fn clip_chars(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
         return text.to_string();
     }
     text.chars().take(max).collect()
+}
+
+fn json_char_cost(ch: char) -> usize {
+    match ch {
+        '"' | '\\' => 2,
+        '\u{08}' | '\u{0c}' | '\n' | '\r' | '\t' => 2,
+        ch if (ch as u32) < 0x20 => 6,
+        ch => ch.len_utf8(),
+    }
+}
+
+fn json_string_cost(text: &str) -> usize {
+    2 + text.chars().map(json_char_cost).sum::<usize>()
+}
+
+fn line_cost(line: &str) -> usize {
+    json_string_cost(line).saturating_add(1)
+}
+
+fn fit_log_prefix(line: &str, room: usize) -> Option<&str> {
+    if room < 3 {
+        return None;
+    }
+    if line.is_empty() {
+        return Some("");
+    }
+    let budget = room - 3;
+    let mut used = 0usize;
+    let mut end = 0usize;
+    for (index, ch) in line.char_indices() {
+        let cost = json_char_cost(ch);
+        if used.saturating_add(cost) > budget {
+            break;
+        }
+        used += cost;
+        end = index + ch.len_utf8();
+    }
+    if end == 0 { None } else { Some(&line[..end]) }
 }
 
 fn fit_json_string(text: &str, budget: usize) -> &str {
@@ -130,12 +158,7 @@ fn fit_json_string(text: &str, budget: usize) -> &str {
     let mut used = 2usize;
     let mut end = 0usize;
     for (index, ch) in text.char_indices() {
-        let cost = match ch {
-            '"' | '\\' => 2,
-            '\u{08}' | '\u{0c}' | '\n' | '\r' | '\t' => 2,
-            ch if (ch as u32) < 0x20 => 6,
-            ch => ch.len_utf8(),
-        };
+        let cost = json_char_cost(ch);
         if used.saturating_add(cost) > budget {
             break;
         }
@@ -155,18 +178,20 @@ fn cut_logs(entries: &[String], available: usize) -> (Vec<String>, bool) {
             break;
         }
         let room = available - used;
-        if entry.len() <= room {
-            used += entry.len();
+        let cost = line_cost(entry);
+        if cost <= room {
+            used += cost;
             kept.push(entry.clone());
-        } else {
-            let prefix = prefix_chars(entry, room);
-            let len = prefix.len();
-            if len > 0 {
+            continue;
+        }
+        if let Some(prefix) = fit_log_prefix(entry, room) {
+            let cost = line_cost(prefix);
+            if cost <= room {
                 kept.push(prefix.to_string());
             }
-            cut = true;
-            break;
         }
+        cut = true;
+        break;
     }
     (kept, cut)
 }

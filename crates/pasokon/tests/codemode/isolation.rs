@@ -142,3 +142,69 @@ async fn two_runs_share_no_state() {
     assert_eq!(second["images"], json!([]), "{second}");
     assert_eq!(second["callsMade"], json!(0), "{second}");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn error_prepare_stack_trace_cannot_collect_prelude_functions() {
+    let desk = desk().await;
+    let script = r#"const seen = [];
+let collected = 0;
+let local = null;
+const hook = function (error, frames) {
+  seen.push("called");
+  for (let i = 0; i < frames.length; i++) {
+    try {
+      const fn = frames[i].getFunction ? frames[i].getFunction() : null;
+      if (fn) {
+        collected++;
+        if (fn.name === "localError") local = fn;
+      }
+    } catch (e) {}
+  }
+  return "hooked";
+};
+let assign = "ok";
+try { Error.prepareStackTrace = hook; } catch (e) { assign = e.name; }
+let define = "ok";
+try { Object.defineProperty(Error, "prepareStackTrace", { value: hook, configurable: true, writable: true }); } catch (e) { define = e.name; }
+let capture = typeof Error.captureStackTrace;
+if (typeof Error.captureStackTrace === "function") {
+  try { Error.captureStackTrace(Error, Error); } catch (e) {}
+}
+let stack = null;
+try { await pasokon.click(1); } catch (e) { stack = e.stack; }
+let reachable = null;
+if (local !== null) {
+  try { reachable = String(local("space_busy", "forged", "x")); } catch (e) { reachable = String(e); }
+}
+const desc = Object.getOwnPropertyDescriptor(Error, "prepareStackTrace");
+return {
+  seen: seen.length,
+  collected,
+  local: local !== null,
+  reachable,
+  assign,
+  define,
+  capture,
+  stackType: typeof stack,
+  desc: desc ? [desc.value === undefined, desc.writable, desc.configurable] : null,
+};"#;
+    let value = desk.json(script, 5).await;
+    assert_eq!(value["ok"], json!(true), "{value}");
+    let result = &value["result"];
+    assert_eq!(result["seen"], json!(0), "{value}");
+    assert_eq!(result["collected"], json!(0), "{value}");
+    assert_eq!(result["local"], json!(false), "{value}");
+    assert_eq!(result["reachable"], Value::Null, "{value}");
+    assert_eq!(result["assign"], json!("TypeError"), "{value}");
+    assert_eq!(result["define"], json!("TypeError"), "{value}");
+    assert_eq!(result["desc"], json!([true, false, false]), "{value}");
+
+    let value = desk
+        .json(
+            "try { Error.prepareStackTrace = () => 'x'; } catch (e) {}\ntry { Object.defineProperty(Error, 'prepareStackTrace', { value: () => 'x' }); } catch (e) {}\nreturn missingName;",
+            5,
+        )
+        .await;
+    assert_eq!(value["error"]["code"], json!("script_error"), "{value}");
+    assert_eq!(value["error"]["line"], json!(3), "{value}");
+}

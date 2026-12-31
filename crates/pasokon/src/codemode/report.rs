@@ -30,7 +30,6 @@ impl ScriptError {
         }
     }
 }
-
 impl std::fmt::Debug for ScriptError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ScriptError")
@@ -76,6 +75,7 @@ pub struct Report {
     pub calls_made: usize,
     pub images: Vec<Image>,
     pub truncated: bool,
+    pub note_waiting: bool,
 }
 
 impl Report {
@@ -89,6 +89,7 @@ impl Report {
             calls_made,
             images,
             truncated: capped.truncated,
+            note_waiting: false,
         }
     }
 
@@ -102,6 +103,7 @@ impl Report {
             calls_made,
             images,
             truncated: capped.truncated,
+            note_waiting: false,
         }
     }
 
@@ -114,7 +116,13 @@ impl Report {
             calls_made: 0,
             images: Vec::new(),
             truncated: false,
+            note_waiting: false,
         }
+    }
+
+    pub fn with_note_waiting(mut self, note_waiting: bool) -> Self {
+        self.note_waiting = note_waiting;
+        self
     }
 }
 
@@ -133,6 +141,9 @@ impl Serialize for Report {
         map.serialize_entry("logs", &self.logs)?;
         map.serialize_entry("callsMade", &self.calls_made)?;
         map.serialize_entry("images", &self.images)?;
+        if self.note_waiting {
+            map.serialize_entry("noteWaiting", &true)?;
+        }
         if self.truncated {
             map.serialize_entry("truncated", &true)?;
         }
@@ -161,7 +172,7 @@ pub enum Ending {
 pub fn finish_report(session: &Arc<Session>, ending: Ending) -> Report {
     let logs = session.logs();
     let calls = session.calls_made();
-    match ending {
+    let report = match ending {
         Ending::Stopped => {
             let reason = match session.stop().reason() {
                 Some(reason) => reason,
@@ -175,27 +186,30 @@ pub fn finish_report(session: &Arc<Session>, ending: Ending) -> Report {
             )
         }
         Ending::Finished(Ok(result)) => {
-            let result = if images::is_screenshot_answer(&result) {
+            if images::is_screenshot_answer(&result) {
                 match images::attach(session, &result) {
-                    Ok(number) => serde_json::json!({"attachedImage": number}),
-                    Err(issued) => {
-                        return Report::failure(
-                            ScriptError::new(issued.code, issued.message),
-                            &logs,
-                            calls,
-                            session.report_images(),
-                        );
-                    }
+                    Ok(number) => Report::success(
+                        serde_json::json!({"attachedImage": number}),
+                        &logs,
+                        calls,
+                        session.report_images(),
+                    ),
+                    Err(issued) => Report::failure(
+                        ScriptError::new(issued.code, issued.message),
+                        &logs,
+                        calls,
+                        session.report_images(),
+                    ),
                 }
             } else {
-                result
-            };
-            Report::success(result, &logs, calls, session.report_images())
+                Report::success(result, &logs, calls, session.report_images())
+            }
         }
         Ending::Finished(Err(error)) => {
             Report::failure(error, &logs, calls, session.report_images())
         }
-    }
+    };
+    report.with_note_waiting(session.note_waiting())
 }
 
 pub fn panic_report(session: &Session) -> Report {
@@ -205,6 +219,7 @@ pub fn panic_report(session: &Session) -> Report {
         session.calls_made(),
         session.report_images(),
     )
+    .with_note_waiting(session.note_waiting())
 }
 
 pub fn finish_value<'js>(

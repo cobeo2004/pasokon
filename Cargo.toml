@@ -13,3 +13,6 @@ unsafe_code = "forbid"
 
 [workspace.lints.clippy]
 all = "deny"
+
+[profile.dev.package.pasokon]
+opt-level = 1

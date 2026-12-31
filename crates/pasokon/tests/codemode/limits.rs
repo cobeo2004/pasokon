@@ -12,7 +12,12 @@ fn content_bytes(value: &Value) -> (usize, usize) {
     let logs = value
         .get("logs")
         .and_then(Value::as_array)
-        .map(|logs| logs.iter().filter_map(Value::as_str).map(str::len).sum())
+        .map(|logs| {
+            logs.iter()
+                .filter_map(Value::as_str)
+                .map(|line| serde_json::to_string(line).map_or(line.len(), |text| text.len()) + 1)
+                .sum()
+        })
         .unwrap_or(0);
     (result, logs)
 }
@@ -238,5 +243,100 @@ async fn script_size_timeout_sleep_and_empty_inputs_are_checked_first() {
         value["result"],
         json!(["invalid_input", "invalid_input", "invalid_input"]),
         "{value}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn queued_calls_hit_the_call_limit_and_stop_fast() {
+    let desk = desk().await;
+    let proxy = CountingProxy::start(desk.h.port(), Duration::ZERO).await;
+    let started = Instant::now();
+    let value = desk
+        .json_at(
+            proxy.port,
+            "for (let i = 0; i < 100000; i++) pasokon.click({ x: 1, y: 1 }); console.log('loop done'); return 1;",
+            10,
+        )
+        .await;
+    assert_eq!(value["ok"], json!(false), "{value}");
+    assert_eq!(
+        value["error"]["code"],
+        json!("tool_call_limit_exceeded"),
+        "{value}"
+    );
+    assert!(value["callsMade"].as_u64().unwrap_or(99) <= 50, "{value}");
+    assert!(
+        proxy.count_for("/v1/agent/tools/click") <= 50,
+        "{:?}",
+        proxy.paths()
+    );
+    assert_eq!(
+        value["logs"],
+        json!([]),
+        "the loop ran past the stop: {value}"
+    );
+    assert!(
+        started.elapsed() < Duration::from_secs(2),
+        "100000 queued calls took {:?}",
+        started.elapsed()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn arguments_over_the_text_limit_reject_without_being_queued() {
+    let desk = desk().await;
+    let value = desk
+        .json(
+            "const big = 'a'.repeat(6 * 1024 * 1024 + 256 * 1024);\ntry { await pasokon.click({ x: 1, y: 1, text: big }); } catch (e) { return [e.code, e.message]; }\nreturn 'no error';",
+            5,
+        )
+        .await;
+    assert_eq!(value["ok"], json!(true), "{value}");
+    assert_eq!(
+        value["result"],
+        json!(["invalid_input", "The arguments are too large."]),
+        "{value}"
+    );
+    assert_eq!(value["callsMade"], json!(0), "{value}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn empty_and_control_log_lines_stay_under_the_report_cap() {
+    let desk = desk().await;
+    let value = desk.json("for (;;) console.log('');", 1).await;
+    assert_eq!(value["error"]["code"], json!("script_timeout"));
+    assert_eq!(
+        value["truncated"],
+        json!(true),
+        "empty log report was not truncated"
+    );
+    let bytes = serde_json::to_string(&value).expect("report JSON").len();
+    assert!(
+        bytes < 64 * 1024 + 4 * 1024,
+        "empty log report was {bytes} bytes"
+    );
+
+    let value = desk
+        .json(
+            "for (let i = 0; i < 100000; i++) console.log('\\u0000'); return 1;",
+            5,
+        )
+        .await;
+    assert_eq!(value["ok"], json!(true));
+    assert_eq!(value["result"], json!(1));
+    assert_eq!(
+        value["truncated"],
+        json!(true),
+        "control log report was not truncated"
+    );
+    let bytes = serde_json::to_string(&value).expect("report JSON").len();
+    assert!(
+        bytes < 64 * 1024 + 4 * 1024,
+        "control log report was {bytes} bytes"
+    );
+    let (result_len, logs_len) = content_bytes(&value);
+    assert!(
+        result_len + logs_len <= 64 * 1024,
+        "{result_len} + {logs_len}"
     );
 }

@@ -1,6 +1,6 @@
 //! One run's Space, epoch, call count, slots and takeover lock.
 
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -23,6 +23,7 @@ pub struct Session {
     next_call: AtomicUsize,
     calls_made: AtomicUsize,
     pub(super) active: AtomicUsize,
+    note_flag: AtomicBool,
     pub slots: Semaphore,
     pub takeover: RwLock<()>,
     clock: Arc<Clock>,
@@ -39,27 +40,36 @@ impl Session {
         timeout: Duration,
         on_takeover: Option<Arc<dyn Fn() + Send + Sync>>,
     ) -> Result<Arc<Session>, Report> {
-        let info = match client
-            .tool(
+        let answer = match client
+            .call(
                 "space_info",
                 json!({}),
                 Duration::from_secs(SPACE_INFO_LIMIT_SECONDS),
             )
             .await
         {
-            Ok(value) => value,
+            Ok(answer) => answer,
             Err(error) => return Err(Report::fixed(&error.code, &error.message)),
         };
+        let note_waiting = answer.note_waiting;
+        let info = answer.result;
         let Some(id) = info.get("id").and_then(Value::as_str) else {
-            return Err(Report::fixed("backend_failed", BAD_ANSWER));
+            return Err(Report::fixed("backend_failed", BAD_ANSWER).with_note_waiting(note_waiting));
         };
         match info.get("control").and_then(Value::as_str) {
             Some("agent") => {}
-            Some(_) => return Err(Report::fixed("human_in_control", "Human is in control.")),
-            None => return Err(Report::fixed("backend_failed", BAD_ANSWER)),
+            Some(_) => {
+                return Err(Report::fixed("human_in_control", "Human is in control.")
+                    .with_note_waiting(note_waiting));
+            }
+            None => {
+                return Err(
+                    Report::fixed("backend_failed", BAD_ANSWER).with_note_waiting(note_waiting)
+                );
+            }
         }
         let Some(epoch) = info.get("epoch").and_then(Value::as_u64) else {
-            return Err(Report::fixed("backend_failed", BAD_ANSWER));
+            return Err(Report::fixed("backend_failed", BAD_ANSWER).with_note_waiting(note_waiting));
         };
         let stop = Arc::new(Stop::new());
         let clock = Arc::new(Clock::new(timeout));
@@ -69,6 +79,7 @@ impl Session {
             next_call: AtomicUsize::new(0),
             calls_made: AtomicUsize::new(0),
             active: AtomicUsize::new(0),
+            note_flag: AtomicBool::new(note_waiting),
             slots: Semaphore::new(MAX_CONCURRENT),
             takeover: RwLock::new(()),
             clock,
@@ -104,6 +115,18 @@ impl Session {
 
     pub fn active(&self) -> usize {
         self.active.load(Ordering::SeqCst)
+    }
+
+    pub fn note_waiting(&self) -> bool {
+        self.note_flag.load(Ordering::SeqCst)
+    }
+
+    pub fn mark_note_waiting(&self) {
+        self.note_flag.store(true, Ordering::SeqCst);
+    }
+
+    pub fn clear_note_waiting(&self) {
+        self.note_flag.store(false, Ordering::SeqCst);
     }
 
     pub fn clock(&self) -> Arc<Clock> {

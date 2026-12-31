@@ -520,3 +520,29 @@ async fn thread_gone_inner() {
         "thread took too long"
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn request_human_takeover_handed_back_clears_a_waiting_note() {
+    let desk = desk().await;
+    let taken = desk.h.hub.take(desk.id).await.expect("take");
+    desk.h
+        .hub
+        .hand_back(desk.id, taken.epoch, Some(Private::new("FIRST-SECRET")))
+        .expect("hand back");
+    let handle = spawn_script(
+        &desk,
+        "const answer = await pasokon.requestHumanTakeover({ reason: 'help', timeoutSeconds: 30 }); return answer.handedBack;",
+        5,
+        CancellationToken::new(),
+    );
+    wait_owner(&desk, Owner::AgentRequestedHuman).await;
+    take_op(&desk).await;
+    hand_back_op(&desk, "SECOND-SECRET").await;
+    let value = report_json(handle).await;
+    assert_eq!(value["ok"], json!(true), "{value}");
+    assert_eq!(value["result"], json!(true), "{value}");
+    assert!(value.get("noteWaiting").is_none(), "{value}");
+    let text = serde_json::to_string(&value).expect("report JSON");
+    assert!(!text.contains("FIRST-SECRET"), "note text leaked: {text}");
+    assert!(!text.contains("SECOND-SECRET"), "note text leaked: {text}");
+}

@@ -160,6 +160,7 @@ async fn execute(
     let waiting: Arc<dyn Fn() + Send + Sync> =
         Arc::new(|| output::stderr_line("Waiting for a person."));
     let report = codemode::run_with(daemon, script, timeout, cancel, Some(waiting)).await;
+    let note_waiting = report.note_waiting;
     let mut paths: Vec<Option<PathBuf>> = Vec::new();
     let mut save_failed = false;
     if let Some(dir) = out_dir {
@@ -191,6 +192,7 @@ async fn execute(
         output::human_json(&value)
     };
     let signal_code = signal.load(Ordering::SeqCst);
+    super::run::note_line(note_waiting);
     if save_failed {
         output::stderr_line("pasokon: A picture could not be saved.");
     }

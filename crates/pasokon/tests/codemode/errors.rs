@@ -213,3 +213,21 @@ async fn script_error_messages_are_capped_at_2000_characters() {
     let message = value["error"]["message"].as_str().expect("message");
     assert_eq!(message.chars().count(), 2000);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn many_equal_errors_do_not_grow_the_issued_table() {
+    let desk = desk().await;
+    let value = desk
+        .json(
+            "for (let i = 0; i < 10000; i++) { try { await sleep(-1); } catch (e) {} }\nreturn await sleep(-1);",
+            10,
+        )
+        .await;
+    assert_eq!(value["ok"], json!(false), "{value}");
+    assert_eq!(value["error"]["code"], json!("invalid_input"), "{value}");
+    assert_eq!(
+        value["error"]["message"],
+        json!("sleep takes a number from 0 to 300000."),
+        "{value}"
+    );
+}

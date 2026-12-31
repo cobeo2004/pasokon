@@ -6,6 +6,8 @@ pub const HEAP_BYTES: usize = 32 * 1024 * 1024;
 pub const STACK_BYTES: usize = 512 * 1024;
 /// Largest script source in bytes.
 pub const SCRIPT_BYTES: usize = 64 * 1024;
+/// Largest tool argument JSON text in bytes.
+pub const ARGUMENT_BYTES: usize = 6 * 1024 * 1024 + 256 * 1024;
 /// Largest result JSON and log text together in bytes.
 pub const TEXT_BYTES: usize = 64 * 1024;
 /// Log text guaranteed its own room out of [`TEXT_BYTES`].

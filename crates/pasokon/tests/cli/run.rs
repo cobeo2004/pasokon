@@ -2,7 +2,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use pasokon_core::Owner;
+use pasokon_core::{Owner, Private};
 use serde_json::{Value, json};
 
 use super::harness;
@@ -489,4 +489,38 @@ async fn closed_stdout_exits_one_and_stderr_stays_clean() {
     }
     assert!(!stderr.contains(harness.server.agent_token()), "{stderr}");
     assert!(!stderr.contains(&harness.port().to_string()), "{stderr}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn run_prints_the_waiting_note_stderr_line_once_after_the_report() {
+    let harness = harness::start().await;
+    let id = harness.create_space("Desk").await;
+    let taken = harness.hub.take(id).await.expect("take");
+    harness
+        .hub
+        .hand_back(id, taken.epoch, Some(Private::new("SECRET-NOTE-TEXT")))
+        .expect("hand back");
+    let env = Env::new();
+    env.write_harness(&harness);
+    let space = id.to_string();
+    let note_line = "pasokon: a person handed control back with a note. Run \"pasokon takeover-status\" to read it.\n";
+
+    for (script, ok, code) in [
+        ("return 'ok';", true, 0),
+        ("throw new Error('bad');", false, 1),
+    ] {
+        let output = env.run(
+            &["--space", &space, "run", "-e", script, "--json"],
+            &[],
+            None,
+        );
+        assert_eq!(output.status.code(), Some(code), "{}", stderr_text(&output));
+        let value = parse_stdout_json(&output);
+        assert_eq!(value["ok"], json!(ok), "{value}");
+        assert_eq!(value["noteWaiting"], json!(true), "{value}");
+        let stdout = stdout_text(&output);
+        assert!(!stdout.contains("SECRET-NOTE-TEXT"), "{stdout}");
+        assert_eq!(stderr_text(&output), note_line);
+        assert_eq!(stderr_text(&output).matches(note_line).count(), 1);
+    }
 }

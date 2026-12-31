@@ -146,10 +146,14 @@ async fn execute(client: &DaemonClient, prepared: Prepared, json: bool) -> ExitC
     }
 }
 
-fn finish(note_waiting: bool, code: ExitCode) -> ExitCode {
+pub(super) fn note_line(note_waiting: bool) {
     if note_waiting {
         output::stderr_line(NOTE_LINE);
     }
+}
+
+fn finish(note_waiting: bool, code: ExitCode) -> ExitCode {
+    note_line(note_waiting);
     code
 }
 

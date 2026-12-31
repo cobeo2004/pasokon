@@ -1,5 +1,12 @@
 (function (call, attach, log, sleepNative, issue, tools) {
   "use strict";
+  const defineProperty = Object.defineProperty;
+  const ErrorCtor = Error;
+  defineProperty(ErrorCtor, "prepareStackTrace", {
+    value: undefined,
+    writable: false,
+    configurable: false,
+  });
   const root = globalThis;
   const stringify = JSON.stringify;
   const parse = JSON.parse;
@@ -8,11 +15,9 @@
   const hasOwn = Object.prototype.hasOwnProperty;
   const getPrototype = Object.getPrototypeOf;
   const arrayIsArray = Array.isArray;
-  const defineProperty = Object.defineProperty;
   const freeze = Object.freeze;
   const isFiniteNumber = Number.isFinite;
   const StringCtor = String;
-  const ErrorCtor = Error;
   const TypeErrorCtor = TypeError;
   const errorMap = new WeakMap();
   const weakGet = WeakMap.prototype.get.bind(errorMap);

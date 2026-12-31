@@ -43,7 +43,7 @@ pub enum Command {
     /// List, search or describe the daemon tools.
     #[command(name = "tools")]
     Tools(ToolsArgs),
-    /// Run a JavaScript file, stdin or -e script; other programs of this user can see arguments, so secrets go through stdin or a file.
+    /// Run a JavaScript file, stdin or -e script; other programs of this user can see arguments, so put secrets in a file or stdin.
     #[command(name = "run")]
     Run(RunArgs),
 }
