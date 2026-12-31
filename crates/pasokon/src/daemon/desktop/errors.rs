@@ -31,6 +31,55 @@ pub(crate) fn caller_gone_error() -> CoreError {
     CoreError::new(ErrorCode::BackendFailed, "The caller went away.")
 }
 
+pub(crate) fn file_not_found() -> CoreError {
+    CoreError::new(
+        ErrorCode::InvalidInput,
+        "There is no such file or folder on the desktop.",
+    )
+}
+
+pub(crate) fn is_folder() -> CoreError {
+    CoreError::new(ErrorCode::InvalidInput, "That is a folder.")
+}
+
+pub(crate) fn not_folder() -> CoreError {
+    CoreError::new(ErrorCode::InvalidInput, "That is not a folder.")
+}
+
+pub(crate) fn permission_denied() -> CoreError {
+    CoreError::new(ErrorCode::InvalidInput, "The desktop does not allow that.")
+}
+
+pub(crate) fn already_there() -> CoreError {
+    CoreError::new(ErrorCode::InvalidInput, "There is already a file there.")
+}
+
+pub(crate) fn disk_full() -> CoreError {
+    CoreError::new(ErrorCode::BackendFailed, "The desktop's disk is full.")
+}
+
+pub(crate) fn path_not_allowed() -> CoreError {
+    CoreError::new(
+        ErrorCode::PathNotAllowed,
+        "That path is outside the workspace.",
+    )
+}
+
+pub(crate) fn file_from_client(error: &ClientError) -> CoreError {
+    match error {
+        ClientError::PathNotFound(_) => file_not_found(),
+        ClientError::IsADirectory(_) => is_folder(),
+        ClientError::NotADirectory(_) => not_folder(),
+        ClientError::PermissionDenied(_) => permission_denied(),
+        ClientError::PathExists(_) => already_there(),
+        ClientError::DiskFull(_) => disk_full(),
+        ClientError::Io(io) if io.kind() == std::io::ErrorKind::AlreadyExists => already_there(),
+        ClientError::Io(_) => path_not_allowed(),
+        ClientError::Timeout(_) => timeout_error(),
+        _ => desktop_failed(),
+    }
+}
+
 pub(crate) fn from_client(error: &ClientError) -> CoreError {
     match error {
         ClientError::StaleHandle(_) | ClientError::TargetUnavailable(_) => window_missing(),

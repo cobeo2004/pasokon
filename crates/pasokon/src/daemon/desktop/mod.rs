@@ -1,9 +1,11 @@
 //! Desktop tools over a Space's cua-spacesd connection.
 
 mod call;
+pub(crate) mod command;
 mod connections;
 mod driver;
 mod errors;
+pub(crate) mod files;
 pub(crate) mod input;
 pub(crate) mod look;
 pub(crate) mod manage;

@@ -72,6 +72,7 @@ impl RunningServer {
             Timeouts {
                 request,
                 launch,
+                transfer: Duration::from_secs(60),
                 release,
             },
         )
@@ -149,6 +150,12 @@ impl RunningServer {
     #[cfg(feature = "testing")]
     pub fn fail_next_release(&self) {
         self.connections.fail_next_release();
+    }
+
+    /// Runs `hook` once between the host path check and its open, for tests.
+    #[cfg(feature = "testing")]
+    pub fn set_host_open_hook(&self, path: &str, hook: impl FnOnce() + Send + 'static) {
+        crate::daemon::desktop::files::set_host_test_hook(path, hook);
     }
 }
 

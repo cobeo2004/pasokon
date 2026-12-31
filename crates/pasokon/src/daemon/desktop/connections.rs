@@ -17,6 +17,7 @@ use crate::daemon::Hub;
 pub(crate) struct Timeouts {
     pub(crate) request: Duration,
     pub(crate) launch: Duration,
+    pub(crate) transfer: Duration,
     pub(crate) release: Duration,
 }
 
@@ -25,6 +26,7 @@ impl Default for Timeouts {
         Self {
             request: Duration::from_secs(15),
             launch: Duration::from_secs(20),
+            transfer: Duration::from_secs(60),
             release: Duration::from_secs(5),
         }
     }
@@ -168,10 +170,18 @@ impl Connection {
     }
 
     pub(crate) fn fail(&self, error: ClientError) -> CoreError {
+        self.fail_with(error, errors::from_client)
+    }
+
+    pub(crate) fn fail_with(
+        &self,
+        error: ClientError,
+        map: fn(&ClientError) -> CoreError,
+    ) -> CoreError {
         if errors::drops_connection(&error) {
             self.connections.drop_entry(self.id, &self.reset_needed);
         }
-        errors::from_client(&error)
+        map(&error)
     }
 
     #[cfg(feature = "testing")]
@@ -189,9 +199,37 @@ impl Connection {
         Fut: Future<Output = Result<T, E>>,
         E: Into<ClientError>,
     {
+        self.request_with(limit, call, errors::from_client).await
+    }
+
+    pub(crate) async fn request_file<T, F, Fut, E>(
+        &self,
+        limit: Duration,
+        call: F,
+    ) -> Result<T, CoreError>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<T, E>>,
+        E: Into<ClientError>,
+    {
+        self.request_with(limit, call, errors::file_from_client)
+            .await
+    }
+
+    async fn request_with<T, F, Fut, E>(
+        &self,
+        limit: Duration,
+        call: F,
+        map: fn(&ClientError) -> CoreError,
+    ) -> Result<T, CoreError>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<T, E>>,
+        E: Into<ClientError>,
+    {
         match tokio::time::timeout(limit, call()).await {
             Ok(Ok(value)) => Ok(value),
-            Ok(Err(error)) => Err(self.fail(error.into())),
+            Ok(Err(error)) => Err(self.fail_with(error.into(), map)),
             Err(_) => {
                 self.connections.drop_entry(self.id, &self.reset_needed);
                 Err(errors::timeout_error())
