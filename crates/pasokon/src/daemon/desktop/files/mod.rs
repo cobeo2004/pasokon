@@ -12,12 +12,12 @@ mod read;
 mod transfer;
 mod write;
 
-pub(crate) use copy_in::fs_copy_in;
-pub(crate) use copy_out::fs_copy_out;
-pub(crate) use guest_path::validate as validate_guest_path;
-pub(crate) use list::fs_list;
-pub(crate) use read::fs_read;
-pub(crate) use write::fs_write;
+pub(crate) use copy_in::{CopyInArgs, fs_copy_in};
+pub(crate) use copy_out::{CopyOutArgs, fs_copy_out};
+pub(crate) use guest_path::{MAX_PATH_BYTES, validate as validate_guest_path};
+pub(crate) use list::{ListArgs, fs_list};
+pub(crate) use read::{ReadArgs, fs_read};
+pub(crate) use write::{WriteArgs, fs_write};
 
 #[cfg(feature = "testing")]
 pub(crate) use host_hook::{

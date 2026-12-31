@@ -4,6 +4,7 @@ use cua_spacesd_client::SpacesdClient;
 use cua_spacesd_client::pb;
 use serde_json::json;
 
+use super::results::check_result;
 use super::support::calls::{body, spawn_tool, started_count, wait_pid};
 use super::support::proxy::ReplyProxy;
 use super::support::{agent, assert_json, error_body, wait_until};
@@ -36,6 +37,7 @@ async fn exec_exit_code_and_arguments_are_exact() {
             "droppedBytes": 0,
         }}),
     );
+    check_result("exec", &response.json()["result"]);
     let started = harness.mock.state.started_processes();
     assert_eq!(started.len(), 1);
     let request = &started[0];

@@ -87,6 +87,15 @@ pub enum TakeoverState {
     },
 }
 
+/// The state of a takeover check with the lease epoch from the same evaluation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TakeoverAnswer {
+    /// The takeover state.
+    pub state: TakeoverState,
+    /// The lease epoch when the state was read.
+    pub epoch: u64,
+}
+
 /// The result of a person taking control.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TakeOutcome {

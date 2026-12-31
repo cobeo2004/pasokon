@@ -3,6 +3,7 @@
 use base64::Engine as _;
 use cua_spacesd_client::pb;
 use pasokon_core::{CoreError, Limits, check_file_size};
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -14,9 +15,11 @@ use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 const MAX_CONTENT_BYTES: u64 = 1024 * 1024;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct ReadArgs {
+pub(crate) struct ReadArgs {
+    /// The absolute path on the desktop, at most 4096 bytes
+    #[schemars(length(max = guest_path::MAX_PATH_BYTES))]
     path: String,
 }
 

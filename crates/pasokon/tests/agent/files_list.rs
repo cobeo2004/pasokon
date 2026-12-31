@@ -1,5 +1,6 @@
 use serde_json::json;
 
+use super::results::check_result;
 use super::support::{assert_json, error_body};
 
 #[tokio::test]
@@ -33,6 +34,7 @@ async fn fs_list_sorts_one_level_and_stops_at_a_thousand() {
             "truncated": false,
         }}),
     );
+    check_result("fs_list", &response.json()["result"]);
     assert_eq!(
         harness
             .mock

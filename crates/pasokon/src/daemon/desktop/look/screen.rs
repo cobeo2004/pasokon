@@ -3,6 +3,7 @@
 use base64::Engine as _;
 use cua_spacesd_client::pb;
 use pasokon_core::CoreError;
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -12,17 +13,17 @@ use super::super::errors;
 use super::windows;
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct GetScreenSizeArgs {}
+pub(crate) struct GetScreenSizeArgs {}
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct ScreenshotArgs {}
+pub(crate) struct ScreenshotArgs {}
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct GetDesktopStateArgs {}
+pub(crate) struct GetDesktopStateArgs {}
 
 pub(crate) async fn get_screen_size(
     call: &Call,

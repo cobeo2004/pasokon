@@ -6,6 +6,7 @@ use cua_spacesd_client::SpacesdClient;
 use pasokon_core::Limits;
 use serde_json::json;
 
+use super::results::check_result;
 use super::support::proxy::ReplyProxy;
 use super::support::{Harness, assert_json, error_body, wait_until};
 
@@ -34,6 +35,7 @@ async fn fs_write_and_read_utf8_and_base64_are_exact() {
         )
         .await;
     assert_json(&response, 200, &json!({"result": {"size": text.len()}}));
+    check_result("fs_write", &response.json()["result"]);
     assert_eq!(
         harness.mock.state.file("/home/cua/notes/héllo.txt"),
         Some(text.as_bytes().to_vec())
@@ -60,6 +62,7 @@ async fn fs_write_and_read_utf8_and_base64_are_exact() {
         200,
         &json!({"result": {"content": text, "encoding": "utf8", "size": text.len()}}),
     );
+    check_result("fs_read", &response.json()["result"]);
     assert_eq!(
         harness
             .mock

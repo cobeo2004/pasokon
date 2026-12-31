@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 
-use super::super::args::{Cli, Command};
+use super::super::args::ToolCommand;
 use super::super::input::{self, InputError};
 use super::{browser, control, desktop, files};
 use crate::client::ClientError;
@@ -57,41 +57,41 @@ pub enum PrepareError {
 }
 
 /// Builds the tool call for a parsed command and reads any needed stdin.
-pub fn prepare(cli: &Cli) -> Result<Prepared, PrepareError> {
+pub fn prepare(command: &ToolCommand, json: bool) -> Result<Prepared, PrepareError> {
     let limit = DEFAULT_LIMIT;
-    match &cli.command {
-        Command::SpaceList => Ok(simple("space_list", object(Vec::new()), limit)),
-        Command::SpaceInfo => Ok(simple("space_info", object(Vec::new()), limit)),
-        Command::GetScreenSize => Ok(simple("get_screen_size", object(Vec::new()), limit)),
-        Command::GetDesktopState => Ok(simple("get_desktop_state", object(Vec::new()), limit)),
-        Command::ListWindows => Ok(simple("list_windows", object(Vec::new()), limit)),
-        Command::ListApps => Ok(simple("list_apps", object(Vec::new()), limit)),
-        Command::GetAccessibilityTree(args) => {
+    match command {
+        ToolCommand::SpaceList => Ok(simple("space_list", object(Vec::new()), limit)),
+        ToolCommand::SpaceInfo => Ok(simple("space_info", object(Vec::new()), limit)),
+        ToolCommand::GetScreenSize => Ok(simple("get_screen_size", object(Vec::new()), limit)),
+        ToolCommand::GetDesktopState => Ok(simple("get_desktop_state", object(Vec::new()), limit)),
+        ToolCommand::ListWindows => Ok(simple("list_windows", object(Vec::new()), limit)),
+        ToolCommand::ListApps => Ok(simple("list_apps", object(Vec::new()), limit)),
+        ToolCommand::GetAccessibilityTree(args) => {
             desktop::window_args("get_accessibility_tree", args, limit)
         }
-        Command::FocusWindow(args) => desktop::window_args("focus_window", args, limit),
-        Command::SetWindowFrame(args) => desktop::frame_args(args, limit),
-        Command::LaunchApp(args) => desktop::launch_args(args, limit),
-        Command::Screenshot(args) => desktop::screenshot_args(args, cli.json, limit),
-        Command::Click(args) => desktop::click_args(args, limit),
-        Command::MoveMouse(args) => desktop::move_args(args, limit),
-        Command::Drag(args) => desktop::drag_args(args, limit),
-        Command::Scroll(args) => desktop::scroll_args(args, limit),
-        Command::TypeText(args) => desktop::type_args(args, limit),
-        Command::PressKey(args) => desktop::press_args(args, limit),
-        Command::Exec(args) => control::exec_args(args),
-        Command::BrowserOpen(args) => browser::open_args(args, limit),
-        Command::BrowserState(args) => browser::state_args(args, limit),
-        Command::BrowserClick(args) => browser::click_args(args, limit),
-        Command::BrowserType(args) => browser::type_args(args, limit),
-        Command::BrowserEval(args) => browser::eval_args(args, limit),
-        Command::FsRead(args) => files::read_args(args, limit),
-        Command::FsList(args) => files::list_args(args, limit),
-        Command::FsWrite(args) => files::write_args(args, limit),
-        Command::FsCopyIn(args) => files::copy_in_args(args, limit),
-        Command::FsCopyOut(args) => files::copy_out_args(args, limit),
-        Command::RequestHumanTakeover(args) => control::request_args(args, limit),
-        Command::TakeoverStatus(args) => control::status_args(args, limit),
+        ToolCommand::FocusWindow(args) => desktop::window_args("focus_window", args, limit),
+        ToolCommand::SetWindowFrame(args) => desktop::frame_args(args, limit),
+        ToolCommand::LaunchApp(args) => desktop::launch_args(args, limit),
+        ToolCommand::Screenshot(args) => desktop::screenshot_args(args, json, limit),
+        ToolCommand::Click(args) => desktop::click_args(args, limit),
+        ToolCommand::MoveMouse(args) => desktop::move_args(args, limit),
+        ToolCommand::Drag(args) => desktop::drag_args(args, limit),
+        ToolCommand::Scroll(args) => desktop::scroll_args(args, limit),
+        ToolCommand::TypeText(args) => desktop::type_args(args, limit),
+        ToolCommand::PressKey(args) => desktop::press_args(args, limit),
+        ToolCommand::Exec(args) => control::exec_args(args),
+        ToolCommand::BrowserOpen(args) => browser::open_args(args, limit),
+        ToolCommand::BrowserState(args) => browser::state_args(args, limit),
+        ToolCommand::BrowserClick(args) => browser::click_args(args, limit),
+        ToolCommand::BrowserType(args) => browser::type_args(args, limit),
+        ToolCommand::BrowserEval(args) => browser::eval_args(args, limit),
+        ToolCommand::FsRead(args) => files::read_args(args, limit),
+        ToolCommand::FsList(args) => files::list_args(args, limit),
+        ToolCommand::FsWrite(args) => files::write_args(args, limit),
+        ToolCommand::FsCopyIn(args) => files::copy_in_args(args, limit),
+        ToolCommand::FsCopyOut(args) => files::copy_out_args(args, limit),
+        ToolCommand::RequestHumanTakeover(args) => control::request_args(args, limit),
+        ToolCommand::TakeoverStatus(args) => control::status_args(args, limit),
     }
 }
 

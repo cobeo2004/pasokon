@@ -7,8 +7,8 @@ mod open;
 mod state;
 mod type_text;
 
-pub(crate) use click::browser_click;
-pub(crate) use eval::browser_eval;
-pub(crate) use open::browser_open;
-pub(crate) use state::browser_state;
-pub(crate) use type_text::browser_type;
+pub(crate) use click::{ClickArgs, browser_click};
+pub(crate) use eval::{EvalArgs, browser_eval};
+pub(crate) use open::{OpenArgs, browser_open};
+pub(crate) use state::{StateArgs, browser_state};
+pub(crate) use type_text::{TypeArgs, browser_type};

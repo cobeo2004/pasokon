@@ -1,7 +1,7 @@
 ---
 summary: Core rules: takeover lease, limits and start gate, Space lookup, saved state and the idle pause
-paths: crates/pasokon-core/src/**, crates/pasokon-core/tests/**
-updated: b245a44
+paths: crates/pasokon-core/src/**, crates/pasokon-core/tests/**, crates/pasokon/src/daemon/gate/run.rs, crates/pasokon/src/daemon/hub/takeover.rs
+updated: 5917b81
 ---
 
 # Control and limits
@@ -47,6 +47,10 @@ the writer and increments `running_changes`; `end_change` counts it down only if
 (`crates/pasokon-core/src/lease/calls.rs:31-61`). The pen is held while changes run or for 30 seconds after the last
 change (`crates/pasokon-core/src/lease/calls.rs:68-74`, `crates/pasokon-core/src/lease/types.rs:7`). Caller input
 requires owner `human` and the same epoch (`crates/pasokon-core/src/lease/calls.rs:78-87`).
+
+## The control number on a call
+
+An agent tool call may carry an optional `epoch` integer in its body (`crates/pasokon/src/daemon/server/agent/request.rs:28-34`). Inside the call gate's loop, under the same hub lock that reads the owner and before waiting, starting an idle Space, or touching the lease or `last_active_at`, an expected epoch that differs from the lease epoch, or a call while the owner is not `agent`, answers `human_in_control` at once (`crates/pasokon/src/daemon/gate/run.rs:68-76`). Every turn checks again, so a call that waited for a busy Space, a start or a person is refused too; without `epoch` nothing changes. The four daemon-side tools `space_list`, `space_info`, `request_human_takeover` and `takeover_status` accept and ignore it. `space_list` and `space_info` entries include `epoch`; `hub.takeover_status` returns `TakeoverAnswer { state, epoch }` using the epoch of the same `evaluate_takeover` read, never read again after the lock, and the three successful takeover JSON answers include `"epoch"` (`crates/pasokon/src/daemon/hub/takeover.rs:56-120`, `crates/pasokon/src/daemon/hub/types.rs:92-97`). The number is not secret and gives no right: a person's input still needs the operator key. See [agent-tools](agent-tools.md) and [daemon-hub](daemon-hub.md).
 
 ## A person has control
 

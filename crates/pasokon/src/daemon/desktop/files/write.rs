@@ -2,6 +2,7 @@
 
 use base64::Engine as _;
 use pasokon_core::{CoreError, Limits, check_file_size};
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -13,13 +14,25 @@ use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 const MAX_CONTENT_BYTES: u64 = 1024 * 1024;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+#[schemars(inline)]
+pub(crate) enum Encoding {
+    Utf8,
+    Base64,
+}
+
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct WriteArgs {
+pub(crate) struct WriteArgs {
+    /// The absolute path on the desktop, at most 4096 bytes
+    #[schemars(length(max = guest_path::MAX_PATH_BYTES))]
     path: String,
+    /// The content to write, at most the file size limit
     content: String,
+    /// The content encoding: utf8 or base64, default utf8
     #[serde(default)]
-    encoding: Option<String>,
+    encoding: Option<Encoding>,
 }
 
 pub(crate) async fn fs_write(
@@ -29,12 +42,11 @@ pub(crate) async fn fs_write(
 ) -> Result<Value, CoreError> {
     let args: WriteArgs = parse_args(raw)?;
     guest_path::validate(&args.path)?;
-    let bytes = match args.encoding.as_deref().unwrap_or("utf8") {
-        "utf8" => args.content.into_bytes(),
-        "base64" => base64::engine::general_purpose::STANDARD
+    let bytes = match args.encoding.unwrap_or(Encoding::Utf8) {
+        Encoding::Utf8 => args.content.into_bytes(),
+        Encoding::Base64 => base64::engine::general_purpose::STANDARD
             .decode(args.content.as_bytes())
             .map_err(|_| errors::invalid_input())?,
-        _ => return Err(errors::invalid_input()),
     };
     let limits = call.hub.lock().limits;
     let max = limits.max_file_bytes.min(MAX_CONTENT_BYTES);

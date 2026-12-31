@@ -29,6 +29,8 @@ pub(crate) struct ToolBody {
     space: SpaceSpec,
     agent: AgentBody,
     args: Value,
+    #[serde(default)]
+    epoch: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -93,6 +95,7 @@ pub(crate) async fn call_tool(
             connections,
             agent,
             caller_gone: work_token,
+            expected_epoch: body.epoch,
         };
         dispatch::run(&call, &name, &body.space, body.args).await
     };

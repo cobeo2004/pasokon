@@ -14,7 +14,8 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
   - `tests/{shared,lease,limits,registry}/` tests grouped by the same topics
 - `crates/pasokon/` the `pasokon` binary:
   - `src/main.rs` picks the command
-  - `src/cli/` the `pasokon` CLI: clap arguments (`args/`), command-to-tool requests (`request/`, including the five browser commands), stdin input, output and exit codes (`output/`), and waiting for a person
+  - `src/catalog/` the tool catalog shared by the CLI and later MCP: tool metadata, schema cleaning, TypeScript signatures and search
+  - `src/cli/` the `pasokon` CLI: clap arguments (`args/`), command-to-tool requests (`request/`, including the five browser commands), stdin input, output and exit codes (`output/`), waiting for a person, and `tools list|search|describe` (`tools.rs`)
   - `src/client/` the shared daemon client: `daemon.json`, caller identity, one-request HTTP, tool calls, retries and errors; no printing, exit codes or clap
   - `src/backend/{cua,fake}/` the Docker Space backend through Cua, behind one trait, plus its in-memory fake for tests
   - `src/daemon/` the local service:
@@ -27,6 +28,7 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
     - `log.rs` one-line stderr events with no user text
   - `src/mcp/` future MCP server, using `client/`
   - `tests/{client,cli}/` shared client and CLI binary tests
+  - `tests/catalog/` tool table, cleaned schema, signature, search and CLI case checks
   - `tests/{backend,daemon,server,process,agent,viewer,live_docker,fixtures}/` backend, hub, in-process server, agent desktop-tool, viewer and person input, command, browser and file tests, ignored live Docker tests (including agent tools, commands, files, browser, the CLI and the viewer) and fixtures
   - `tests/support/` shared test helpers: the in-process agent harness (`harness.rs`), HTTP, prepared and recording loopback servers, `daemon.json` writing, and checks
 - `plugin/` Orca plugin:
