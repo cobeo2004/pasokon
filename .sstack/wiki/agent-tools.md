@@ -1,7 +1,7 @@
 ---
-summary: Agent tool route, cached connection, input turn and held input, time limits, commands and desktop files
-paths: crates/pasokon/src/daemon/desktop/**, crates/pasokon/src/daemon/server/agent/**, crates/pasokon/tests/agent/**
-updated: 3a3d909
+summary: The one tool table and catalog, tool route, cached connection, input turn, time limits, commands and files
+paths: crates/pasokon/src/catalog/**, crates/pasokon/src/daemon/desktop/**, crates/pasokon/src/daemon/server/agent/**, crates/pasokon/tests/agent/**, crates/pasokon/tests/catalog/**
+updated: 7f14f51
 ---
 
 # Agent tools
@@ -10,19 +10,15 @@ The tool route, cached connection, input rules, commands and desktop files are h
 [daemon-server-and-tools](daemon-server-and-tools.md); core rules are in [control-and-limits](control-and-limits.md); real desktop traps are in
 [cua-gotchas](cua-gotchas.md). The `pasokon` CLI calls these tools through the shared client; see [cli-and-client](cli-and-client.md).
 
-## The tool route
+## One tool table and catalog
 
-`POST /v1/agent/tools/{name}` dispatches 30 tools: daemon-side `space_list`, `space_info`, `request_human_takeover`, `takeover_status`; look
-`get_screen_size`, `screenshot`, `get_desktop_state`, `list_windows`, `list_apps`, `get_accessibility_tree`; manage `launch_app`, `focus_window`,
-`set_window_frame`; input `click`, `move_mouse`, `drag`, `scroll`, `type_text`, `press_key`; command `exec`; browser `browser_open`, `browser_state`,
-`browser_click`, `browser_type`, `browser_eval`; files `fs_read`, `fs_write`, `fs_list`, `fs_copy_in`, `fs_copy_out`
-(`crates/pasokon/src/daemon/server/agent/dispatch.rs:27-65`, [agent-browser](agent-browser.md)). `type_text` takes 1 to 10,000 characters and `press_key` 1 to 50 repeats (`crates/pasokon/src/daemon/desktop/input/keyboard.rs:16-17`,
-`keyboard.rs:40-44`, `keyboard.rs:70-76`).
+Thirty tools sit in one table over seven category files in `crates/pasokon/src/daemon/server/agent/tools/` (`control`, `look`, `apps`, `input`, `command`, `browser`, `files`). `tools/mod.rs` gives `all()` in table order and `find(name)`, and `dispatch.rs` finds an entry and runs it, else `unknown_tool()`, so a tool cannot exist in two places (`crates/pasokon/src/daemon/server/agent/dispatch.rs:20-32`). Each entry holds name, category, description, example, result type, extra TypeScript types, a `schema` that calls `schemars::schema_for!` on the handler's argument struct, and `run`. Argument structs derive `JsonSchema` with a doc line on every field and `range`/`length` limits matching the handler's checks; fixed strings are lowercase enums; none implement `Debug`. `src/catalog/` cleans the schemas, writes the TypeScript signature line and answers `list`, `search` and `describe` for the CLI and later MCP (`crates/pasokon/src/catalog/search.rs:63-125`).
 
-A tool body is parsed by `ToolJsonBody`, capped at 6 MiB + 256 KiB because 1 MiB of content can take six bytes per byte as `\u00XX` escapes in JSON;
-every other route keeps the 256 KiB `JsonBody` (`crates/pasokon/src/daemon/server/body.rs:13-14`, `body.rs:19-57`). The key guard is middleware on the agent routes,
-so a wrong key is refused without reading the body (`crates/pasokon/src/daemon/server/router.rs:222-227`,
-`crates/pasokon/tests/agent/body.rs:106-127`).
+To add a tool: write its argument struct and handler with `Deserialize, JsonSchema` and field docs, add one entry to the right category file, then add its CLI request, help test and catalog tests; its name then exists in the table, search, describe and `dispatch::run` together.
+
+`POST /v1/agent/tools/{name}` dispatches those 30 tools, with `type_text` taking 1 to 10,000 characters and `press_key` 1 to 50 repeats (`crates/pasokon/src/daemon/desktop/input/keyboard.rs:17-20`, `keyboard.rs:51-54`, `keyboard.rs:83-87`; [agent-browser](agent-browser.md)).
+
+A tool body is parsed by `ToolJsonBody`, capped at 6 MiB + 256 KiB because 1 MiB of content can take six bytes per byte as `\u00XX` escapes in JSON; every other route keeps the 256 KiB `JsonBody` (`crates/pasokon/src/daemon/server/body.rs:13-14`, `body.rs:19-57`). The key guard is middleware on the agent routes, so a wrong key is refused without reading the body (`crates/pasokon/src/daemon/server/router.rs:222-227`, `crates/pasokon/tests/agent/body.rs:106-127`).
 
 Tool work runs in its own task while a drop guard cancels the caller token if the HTTP caller leaves; read and change calls check that token after
 acquiring a connection, `Hands` checks it every step, and a waiting takeover returns without taking notes for a departed caller

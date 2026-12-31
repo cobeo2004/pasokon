@@ -1,7 +1,7 @@
 ---
 summary: The pasokon CLI and shared daemon client: token, Space, retries, exit codes and takeover waiting
 paths: crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**
-updated: e46a88b
+updated: 7f14f51
 ---
 
 # CLI and client
@@ -11,8 +11,22 @@ shared client used by the CLI and later the MCP server: it never prints, chooses
 (`crates/pasokon/src/client/mod.rs:1-12`). `src/main.rs` keeps `--version` and `daemon` before clap; everything
 else goes to `cli::run`, which parses with clap, prepares one request, and runs a current-thread runtime
 (`crates/pasokon/src/main.rs:5-22`, `crates/pasokon/src/cli/run.rs:16-47`). Command names are tool names with
-underscores changed to dashes; the CLI test reads `dispatch.rs` with `include_str!` and fails when a dispatched tool
-has no command (`crates/pasokon/tests/cli/help.rs`, `crates/pasokon/src/cli/args/command.rs:34-128`).
+underscores changed to dashes; `Command` flattens `ToolCommand` beside `Tools` and `prepare` takes the tool command in a full
+match (`crates/pasokon/src/cli/args/command.rs:38-50`, `crates/pasokon/src/cli/request/prepare.rs:60`). The CLI help test reads
+the tool table and fails when a table tool has no command (`crates/pasokon/tests/cli/help.rs`).
+
+## `pasokon tools`
+
+`pasokon tools list`, `pasokon tools search <words...> [--category <name>] [--schema]` and `pasokon tools describe <name>` are
+handled in `cli/run.rs` before any client or runtime is made, so they need no daemon, no `daemon.json` and no network
+(`crates/pasokon/src/cli/run.rs:25-27`, `crates/pasokon/src/cli/tools.rs:13-35`, `crates/pasokon/src/cli/args/tools.rs`). The
+answer comes from `src/catalog/` (`list`, `search`, `describe` over the one tool table; `crates/pasokon/src/catalog/search.rs:63-125`):
+blank search words list categories or one category, found tools carry name, category, description, TypeScript signature and
+example, `--schema` and `describe` add the cleaned schema, and `describe` accepts `browser_open`, `browser-open` and
+`browserOpen`. `--json` prints the answer as one line; plain output prints one `category   tool, ...` line per category, or each
+tool as `name (category): description` with the signature, example and two-space-indented schema (blank line between tools);
+nothing found prints `No tool matches. These exist:` and the list with exit 0; errors use the usual envelope and exit 1; a
+closed stdout exits 1 without panicking.
 
 ## Which token and which Space
 
