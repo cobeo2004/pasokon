@@ -69,7 +69,9 @@ had to send the Ups, while closing the media socket released them by itself
 each input call leaves down and sends releases when an input call ends, fails or is cut off; it also marks a connection
 for a clearing reset when a release is cut off (`crates/pasokon/src/daemon/desktop/input/actions.rs:19-53`,
 `crates/pasokon/src/daemon/desktop/input/hands.rs:147-214`; PR #17). Details are in
-[agent-tools](agent-tools.md).
+[agent-tools](agent-tools.md). On a live desktop a held key autorepeats by itself (1.5 s on `a` typed 21 `a`s), so
+person repeat events send nothing; Cua's character input did not lift the person's Shift (`AB` with `B` selected after
+ArrowLeft). See [daemon-viewer-and-input](daemon-viewer-and-input.md).
 
 ## A desktop that starts without a screen
 

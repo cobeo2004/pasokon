@@ -18,16 +18,16 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
   - `src/client/` the shared daemon client: `daemon.json`, caller identity, one-request HTTP, tool calls, retries and errors; no printing, exit codes or clap
   - `src/backend/{cua,fake}/` the Docker Space backend through Cua, behind one trait, plus its in-memory fake for tests
   - `src/daemon/` the local service:
-    - `hub/` saved state, Space operations, control, agent calls, snapshots and close
+    - `hub/` saved state, Space operations, control, agent calls, person input admission and release, snapshots and close
     - `gate/` agent call cancellation; `store/` state file; `timers/` periodic work
     - `auth/` random tokens and the 0600 `daemon.json` info file
-    - `desktop/` cua-spacesd connections, driver calls, held-input hands, look, input, window management, `command/` (start, stop by tag, exit status and bounded output) and `files/` (desktop file tools, transfers, guest paths and host folder walks)
-    - `server/` loopback HTTP API: per-role guard, safe extractors, paths, operator and agent routes (info and `tools/{name}`), and wire JSON shapes
+    - `desktop/` cua-spacesd connections, driver calls, held-input hands, look, input, window management, `viewer/` (live H.264, JPEG stills and the one viewer), `person/` (a person's mouse and keyboard), `command/` (start, stop by tag, exit status and bounded output) and `files/` (desktop file tools, transfers, guest paths and host folder walks)
+    - `server/` loopback HTTP API: per-role guard, safe extractors, paths, operator routes (including the viewer and person input), agent routes (info and `tools/{name}`), and wire JSON shapes
     - `process/` daemon startup: environment re-exec, private folders, lock, stdin settings line, signals and ordered shutdown
     - `log.rs` one-line stderr events with no user text
   - `src/mcp/` future MCP server, using `client/`
   - `tests/{client,cli}/` shared client and CLI binary tests
-  - `tests/{backend,daemon,server,process,agent,live_docker,fixtures}/` backend, hub, in-process server, agent desktop-tool, command and file tests, ignored live Docker tests (including agent tools, commands, files and the CLI) and fixtures
+  - `tests/{backend,daemon,server,process,agent,viewer,live_docker,fixtures}/` backend, hub, in-process server, agent desktop-tool, viewer and person input, command and file tests, ignored live Docker tests (including agent tools, commands, files, the CLI and the viewer) and fixtures
   - `tests/support/` shared test helpers: the in-process agent harness (`harness.rs`), HTTP, prepared and recording loopback servers, `daemon.json` writing, and checks
 - `plugin/` Orca plugin manifest, worker, UI and shared protocol
 - Wiki: `.sstack/wiki/` (start at `.sstack/wiki/architecture.md`; the generated index is `.sstack/wiki/index.md`).

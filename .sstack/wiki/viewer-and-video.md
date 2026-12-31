@@ -127,7 +127,7 @@ and watching does not count
 ([backend plan](../runs/cua-orca-plugin-20261230-1622/backend-plan.md), line 98). It rules out the
 stream's own refresh frames too. The UI sends heartbeats every 2 s for as long as the page lives,
 viewer or not (`plugin/src/ui/core/viewer/heartbeat.ts:51-56`), so a backend that counted them as
-use would never pause anything. The daemon takes no heartbeat or viewer input yet; its idle clock
-and what moves it are in [control-and-limits](control-and-limits.md). An agent's request for a
-person and its time-out don't restart it. A person's input has to: whoever adds `viewer.input` to
-the daemon restarts the clock there.
+use would never pause anything. The daemon takes no heartbeat route yet; a person's `viewer.input`
+does now move its idle clock through `Hub::person_input`, while watching does not
+([daemon-viewer-and-input](daemon-viewer-and-input.md), [control-and-limits](control-and-limits.md)).
+An agent's request for a person and its time-out don't restart it.
