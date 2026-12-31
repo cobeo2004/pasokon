@@ -110,3 +110,31 @@ async fn takeover_in_the_middle_of_a_long_type_forgets_the_place() {
     assert_eq!(action["x"], json!(null));
     assert_eq!(action["y"], json!(null));
 }
+
+#[tokio::test]
+async fn takeover_while_actions_wait_for_the_screen_size_drops_them() {
+    let harness = harness::start().await;
+    let id = harness.create_space("Desk").await;
+    let (mut stream, _) = agent::open(&harness, id).await;
+    let gate = harness.front.state.delay_displays();
+    let click = harness
+        .tool_id("click", id, json!({"x": 640.0, "y": 400.0}))
+        .await;
+    assert_eq!(click.status, 200, "click: {}", click.text());
+    let moved = harness
+        .tool_id("move_mouse", id, json!({"x": 320.0, "y": 200.0}))
+        .await;
+    assert_eq!(moved.status, 200, "move: {}", moved.text());
+
+    let _epoch = harness.take(id).await;
+    let empty = agent::actions(&mut stream).await;
+    assert!(empty.is_empty(), "no action that was waiting may show: {empty:?}");
+    gate.notify_one();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(
+        agent::next_actions(&mut stream, Duration::from_millis(150))
+            .await
+            .is_none(),
+        "waiting actions are discarded"
+    );
+}
