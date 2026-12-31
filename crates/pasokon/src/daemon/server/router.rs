@@ -57,6 +57,7 @@ pub(super) fn build_router(
         .route("/snapshot", get(operator::get_snapshot))
         .route("/spaces", post(operator::create_space))
         .route("/spaces/{id}/external", post(operator::prepare_external))
+        .route("/spaces/{id}/logs", get(operator::get_logs))
         .route("/spaces/{id}/run", post(operator::run_space))
         .route("/spaces/{id}/take", post(operator::take_control))
         .route("/spaces/{id}/hand-back", post(operator::hand_back_control))

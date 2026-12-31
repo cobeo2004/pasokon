@@ -12,6 +12,7 @@ mod halfmade;
 mod idle;
 mod idle_failures;
 mod lifecycle;
+mod logs;
 mod matrix;
 mod orphans;
 mod panics;
