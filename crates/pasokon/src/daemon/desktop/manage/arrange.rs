@@ -5,7 +5,7 @@ use pasokon_core::CoreError;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::super::call::Call;
+use super::super::call::{Call, Turn};
 use super::super::errors;
 use super::super::look::windows;
 use super::super::window_id;
@@ -35,7 +35,7 @@ pub(crate) async fn focus_window(
     let args: FocusWindowArgs = parse_args(raw)?;
     let reference = window_id::parse(&args.window_id)?;
     let id = resolve_space(call, space).await?;
-    call.change(id, move |connection| async move {
+    call.change(id, Turn::Take, move |connection| async move {
         let request = pb::ActivateWindowRequest {
             window: Some(reference),
         };
@@ -66,7 +66,7 @@ pub(crate) async fn set_window_frame(
         return Err(errors::invalid_input());
     }
     let id = resolve_space(call, space).await?;
-    call.change(id, move |connection| async move {
+    call.change(id, Turn::Take, move |connection| async move {
         let request = pb::SetWindowBoundsRequest {
             window: Some(reference),
             position: Some(pb::Point {

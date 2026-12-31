@@ -145,4 +145,107 @@ async fn child_body() {
         .await;
     assert_json(&response, 400, &error_body("invalid_input", INVALID));
     check(&response);
+    let response = harness
+        .tool_id("exec", id, json!({"command": format!("echo {SECRET}")}))
+        .await;
+    assert_eq!(response.status, 200, "body: {}", response.text());
+    assert_eq!(response.json()["result"]["stdout"], format!("{SECRET}\n"));
+    let response = harness
+        .tool_id("exec", id, json!({"command": SECRET}))
+        .await;
+    assert_json(
+        &response,
+        500,
+        &error_body("backend_failed", "The desktop could not do that."),
+    );
+    check(&response);
+
+    let response = harness
+        .tool_id(
+            "exec",
+            id,
+            json!({"command": "echo hi", "cwd": format!("/{SECRET}")}),
+        )
+        .await;
+    assert_json(
+        &response,
+        400,
+        &error_body(
+            "invalid_input",
+            "There is no such file or folder on the desktop.",
+        ),
+    );
+    check(&response);
+
+    let response = harness
+        .tool_id(
+            "fs_read",
+            id,
+            json!({"path": format!("/home/cua/{SECRET}")}),
+        )
+        .await;
+    assert_json(
+        &response,
+        400,
+        &error_body(
+            "invalid_input",
+            "There is no such file or folder on the desktop.",
+        ),
+    );
+    check(&response);
+
+    let response = harness
+        .tool_id(
+            "fs_list",
+            id,
+            json!({"path": format!("/home/cua/{SECRET}")}),
+        )
+        .await;
+    assert_json(
+        &response,
+        400,
+        &error_body(
+            "invalid_input",
+            "There is no such file or folder on the desktop.",
+        ),
+    );
+    check(&response);
+
+    let response = harness
+        .tool_id(
+            "fs_write",
+            id,
+            json!({"path": format!("/home/cua/{SECRET}"), "content": SECRET, "encoding": "base16"}),
+        )
+        .await;
+    assert_json(&response, 400, &error_body("invalid_input", INVALID));
+    check(&response);
+
+    let response = harness
+        .tool_id(
+            "fs_copy_in",
+            id,
+            json!({"from": SECRET, "to": "/home/cua/x"}),
+        )
+        .await;
+    assert_json(
+        &response,
+        403,
+        &error_body("path_not_allowed", "That path is outside the workspace."),
+    );
+    check(&response);
+
+    let response = harness
+        .tool_id(
+            "fs_copy_out",
+            id,
+            json!({"from": format!("/home/cua/{SECRET}"), "to": SECRET}),
+        )
+        .await;
+    assert_json(
+        &response,
+        403,
+        &error_body("path_not_allowed", "That path is outside the workspace."),
+    );
+    check(&response);
 }

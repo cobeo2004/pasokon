@@ -1,14 +1,14 @@
 ---
-summary: The daemon process, its two HTTP doors, request checks, safe errors and agent desktop tools
-paths: crates/pasokon/src/daemon/auth/**, crates/pasokon/src/daemon/desktop/**, crates/pasokon/src/daemon/log.rs, crates/pasokon/src/daemon/process/**, crates/pasokon/src/daemon/server/**, crates/pasokon/tests/agent/**, crates/pasokon/tests/process/**, crates/pasokon/tests/server/**
-updated: e0ae8cb
+summary: The daemon process, its two HTTP doors, request checks and safe errors
+paths: crates/pasokon/src/daemon/auth/**, crates/pasokon/src/daemon/log.rs, crates/pasokon/src/daemon/process/**, crates/pasokon/src/daemon/server/*.rs, crates/pasokon/src/daemon/server/operator/**, crates/pasokon/src/daemon/server/wire/**, crates/pasokon/tests/process/**, crates/pasokon/tests/server/**
+updated: b4d8130
 ---
 
-# Daemon, server and agent tools
+# Daemon and server
 
-The `pasokon daemon` process starts the [hub](daemon-hub.md), serves it on loopback for two callers, and runs agent
-desktop tools through a client connection cached per Space. Core rules are in
-[control-and-limits](control-and-limits.md); Cua behaviour is in [cua-gotchas](cua-gotchas.md).
+The `pasokon daemon` process starts the [hub](daemon-hub.md) and serves it on loopback for two callers. Core rules are
+in [control-and-limits](control-and-limits.md); Cua behaviour is in [cua-gotchas](cua-gotchas.md); the agent tool route,
+its cached connection, input, commands and desktop files are in [agent-tools](agent-tools.md).
 
 ## Start order and why
 
@@ -58,7 +58,7 @@ wait for a hung refresh; runtime shutdown gets 1 second and a waiting snapshot a
 ## Two doors and their keys
 
 The server binds `127.0.0.1:0` and nests `/v1/operator` and `/v1/agent`
-(`crates/pasokon/src/daemon/server/router.rs:86-95`, `crates/pasokon/src/daemon/server/router.rs:171-201`). Each start
+(`crates/pasokon/src/daemon/server/router.rs:106-112`, `crates/pasokon/src/daemon/server/router.rs:209-240`). Each start
 makes two new random 32-byte tokens (64 lowercase hex): the operator token is handed out only on the stdout ready line,
 and the agent token only in the 0600 `daemon.json` (`crates/pasokon/src/daemon/auth/tokens.rs:6-24`,
 `crates/pasokon/src/daemon/process/run.rs:92-107`). Tokens are compared in constant time and never logged
@@ -68,22 +68,25 @@ Every registered route is behind its group's guard: exactly one `Host` header eq
 header, and exactly one `Authorization: Bearer <token>` matching that group's key
 (`crates/pasokon/src/daemon/server/guard.rs:18-52`). A wrong Host or any Origin is 403; a missing, wrong or other
 group's token is 401 (`crates/pasokon/tests/server/guard.rs:12-178`). An unknown path answers 404 `{}` even without a
-key, and is logged as refused 404 (`crates/pasokon/src/daemon/server/router.rs:212-220`,
-`crates/pasokon/tests/server/guard.rs:223-247`). A wrong method on a real route passes the guard first: 403 without the
-right Host or with an Origin, 401 without that group's key, and 404 `{}` only with the right key
-(`crates/pasokon/src/daemon/server/router.rs:171-199`).
+key, and is logged as refused 404 (`crates/pasokon/src/daemon/server/router.rs:225-237`,
+`crates/pasokon/src/daemon/server/router.rs:250-258`, `crates/pasokon/tests/server/guard.rs:223-247`). A wrong method on
+a real route passes the guard first: 403 without the right Host or with an Origin, 401 without that group's key, and 404
+`{}` only with the right key (`crates/pasokon/src/daemon/server/router.rs:209-240`).
 
-Bodies are capped at 256 KiB (413 `file_too_large`); bad JSON is 400 `invalid_input` "The request is not valid."
-(`crates/pasokon/src/daemon/server/body.rs:13-37`). Path Space ids must be 16 lowercase hex, `waitMs` at most 30,000,
-and unknown or duplicate query keys are refused (`crates/pasokon/src/daemon/server/body.rs:57-72`,
+Bodies are capped at 256 KiB on every route except the agent tool route, which takes 6 MiB + 256 KiB, and a body over
+the limit is 413 `file_too_large`; bad JSON is 400 `invalid_input` "The request is not valid."
+(`crates/pasokon/src/daemon/server/body.rs:13-14`, `body.rs:19-57`). The agent key guard runs before the tool body is
+read (`crates/pasokon/src/daemon/server/router.rs:222-227`). Path Space ids must be 16 lowercase hex, `waitMs` at most
+30,000, and unknown or duplicate query keys are refused (`crates/pasokon/src/daemon/server/body.rs:59-91`,
 `crates/pasokon/src/daemon/server/operator/snapshot.rs:41-74`). Agent ids are 1 to 128 of letters, digits, `.`, `_`,
 `-`; labels 1 to 80 with no control characters (`crates/pasokon/src/daemon/server/agent/request.rs:112-127`). Every
-response carries `Cache-Control: no-store` (`crates/pasokon/src/daemon/server/router.rs:204-209`).
+response carries `Cache-Control: no-store` (`crates/pasokon/src/daemon/server/router.rs:238`,
+`router.rs:242-248`).
 
 ## Errors without private text
 
 Cua, Docker and desktop client errors map to fixed sentences; none of Cua's or Docker's own text reaches a client
-(`crates/pasokon/src/backend/cua/errors.rs:16-86`, `crates/pasokon/src/daemon/desktop/errors.rs:6-41`). Core messages
+(`crates/pasokon/src/backend/cua/errors.rs:16-86`, `crates/pasokon/src/daemon/desktop/errors.rs:6-111`). Core messages
 are safe, though some carry limits or memory numbers (`crates/pasokon-core/src/shared/error.rs:40-57`,
 `crates/pasokon-core/src/limits/start_gate.rs:97`, `crates/pasokon-core/src/limits/start_gate.rs:134`); the HTTP error
 envelope falls back to a fixed sentence if serialization fails (`crates/pasokon/src/daemon/server/error.rs:14-15`). Logs
@@ -92,59 +95,10 @@ take only an event name and a typed detail: an error code, a Space id or an HTTP
 token or typed text. `Private` hides its value in `Debug` (`crates/pasokon-core/src/shared/private.rs:23-26`); workspace
 paths and loaded state are also hidden from debug output (`crates/pasokon/src/daemon/hub/types.rs:137-145`,
 `crates/pasokon/src/daemon/store/file.rs:22-29`). Privacy tests cover leaks of reasons, notes, paths, secrets and tokens
-(`crates/pasokon/tests/daemon/privacy.rs:8-59`, `crates/pasokon/tests/agent/privacy.rs:12-38`,
+(`crates/pasokon/tests/daemon/privacy.rs:8-59`, `crates/pasokon/tests/agent/privacy.rs:12-251`,
 `crates/pasokon/tests/process/startup.rs:118-122`).
 
 ## Agent tools
 
-`POST /v1/agent/tools/{name}` dispatches 19 tools: daemon-side `space_list`, `space_info`, `request_human_takeover`,
-`takeover_status`; look tools `get_screen_size`, `screenshot`, `get_desktop_state`, `list_windows`, `list_apps`,
-`get_accessibility_tree`; manage tools `launch_app`, `focus_window`, `set_window_frame`; input tools `click`,
-`move_mouse`, `drag`, `scroll`, `type_text`, `press_key` (`crates/pasokon/src/daemon/server/agent/dispatch.rs:24-51`).
-Tool work runs in its own task while a drop guard cancels the caller token if the HTTP caller leaves; changes re-check
-that token, `Hands` checks it every step, and a waiting takeover returns without taking notes for a departed caller
-(`crates/pasokon/src/daemon/server/agent/request.rs:71-109`, `crates/pasokon/src/daemon/desktop/call.rs:46-52`,
-`crates/pasokon/src/daemon/server/agent/takeover.rs:71-78`).
-
-One `SpacesdClient` is cached per Space with the hub's power version as its key; a power change or a dropped connection
-makes the next call connect again, and each new connection starts with a reset mark that its calls share
-(`crates/pasokon/src/daemon/desktop/connections.rs:90-131`). A failure drops the cached entry only when the error means
-the connection is gone and it is still the cached one, so a late failure cannot evict a newer connection
-(`crates/pasokon/src/daemon/desktop/connections.rs:133-141`, `crates/pasokon/src/daemon/desktop/errors.rs:43-51`,
-`crates/pasokon/tests/agent/guards.rs:430-484`).
-
-Input is serialized per Space by a turn mutex held for the whole call, so a second input waits for a drag to finish; the
-turn survives a connection being replaced (`crates/pasokon/src/daemon/desktop/connections.rs:65-78`,
-`crates/pasokon/src/daemon/desktop/input/hands.rs:20-45`, `crates/pasokon/tests/agent/guards.rs:56-110`). Each
-connection carries a shared reset mark that starts true. On a first step with the mark set, `Hands` sends Up for left,
-middle and right buttons and Shift, Control, Alt and Meta; these Ups go out only while the mark is set, not before every
-input call, so a fresh connection's first move sends those seven Ups then the move
-(`crates/pasokon/src/daemon/desktop/connections.rs:90-107`, `crates/pasokon/src/daemon/desktop/connections.rs:202-212`,
-`crates/pasokon/src/daemon/desktop/input/hands.rs:82-93`, `crates/pasokon/tests/agent/input.rs:426-482`). Input actions
-track presses before sending and forget releases on success; `release` sends tracked items in reverse order
-(`crates/pasokon/src/daemon/desktop/input/actions.rs:19-53`, `crates/pasokon/src/daemon/desktop/input/hands.rs:97-106`,
-`crates/pasokon/src/daemon/desktop/input/hands.rs:167-214`). A release after at least one step that ends with nothing
-held and no failure clears the mark; a failed or cut-off release leaves it set, so the next input sends the clearing Ups
-again (`crates/pasokon/src/daemon/desktop/input/hands.rs:167-186`, `crates/pasokon/tests/agent/guards.rs:486-531`).
-
-When a call is cancelled (such as a person taking control, a request for a person, a Space operation or daemon close),
-the gate gives the release future 400 ms before dropping the call guard; take waits up to 500 ms for noted calls to
-leave (`crates/pasokon/src/daemon/gate/run.rs:242-246`, `crates/pasokon/src/daemon/hub/control.rs:71-74`), but that
-bound is only for waiting on calls; take can wait longer for a pause or a start
-(`crates/pasokon/src/daemon/hub/control.rs:74-120`). If release is cut off, a key or button can stay down while the
-person has control: clearing Ups go out only before the next agent input and cover three buttons and four modifiers, no
-other keys (`crates/pasokon/src/daemon/desktop/input/hands.rs:82-93`,
-`crates/pasokon/src/daemon/desktop/input/hands.rs:112-143`); the reset mark stays set
-(`crates/pasokon/tests/agent/input.rs:382-424`, `crates/pasokon/tests/agent/fixes.rs:81-167`).
-
-Desktop tool requests have limits: 15 seconds normally, 20 for `launch_app`, 5 for a normal call's final release, and 10
-to connect (`crates/pasokon/src/daemon/desktop/connections.rs:15-31`,
-`crates/pasokon/src/daemon/desktop/manage/launch.rs:41-45`, `crates/pasokon/src/daemon/hub/power.rs:25-33`). This is
-needed because the daemon uses both raw Cua calls with no client-level timeout and typed helpers with 60 seconds, or ten
-minutes for pointer and keyboard input (`crates/pasokon/src/daemon/desktop/input/hands.rs:125-209`,
-`crates/pasokon/src/daemon/desktop/look/screen.rs:94`, `crates/pasokon/src/daemon/desktop/look/screen.rs:110`); see
-[cua-gotchas](cua-gotchas.md). `Connection::request` wraps every request on a cached connection, turns a timeout into a
-fixed error and drops the cached connection (`crates/pasokon/src/daemon/desktop/connections.rs:182-199`). No desktop
-tool request is retried: a failed or timed-out change is sent once and answers an error
-(`crates/pasokon/tests/agent/fixes.rs:252-314`, `crates/pasokon/tests/agent/fixes.rs:404-452`,
-`crates/pasokon/tests/agent/input.rs:484-526`).
+The tool route, cached connection, input turn, held input, time limits, commands and desktop files are in
+[agent-tools](agent-tools.md); the request checks and errors above apply to it as they do to the operator route.

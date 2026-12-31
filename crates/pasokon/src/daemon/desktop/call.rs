@@ -11,6 +11,15 @@ use super::errors;
 use super::input::hands::Hands;
 use crate::daemon::Hub;
 
+/// Whether a change waits for the Space's input turn.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Turn {
+    /// Wait for running input to finish before starting.
+    Take,
+    /// Do not take the input turn.
+    Skip,
+}
+
 pub(crate) struct Call {
     pub(crate) hub: Arc<Hub>,
     pub(crate) connections: Arc<Connections>,
@@ -27,29 +36,64 @@ impl Call {
         let hub = Arc::clone(&self.hub);
         let connections = Arc::clone(&self.connections);
         let agent = self.agent.clone();
-        hub.run_call(id, agent, CallKind::Read, move |_ctx| async move {
-            let connection = connections.acquire(id).await?;
-            work(connection).await
-        })
-        .await
-    }
-
-    pub(crate) async fn change<T, F, Fut>(&self, id: SpaceId, work: F) -> Result<T, CoreError>
-    where
-        F: FnOnce(Connection) -> Fut,
-        Fut: Future<Output = Result<T, CoreError>>,
-    {
-        let hub = Arc::clone(&self.hub);
-        let connections = Arc::clone(&self.connections);
-        let agent = self.agent.clone();
         let caller_gone = self.caller_gone.clone();
-        hub.run_call(id, agent, CallKind::Change, move |_ctx| async move {
+        hub.run_call(id, agent, CallKind::Read, move |_ctx| async move {
             let connection = connections.acquire(id).await?;
             if caller_gone.is_cancelled() {
                 return Err(errors::caller_gone_error());
             }
             work(connection).await
         })
+        .await
+    }
+
+    pub(crate) async fn change<T, F, Fut>(
+        &self,
+        id: SpaceId,
+        turn: Turn,
+        work: F,
+    ) -> Result<T, CoreError>
+    where
+        F: FnOnce(Connection) -> Fut,
+        Fut: Future<Output = Result<T, CoreError>>,
+    {
+        self.change_with_release(id, turn, work, std::future::ready(()))
+            .await
+    }
+
+    pub(crate) async fn change_with_release<T, F, Fut, R>(
+        &self,
+        id: SpaceId,
+        turn: Turn,
+        work: F,
+        release: R,
+    ) -> Result<T, CoreError>
+    where
+        F: FnOnce(Connection) -> Fut,
+        Fut: Future<Output = Result<T, CoreError>>,
+        R: Future<Output = ()>,
+    {
+        let hub = Arc::clone(&self.hub);
+        let connections = Arc::clone(&self.connections);
+        let agent = self.agent.clone();
+        let caller_gone = self.caller_gone.clone();
+        hub.run_call_with_release(
+            id,
+            agent,
+            CallKind::Change,
+            move |_ctx| async move {
+                let _turn = match turn {
+                    Turn::Take => Some(wait_turn(&connections, id, &caller_gone).await?),
+                    Turn::Skip => None,
+                };
+                let connection = connections.acquire(id).await?;
+                if caller_gone.is_cancelled() {
+                    return Err(errors::caller_gone_error());
+                }
+                work(connection).await
+            },
+            release,
+        )
         .await
     }
 
@@ -86,7 +130,7 @@ impl Call {
                 let caller_gone = caller_gone.clone();
                 let work_slot = Arc::clone(&slot);
                 async move {
-                    let turn = connections.turn(id).await;
+                    let turn = wait_turn(&connections, id, &caller_gone).await?;
                     let connection = connections.acquire(id).await?;
                     let hands = Arc::new(Hands::new(
                         connection,
@@ -109,5 +153,17 @@ impl Call {
             release,
         )
         .await
+    }
+}
+
+async fn wait_turn(
+    connections: &Connections,
+    id: SpaceId,
+    caller_gone: &CancellationToken,
+) -> Result<tokio::sync::OwnedMutexGuard<()>, CoreError> {
+    tokio::select! {
+        biased;
+        _ = caller_gone.cancelled() => Err(errors::caller_gone_error()),
+        turn = connections.turn(id) => Ok(turn),
     }
 }

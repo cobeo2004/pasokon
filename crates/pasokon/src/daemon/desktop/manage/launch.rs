@@ -5,7 +5,7 @@ use pasokon_core::CoreError;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::super::call::Call;
+use super::super::call::{Call, Turn};
 use super::super::errors;
 use super::super::look::windows;
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
@@ -30,7 +30,7 @@ pub(crate) async fn launch_app(
         return Err(errors::invalid_input());
     }
     let id = resolve_space(call, space).await?;
-    call.change(id, move |connection| async move {
+    call.change(id, Turn::Take, move |connection| async move {
         let request: pb::LaunchAppRequest = serde_json::from_value(json!({
             "app": {"name": args.name},
             "args": args.args,

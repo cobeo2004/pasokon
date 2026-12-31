@@ -66,12 +66,32 @@ impl RunningServer {
         launch: Duration,
         release: Duration,
     ) -> Result<Self, CoreError> {
+        Self::start_with_timeouts_and_transfer(
+            hub,
+            request,
+            launch,
+            Duration::from_secs(60),
+            release,
+        )
+        .await
+    }
+
+    /// Starts with shortened desktop request, transfer and release limits for tests.
+    #[cfg(feature = "testing")]
+    pub async fn start_with_timeouts_and_transfer(
+        hub: Arc<Hub>,
+        request: Duration,
+        launch: Duration,
+        transfer: Duration,
+        release: Duration,
+    ) -> Result<Self, CoreError> {
         Self::start_with(
             hub,
             CancellationToken::new(),
             Timeouts {
                 request,
                 launch,
+                transfer,
                 release,
             },
         )
@@ -149,6 +169,24 @@ impl RunningServer {
     #[cfg(feature = "testing")]
     pub fn fail_next_release(&self) {
         self.connections.fail_next_release();
+    }
+
+    /// Runs `hook` once just after a host read path is resolved, for tests.
+    #[cfg(feature = "testing")]
+    pub fn set_host_open_hook(&self, path: &str, hook: impl FnOnce() + Send + 'static) {
+        crate::daemon::desktop::files::set_host_read_hook(path, hook);
+    }
+
+    /// Runs `hook` once just before a host write links its file, for tests.
+    #[cfg(feature = "testing")]
+    pub fn set_host_write_hook(&self, path: &str, hook: impl FnOnce() + Send + 'static) {
+        crate::daemon::desktop::files::set_host_write_hook(path, hook);
+    }
+
+    /// Makes the next host write `linkat` for this path answer `NOTSUP`, for tests.
+    #[cfg(feature = "testing")]
+    pub fn set_host_link_notsup_hook(&self, path: &str) {
+        crate::daemon::desktop::files::set_host_link_notsup_hook(path);
     }
 }
 
