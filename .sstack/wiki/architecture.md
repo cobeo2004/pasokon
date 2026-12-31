@@ -1,21 +1,21 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
-paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/tests/cli.rs, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: 799c5eb
+paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
+updated: 678d589
 ---
 
 # Architecture
 
 pasokon gives an Orca workspace its own Docker desktop, driven by agents through tools and taken over by a person. In
-`main` the Rust side is a pure rules crate, a Docker/Cua backend, and one `pasokon daemon` service with a loopback HTTP
-API and agent desktop tools. The Orca worker and plugin manifest are in `plugin/`; the CLI, the MCP server, the viewer
-proxy and the worker's viewer requests are not in `main` yet.
+`main` the Rust side is a pure rules crate, a Docker/Cua backend, one `pasokon daemon` service with a loopback HTTP
+API and agent desktop tools, and the `pasokon` CLI with its shared daemon client. The Orca worker and plugin manifest
+are in `plugin/`; the MCP server, the viewer proxy and the worker's viewer requests are not in `main` yet.
 
 ```mermaid
 flowchart LR
   UI["Orca UI: sidebar and tab"] <-->|"protocol.ts"| W["Orca worker"]
   W -- "operator key: /v1/operator" --> D["pasokon daemon"]
-  A["Agents: CLI, MCP, direct HTTP (clients not built)"] -- "agent key: /v1/agent/tools" --> D
+  A["Agents: pasokon CLI, direct HTTP (MCP not built)"] -- "agent key: /v1/agent/tools" --> D
   D --> C["pasokon-core rules"]
   D --> H["Hub: state.json, operations, gate"]
   H --> T["SpaceBackend trait"]
@@ -28,11 +28,12 @@ flowchart LR
 ## Parts and who talks to whom
 
 - **Agents** call the daemon's `/v1/agent/tools/{name}` route with an agent key. The 25 tools read,
-  manage and type into a desktop, run shell commands, move files, and ask for or wait on a person. There is no CLI or MCP
-  client in `main`; agents call the HTTP route directly for now
-  (`crates/pasokon/src/daemon/server/agent/dispatch.rs:26-59`). Desktop calls pass the [hub](daemon-hub.md) gate; the
-  server is in [daemon-server-and-tools](daemon-server-and-tools.md), and the tool route, commands and files are in
-  [agent-tools](agent-tools.md).
+  manage and type into a desktop, run shell commands, move files, and ask for or wait on a person
+  (`crates/pasokon/src/daemon/server/agent/dispatch.rs:26-59`). The `pasokon` CLI drives them through the shared
+  `src/client/`; the MCP server is not built yet, and agents can still call the HTTP route directly. Desktop calls
+  pass the [hub](daemon-hub.md) gate; the server is in [daemon-server-and-tools](daemon-server-and-tools.md), the tool
+  route, commands and files are in [agent-tools](agent-tools.md), and the CLI and client are in
+  [cli-and-client](cli-and-client.md).
 - **The Orca worker** (`plugin/src/worker/main.ts:1`) starts the daemon as a child, sends the
   settings line on stdin, holds the operator token in memory, maps the daemon's snapshot and answers
   every request of `plugin/src/protocol.ts`. It is tested over a fake loopback daemon and against the
@@ -40,8 +41,9 @@ flowchart LR
   remains for the UI page checks.
 - **The daemon** owns saved state, starts and stops desktops through the backend, enforces control
   and limits, and serves both keys. Its HTTP surface is `/v1/operator` and `/v1/agent`
-  (`crates/pasokon/src/daemon/server/router.rs:209-240`). `pasokon daemon --stdio-parent` is the
-  only subcommand besides `--version` (`crates/pasokon/src/main.rs:10-27`).
+  (`crates/pasokon/src/daemon/server/router.rs:209-240`). `--version` and `pasokon daemon --stdio-parent` are handled
+  before clap; every other command goes to the CLI (`crates/pasokon/src/main.rs:5-22`,
+  `crates/pasokon/src/cli/run.rs:16-47`).
 - **`pasokon-core`** holds pure rules with no Cua, network or file system: the lease, limits, start
   gate, Space ids and lookup, saved state and reconciliation. The daemon applies them; see
   [control-and-limits](control-and-limits.md).
@@ -72,13 +74,13 @@ A key for one route group is refused on the other. Both require the exact loopba
 
 In `main`: `pasokon-core` with lease, limits, start gate, registry and their tests; `pasokon` with the Cua Docker
 backend, failing/holdable fake, shared backend contract, ignored live Docker tests, the hub with reconciliation and
-timers, the gate, state store, auth, desktop tools, HTTP server and process lifecycle. On the plugin side the worker,
-manifest, real pages, `plugin/src/ui` and `plugin/test-fixture` are present.
+timers, the gate, state store, auth, desktop tools, HTTP server and process lifecycle, and the CLI with its shared
+daemon client. On the plugin side the worker, manifest, real pages, `plugin/src/ui` and
+`plugin/test-fixture` are present.
 
 Missing from `main`:
 
-- **CLI and MCP.** `src/cli/` and `src/mcp/` from the layout do not exist; the binary accepts only
-  `--version` and `daemon`, and agents use HTTP directly (`crates/pasokon/src/main.rs:10-27`).
+- **MCP.** `src/mcp/` does not exist yet; slice 5e will use `src/client/` (`crates/pasokon/src/client/mod.rs:1-12`).
 - **Viewer.** There is no viewer page, ticket proxy, media stream or clipboard route in the daemon;
   the server has only the operator and agent routes
   (`crates/pasokon/src/daemon/server/router.rs:209-240`). The UI viewer is covered in
@@ -96,6 +98,7 @@ Missing from `main`:
 | Task | Open |
 |---|---|
 | Lease, limits, start gate, Space lookup, idle rule | [control-and-limits](control-and-limits.md) |
+| CLI, shared client, retries and exit codes | [cli-and-client](cli-and-client.md) |
 | Hub operations, state file, reconciliation, call gate | [daemon-hub](daemon-hub.md) |
 | Daemon start/stop, HTTP checks and errors | [daemon-server-and-tools](daemon-server-and-tools.md) |
 | Agent tool route, connection, input, commands, files | [agent-tools](agent-tools.md) |

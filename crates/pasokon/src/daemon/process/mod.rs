@@ -8,4 +8,5 @@ mod parent;
 mod run;
 mod shutdown;
 
+pub(crate) use folder::resolve_data_dir;
 pub use run::run_daemon;

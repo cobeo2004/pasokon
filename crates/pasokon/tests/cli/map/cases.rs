@@ -1,0 +1,220 @@
+use serde_json::{Value, json};
+
+pub(super) struct Case {
+    pub(super) command: &'static str,
+    pub(super) tool: &'static str,
+    pub(super) args: &'static [&'static str],
+    pub(super) expected: Value,
+}
+
+pub(super) fn cases(cwd: &str) -> Vec<Case> {
+    vec![
+        Case {
+            command: "space-list",
+            tool: "space_list",
+            args: &[],
+            expected: json!({}),
+        },
+        Case {
+            command: "space-info",
+            tool: "space_info",
+            args: &[],
+            expected: json!({}),
+        },
+        Case {
+            command: "get-screen-size",
+            tool: "get_screen_size",
+            args: &[],
+            expected: json!({}),
+        },
+        Case {
+            command: "get-desktop-state",
+            tool: "get_desktop_state",
+            args: &[],
+            expected: json!({}),
+        },
+        Case {
+            command: "list-windows",
+            tool: "list_windows",
+            args: &[],
+            expected: json!({}),
+        },
+        Case {
+            command: "list-apps",
+            tool: "list_apps",
+            args: &[],
+            expected: json!({}),
+        },
+        Case {
+            command: "get-accessibility-tree",
+            tool: "get_accessibility_tree",
+            args: &["1:42"],
+            expected: json!({"windowId": "1:42"}),
+        },
+        Case {
+            command: "focus-window",
+            tool: "focus_window",
+            args: &["2:7"],
+            expected: json!({"windowId": "2:7"}),
+        },
+        Case {
+            command: "set-window-frame",
+            tool: "set_window_frame",
+            args: &["3:9", "-1.5", "-2.5", "100.25", "50.75"],
+            expected: json!({
+                "windowId": "3:9",
+                "x": -1.5,
+                "y": -2.5,
+                "width": 100.25,
+                "height": 50.75
+            }),
+        },
+        Case {
+            command: "launch-app",
+            tool: "launch_app",
+            args: &["firefox", "--", "--new-window", "-P"],
+            expected: json!({"name": "firefox", "args": ["--new-window", "-P"]}),
+        },
+        Case {
+            command: "screenshot",
+            tool: "screenshot",
+            args: &[],
+            expected: json!({}),
+        },
+        Case {
+            command: "click",
+            tool: "click",
+            args: &[
+                "-10",
+                "-20",
+                "--button",
+                "right",
+                "--count",
+                "3",
+                "--modifier",
+                "ctrl",
+                "--modifier",
+                "shift",
+            ],
+            expected: json!({
+                "x": -10.0,
+                "y": -20.0,
+                "button": "right",
+                "count": 3,
+                "modifiers": ["ctrl", "shift"]
+            }),
+        },
+        Case {
+            command: "move-mouse",
+            tool: "move_mouse",
+            args: &["-1.25", "2.5"],
+            expected: json!({"x": -1.25, "y": 2.5}),
+        },
+        Case {
+            command: "drag",
+            tool: "drag",
+            args: &["-1", "-2", "3", "4", "--button", "middle"],
+            expected: json!({
+                "fromX": -1.0,
+                "fromY": -2.0,
+                "toX": 3.0,
+                "toY": 4.0,
+                "button": "middle"
+            }),
+        },
+        Case {
+            command: "scroll",
+            tool: "scroll",
+            args: &["5", "6", "--dx", "-7"],
+            expected: json!({"x": 5.0, "y": 6.0, "dx": -7.0, "dy": 0.0}),
+        },
+        Case {
+            command: "type-text",
+            tool: "type_text",
+            args: &["héllo 🌍\n"],
+            expected: json!({"text": "héllo 🌍\n"}),
+        },
+        Case {
+            command: "press-key",
+            tool: "press_key",
+            args: &[
+                "Return",
+                "--modifier",
+                "ctrl",
+                "--modifier",
+                "shift",
+                "--repeat",
+                "2",
+            ],
+            expected: json!({
+                "key": "Return",
+                "modifiers": ["ctrl", "shift"],
+                "repeat": 2
+            }),
+        },
+        Case {
+            command: "exec",
+            tool: "exec",
+            args: &[
+                "--cwd",
+                "/home/cua",
+                "--timeout-seconds",
+                "30",
+                "echo -n héllo",
+            ],
+            expected: json!({
+                "command": "echo -n héllo",
+                "cwd": "/home/cua",
+                "timeoutSeconds": 30
+            }),
+        },
+        Case {
+            command: "fs-read",
+            tool: "fs_read",
+            args: &["/home/cua/a.txt"],
+            expected: json!({"path": "/home/cua/a.txt"}),
+        },
+        Case {
+            command: "fs-list",
+            tool: "fs_list",
+            args: &["/home/cua"],
+            expected: json!({"path": "/home/cua"}),
+        },
+        Case {
+            command: "fs-write",
+            tool: "fs_write",
+            args: &["/home/cua/b.txt", "--content", "hello"],
+            expected: json!({"path": "/home/cua/b.txt", "content": "hello"}),
+        },
+        Case {
+            command: "fs-copy-in",
+            tool: "fs_copy_in",
+            args: &["rel.txt", "/home/cua/rel.txt"],
+            expected: json!({
+                "from": format!("{cwd}/rel.txt"),
+                "to": "/home/cua/rel.txt"
+            }),
+        },
+        Case {
+            command: "fs-copy-out",
+            tool: "fs_copy_out",
+            args: &["/home/cua/out.txt", "out.txt"],
+            expected: json!({
+                "from": "/home/cua/out.txt",
+                "to": format!("{cwd}/out.txt")
+            }),
+        },
+        Case {
+            command: "request-human-takeover",
+            tool: "request_human_takeover",
+            args: &["please sign in", "--timeout-seconds", "30"],
+            expected: json!({"reason": "please sign in", "timeoutSeconds": 30}),
+        },
+        Case {
+            command: "takeover-status",
+            tool: "takeover_status",
+            args: &["--wait-seconds", "5"],
+            expected: json!({"waitSeconds": 5}),
+        },
+    ]
+}
