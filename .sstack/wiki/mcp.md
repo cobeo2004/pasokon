@@ -1,7 +1,7 @@
 ---
 summary: The pasokon mcp stdio server: code mode search and execute, direct mode, child scripts, limits, stopping and privacy
 paths: crates/pasokon/src/mcp/**, crates/pasokon/src/cli/args/mcp.rs, crates/pasokon/tests/mcp/**, crates/pasokon/tests/live_docker/mcp.rs
-updated: 371c060
+updated: d4d2c1b
 ---
 
 # MCP
@@ -101,10 +101,11 @@ in `ps` either, and child stderr is `/dev/null`. Errors never echo client input.
 `tests/mcp/` starts the real binary against the in-process harness and speaks raw JSON lines for handshake, search,
 execute, stopping, notes, concurrency, direct mode and privacy. Child tests cover a stuck QuickJS built-in cancelled
 within 2 s, end of stdin with a stuck child, SIGKILL to the server, a child killed from outside, ten runs with no
-children, markers absent from `ps` and stderr, and the hidden help command. The progress test constructs `Server`
-with a short interval and spawns the ignored `progress_helper::serve` test as its process. `tests/live_docker/mcp.rs`
-is the ignored live Docker test: search, one execute that opens a page, reads its state and attaches a screenshot, a
-person taking control during a second execute and handing back with a note, and a third execute reading the note.
+children, a stuck script timing out with `script_timeout` within 4 s, markers absent from `ps` and stderr, and the
+hidden help command. The progress test constructs `Server` with a short interval and spawns the ignored
+`progress_helper::serve` test as its process. `tests/live_docker/mcp.rs` is the ignored live Docker test: search, one
+execute that opens a page, reads its state and attaches a screenshot, a person taking control during a second execute
+and handing back with a note, and a third execute reading the note.
 
 See [architecture](architecture.md), [codemode](codemode.md), [cli-and-client](cli-and-client.md) and
 [agent-tools](agent-tools.md).

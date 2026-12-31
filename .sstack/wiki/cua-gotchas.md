@@ -1,7 +1,7 @@
 ---
 summary: What real Docker desktops taught us: stop, firewall helper, ownership, held input, screenless start, memory, pins
 paths: crates/pasokon/src/backend/cua/**, crates/pasokon/src/daemon/desktop/manage/launch.rs, crates/pasokon/tests/live_docker/**, crates/pasokon/tests/backend/create.rs, crates/pasokon/tests/backend/memory.rs, crates/pasokon/tests/backend/owned.rs, crates/pasokon/tests/backend/home/**
-updated: e9ea007
+updated: d4d2c1b
 ---
 
 # Cua gotchas
@@ -68,7 +68,7 @@ had to send the Ups, while closing the media socket released them by itself
 (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:315-359`). The daemon therefore tracks the keys and buttons
 each input call leaves down and sends releases when an input call ends, fails or is cut off; it also marks a connection
 for a clearing reset when a release is cut off (`crates/pasokon/src/daemon/desktop/input/actions.rs:19-53`,
-`crates/pasokon/src/daemon/desktop/input/hands.rs:147-214`; PR #17). Details are in
+`crates/pasokon/src/daemon/desktop/input/hands.rs:147-199`; PR #17). Details are in
 [agent-tools](agent-tools.md). On a live desktop a held key autorepeats by itself (1.5 s on `a` typed 21 `a`s), so person repeat events send nothing; Cua's character input did not lift the person's Shift (`AB` with `B` selected after ArrowLeft). See [daemon-viewer-and-input](daemon-viewer-and-input.md).
 
 ## A desktop that starts without a screen
@@ -108,7 +108,7 @@ The driver's `set_window_frame` tool returned `suspected_noop` and left the boun
 `WindowsService.SetWindowBounds` with the same target worked
 (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:164`,
 `.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:200-202`). The daemon's `set_window_frame` calls
-`set_window_bounds`, not the driver tool (`crates/pasokon/src/daemon/desktop/manage/arrange.rs:69-88`).
+`set_window_bounds`, not the driver tool (`crates/pasokon/src/daemon/desktop/manage/arrange.rs:76-84`).
 `get_accessibility_tree` also has no driver tool of its own: it uses `get_window_state` with the tree on and screenshot
 off (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:192-193`,
 `crates/pasokon/src/daemon/desktop/look/tree.rs:55-66`). A launched terminal (`Terminal Emulator`) starts its `bash` shells in `/` and shows `: /` in the title even with
@@ -121,7 +121,7 @@ The daemon uses both kinds of call from the `cua-spacesd-client` 0.36.21 crate. 
 `client.rs` says in `ConnectOptions` (lines 139-142) and `long_call_timeout` (lines 485-490)
 (`crates/pasokon/Cargo.toml:21-23` pins only the version). All pointer and keyboard input uses the typed
 `client().pointer()` and `client().keyboard()`, with the ten-minute long limit
-(`crates/pasokon/src/daemon/desktop/input/hands.rs:125-209`); `displays()` and `cursor_position()` have 60 seconds
+(`crates/pasokon/src/daemon/desktop/input/hands.rs:127-144`); `displays()` and `cursor_position()` have 60 seconds
 (`crates/pasokon/src/daemon/desktop/look/screen.rs:94`, `crates/pasokon/src/daemon/desktop/look/screen.rs:110`). That is
 why the daemon puts its own limit on both kinds: 15 seconds normally (60 for transfers, 20 for `launch_app`), inside
 `Connection::request` and `request_file`, with no retry of its own (`crates/pasokon/src/daemon/desktop/connections.rs:24-33`,

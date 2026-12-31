@@ -6,7 +6,7 @@
 - [agent-tools](agent-tools.md) — The one tool table and catalog, tool route, cached connection, input turn, time limits, commands and files
 - [architecture](architecture.md) — Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
 - [cli-and-client](cli-and-client.md) — The pasokon CLI and shared daemon client: token, Space, retries, limits, exit codes, takeover waiting and run
-- [codemode](codemode.md) — Code Mode scripts in QuickJS: what JS sees, limits, stopping, control number, report, pasokon run and MCP execute
+- [codemode](codemode.md) — Code Mode scripts in QuickJS: what JS sees, limits, stopping, control number, report, pasokon run and MCP
 - [control-and-limits](control-and-limits.md) — Core rules: takeover lease, limits and start gate, Space lookup, saved state and the idle pause
 - [cua-gotchas](cua-gotchas.md) — What real Docker desktops taught us: stop, firewall helper, ownership, held input, screenless start, memory, pins
 - [daemon-hub](daemon-hub.md) — The hub: one operation per Space, state and reconciliation, pause ownership, call gate and close

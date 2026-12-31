@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
 paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/src/codemode/**, crates/pasokon/src/mcp/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, crates/pasokon/tests/codemode/**, crates/pasokon/tests/mcp/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: 371c060
+updated: d4d2c1b
 ---
 
 # Architecture
@@ -29,7 +29,7 @@ flowchart LR
 
 - **Agents** call the daemon's `/v1/agent/tools/{name}` route with an agent key. The 30 tools sit in one table in
   `crates/pasokon/src/daemon/server/agent/tools/mod.rs` with catalog metadata and search in `crates/pasokon/src/catalog/`;
-  `dispatch.rs` runs the entry it finds (`crates/pasokon/src/daemon/server/agent/dispatch.rs:20-32`). The `pasokon` CLI drives
+  `dispatch.rs` runs the entry it finds (`crates/pasokon/src/daemon/server/agent/dispatch.rs:20-30`). The `pasokon` CLI drives
   them through the shared `src/client/`, and `pasokon tools` reads the catalog without a daemon; `pasokon run` executes
   plain async JavaScript in an in-process QuickJS engine (`src/codemode/`) that can call only the same daemon tools;
   `pasokon mcp` serves `search` and `execute` over stdio or every tool directly (`src/mcp/`), and agents can still call

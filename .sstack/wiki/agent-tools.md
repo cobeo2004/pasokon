@@ -1,7 +1,7 @@
 ---
 summary: The one tool table and catalog, tool route, cached connection, input turn, time limits, commands and files
 paths: crates/pasokon/src/catalog/**, crates/pasokon/src/daemon/desktop/**, crates/pasokon/src/daemon/server/agent/**, crates/pasokon/tests/agent/**, crates/pasokon/tests/catalog/**
-updated: e9ea007
+updated: d4d2c1b
 ---
 
 # Agent tools
@@ -12,7 +12,7 @@ The tool route, cached connection, input rules, commands and desktop files are h
 
 ## One tool table and catalog
 
-Thirty tools sit in one table over seven category files in `crates/pasokon/src/daemon/server/agent/tools/` (`control`, `look`, `apps`, `input`, `command`, `browser`, `files`). `tools/mod.rs` gives `all()` in table order and `find(name)`, and `dispatch.rs` finds an entry and runs it, else `unknown_tool()`, so a tool cannot exist in two places (`crates/pasokon/src/daemon/server/agent/dispatch.rs:20-32`). Each entry holds name, category, description, example, result type, extra TypeScript types, a `schema` that calls `schemars::schema_for!` on the handler's argument struct, and `run`. Argument structs derive `JsonSchema` with a doc line on every field and `range`/`length` limits matching the handler's checks; fixed strings are lowercase enums; none implement `Debug`. `src/catalog/` cleans the schemas, writes the TypeScript signature line and answers `list`, `search` and `describe` for the CLI and MCP; `pasokon mcp` shows them as `search` and `execute` or directly ([mcp](mcp.md)) (`crates/pasokon/src/catalog/search.rs:63-125`).
+Thirty tools sit in one table over seven category files in `crates/pasokon/src/daemon/server/agent/tools/` (`control`, `look`, `apps`, `input`, `command`, `browser`, `files`). `tools/mod.rs` gives `all()` in table order and `find(name)`, and `dispatch.rs` finds an entry and runs it, else `unknown_tool()`, so a tool cannot exist in two places (`crates/pasokon/src/daemon/server/agent/dispatch.rs:20-30`). Each entry holds name, category, description, example, result type, extra TypeScript types, a `schema` that calls `schemars::schema_for!` on the handler's argument struct, and `run`. Argument structs derive `JsonSchema` with a doc line on every field and `range`/`length` limits matching the handler's checks; fixed strings are lowercase enums; none implement `Debug`. `src/catalog/` cleans the schemas, writes the TypeScript signature line and answers `list`, `search` and `describe` for the CLI and MCP; `pasokon mcp` shows them as `search` and `execute` or directly ([mcp](mcp.md)) (`crates/pasokon/src/catalog/search.rs:63-125`).
 
 To add a tool: write its argument struct and handler with `Deserialize, JsonSchema` and field docs, add one entry to the right category file, then add its CLI request, help test and catalog tests; its name then exists in the table, search, describe and `dispatch::run` together.
 
@@ -68,8 +68,8 @@ clearing Ups again (`hands.rs:167-186`, `crates/pasokon/tests/agent/release.rs:1
 `crates/pasokon/tests/agent/fixes.rs:81-167`).
 
 When a call is cancelled (take, a request for a person, a Space operation or daemon close), the gate gives the release future 400 ms before dropping
-the call guard; take waits up to 500 ms for noted calls to leave (`crates/pasokon/src/daemon/gate/run.rs:242-246`,
-`crates/pasokon/src/daemon/hub/control.rs:71-74`), but that bound is only for waiting on calls; take can wait longer for a pause or a start
+the call guard; take waits up to 500 ms for noted calls to leave (`crates/pasokon/src/daemon/gate/run.rs:234-238`,
+`crates/pasokon/src/daemon/hub/control.rs:72-74`), but that bound is only for waiting on calls; take can wait longer for a pause or a start
 (`hub/control.rs:74-120`). If release is cut off, a key or button can stay down while the person has control: clearing Ups go out only before the
 next agent input and cover three buttons and four modifiers, no other keys (`hands.rs:110-145`, `hands.rs:87-93`); the reset mark stays set
 (`crates/pasokon/tests/agent/input.rs:382-424`, `crates/pasokon/tests/agent/fixes.rs:81-167`).

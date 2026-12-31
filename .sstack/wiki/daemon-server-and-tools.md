@@ -1,7 +1,7 @@
 ---
 summary: The daemon process, its two HTTP doors, request checks and safe errors
 paths: crates/pasokon/src/daemon/auth/**, crates/pasokon/src/daemon/log.rs, crates/pasokon/src/daemon/process/**, crates/pasokon/src/daemon/server/*.rs, crates/pasokon/src/daemon/server/operator/**, crates/pasokon/src/daemon/server/wire/**, crates/pasokon/tests/process/**, crates/pasokon/tests/server/**
-updated: e9ea007
+updated: d4d2c1b
 ---
 
 # Daemon and server
@@ -14,7 +14,7 @@ its cached connection, input, commands and desktop files are in [agent-tools](ag
 
 | Step | What happens |
 |---|---|
-| Arguments | `daemon --stdio-parent [--data-dir <path>]`; anything else prints usage and exits 2 (`crates/pasokon/src/main.rs:20-27`, `crates/pasokon/src/daemon/process/args.rs:15-47`) |
+| Arguments | `daemon --stdio-parent [--data-dir <path>]`; anything else prints usage and exits 2 (`crates/pasokon/src/main.rs:17-19`, `crates/pasokon/src/daemon/process/args.rs:15-47`) |
 | Data folder | Flag or default under Application Support; a relative flag joins the current folder; `..` is refused and the result is absolute (`crates/pasokon/src/daemon/process/folder.rs:8-44`) |
 | Own Cua environment | Re-exec once, removing every inherited `CUA_*` and setting `CUA_HOME=<data>/cua`, `DO_NOT_TRACK=1`, `CUA_TELEMETRY=0`, `PASOKON_DAEMON_ENV=1`; a marked process refuses any other `CUA_*` (`crates/pasokon/src/daemon/process/environment.rs:9-55`) |
 | Home check | `CuaHome::check` validates the path, environment and ownership tag before any Cua call (`crates/pasokon/src/backend/cua/home.rs:29-83`) |
@@ -68,8 +68,8 @@ Every registered route is behind its group's guard: exactly one `Host` header eq
 header, and exactly one `Authorization: Bearer <token>` matching that group's key
 (`crates/pasokon/src/daemon/server/guard.rs:18-52`). A wrong Host or any Origin is 403; a missing, wrong or other
 group's token is 401 (`crates/pasokon/tests/server/guard.rs:12-178`). An unknown path answers 404 `{}` even without a
-key, and is logged as refused 404 (`crates/pasokon/src/daemon/server/router.rs:225-237`,
-`crates/pasokon/src/daemon/server/router.rs:250-258`, `crates/pasokon/tests/server/guard.rs:223-247`). A wrong method on
+key, and is logged as refused 404 (`crates/pasokon/src/daemon/server/router.rs:237-243`,
+`crates/pasokon/src/daemon/server/error.rs:124-132`, `crates/pasokon/tests/server/guard.rs:223-247`). A wrong method on
 a real route passes the guard first: 403 without the right Host or with an Origin, 401 without that group's key, and 404
 `{}` only with the right key (`crates/pasokon/src/daemon/server/router.rs:209-240`).
 
@@ -80,8 +80,8 @@ read (`crates/pasokon/src/daemon/server/router.rs:222-227`). Path Space ids must
 30,000, and unknown or duplicate query keys are refused (`crates/pasokon/src/daemon/server/body.rs:59-91`,
 `crates/pasokon/src/daemon/server/operator/snapshot.rs:41-74`). Agent ids are 1 to 128 of letters, digits, `.`, `_`,
 `-`; labels 1 to 80 with no control characters (`crates/pasokon/src/daemon/server/agent/request.rs:112-127`). Every
-response carries `Cache-Control: no-store` (`crates/pasokon/src/daemon/server/router.rs:238`,
-`router.rs:242-248`).
+response carries `Cache-Control: no-store` (`crates/pasokon/src/daemon/server/router.rs:242`,
+`crates/pasokon/src/daemon/server/error.rs:116-122`).
 
 ## Errors without private text
 
