@@ -1,7 +1,7 @@
 ---
 summary: Core rules: takeover lease, limits and start gate, Space lookup, saved state and the idle pause
 paths: crates/pasokon-core/src/**, crates/pasokon-core/tests/**
-updated: b245a44
+updated: 22e9556
 ---
 
 # Control and limits
@@ -37,7 +37,9 @@ A hand-back note names the agent that requested a person, or any agent when the 
 replaces the first, and the oldest is dropped (`crates/pasokon-core/src/lease/control.rs:9`,
 `crates/pasokon-core/src/lease/control.rs:158-166`). `take_notes` only answers while the owner is `agent`; it returns
 notes for that agent and any-agent notes oldest first, keeps notes for other agents, and delivers each note once
-(`crates/pasokon-core/src/lease/control.rs:137-156`). Notes survive takeovers because `set_owner` does not clear them.
+(`crates/pasokon-core/src/lease/control.rs:137-152`). `has_note_for` shares the same recipient check and reports whether
+a note waits for that agent without taking it, only while the owner is `agent` (`control.rs:154-157`, `control.rs:170-175`).
+Notes survive takeovers because `set_owner` does not clear them.
 
 ## One agent with the pen
 

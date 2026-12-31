@@ -1,7 +1,7 @@
 ---
 summary: What real Docker desktops taught us: stop, firewall helper, ownership, held input, screenless start, memory, pins
-paths: crates/pasokon/src/backend/cua/**, crates/pasokon/tests/live_docker/**, crates/pasokon/tests/backend/create.rs, crates/pasokon/tests/backend/memory.rs, crates/pasokon/tests/backend/owned.rs, crates/pasokon/tests/backend/home/**
-updated: 250ef6c
+paths: crates/pasokon/src/backend/cua/**, crates/pasokon/src/daemon/desktop/manage/launch.rs, crates/pasokon/tests/live_docker/**, crates/pasokon/tests/backend/create.rs, crates/pasokon/tests/backend/memory.rs, crates/pasokon/tests/backend/owned.rs, crates/pasokon/tests/backend/home/**
+updated: 22e9556
 ---
 
 # Cua gotchas
@@ -57,10 +57,9 @@ both labels and checks them again in code (`crates/pasokon/src/backend/cua/list.
 the exact normalized name `pasokon-<id>` plus ownership, and none, several or an unknown state is an error
 (`crates/pasokon/src/backend/cua/owned.rs:46-90`).
 
-Creation also checks that Cua reported no network warning and that every published port is bound to `127.0.0.1`;
-otherwise create fails and removes the container (`crates/pasokon/src/backend/cua/create.rs:38-57`,
-`crates/pasokon/src/backend/cua/create.rs:155-165`). If that removal fails, the container stays and its Space shows as
-failed; deleting or resetting the Space tries again (`crates/pasokon/src/daemon/hub/create.rs:186-189`).
+Creation also checks that Cua reported no network warning and that every published port is bound to `127.0.0.1`; otherwise create fails and removes
+the container (`crates/pasokon/src/backend/cua/create.rs:38-57`, `crates/pasokon/src/backend/cua/create.rs:155-165`). If that removal fails, the
+container stays and its Space shows as failed; deleting or resetting the Space tries again (`crates/pasokon/src/daemon/hub/create.rs:186-189`).
 
 ## Keys and buttons stay down
 
@@ -112,7 +111,8 @@ The driver's `set_window_frame` tool returned `suspected_noop` and left the boun
 `set_window_bounds`, not the driver tool (`crates/pasokon/src/daemon/desktop/manage/arrange.rs:69-88`).
 `get_accessibility_tree` also has no driver tool of its own: it uses `get_window_state` with the tree on and screenshot
 off (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:192-193`,
-`crates/pasokon/src/daemon/desktop/look/tree.rs:55-66`).
+`crates/pasokon/src/daemon/desktop/look/tree.rs:55-66`). A launched terminal (`Terminal Emulator`) starts its `bash` shells in `/` and shows `: /` in the title even with
+`"cwd": "/home/cua"` in the request; use full paths (`crates/pasokon/src/daemon/desktop/manage/launch.rs:35-99`, `crates/pasokon/tests/live_docker/launch.rs:101-150`).
 
 ## Cua client time limits
 

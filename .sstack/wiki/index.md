@@ -4,12 +4,12 @@
 
 - [agent-browser](agent-browser.md) — The agent browser: our own Chromium in the desktop, the embedded Python CDP helper, five tools, privacy and survival
 - [agent-tools](agent-tools.md) — Agent tool route, cached connection, input turn and held input, time limits, commands and desktop files
-- [architecture](architecture.md) — Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
+- [architecture](architecture.md) — Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change [stale]
 - [cli-and-client](cli-and-client.md) — The pasokon CLI and shared daemon client: token, Space, retries, exit codes and takeover waiting
 - [control-and-limits](control-and-limits.md) — Core rules: takeover lease, limits and start gate, Space lookup, saved state and the idle pause
 - [cua-gotchas](cua-gotchas.md) — What real Docker desktops taught us: stop, firewall helper, ownership, held input, screenless start, memory, pins
-- [daemon-hub](daemon-hub.md) — The hub: one operation per Space, state and reconciliation, pause ownership, call gate and close
-- [daemon-server-and-tools](daemon-server-and-tools.md) — The daemon process, its two HTTP doors, request checks and safe errors
+- [daemon-hub](daemon-hub.md) — The hub: one operation per Space, state and reconciliation, pause ownership, call gate and close [stale]
+- [daemon-server-and-tools](daemon-server-and-tools.md) — The daemon process, its two HTTP doors, request checks and safe errors [stale]
 - [daemon-viewer-and-input](daemon-viewer-and-input.md) — The daemon's live picture and a person's input: routes, one viewer, gate, stills, held input and release
 - [focus](focus.md) — Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms
 - [input-and-takeover-ui](input-and-takeover-ui.md) — Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
