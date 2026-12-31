@@ -1,7 +1,7 @@
 ---
 summary: What real Docker desktops taught us: stop, firewall helper, ownership, held input, screenless start, memory, pins
 paths: crates/pasokon/src/backend/cua/**, crates/pasokon/tests/live_docker/**, crates/pasokon/tests/backend/create.rs, crates/pasokon/tests/backend/memory.rs, crates/pasokon/tests/backend/owned.rs, crates/pasokon/tests/backend/home/**
-updated: 470b623
+updated: b4d8130
 ---
 
 # Cua gotchas
@@ -9,8 +9,8 @@ updated: 470b623
 These are facts measured on a real Docker desktop, not guesses. The B0 spike tested macOS Apple Silicon, Docker Desktop
 29.10.2 and Cua SDK 0.36.21 on 30 Dec 2026, with a private `CUA_HOME` under the temp folder and telemetry off
 (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:5-10`, PR #2). The backend keeps to them (PRs #7, #8,
-#11); see [daemon-server-and-tools](daemon-server-and-tools.md) for how the daemon bounds calls and
-[control-and-limits](control-and-limits.md) for the rules above the backend.
+#11); see [daemon-server-and-tools](daemon-server-and-tools.md) for how the daemon bounds calls, [agent-tools](agent-tools.md) for tools and held
+input, and [control-and-limits](control-and-limits.md) for the rules above the backend.
 
 ## The image pin
 
@@ -69,7 +69,7 @@ had to send the Ups, while closing the media socket released them by itself
 each input call leaves down and sends releases when an input call ends, fails or is cut off; it also marks a connection
 for a clearing reset when a release is cut off (`crates/pasokon/src/daemon/desktop/input/actions.rs:19-53`,
 `crates/pasokon/src/daemon/desktop/input/hands.rs:147-214`; PR #17). Details are in
-[daemon-server-and-tools](daemon-server-and-tools.md).
+[agent-tools](agent-tools.md).
 
 ## A desktop that starts without a screen
 
@@ -123,7 +123,7 @@ The daemon uses both kinds of call from the `cua-spacesd-client` 0.36.21 crate. 
 (`crates/pasokon/src/daemon/desktop/input/hands.rs:125-209`); `displays()` and `cursor_position()` have 60 seconds
 (`crates/pasokon/src/daemon/desktop/look/screen.rs:94`, `crates/pasokon/src/daemon/desktop/look/screen.rs:110`). That is
 why the daemon puts its own limit on both kinds: 15 seconds normally (60 for transfers, 20 for `launch_app`), inside
-`Connection::request` and `request_file`, with no retry (`crates/pasokon/src/daemon/desktop/connections.rs:24-33`,
+`Connection::request` and `request_file`, with no retry of its own (`crates/pasokon/src/daemon/desktop/connections.rs:24-33`,
 `crates/pasokon/src/daemon/desktop/connection.rs:74-117`; PR #17).
 
 ## Files and uploads
@@ -131,14 +131,14 @@ why the daemon puts its own limit on both kinds: 15 seconds normally (60 for tra
 - `download_under` removes its temp `.cua-dl-<hex>.part` file only after its download future returns, so cutting that
   future off leaves the part file next to the target; the daemon downloads into memory and only then writes
   (`crates/pasokon/src/daemon/desktop/files/transfer.rs:9-33`,
-  `crates/pasokon/src/daemon/desktop/files/host_dir.rs:155-197`,
-  `crates/pasokon/tests/agent/copy_wait.rs:107-132`).
-- A `ReadFile` length of 0 means to the end of the file, so asking with the size read earlier would copy a file that grew
-  whole; the daemon asks for the limit plus one byte and checks what arrived
-  (`transfer.rs:8-31`, `host_dir.rs:110-118`, `crates/pasokon/tests/agent/copy_out.rs:31-144`).
-- An upload whose reply is lost is sent again through the client's resumable fallback unless `resumable` is
-  `Some(false)`; the daemon sets it, so a lost reply gets `backend_failed` after one write
-  (`transfer.rs:35-55`, `crates/pasokon/tests/agent/copy_reply.rs:23-77`).
+  `crates/pasokon/src/daemon/desktop/files/host_dir.rs:157-217`,
+  `crates/pasokon/tests/agent/copy_held.rs:130-183`).
+- A `ReadFile` length of 0 means to the end of the file, so asking with the size read earlier would copy a file that was empty
+  and then grew without any limit, and cut any other file that grew at its old size; the daemon asks for the limit plus one byte and checks what arrived
+  (`transfer.rs:8-31`, `host_dir.rs:111-119`, `crates/pasokon/tests/agent/copy_held.rs:75-128`, `crates/pasokon/tests/agent/copy_out.rs:31-144`).
+- An upload is never sent twice: on native gRPC `resumable: Some(false)` sends the content once, so a lost reply gets `backend_failed` after one
+  write and nothing is sent again; over gRPC-Web the client may ask for the commit twice after a lost reply, but it does not write the content twice
+  (`transfer.rs:35-55`, `crates/pasokon/tests/agent/copy_reply.rs:24-114`; client crate `fs.rs` lines 304-310 and 540-550).
 
 ## The 120-second deadline
 

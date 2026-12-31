@@ -1,7 +1,7 @@
 ---
 summary: The hub: one operation per Space, state and reconciliation, pause ownership, call gate and close
 paths: crates/pasokon/src/backend/mod.rs, crates/pasokon/src/backend/space_backend.rs, crates/pasokon/src/backend/types.rs, crates/pasokon/src/backend/fake/**, crates/pasokon/src/daemon/hub/**, crates/pasokon/src/daemon/gate/**, crates/pasokon/src/daemon/store/**, crates/pasokon/src/daemon/timers/**, crates/pasokon/src/daemon/clock.rs, crates/pasokon/tests/backend/fake*.rs, crates/pasokon/tests/support/contract/**, crates/pasokon/tests/daemon/**
-updated: 470b623
+updated: b4d8130
 ---
 
 # Daemon hub
@@ -10,7 +10,7 @@ The hub owns saved Spaces, live backend runtimes, running operations, running ag
 mutable state sits behind one standard mutex; the start gate has its own Tokio mutex because a start holds it across
 backend calls (`crates/pasokon/src/daemon/hub/state.rs:43-76`). A snapshot is a read-only copy built under the lock
 (`crates/pasokon/src/daemon/hub/view.rs:32-115`). Core rules are in [control-and-limits](control-and-limits.md); HTTP
-and tools in [daemon-server-and-tools](daemon-server-and-tools.md).
+in [daemon-server-and-tools](daemon-server-and-tools.md), and tools and held input in [agent-tools](agent-tools.md).
 
 ## One backend trait and a fake
 

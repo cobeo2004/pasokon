@@ -1,10 +1,10 @@
 ---
 summary: The daemon process, its two HTTP doors, request checks and safe errors
-paths: crates/pasokon/src/daemon/auth/**, crates/pasokon/src/daemon/log.rs, crates/pasokon/src/daemon/process/**, crates/pasokon/src/daemon/server/body.rs, crates/pasokon/src/daemon/server/error.rs, crates/pasokon/src/daemon/server/guard.rs, crates/pasokon/src/daemon/server/operator/**, crates/pasokon/src/daemon/server/paths.rs, crates/pasokon/src/daemon/server/router.rs, crates/pasokon/src/daemon/server/wire/**, crates/pasokon/tests/process/**, crates/pasokon/tests/server/**
-updated: 470b623
+paths: crates/pasokon/src/daemon/auth/**, crates/pasokon/src/daemon/log.rs, crates/pasokon/src/daemon/process/**, crates/pasokon/src/daemon/server/*.rs, crates/pasokon/src/daemon/server/operator/**, crates/pasokon/src/daemon/server/wire/**, crates/pasokon/tests/process/**, crates/pasokon/tests/server/**
+updated: b4d8130
 ---
 
-# Daemon, server and agent tools
+# Daemon and server
 
 The `pasokon daemon` process starts the [hub](daemon-hub.md) and serves it on loopback for two callers. Core rules are
 in [control-and-limits](control-and-limits.md); Cua behaviour is in [cua-gotchas](cua-gotchas.md); the agent tool route,
@@ -58,7 +58,7 @@ wait for a hung refresh; runtime shutdown gets 1 second and a waiting snapshot a
 ## Two doors and their keys
 
 The server binds `127.0.0.1:0` and nests `/v1/operator` and `/v1/agent`
-(`crates/pasokon/src/daemon/server/router.rs:106-112`, `crates/pasokon/src/daemon/server/router.rs:203-234`). Each start
+(`crates/pasokon/src/daemon/server/router.rs:106-112`, `crates/pasokon/src/daemon/server/router.rs:209-240`). Each start
 makes two new random 32-byte tokens (64 lowercase hex): the operator token is handed out only on the stdout ready line,
 and the agent token only in the 0600 `daemon.json` (`crates/pasokon/src/daemon/auth/tokens.rs:6-24`,
 `crates/pasokon/src/daemon/process/run.rs:92-107`). Tokens are compared in constant time and never logged
@@ -68,20 +68,20 @@ Every registered route is behind its group's guard: exactly one `Host` header eq
 header, and exactly one `Authorization: Bearer <token>` matching that group's key
 (`crates/pasokon/src/daemon/server/guard.rs:18-52`). A wrong Host or any Origin is 403; a missing, wrong or other
 group's token is 401 (`crates/pasokon/tests/server/guard.rs:12-178`). An unknown path answers 404 `{}` even without a
-key, and is logged as refused 404 (`crates/pasokon/src/daemon/server/router.rs:219-231`,
-`crates/pasokon/src/daemon/server/router.rs:244-252`, `crates/pasokon/tests/server/guard.rs:223-247`). A wrong method on
+key, and is logged as refused 404 (`crates/pasokon/src/daemon/server/router.rs:225-237`,
+`crates/pasokon/src/daemon/server/router.rs:250-258`, `crates/pasokon/tests/server/guard.rs:223-247`). A wrong method on
 a real route passes the guard first: 403 without the right Host or with an Origin, 401 without that group's key, and 404
-`{}` only with the right key (`crates/pasokon/src/daemon/server/router.rs:203-234`).
+`{}` only with the right key (`crates/pasokon/src/daemon/server/router.rs:209-240`).
 
 Bodies are capped at 256 KiB on every route except the agent tool route, which takes 6 MiB + 256 KiB, and a body over
 the limit is 413 `file_too_large`; bad JSON is 400 `invalid_input` "The request is not valid."
 (`crates/pasokon/src/daemon/server/body.rs:13-14`, `body.rs:19-57`). The agent key guard runs before the tool body is
-read (`crates/pasokon/src/daemon/server/router.rs:216-221`). Path Space ids must be 16 lowercase hex, `waitMs` at most
+read (`crates/pasokon/src/daemon/server/router.rs:222-227`). Path Space ids must be 16 lowercase hex, `waitMs` at most
 30,000, and unknown or duplicate query keys are refused (`crates/pasokon/src/daemon/server/body.rs:59-91`,
 `crates/pasokon/src/daemon/server/operator/snapshot.rs:41-74`). Agent ids are 1 to 128 of letters, digits, `.`, `_`,
 `-`; labels 1 to 80 with no control characters (`crates/pasokon/src/daemon/server/agent/request.rs:112-127`). Every
-response carries `Cache-Control: no-store` (`crates/pasokon/src/daemon/server/router.rs:232`,
-`router.rs:236-242`).
+response carries `Cache-Control: no-store` (`crates/pasokon/src/daemon/server/router.rs:238`,
+`router.rs:242-248`).
 
 ## Errors without private text
 

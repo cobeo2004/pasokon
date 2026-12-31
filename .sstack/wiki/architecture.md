@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
 paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/tests/cli.rs
-updated: 470b623
+updated: b4d8130
 ---
 
 # Architecture
@@ -39,7 +39,7 @@ flowchart LR
   (`plugin/test-fixture/worker.ts:1`); see [ui-architecture](ui-architecture.md).
 - **The daemon** owns saved state, starts and stops desktops through the backend, enforces control
   and limits, and serves both keys. Its HTTP surface is `/v1/operator` and `/v1/agent`
-  (`crates/pasokon/src/daemon/server/router.rs:203-234`). `pasokon daemon --stdio-parent` is the
+  (`crates/pasokon/src/daemon/server/router.rs:209-240`). `pasokon daemon --stdio-parent` is the
   only subcommand besides `--version` (`crates/pasokon/src/main.rs:10-27`).
 - **`pasokon-core`** holds pure rules with no Cua, network or file system: the lease, limits, start
   gate, Space ids and lookup, saved state and reconciliation. The daemon applies them; see
@@ -60,8 +60,8 @@ Both keys are 32 random bytes as 64 lowercase hex, made new at each daemon start
 
 | Key | Where it goes | What it may do |
 |---|---|---|
-| Operator | Printed once on stdout in the daemon's ready line; held by the Orca worker by design (`crates/pasokon/src/daemon/process/run.rs:101-107`). Never in `daemon.json` | `/v1/operator`: read snapshot and long-poll; create Space; run start, resume, restart, suspend, stop, reset, delete, keep; take and hand back control; attach, stop or delete an orphan; sync or remove workspaces; change settings (`crates/pasokon/src/daemon/server/router.rs:203-215`) |
-| Agent | Written to the 0600 `daemon.json` in the data folder, readable by local agent clients (`crates/pasokon/src/daemon/auth/info_file.rs:14-22`, `crates/pasokon/src/daemon/process/run.rs:92-100`). Never on stdout | `/v1/agent/info` and `/v1/agent/tools/{name}`: the 25 desktop, look, manage, input, command, file and takeover tools (`crates/pasokon/src/daemon/server/router.rs:216-221`, `crates/pasokon/src/daemon/server/agent/dispatch.rs:26-59`) |
+| Operator | Printed once on stdout in the daemon's ready line; held by the Orca worker by design (`crates/pasokon/src/daemon/process/run.rs:101-107`). Never in `daemon.json` | `/v1/operator`: read snapshot and long-poll; create Space; run start, resume, restart, suspend, stop, reset, delete, keep; take and hand back control; attach, stop or delete an orphan; sync or remove workspaces; change settings (`crates/pasokon/src/daemon/server/router.rs:209-221`) |
+| Agent | Written to the 0600 `daemon.json` in the data folder, readable by local agent clients (`crates/pasokon/src/daemon/auth/info_file.rs:14-22`, `crates/pasokon/src/daemon/process/run.rs:92-100`). Never on stdout | `/v1/agent/info` and `/v1/agent/tools/{name}`: the 25 desktop, look, manage, input, command, file and takeover tools (`crates/pasokon/src/daemon/server/router.rs:222-227`, `crates/pasokon/src/daemon/server/agent/dispatch.rs:26-59`) |
 
 A key for one route group is refused on the other. Both require the exact loopback `Host` and refuse any `Origin`
 (`crates/pasokon/src/daemon/server/guard.rs:18-52`); details are in
@@ -80,7 +80,7 @@ Missing from `main`:
   `--version` and `daemon`, and agents use HTTP directly (`crates/pasokon/src/main.rs:10-27`).
 - **Viewer.** There is no viewer page, ticket proxy, media stream or clipboard route in the daemon;
   the server has only the operator and agent routes
-  (`crates/pasokon/src/daemon/server/router.rs:203-234`). The UI viewer is covered in
+  (`crates/pasokon/src/daemon/server/router.rs:209-240`). The UI viewer is covered in
   [viewer-and-video](viewer-and-video.md).
 - **Real worker and plugin manifest.** `plugin/` holds `protocol.ts`, the UI under `src/ui` and the
   test fixture; the fixture manifest is `plugin/test-fixture/manifest.json` and no root manifest or
