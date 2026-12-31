@@ -11,8 +11,10 @@ export function formPage(document: ReturnType<typeof fakeDocument>, { takes = fa
   const started: string[] = []
   const refusals: Failure[] = []
   const said: string[] = []
+  let closed = 0
   const made = createNewComputer(host.surface, {
     onStarted: (id) => void started.push(id),
+    onClosed: () => void closed++,
     onRefused: (error) => (refusals.push(error), takes),
     say: (text) => void said.push(text)
   })
@@ -27,6 +29,8 @@ export function formPage(document: ReturnType<typeof fakeDocument>, { takes = fa
     started,
     refusals,
     said,
+    /** How often it closed with the button that opens it not there to take the focus. */
+    closed: () => closed,
     button: (label: string) => buttons(element, label)[0]!,
     name: () => find('pk-new-name'),
     address: () => find('pk-new-address'),

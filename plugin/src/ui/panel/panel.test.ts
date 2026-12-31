@@ -237,3 +237,13 @@ test('another computer on show while pasokon is not ready, and its name hidden, 
   await page.next({ health: { ...blocked, checks: [] }, focused: { id: 'ws-docs', name: 'docs', local: true } })
   assert.ok(fake.document.activeElement === setupHeading(page))
 })
+
+test('Create answered after pasokon stopped being ready sends the focus to Setup', async () => {
+  const page = await panelPage(fake.document, snapshot(1, { spaces: [space('web')] }))
+  press(page.button('New computer'))
+  page.field('pk-new-name').value = 'Scratch'
+  press(page.button('Create'))
+  await page.next({ health: { ...blocked, checks: [] } })
+  await page.answer(done({ spaceId: 'new' }))
+  assert.ok(fake.document.activeElement === setupHeading(page))
+})

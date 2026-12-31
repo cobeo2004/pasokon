@@ -53,3 +53,16 @@ check('a No room list closing by itself while pasokon is not ready leaves the fo
   assert.equal(await onSetup(page), true)
   await doNothing(page)
 })
+
+// With one computer running, so that there is room for the new one.
+check('Create answered after pasokon stopped being ready leaves the focus on Setup’s heading', { scenario: 'status-running' }, async (page) => {
+  await page.act({ hold: 'space.create' })
+  await create(page)
+  await page.act(notReady)
+  await sleep(200)
+  await page.act({ release: 'space.create' })
+  await sleep(600)
+  assert.equal(await shown(page, '.pk-new form'), false)
+  assert.equal(await onSetup(page), true)
+  await doNothing(page)
+})
