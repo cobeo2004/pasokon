@@ -11,7 +11,7 @@ use serde::de::DeserializeOwned;
 use super::error::ApiError;
 
 pub(crate) const MAX_BODY_BYTES: usize = 256 * 1024;
-pub(crate) const MAX_TOOL_BODY_BYTES: usize = 2 * 1024 * 1024;
+pub(crate) const MAX_TOOL_BODY_BYTES: usize = 6 * 1024 * 1024 + 256 * 1024;
 
 /// A JSON body parsed with our own fixed error messages.
 pub(crate) struct JsonBody<T>(pub T);
@@ -28,7 +28,7 @@ where
     }
 }
 
-/// A JSON body on the agent tool route, up to 2 MiB.
+/// A JSON body on the agent tool route, up to 6 MiB and 256 KiB.
 pub(crate) struct ToolJsonBody<T>(pub T);
 
 impl<T, S> FromRequest<S> for ToolJsonBody<T>
