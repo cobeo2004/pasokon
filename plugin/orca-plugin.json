@@ -21,6 +21,9 @@
       { "on": "workspace.changed" }
     ],
     "hooks": [{ "event": "agent.launch.before", "onError": "pass" }],
+    "mcpServers": [
+      { "name": "pasokon", "command": "pasokon", "args": ["mcp"] }
+    ],
     "settings": [
       {
         "key": "idleSuspendMinutes",
@@ -30,6 +33,15 @@
         "default": 30,
         "minimum": 1,
         "maximum": 1440
+      },
+      {
+        "key": "mcpMode",
+        "title": "Tools for agents",
+        "description": "How agents see pasokon. Agents you start afterwards use the new choice.",
+        "type": "string",
+        "default": "codemode",
+        "enum": ["codemode", "direct"],
+        "enumLabels": ["Search and scripts (fewer tokens)", "Every tool by itself"]
       }
     ],
     "statusBarItems": [

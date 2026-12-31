@@ -1,14 +1,14 @@
 ---
 summary: The hub: one operation per Space, state and reconciliation, pause ownership, call gate and close
 paths: crates/pasokon/src/backend/mod.rs, crates/pasokon/src/backend/space_backend.rs, crates/pasokon/src/backend/types.rs, crates/pasokon/src/backend/fake/**, crates/pasokon/src/daemon/hub/**, crates/pasokon/src/daemon/gate/**, crates/pasokon/src/daemon/store/**, crates/pasokon/src/daemon/timers/**, crates/pasokon/src/daemon/clock.rs, crates/pasokon/tests/backend/fake*.rs, crates/pasokon/tests/support/contract/**, crates/pasokon/tests/daemon/**
-updated: d622a79
+updated: fe27bc6
 ---
 
 # Daemon hub
 
 The hub owns saved Spaces, live backend runtimes, running operations, running agent calls and the change counter. Its
 mutable state sits behind one standard mutex; the start gate has its own Tokio mutex because a start holds it across
-backend calls (`crates/pasokon/src/daemon/hub/state.rs:43-76`). A snapshot is a read-only copy built under the lock
+backend calls (`crates/pasokon/src/daemon/hub/state.rs:45-78`). A snapshot is a read-only copy built under the lock
 (`crates/pasokon/src/daemon/hub/view.rs:32-115`). Core rules are in [control-and-limits](control-and-limits.md); HTTP
 in [daemon-server-and-tools](daemon-server-and-tools.md), and tools and held input in [agent-tools](agent-tools.md).
 
@@ -47,10 +47,10 @@ deleting, so a refused start leaves the desktop untouched (`crates/pasokon/src/d
 `crates/pasokon/src/daemon/hub/delete.rs:117-136`; PR #10).
 
 Each operation has a serial; completion or gate acceptance applies only when that serial is still current
-(`crates/pasokon/src/daemon/hub/finish.rs:64-119`, `crates/pasokon/src/daemon/hub/state.rs:143-158`). `op_versions` is
-bumped when an operation starts, ends or is refused (`crates/pasokon/src/daemon/hub/state.rs:246-249`); it stops a list
+(`crates/pasokon/src/daemon/hub/finish.rs:64-119`, `crates/pasokon/src/daemon/hub/state.rs:145-160`). `op_versions` is
+bumped when an operation starts, ends or is refused (`crates/pasokon/src/daemon/hub/state.rs:237-240`); it stops a list
 that began before an operation from overwriting newer state, and it is the version the desktop client cache watches to
-reconnect after a power change (`crates/pasokon/src/daemon/hub/reconcile.rs:84-153`,
+reconnect after a power change (`crates/pasokon/src/daemon/hub/reconcile.rs:86-155`,
 `crates/pasokon/src/daemon/desktop/connections.rs:92-109`). Snapshot status chooses `busy` while an operation runs, then
 `failed` after a failed operation, then runtime power (with `by_person` on a pause); before the first list it says
 Docker could not be checked yet, and after it a saved Space with no runtime says "This desktop is missing. Reset or
@@ -62,11 +62,11 @@ while busy or failed (`crates/pasokon/src/daemon/hub/view.rs:38-45`,
 
 `Store` reads `state.json`: a missing file is empty state; a refused file is renamed to `state.broken-<millis>.json` and
 the daemon starts empty with `stateSetAside` true; an unreadable file is an error
-(`crates/pasokon/src/daemon/store/file.rs:43-72`, `crates/pasokon/src/daemon/hub/reconcile.rs:27`,
-`crates/pasokon/src/daemon/hub/reconcile.rs:49`). Saves write a synced 0600 temp file and rename it, leaving no temp
-file; the previous file survives a failed rename (`crates/pasokon/src/daemon/store/file.rs:75-99`,
+(`crates/pasokon/src/daemon/store/file.rs:51-80`, `crates/pasokon/src/daemon/hub/reconcile.rs:28`,
+`crates/pasokon/src/daemon/hub/reconcile.rs:51`). Saves write a synced 0600 temp file and rename it, leaving no temp
+file; the previous file survives a failed rename (`crates/pasokon/src/daemon/store/file.rs:83-107`,
 `crates/pasokon/tests/daemon/store.rs:39-119`). `commit` writes first and restores memory state on failure
-(`crates/pasokon/src/daemon/hub/state.rs:105-127`). A dirty state is saved on the 30-second timer, the timer loop saves
+(`crates/pasokon/src/daemon/hub/state.rs:122-129`). A dirty state is saved on the 30-second timer, the timer loop saves
 once more before exit, and close saves at its end (`crates/pasokon/src/daemon/timers/tick.rs:90-95`,
 `crates/pasokon/src/daemon/timers/tick.rs:99-115`, `crates/pasokon/src/daemon/hub/close.rs:61-62`). Taking control keeps
 the in-memory change and reports `saved: false` when the write fails; handing back rolls back and leaves the person in
@@ -75,14 +75,14 @@ control (`crates/pasokon/src/daemon/hub/control.rs:50-69`, `crates/pasokon/src/d
 
 `Hub::open` loads state, starts the first list in the background and waits at most 5 seconds; if Docker has still not
 answered it returns with `backend_error` "Docker is not answering." while the list goes on
-(`crates/pasokon/src/daemon/hub/reconcile.rs:15-16`, `crates/pasokon/src/daemon/hub/reconcile.rs:60-80`). Refresh runs
+(`crates/pasokon/src/daemon/hub/reconcile.rs:16-17`, `crates/pasokon/src/daemon/hub/reconcile.rs:63-83`). Refresh runs
 on the 15-second timer (`crates/pasokon/src/daemon/timers/tick.rs:61-88`) and after operations or orphan work
 (`crates/pasokon/src/daemon/hub/finish.rs:113-119`, `crates/pasokon/src/daemon/hub/orphans.rs:93-95`). It applies core
 reconciliation: one runtime for a saved Docker Space attaches, zero or several is missing, unclaimed runtimes are
-orphans (`crates/pasokon/src/daemon/hub/reconcile.rs:92-143`). A runtime whose operation version changed since the list
+orphans (`crates/pasokon/src/daemon/hub/reconcile.rs:94-155`). A runtime whose operation version changed since the list
 began, or an orphan whose version changed or that has an operation now, keeps its previous entry so a stale list cannot
 undo it; fresh entries take memory from the runtime by id or fall back to `limits.memory_mb`
-(`crates/pasokon/src/daemon/hub/reconcile.rs:103-135`, `crates/pasokon/src/daemon/hub/reconcile.rs:156-173`). Orphans
+(`crates/pasokon/src/daemon/hub/reconcile.rs:105-137`, `crates/pasokon/src/daemon/hub/reconcile.rs:158-175`). Orphans
 are not deleted automatically: `attach` makes a new saved Space with the id in its name, a fresh lease and no workspace;
 `stop_orphan` stops its container and keeps it; `delete_orphan` removes it, and `orphan_ops` refuses a second action on
 one runtime (`crates/pasokon/src/daemon/hub/orphans.rs:13-166`, `crates/pasokon/tests/daemon/reconcile.rs:41-57`).
@@ -109,11 +109,11 @@ snapshot carries `by_person`; the wire shape calls it `suspended` with `why` `pe
 
 ## Long waits and the change counter
 
-The hub's `changes` watch channel starts at 0 (`crates/pasokon/src/daemon/hub/state.rs:75`,
-`crates/pasokon/src/daemon/hub/reconcile.rs:29`) and `bump()` raises it
-(`crates/pasokon/src/daemon/hub/state.rs:100-103`). `changed(after)` waits on the watch channel, returns at once if the
+The hub's `changes` watch channel starts at 0 (`crates/pasokon/src/daemon/hub/state.rs:77`,
+`crates/pasokon/src/daemon/hub/reconcile.rs:30`) and `bump()` raises it
+(`crates/pasokon/src/daemon/hub/state.rs:102-105`). `changed(after)` waits on the watch channel, returns at once if the
 counter is already newer, and returns the current value if the sender is gone
-(`crates/pasokon/src/daemon/hub/state.rs:223-235`). The operator snapshot long poll, takeover status waits and close
+(`crates/pasokon/src/daemon/hub/state.rs:215-226`). The operator snapshot long poll, takeover status waits and close
 subscribe to it (`crates/pasokon/src/daemon/server/operator/snapshot.rs:25-39`,
 `crates/pasokon/src/daemon/hub/takeover.rs:73-120`, `crates/pasokon/src/daemon/hub/close.rs:42-59`).
 
@@ -121,11 +121,11 @@ subscribe to it (`crates/pasokon/src/daemon/server/operator/snapshot.rs:25-39`,
 
 `Hub::close(limit)` marks the hub closing, so new work is refused with `daemon_not_running` ("pasokon is closing.");
 hand back is still allowed (`crates/pasokon/src/daemon/hub/close.rs:19-35`,
-`crates/pasokon/src/daemon/hub/state.rs:238-244`, `crates/pasokon/src/daemon/hub/control.rs:132-156`). It marks every
+`crates/pasokon/src/daemon/hub/state.rs:229-235`, `crates/pasokon/src/daemon/hub/control.rs:132-156`). It marks every
 running call with that error, cancels its token, and starts `cancel_create` for every running create
 (`crates/pasokon/src/daemon/hub/close.rs:20-41`). It waits until `ops`, `calls` and `orphan_ops` are empty or `limit`
 passes, then saves state (`crates/pasokon/src/daemon/hub/close.rs:42-62`). It does not wait for periodic refresh;
-process shutdown bounds runtime threads at 1 second (`crates/pasokon/src/daemon/process/run.rs:59-67`). Close ends calls
+process shutdown bounds runtime threads at 1 second (`crates/pasokon/src/daemon/process/run.rs:72-80`). Close ends calls
 waiting for a person or takeover at once, and hand back during closing keeps its note
 (`crates/pasokon/tests/daemon/close_waiters.rs:14-142`).
 

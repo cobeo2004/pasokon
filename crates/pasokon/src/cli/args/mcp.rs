@@ -5,9 +5,9 @@ use clap::{Args, ValueEnum};
 /// Run the MCP server over stdin and stdout.
 #[derive(Args)]
 pub struct McpArgs {
-    /// Which tools the server shows.
-    #[arg(long, value_enum, default_value = "codemode")]
-    pub mode: McpMode,
+    /// Which tools the server shows; reads mcp.json when left out.
+    #[arg(long, value_enum)]
+    pub mode: Option<McpMode>,
 }
 
 /// The MCP server mode.

@@ -10,7 +10,13 @@ import { registerLaunchHook } from './launch-hook.ts'
 import { createPosts } from './posts.ts'
 import { createRecheck, type Recheck } from './recheck.ts'
 import { registerRequests } from './requests/register.ts'
-import { readIdleMinutes, watchIdleSetting, type IdleSetting } from './settings.ts'
+import {
+  DEFAULT_SETTINGS,
+  readSettings,
+  watchSettings,
+  type SettingsWatcher,
+  type WorkerSettings
+} from './settings.ts'
 import { checkPathCommand } from './sidecar/find.ts'
 import { createSupervisor, type Connection, type Supervisor } from './sidecar/supervisor.ts'
 import { applyHealth, healthDeadline, healthOf, initialHealth, type HealthRecord, type SidecarState } from './state/health.ts'
@@ -36,11 +42,11 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
   let viewerSlot!: ViewerSlot
   let follow!: Follow
   let recheck: Recheck | null = null
-  let idle: IdleSetting | null = null
-  let initialIdle = 30
+  let settingsWatch: SettingsWatcher | null = null
+  let initialSettings: WorkerSettings = DEFAULT_SETTINGS
   let healthTimer: (() => void) | null = null
   let pathGen = 0
-  let pendingIdle: number | null = null
+  let pendingSettings: WorkerSettings | null = null
 
   const posts = createPosts({ orca, clock: deps.clock })
   const publisher = createPublisher({
@@ -137,10 +143,9 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
     render()
     startWatchNow()
     follow.syncLast()
-    if (pendingIdle !== null) {
-      const minutes = pendingIdle
-      pendingIdle = null
-      void client.put('/settings', { idleSuspendMinutes: minutes }, TIMEOUTS.change)
+    if (pendingSettings !== null) {
+      void client.put('/settings', pendingSettings, TIMEOUTS.change)
+      pendingSettings = null
     }
   }
 
@@ -154,7 +159,7 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
 
   supervisor = createSupervisor({
     deps,
-    getIdleMinutes: () => idle?.minutes() ?? initialIdle,
+    getSettings: () => settingsWatch?.settings() ?? initialSettings,
     log,
     onSidecar,
     onReady,
@@ -199,14 +204,14 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
         viewerSlot
       })
       registerLaunchHook(orca, { workspaces, spaces: () => spaces })
-      initialIdle = await readIdleMinutes(orca)
-      idle = watchIdleSetting(orca, initialIdle, (minutes) => {
+      initialSettings = await readSettings(orca)
+      settingsWatch = watchSettings(orca, initialSettings, (settings) => {
         if (stopped) return
         if (!client.ready()) {
-          pendingIdle = minutes
+          pendingSettings = settings
           return
         }
-        void client.put('/settings', { idleSuspendMinutes: minutes }, TIMEOUTS.change)
+        void client.put('/settings', settings, TIMEOUTS.change)
       })
       runPathCheck()
       await follow.refreshAndSync()
@@ -222,7 +227,7 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
       healthTimer?.()
       healthTimer = null
       follow.stop()
-      idle?.stop()
+      settingsWatch?.stop()
       attention.stop()
       publisher.stop()
       await supervisor.stop()

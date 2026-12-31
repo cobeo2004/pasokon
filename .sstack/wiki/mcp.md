@@ -1,7 +1,7 @@
 ---
-summary: The pasokon mcp stdio server: code mode search and execute, direct mode, child scripts, limits, stopping and privacy
-paths: crates/pasokon/src/mcp/**, crates/pasokon/src/cli/args/mcp.rs, crates/pasokon/tests/mcp/**, crates/pasokon/tests/live_docker/mcp.rs
-updated: e613f53
+summary: The pasokon mcp stdio server: mcp.json and --mode, code and direct tools, child scripts, limits, stopping and privacy
+paths: crates/pasokon/src/mcp/**, crates/pasokon/src/cli/args/mcp.rs, crates/pasokon/src/client/mcp_file.rs, crates/pasokon/src/daemon/process/mcp_file.rs, crates/pasokon/tests/mcp/**, crates/pasokon/tests/live_docker/mcp.rs
+updated: fe27bc6
 ---
 
 # MCP
@@ -19,12 +19,19 @@ script-worker` command), `spawn.rs` (starting, reading and killing it) and `wire
 
 ## Adding it to an agent
 
-Start `pasokon mcp` as a stdio MCP server from the workspace folder. The started folder is sent as the Space `cwd`,
-`PASOKON_SPACE_ID` fills `env`, and `--space` wins, exactly as for the CLI. Without an environment name the agent id
-is `mcp-<process id>`, so two servers are two agents; `PASOKON_AGENT_ID`, `ORCA_AGENT_SESSION_ID` and
-`PASOKON_AGENT_LABEL` work as for the CLI. Code mode is the default; use `--mode direct` when the client cannot use
-it. Starting, `tools/list` and `search` need no daemon; a call without one answers `daemon_not_running`. See
-[architecture](architecture.md) and [cli-and-client](cli-and-client.md).
+It comes by itself in Orca: the plugin manifest offers `pasokon mcp` to every agent Orca starts, and the "Tools for
+agents" setting chooses between `codemode` (search and execute) and `direct` (every tool by itself) for agents started
+afterwards. Whoever added it by hand should remove that entry, or the agent sees it twice. When started by hand, start
+`pasokon mcp` from the workspace folder: the started folder is sent as the Space `cwd`, `PASOKON_SPACE_ID` fills
+`env`, and `--space` wins, exactly as for the CLI. Without an environment name the agent id is `mcp-<process id>`, so
+two servers are two agents; `PASOKON_AGENT_ID`, `ORCA_AGENT_SESSION_ID` and `PASOKON_AGENT_LABEL` work as for the CLI.
+
+`--mode codemode|direct` wins when given. Left out, the server reads `mcp.json` from the data folder
+(`client/mcp_file.rs`: no link, own user, not open to others, at most 1 KiB); missing, unreadable or an unknown word is
+codemode, silently. The daemon writes `{"mode":"codemode"}` or direct there at startup and after an accepted
+`PUT /settings` only when the mode changed, and the file stays when it stops, so an agent that starts before the daemon
+gets the right mode. Starting, `tools/list` and `search` need no daemon; a call without one answers
+`daemon_not_running`. See [architecture](architecture.md) and [cli-and-client](cli-and-client.md).
 
 ## Code mode
 
@@ -91,8 +98,7 @@ service, then exits (0 after the end of stdin, 130 or 143 on a signal, 1 for a f
 `runtime.shutdown_background()` lets it leave although tokio's stdin read cannot be cancelled, and a second signal
 exits at once.
 
-Known limits: a client that stops reading and has sent more than 64 KiB which the server has not read still hides the
-end of stdin; a cancel in that state waits until stdin closes.
+Known limits: a client that stops reading and has sent more than 64 KiB which the server has not read still hides the end of stdin. After one malformed message while stdout is full, a cancel waits until stdin closes, at any size.
 
 Cancelling or shutting down an `execute` calls `start_kill` on the child at once and waits for it, so no zombie is
 left; a server that dies even by SIGKILL closes the child's stdin pipe, and the child's own end-of-stdin rule stops

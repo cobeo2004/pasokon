@@ -1,7 +1,7 @@
 ---
 summary: The pasokon CLI and shared daemon client: token, Space, retries, limits, exit codes, takeover waiting and run
 paths: crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**
-updated: bb01c5c
+updated: 5f33918
 ---
 
 # CLI and client

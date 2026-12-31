@@ -9,6 +9,7 @@ use tokio::sync::{oneshot, watch};
 use crate::backend::{CreateProgress, SpaceBackend, SpaceRuntime, live_spaces};
 use crate::daemon::clock::Clock;
 use crate::daemon::store::Store;
+use crate::mcp::Mode;
 
 use super::types::{Operation, OperationHandle, daemon_not_running_error, save_failed};
 
@@ -44,6 +45,7 @@ pub(crate) struct RunningCall {
 pub(crate) struct Inner {
     pub(crate) state: State,
     pub(crate) limits: Limits,
+    pub(crate) mcp_mode: Mode,
     pub(crate) runtime: BTreeMap<SpaceId, SpaceRuntime>,
     pub(crate) orphans: Vec<SpaceRuntime>,
     pub(crate) orphan_ops: BTreeSet<String>,
@@ -207,17 +209,6 @@ impl Hub {
     pub(crate) async fn release_start(&self, id: SpaceId) {
         let mut gate = self.start_gate.lock().await;
         gate.release(id);
-    }
-
-    /// Validates and installs new limits for the next check.
-    pub fn set_limits(&self, limits: Limits) -> Result<(), CoreError> {
-        limits.validate()?;
-        let mut inner = self.lock();
-        ensure_open(&inner)?;
-        inner.limits = limits;
-        drop(inner);
-        self.bump();
-        Ok(())
     }
 
     /// Waits until the change counter is newer than `after`.

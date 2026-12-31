@@ -8,12 +8,19 @@ use pasokon_core::{CoreError, ErrorCode, Limits};
 use serde::Deserialize;
 
 use crate::daemon::server::wire::requests::SettingsInput;
+use crate::mcp::Mode;
 
 const MAX_LINE: usize = 64 * 1024;
 const TIMEOUT: Duration = Duration::from_secs(10);
 
+/// The settings read from the parent process at startup.
+pub struct Startup {
+    pub limits: Limits,
+    pub mcp_mode: Mode,
+}
+
 /// Reads the first stdin line within 10 seconds and parses the settings.
-pub fn read_startup() -> Result<Limits, CoreError> {
+pub fn read_startup() -> Result<Startup, CoreError> {
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let _ = sender.send(read_first_line());
@@ -60,7 +67,7 @@ fn read_first_line() -> Result<Vec<u8>, CoreError> {
     Ok(buffer)
 }
 
-fn parse_startup(bytes: &[u8]) -> Result<Limits, CoreError> {
+fn parse_startup(bytes: &[u8]) -> Result<Startup, CoreError> {
     let text = std::str::from_utf8(bytes).map_err(|_| invalid_line())?;
     let line: FirstLine = serde_json::from_str(text).map_err(|_| invalid_line())?;
     if line.protocol != 1 {
@@ -69,9 +76,10 @@ fn parse_startup(bytes: &[u8]) -> Result<Limits, CoreError> {
             "The protocol version is not supported.",
         ));
     }
+    let mcp_mode = line.settings.to_mcp_mode()?;
     let limits = line.settings.to_limits();
     limits.validate()?;
-    Ok(limits)
+    Ok(Startup { limits, mcp_mode })
 }
 
 #[derive(Deserialize)]

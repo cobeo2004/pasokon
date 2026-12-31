@@ -16,7 +16,7 @@ test('the real pasokon daemon starts with a temporary HOME, answers state.get an
   symlinkSync(binary, join(bin, 'pasokon'))
   const host = mockHost({
     capabilities: ['workspace:read', 'workspace:write', 'notifications:show', 'settings:own'],
-    settings: { idleSuspendMinutes: 30 },
+    settings: { idleSuspendMinutes: 30, mcpMode: 'codemode' },
     results: {
       'workspace.list': { workspaces: [], truncated: false },
       'notifications.show': { delivered: true },

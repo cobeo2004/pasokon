@@ -1,7 +1,7 @@
 ---
 summary: The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention
 paths: plugin/orca-plugin.json, plugin/src/worker/**, plugin/src/ui/panel/index.html, plugin/src/ui/tab/index.html
-updated: aec2050
+updated: 5f33918
 ---
 
 # Orca worker
@@ -9,8 +9,7 @@ updated: aec2050
 The real plugin lives at `plugin/`: `plugin/orca-plugin.json` and `plugin/src/worker/`. It starts the
 `pasokon daemon` as a child, holds its operator token in memory, maps the daemon's snapshot to the
 contract, and answers the UI's requests. The four real pages are `plugin/src/ui/panel/index.html` and
-`plugin/src/ui/tab/index.html` with their `main.ts`. The UI contract stays in
-`plugin/src/protocol.ts`.
+`plugin/src/ui/tab/index.html` with their `main.ts`; the UI contract stays in `plugin/src/protocol.ts`.
 
 ## Parts
 
@@ -30,7 +29,7 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
 | `src/worker/viewer/stream.ts` | one open viewer stream: head, records, agent actions, end and abort |
 | `src/worker/viewer/{slot,hold,ends,keys}.ts` | the one viewer slot and its failure hold; end words and errors; key requests |
 | `src/worker/viewer/frames.ts` | a daemon frame to a posted `Frame`: seq, base64 and key-frame recovery |
-| `src/worker/{launch-hook,attention,settings}.ts` | agent env, notifications and status bar, the idle setting |
+| `src/worker/{launch-hook,attention,settings}.ts` | agent env, notifications and status bar, the idle and MCP mode settings |
 
 `src/worker/testing/` has the fake daemon (a real loopback HTTP server with viewer routes and streaming replies), the fake child script used by process tests, and the rig that mounts the worker over them. Tests sit beside the code.
 
@@ -76,15 +75,12 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
   once; once `ok`, a Docker failure blocks only after 12 s. A failed PATH check shows but never blocks.
   The sidecar check can be `missing` (with the install command), `wrong`, or the daemon's own message.
 - **Rechecking.** `setup.recheck` asks for a fresh sidecar attempt, a workspace list, a PATH check and
-  a forced snapshot. Its request answers at once; `health.state` stays `checking` until those parts
-  return.
+  a forced snapshot; its request answers at once and `health.state` stays `checking` until they return.
 - **`.pasokon` files.** `tab.open` checks `.pasokon` and both files with `lstat` before writing
-  anything: a symlink, directory or other file answers `backend_failed` and leaves the workspace
-  untouched. Equal content is not rewritten.
+  anything: a symlink, directory or other file answers `backend_failed`; equal content is not rewritten.
 - **Requests never wait.** While the daemon is not ready, daemon requests answer `not_ready` at once
-  instead of queueing. Every handler goes through one wrapper that turns any throw into
-  `backend_failed` and logs only the request's name. The token field of a remote create is refused
-  before it is kept anywhere.
+  instead of queueing. Every handler goes through one wrapper that turns any throw into `backend_failed`
+  and logs only the request's name. The token field of a remote create is refused before it is kept anywhere.
 - **Agents and people.** `agent.launch.before` reads only cached workspaces and spaces: a local
   workspace with a bound Space gets `PASOKON_SPACE_ID` and a cleaned `PASOKON_AGENT_LABEL` (at most 80
   characters, no control characters), and the command is never changed. One `notifications.show` per
@@ -95,6 +91,11 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
   Only a whole `bytes` of 0 or more is accepted, else `backend_failed`; only `{ bytes }` is returned,
   so text never enters the worker, the page, a log or a post. `state/map.ts` sets `can.clipboard`
   true, so the tab's Clipboard menu shows both items for a person in control; the fake daemon has both routes.
+- **Settings and agents.** `idleSuspendMinutes` (1 to 1440, else 30) and `mcpMode` (`codemode` or `direct`,
+  else `codemode`) are watched together and sent as one object in the first line and every PUT; a pending
+  change keeps the latest object, and a change event reads only its key. The manifest offers `pasokon mcp`
+  to every agent Orca starts and the setting picks two tools or every tool; a person who added it by hand
+  must remove it or the agent sees it twice.
 - **The one viewer slot.** `viewer.open` checks input and daemon readiness, then the worker's own
   Space (unknown or not running is refused before anything is displaced), then whether another
   panel's live viewer holds the slot. Without `takeOver` that answers `viewer_elsewhere`; a viewer

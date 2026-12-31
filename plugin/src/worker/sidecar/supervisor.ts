@@ -1,6 +1,6 @@
 // The daemon child across restarts: discovery, back-off, connection and stopping.
-
 import type { Deps } from '../deps.ts'
+import type { WorkerSettings } from '../settings.ts'
 import { SIDECAR_NOT_STARTED_DETAIL, type SidecarState } from '../state/health.ts'
 import { findSidecar } from './find.ts'
 import { startProcess, type FirstLine, type ProcessRun } from './process.ts'
@@ -15,7 +15,7 @@ export type Connection = { run: number; port: number; token: string }
 
 export type SupervisorOptions = {
   deps: Deps
-  getIdleMinutes: () => number
+  getSettings: () => WorkerSettings
   log: (line: string) => void
   onSidecar?: (state: SidecarState) => void
   onReady?: (connection: Connection) => void
@@ -112,7 +112,7 @@ export function createSupervisor(options: SupervisorOptions): Supervisor {
     try {
       proc = startProcess({
         path,
-        idleMinutes: options.getIdleMinutes(),
+        settings: options.getSettings(),
         deps,
         log: options.log,
         onFirstLine: (line: FirstLine) => {

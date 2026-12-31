@@ -189,3 +189,98 @@ async fn a_failed_handshake_exits_one() {
     let status = wire.wait_exit(Duration::from_secs(10)).await.expect("exit");
     assert_eq!(status.code(), Some(1));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_a_mode_file_or_daemon_mcp_shows_two_tools() {
+    let env = Env::new();
+    assert!(!env.data.join("daemon.json").exists());
+    assert!(!env.data.join("mcp.json").exists());
+    let mut wire = super::support::with_args(&env, &["mcp"], &[]).await;
+    let init = wire.handshake().await;
+    assert_eq!(init["instructions"], json!(CODE_INSTRUCTIONS));
+    let response = wire.request("tools/list", json!({})).await;
+    let tools = response["result"]["tools"].as_array().expect("tools");
+    let names: Vec<&str> = tools
+        .iter()
+        .map(|tool| tool["name"].as_str().expect("name"))
+        .collect();
+    assert_eq!(names, vec!["search", "execute"]);
+    wire.close_stdin().await;
+    let status = wire.wait_exit(Duration::from_secs(3)).await.expect("exit");
+    assert_eq!(status.code(), Some(0));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_direct_mcp_file_shows_every_tool_without_a_mode_argument() {
+    let env = Env::new();
+    assert!(!env.data.join("daemon.json").exists());
+    super::daemon_file::write_mode(&env.data.join("mcp.json"), br#"{"mode":"direct"}"#, 0o600);
+    let mut wire = super::support::with_args(&env, &["mcp"], &[]).await;
+    let init = wire.handshake().await;
+    assert_eq!(init["instructions"], json!(DIRECT_INSTRUCTIONS));
+    let response = wire.request("tools/list", json!({})).await;
+    let tools = response["result"]["tools"].as_array().expect("tools");
+    let table = catalog::table();
+    let expected: Vec<&str> = table.iter().map(|info| info.name).collect();
+    let names: Vec<&str> = tools
+        .iter()
+        .map(|tool| tool["name"].as_str().expect("name"))
+        .collect();
+    assert_eq!(names, expected);
+    wire.close_stdin().await;
+    let status = wire.wait_exit(Duration::from_secs(3)).await.expect("exit");
+    assert_eq!(status.code(), Some(0));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_mode_argument_wins_over_the_file() {
+    let direct = Env::new();
+    super::daemon_file::write_mode(
+        &direct.data.join("mcp.json"),
+        br#"{"mode":"direct"}"#,
+        0o600,
+    );
+    let mut code_wire =
+        super::support::with_args(&direct, &["mcp", "--mode", "codemode"], &[]).await;
+    let init = code_wire.handshake().await;
+    assert_eq!(init["instructions"], json!(CODE_INSTRUCTIONS));
+    let response = code_wire.request("tools/list", json!({})).await;
+    let names: Vec<&str> = response["result"]["tools"]
+        .as_array()
+        .expect("tools")
+        .iter()
+        .map(|tool| tool["name"].as_str().expect("name"))
+        .collect();
+    assert_eq!(names, vec!["search", "execute"]);
+    code_wire.close_stdin().await;
+    let status = code_wire
+        .wait_exit(Duration::from_secs(3))
+        .await
+        .expect("exit");
+    assert_eq!(status.code(), Some(0));
+
+    let code = Env::new();
+    super::daemon_file::write_mode(
+        &code.data.join("mcp.json"),
+        br#"{"mode":"codemode"}"#,
+        0o600,
+    );
+    let mut direct_wire = super::support::with_args(&code, &["mcp", "--mode", "direct"], &[]).await;
+    let init = direct_wire.handshake().await;
+    assert_eq!(init["instructions"], json!(DIRECT_INSTRUCTIONS));
+    let response = direct_wire.request("tools/list", json!({})).await;
+    let tools = response["result"]["tools"].as_array().expect("tools");
+    let table = catalog::table();
+    let expected: Vec<&str> = table.iter().map(|info| info.name).collect();
+    let names: Vec<&str> = tools
+        .iter()
+        .map(|tool| tool["name"].as_str().expect("name"))
+        .collect();
+    assert_eq!(names, expected);
+    direct_wire.close_stdin().await;
+    let status = direct_wire
+        .wait_exit(Duration::from_secs(3))
+        .await
+        .expect("exit");
+    assert_eq!(status.code(), Some(0));
+}

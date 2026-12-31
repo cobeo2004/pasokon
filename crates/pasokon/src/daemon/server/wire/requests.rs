@@ -1,7 +1,9 @@
 //! Request bodies and small response shapes for the local HTTP API.
 
-use pasokon_core::Limits;
+use pasokon_core::{CoreError, ErrorCode, Limits};
 use serde::{Deserialize, Deserializer, Serialize};
+
+use crate::mcp::Mode;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -86,6 +88,8 @@ pub(crate) struct SettingsInput {
     human_wait_seconds: Option<u32>,
     #[serde(default, deserialize_with = "de_value")]
     max_file_bytes: Option<u64>,
+    #[serde(default, deserialize_with = "de_value")]
+    mcp_mode: Option<String>,
 }
 
 impl SettingsInput {
@@ -110,6 +114,19 @@ impl SettingsInput {
             limits.max_file_bytes = value;
         }
         limits
+    }
+
+    pub(crate) fn to_mcp_mode(&self) -> Result<Mode, CoreError> {
+        match self.mcp_mode.as_deref() {
+            None => Ok(Mode::CodeMode),
+            Some(word) => match crate::daemon::process::mcp_file::parse(word) {
+                Some(mode) => Ok(mode),
+                None => Err(CoreError::new(
+                    ErrorCode::InvalidInput,
+                    "mcp_mode must be codemode or direct.",
+                )),
+            },
+        }
     }
 }
 
