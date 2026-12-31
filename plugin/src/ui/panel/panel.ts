@@ -30,7 +30,8 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     orca,
     document,
     choose: selectSpace,
-    // Control has been given and the canvas has the focus, so the list is announced and takes none.
+    // Control has been given. The canvas may have the focus, or the person may be typing elsewhere:
+    // either way the list is announced and takes none.
     onStartRefused: (spaceId, error) => noRoom.offer({ kind: 'run', spaceId, op: 'resume' }, error, { focus: false })
   })
   const news = createAnnouncer()

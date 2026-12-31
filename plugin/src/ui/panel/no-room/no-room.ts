@@ -87,7 +87,10 @@ export function createNoRoom(
     failures.clear()
     update()
     if (!inside) return
-    if (opener && opener !== surface.document.body && opener.isConnected && onShow(opener)) opener.focus()
+    // Never back to the picture: what is typed next would go to the computer, and whoever was on a
+    // button in the list did not mean that. A click on it gives it the keys again.
+    const picture = opener?.tagName.toLowerCase() === 'canvas'
+    if (opener && !picture && opener !== surface.document.body && opener.isConnected && onShow(opener)) opener.focus()
     else onClosed()
   }
 
