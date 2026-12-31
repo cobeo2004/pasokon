@@ -229,7 +229,8 @@ export function createNoRoom(
     offer(what: Asked, error: Failure, { focus = true, form }: { focus?: boolean; form?: Element } = {}): boolean {
       if (!isRoomError(error.code)) return false
       const active = surface.document.activeElement as HTMLElement | null
-      if (!refusal || !element.contains(active)) opened = { opener: active, shown: surface.space?.id ?? null }
+      const ofNoComputer = Boolean(form?.contains(active)) // the refused form belongs to none
+      if (!refusal || !element.contains(active)) opened = { opener: active, shown: surface.space?.id ?? null, ofNoComputer }
       reset()
       down = false
       refusal = { ...what, error }

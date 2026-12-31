@@ -199,3 +199,17 @@ for (const [first, last] of [['Create', 'Start one'], ['Start one', 'Create']] a
     assert.equal(page.shown(), last === 'Create' ? 'Scratch' : 'Own')
   })
 }
+
+test('Close in the No room list goes back into the refused New computer form, on another computer too', async () => {
+  const running = { count: 2, max: 2 }
+  const page = await panelPage(fake.document, snapshot(1, { spaces: [space('web'), space('bot')], running }))
+  press(page.button('New computer'))
+  page.field('pk-new-name').value = 'Scratch'
+  const create = page.button('Create')
+  press(create)
+  await page.answer(fail('space_limit_reached', 'Two are running.'))
+  page.pick('bot')
+  await page.next({})
+  press(page.button('Close', page.part('pk-room')))
+  assert.ok(fake.document.activeElement === create)
+})
