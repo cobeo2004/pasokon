@@ -52,7 +52,7 @@ pub fn read_in(dir: &Path) -> Result<DaemonInfo, ClientError> {
     let path = dir.join(FILE_NAME);
     let fd = match open(
         &path,
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
         Mode::empty(),
     ) {
         Ok(fd) => fd,
