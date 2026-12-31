@@ -1,7 +1,7 @@
 ---
 summary: Code Mode scripts in QuickJS: what JS sees, limits, stopping, control number, report, pasokon run and MCP execute
 paths: crates/pasokon/src/codemode/**, crates/pasokon/src/cli/script.rs, crates/pasokon/src/cli/args/run.rs, crates/pasokon/src/mcp/execute.rs, crates/pasokon/tests/codemode/**
-updated: e9ea007
+updated: bb01c5c
 ---
 
 # Code Mode

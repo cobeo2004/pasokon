@@ -1,7 +1,7 @@
 ---
-summary: The pasokon mcp stdio server: code mode search and execute, direct mode, limits, stopping and privacy
+summary: The pasokon mcp stdio server: code mode search and execute, direct mode, child scripts, limits, stopping and privacy
 paths: crates/pasokon/src/mcp/**, crates/pasokon/src/cli/args/mcp.rs, crates/pasokon/tests/mcp/**, crates/pasokon/tests/live_docker/mcp.rs
-updated: 1345420
+updated: bb01c5c
 ---
 
 # MCP
@@ -12,8 +12,9 @@ newline-delimited JSON-RPC. It uses `rmcp 3.4.1` pinned exactly with only `serve
 macros. The files in `src/mcp/` each have one job: `serve.rs` (current-thread runtime, signals, end of input, exit
 code), `input.rs` (stdin that reports its end), `server.rs` (info, `tools/list`, `tools/call` for both modes),
 `tools.rs` (the two tool definitions and texts), `search.rs`, `execute.rs`, `direct.rs` (the catalog as tools and one
-call), and `answer.rs` (text, pictures, errors). `mod.rs` only declares and re-exports. `cli/args/mcp.rs` defines the
-flags and `cli/run.rs` only picks the command.
+call), `answer.rs` (text, pictures, errors), and the script child pieces: `child.rs` (the hidden `pasokon
+script-worker` command), `spawn.rs` (starting, reading and killing it) and `wire.rs` (the line types both use).
+`mod.rs` only declares and re-exports. `cli/args/mcp.rs` defines the flags and `cli/run.rs` only picks the command.
 
 ## Adding it to an agent
 
@@ -38,15 +39,25 @@ and answers one text block, never JSON: a list of `category: camelName, ...` lin
 optionally `// Schema: ...` with blank lines between tools, a shared `type Window = ...` line once at the top, or
 `No tool matches. These exist:` and the list. Every name uses camelCase, never `browser_open`.
 
-`execute` takes `script` (required, at most 64 KiB) and `timeoutSeconds?` (1 to 300, default 60), and runs
-`codemode::run_with` with the request token `context.ct` or the server shutdown token (`execute.rs`). At most four runs
-run at once in one server; another waits for a slot and stops waiting when cancelled. The first answer block is the
-report as compact JSON in the same key order as `pasokon run --json`, then one `image` block per attached picture in
-order (standard base64, its MIME type), with `isError` true when `ok` is false. There is no structured content and no
-output schema. If the request has a progress token, `notifications/progress` is sent every 10 s with `progress` as
-seconds since the start and message `Running.`, or `Waiting for a person.` after the takeover callback; it stops with
-the run and send errors are ignored. The interval is a `Server` constructor argument (shorter in tests). The report
-keeps `noteWaiting`; no extra block is added in code mode.
+`execute` takes `script` (required, at most 64 KiB) and `timeoutSeconds?` (1 to 300, default 60). Each run is a fresh
+child process of the same binary (`pasokon script-worker`, clap `hide`d, no arguments): the server starts it with
+`tokio::process::Command` (`stdin`/`stdout` piped, `stderr` null, `kill_on_drop`, same process group), sends the
+agent, Space, script and timeout as one JSON line on stdin and keeps that pipe open. A process of its own is needed
+because some QuickJS built-ins (`reverse`, `sort`, a long search) never ask the interrupt handler, so a stuck script
+would keep a thread at 100% CPU until the server ends; killing the child always ends it. The child runs
+`codemode::run_with` with its stdin end as the cancel token, writes `{"waiting":true}` when the takeover callback
+fires and finally one line `{"ok","text","images"}`, then exits 0 at once with `shutdown_background` without waiting
+for tokio's stdin read. A bad first line exits 1 with nothing on stdout.
+
+At most four children run at once in one server; another waits for a slot and stops waiting when cancelled. The
+first answer block is the report text in the same key order as `pasokon run --json`, then one `image` block per
+picture in order (its standard base64 and MIME type unchanged), with `isError` true when `ok` is false. There is no
+structured content and no output schema. A child that cannot start, dies or writes something else answers
+`Report::fixed("backend_failed", "The script could not be run.")`. If the request has a progress token,
+`notifications/progress` is sent every 10 s with `progress` as seconds since the start and message `Running.`, or
+`Waiting for a person.` after the child's waiting line; it stops with the run and send errors are ignored. The
+interval and child program path are `Server` constructor arguments (`current_exe()` in `serve.rs`, the test binary in
+tests). The report keeps `noteWaiting`; no extra block is added in code mode.
 
 ## Direct mode
 
@@ -76,17 +87,24 @@ also cancels the rmcp service; the server waits at most 2 s for it, then `runtim
 tokio's stdin read cannot be cancelled and would hold the process. Exit is 0 at end of input, 130 or 143 on a signal
 (1 for a failed handshake); a second signal exits at once.
 
+Cancelling or shutting down an `execute` calls `start_kill` on the child at once and waits for it, so no zombie is
+left; a server that dies even by SIGKILL closes the child's stdin pipe, and the child's own end-of-stdin rule stops
+its script. Its connection closes, so the daemon stops the running call as for any caller that goes.
+
 rmcp writes requests and answers to `tracing`; no subscriber is installed and nothing prints to stderr, so markers in
 scripts, arguments, logs or notes never reach stderr even with `RUST_LOG=trace`, and stdout holds only JSON-RPC lines.
-Errors never echo client input.
+The script goes only over the child's stdin, never in its arguments or environment, so a marker word does not appear
+in `ps` either, and child stderr is `/dev/null`. Errors never echo client input.
 
 ## Tests
 
 `tests/mcp/` starts the real binary against the in-process harness and speaks raw JSON lines for handshake, search,
-execute, stopping, notes, concurrency, direct mode and privacy; the progress test constructs `Server` with a short
-interval over a duplex stream. `tests/live_docker/mcp.rs` is the ignored live Docker test: search, one execute that
-opens a page, reads its state and attaches a screenshot, a person taking control during a second execute and handing
-back with a note, and a third execute reading the note.
+execute, stopping, notes, concurrency, direct mode and privacy. Child tests cover a stuck QuickJS built-in cancelled
+within 2 s, end of stdin with a stuck child, SIGKILL to the server, a child killed from outside, ten runs with no
+children, markers absent from `ps` and stderr, and the hidden help command. The progress test constructs `Server`
+with a short interval and spawns the ignored `progress_helper::serve` test as its process. `tests/live_docker/mcp.rs`
+is the ignored live Docker test: search, one execute that opens a page, reads its state and attaches a screenshot, a
+person taking control during a second execute and handing back with a note, and a third execute reading the note.
 
 See [architecture](architecture.md), [codemode](codemode.md), [cli-and-client](cli-and-client.md) and
 [agent-tools](agent-tools.md).

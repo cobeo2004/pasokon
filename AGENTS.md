@@ -27,7 +27,7 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
     - `server/` loopback HTTP API: per-role guard, safe extractors, paths, operator routes (including the viewer and person input), agent routes (info and `tools/{name}`), and wire JSON shapes
     - `process/` daemon startup: environment re-exec, private folders, lock, stdin settings line, signals and ordered shutdown
     - `log.rs` one-line stderr events with no user text
-  - `src/mcp/` the `pasokon mcp` stdio server on rmcp 3.4.1: runtime, signals, stdin end and exit code (`serve.rs`, `input.rs`), the hand-written `ServerHandler` for both modes (`server.rs`), the two tool definitions and fixed texts (`tools.rs`), `search` (`search.rs`), `execute` with runs, progress and cancel (`execute.rs`), the catalog as direct tools (`direct.rs`), and replies with text, image blocks and errors (`answer.rs`)
+  - `src/mcp/` the `pasokon mcp` stdio server on rmcp 3.4.1: runtime, signals, stdin end and exit code (`serve.rs`, `input.rs`), the hand-written `ServerHandler` for both modes (`server.rs`), the two tool definitions and fixed texts (`tools.rs`), `search` (`search.rs`), `execute` with runs, progress and cancel (`execute.rs`), the hidden child command and its lines (`child.rs`, `spawn.rs`, `wire.rs`), the catalog as direct tools (`direct.rs`), and replies with text, image blocks and errors (`answer.rs`)
   - `tests/{client,cli}/` shared client and CLI binary tests
   - `tests/codemode/` QuickJS script tests: catalog, limits, isolation, control, pictures and errors
   - `tests/mcp/` MCP binary tests over raw JSON lines: handshake, search, execute, stopping, notes, concurrency and progress, direct mode, privacy and the ignored live flow
