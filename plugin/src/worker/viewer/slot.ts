@@ -1,23 +1,19 @@
 // The one viewer: opening, replacing, ending, heartbeat, silence and key requests.
 
-import { LIMITS, type AgentAction, type ErrorCode, type Failure, type FrameCodec, type Profile, type Result, type Space, type ViewerEnd } from '../../protocol.ts'
-import { done, errorText } from '../../ui/core/result.ts'
-import { TIMEOUTS, type Client } from '../daemon/client.ts'
+import { LIMITS, type AgentAction, type FrameCodec, type Profile, type Result, type Space, type ViewerEnd } from '../../protocol.ts'
+import { done } from '../../ui/core/result.ts'
+import type { Client } from '../daemon/client.ts'
 import type { Deps } from '../deps.ts'
 import type { Posts } from '../posts.ts'
 import type { Connection } from '../sidecar/supervisor.ts'
 import { createAgentSender, type AgentSender } from './agent.ts'
+import { END_MESSAGES, mapEnded, problem } from './ends.ts'
 import { createFrameSender, type FrameSender } from './frames.ts'
+import { createKeyRequests } from './keys.ts'
 import type { DaemonEndWhy, FrameRecord } from './records.ts'
 import { openViewerStream, type ViewerStream } from './stream.ts'
 
 export const OPEN_WAIT_MS = 20_000
-const KEY_GAP_MS = 1_000
-const END_MESSAGES: Record<ViewerEnd, string> = {
-  displaced: errorText('viewer_elsewhere'), space_stopped: 'This computer is no longer running.',
-  timed_out: 'The picture timed out.', stream_failed: 'The picture failed.',
-  sidecar_lost: 'pasokon stopped answering.'
-}
 type OpenInput = { spaceId: string; profile: Profile; codecs: FrameCodec[]; takeOver: boolean }
 type OpenContext = { panel: string; signal: AbortSignal }
 type OpenAnswer = Result<{ viewerId: string }>
@@ -39,12 +35,11 @@ export type ViewerSlot = {
   deactivate(): void
 }
 type Options = { deps: Deps; client: Client; connection: () => Connection | null; spaces: () => readonly Space[]; posts: Posts }
-const problem = (code: ErrorCode): { ok: false; error: Failure } => ({ ok: false, error: { code, message: errorText(code) } })
-const mapEnded = (why: DaemonEndWhy): ViewerEnd => why === 'closing' ? 'sidecar_lost' : why === 'replaced' ? 'displaced' : why
 
 export function createViewerSlot(options: Options): ViewerSlot {
   const { deps, client, connection, spaces, posts } = options
   const clock = deps.clock
+  const keys = createKeyRequests({ clock, client })
   let slot: Viewer | null = null
   let pendingOpen: Pending | null = null
   let cancelSilence: (() => void) | null = null
@@ -52,7 +47,6 @@ export function createViewerSlot(options: Options): ViewerSlot {
   let queue: DrainItem[] = []
   let frames: FrameSender | null = null
   let agent: AgentSender | null = null
-  let keyState: { viewer: Viewer; lastAt: number; inFlight: boolean } | null = null
 
   function drop(viewer: Viewer): Pending | null {
     if (slot === viewer) slot = null
@@ -61,7 +55,7 @@ export function createViewerSlot(options: Options): ViewerSlot {
     queue = []
     frames = null
     agent?.stop(); agent = null
-    if (keyState?.viewer === viewer) keyState = null
+    keys.forget(viewer)
     const pending = pendingOpen?.viewer === viewer ? pendingOpen : null
     if (pending) {
       pendingOpen = null
@@ -93,20 +87,7 @@ export function createViewerSlot(options: Options): ViewerSlot {
   }
   function requestKey(viewer: Viewer): void {
     if (slot !== viewer || viewer.id === null) return
-    if (keyState?.viewer !== viewer) keyState = { viewer, lastAt: -Infinity, inFlight: false }
-    const state = keyState!
-    if (state.inFlight) return
-    const now = clock.now()
-    if (now - state.lastAt < KEY_GAP_MS) return
-    state.lastAt = now
-    state.inFlight = true
-    try {
-      void client.post(`/viewers/${encodeURIComponent(viewer.id)}/key`, {}, TIMEOUTS.rest)
-        .then(() => {}, () => {})
-        .then(() => { if (keyState === state) state.inFlight = false })
-    } catch {
-      state.inFlight = false
-    }
+    keys.request(viewer, viewer.id)
   }
   function enqueue(viewer: Viewer, item: DrainItem): void {
     if (slot !== viewer) return
