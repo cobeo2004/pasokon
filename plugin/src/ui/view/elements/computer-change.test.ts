@@ -25,7 +25,7 @@ function setUp() {
   let moves = 0
   moveFocusOnChange(surface, {
     parts: () => [part as unknown as Element],
-    stays: () => [name, words] as unknown as Element[],
+    stays: () => [name, words] as unknown as HTMLElement[],
     move: () => (moves++, name.focus())
   })
   /** The computer on show becomes `id`, and then the page draws, as `redraw` does. */
@@ -75,6 +75,19 @@ test('where a key does nothing, the focus may stay', async () => {
     assert.ok(focus() === at)
   }
   assert.equal(page.moves(), 0)
+})
+
+test('but not once that place is hidden, itself or what is around it', async () => {
+  for (const hide of ['words', 'around'] as const) {
+    const page = setUp()
+    await page.show('app')
+    page.words.focus()
+    await page.show('docs', () => {
+      if (hide === 'words') page.words.hidden = true
+      else page.words.parentElement!.hidden = true
+    })
+    assert.equal(page.moves(), 1, hide)
+  }
 })
 
 test('nothing moves from outside the part, or while the computer stays the same', async () => {

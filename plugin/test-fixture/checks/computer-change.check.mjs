@@ -95,6 +95,17 @@ tab('the Clipboard menu open', true, menu('Clipboard'))
 tab('the More menu open', false, menu('More'))
 tab('a question More asked', false, async (page) => (await menu('More')(page), click(page, '.pk-menu-list', 'Reset…')))
 
+check('full tab, the strip’s words focused as the file moves to a paused computer: the focus goes to its name', { page: 'tab' }, async (page) => {
+  await page.waitFor(LIVE)
+  await page.act(fixture('space.run', { spaceId: 'docs', op: 'suspend' }))
+  await sleep(600)
+  await focus(page, '.pk-strip-text')
+  await page.act(toDocs)
+  await reads(page, '.pk-tab-name', 'docs')
+  await sleep(600)
+  await doNothing(page, '.pk-tab-name', 'docs')
+})
+
 // As before: the old computer's viewer is closed, which lets go of what it held, and the picture's
 // blur forgets it here. Nothing of it goes to the new computer.
 check('full tab: a key held as the file moves is let go with the old computer and sent to no other', { page: 'tab' }, async (page) => {

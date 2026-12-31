@@ -38,7 +38,7 @@ export function createShownSpace(
     announcers: strip.announcers,
     /** What belongs to the computer on show, and where in it a key does nothing. */
     part: section,
-    quiet: [heading, strip.words] as Element[],
+    quiet: [heading, strip.words] as HTMLElement[],
     /** Puts the focus on the shown Space's name. */
     focus(): void {
       heading.focus({ preventScroll: true })

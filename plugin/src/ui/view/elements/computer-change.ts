@@ -2,6 +2,8 @@
 // control: a space or Enter there would act on the new one, and what follows could reach it. Each
 // page puts it on the new one's name, where a key does nothing.
 
+import { onShow } from './on-show.ts'
+
 /**
  * Call before any part of the page listens to the surface. It has to hear of a change before the
  * strip or a menu redraws, which can take the focus off what goes.
@@ -19,8 +21,8 @@ export function moveFocusOnChange(
   }: {
     /** What belongs to the computer on show. */
     parts: () => Element[]
-    /** Where in them a key does nothing, so the focus may stay. */
-    stays: () => Element[]
+    /** Where in them a key does nothing, so the focus may stay while it is on show. */
+    stays: () => HTMLElement[]
     /** Puts the focus on the new computer's name, or where the page wants it with none. */
     move: () => void
   }
@@ -34,7 +36,8 @@ export function moveFocusOnChange(
   function place(): void {
     const was = onOld
     onOld = null
-    if ((was || inside()) && !stays().includes(surface.document.activeElement!)) move()
+    const at = surface.document.activeElement
+    if ((was || inside()) && !stays().some((quiet) => quiet === at && onShow(quiet))) move()
   }
 
   surface.onChange(() => {
