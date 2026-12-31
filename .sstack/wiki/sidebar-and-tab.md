@@ -1,7 +1,7 @@
 ---
 summary: Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
 paths: plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**
-updated: cafa06c
+updated: 8dd2bce
 ---
 
 # Sidebar and full tab
@@ -18,7 +18,7 @@ itself is in [focus](focus.md).
 | Computer shown | Chosen by rules below | The one its file names (`plugin/src/ui/tab/tab.ts:24`) |
 | Picture, at most | 960 px, 12 fps | 1600 px, 15 fps (`plugin/src/protocol.ts:30`) |
 | Actions | Open Full Tab; More with Logs and Delete | Toolbar: Clipboard, Send keys, More without Logs or Delete (`plugin/src/ui/tab/tab.ts:38`) |
-| Not ready | Setup stands where the computer was | Says "Checking…", or to open the sidebar once health is `blocked` (`plugin/src/ui/view/screen/screen-model.ts:71`) |
+| Not ready | After 3 s, Setup stands where the computer was | Says "Checking…"; after 3 s, to open the sidebar once health is `blocked` (`plugin/src/ui/view/screen/screen-model.ts:71`) |
 
 `panel.ts` also connects the parts: a refusal in one opens the no-room list, a new computer
 asks to be shown, and the logs stand where the list of computers does. Its live regions sit
@@ -27,18 +27,22 @@ outside everything that gets hidden, or their first words go unheard
 
 ## Which computer the sidebar shows
 
-First match wins (`plugin/src/ui/core/state/store.ts:22`): the person's pick (until the focused
-workspace changes), the shown computer while the person controls it, the focused workspace's,
-one that asks for a person, one that runs.
+First match wins (`plugin/src/ui/core/state/store.ts:23`): the person's pick (until the focused
+workspace changes), the shown computer while the person controls it, the focused workspace's, the
+one on show already while the focused workspace stays the same, one that asks for a person, one
+that runs. So a computer that pauses or stops stays on show: the sidebar leaves it only when it is
+deleted, the person picks another or changes workspace, or the focused workspace gets its own.
 
 A computer just made or re-attached is shown when a Snapshot holds it, for up to 10 s
 (`plugin/src/ui/panel/shown-space/show-wish.ts:8`). Rules:
 
 - A pick made after asking cancels it. Of several asked for, the newest wins
-  (`plugin/src/ui/panel/shown-space/show-wish.ts:69`, commit 658aa16).
+  (`plugin/src/ui/panel/shown-space/show-wish.ts:71`, commit 658aa16).
 - While the person controls the shown one, the new one is only announced, and so is one asked for
-  earlier and ready later, which is never shown (`plugin/src/ui/panel/shown-space/show-wish.ts:42`).
+  earlier and ready later, which is never shown (`plugin/src/ui/panel/shown-space/show-wish.ts:43`).
   By itself the sidebar never moves off a computer the person holds (PR #12).
+- Several ready at once are one message, the wanted one last
+  (`plugin/src/ui/panel/shown-space/show-wish.ts:36-49`).
 
 ## No room
 
@@ -68,13 +72,22 @@ picture may have it, or the person may be typing elsewhere (`plugin/src/ui/panel
 
 ## Setup
 
-While health is not `ok`, Setup replaces the shown computer. Its name and lease strip stay
-above if the person has it or an agent asks for them, so it can still be handed back
-(`plugin/src/ui/panel/shown-space/shown-space-model.ts:39`).
+Once health has been away from `ok` for 3 s, Setup replaces the shown computer
+(`plugin/src/ui/view/surface/settling.ts:7`). Its name and lease strip stay above if the person has
+it or an agent asks for them, so it can still be handed back
+(`plugin/src/ui/panel/shown-space/shown-space-model.ts:41`).
+
+A restart of the service takes health through `blocked` and `checking` back to `ok` within about
+2.5 s, so for those 3 s only the drawing holds back. The picture dims and says "Checking…"
+(`plugin/src/ui/view/screen/screen.ts:128`), the name stays, Setup and an open list of fixes are
+left as they are (`plugin/src/ui/panel/setup/setup.ts:125`,
+`plugin/src/ui/panel/setup/fixes.ts:44`). New computer stays, and so does Start one, disabled
+(`plugin/src/ui/panel/new-computer/start-one-model.ts:34-35`). Control does not wait: input stops
+at once. A page that has never been `ok` gets Setup at once.
 
 Once ready, a check that still fails gets one closed row at the foot, "1 thing needs fixing".
 It never opens by itself, so a usable sidebar does not rearrange under the person, and it goes
-once nothing is left to fix (`plugin/src/ui/panel/setup/fixes.ts:52`).
+once nothing is left to fix (`plugin/src/ui/panel/setup/fixes.ts:54`).
 
 A Snapshot never closes an open New computer form, ready or not
 (`plugin/src/ui/panel/new-computer/new-computer.ts:137`).

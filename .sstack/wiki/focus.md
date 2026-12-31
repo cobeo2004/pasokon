@@ -1,7 +1,7 @@
 ---
 summary: Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms
 paths: plugin/src/ui/view/elements/computer-change.ts, plugin/src/ui/view/elements/menu.ts, plugin/src/ui/view/elements/confirm.ts, plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**, plugin/src/ui/view/screen/screen.ts
-updated: cafa06c
+updated: 8dd2bce
 ---
 
 # Focus when something changes by itself
@@ -31,21 +31,27 @@ strip and picture) goes to the new one's name, or stays on the strip's words whi
 ## Menus and questions
 
 - A menu item that goes from under the focus leaves it on the menu itself, not on its neighbour
-  (`plugin/src/ui/view/elements/menu.ts:85`). A space or Enter does nothing there, the arrows go to
-  the first or last item and Escape closes. An item that only moves keeps the focus.
-- A menu that closes because it has no items, on the same computer, leaves it on the computer's
-  name (`plugin/src/ui/tab/toolbar/toolbar.ts:29`).
+  (`plugin/src/ui/view/elements/menu.ts:85`). A space or Enter does nothing there, a space does not
+  scroll the page either (`plugin/src/ui/view/elements/menu.ts:99`), the arrows go to the first or
+  last item and Escape closes. An item that only moves keeps the focus.
+- A menu left with no items has no button. On the same computer, a focus on its button or its list
+  goes to the computer's name (`plugin/src/ui/tab/toolbar/toolbar.ts:25-29`).
 - A question withdrawn while it holds the focus places it where its asker says
   (`plugin/src/ui/view/elements/confirm.ts:73`): More's and the picture's on the name of the
   computer on show, No room's and Left over's on their own heading, a removed workspace's on the
-  list's or the logs'. The person's Cancel, Escape or yes returns it to what asked, and one replaced
-  by another question moves nothing.
+  list's or the logs', also when its row stays and only the question goes
+  (`plugin/src/ui/panel/computers/removed-questions.ts:94-95`). The person's Cancel, Escape or yes
+  returns it to what asked, and one replaced by another question moves nothing.
+- The shown computer withdraws More's question before it blurs what hides, so the question can
+  still place the focus (`plugin/src/ui/panel/shown-space/shown-space.ts:54-55`).
+- A No room button that would now do something else, as Stop… turning into Suspend, gives the focus
+  to that list's heading (`plugin/src/ui/panel/no-room/room-row.ts:27-30`).
 
 ## Where the sidebar rests it
 
 The shown name if it is on show, else Setup's heading if on show, else the list of computers or the
-logs (`plugin/src/ui/panel/panel.ts:56`). The name is hidden while there is no computer, and while
-pasokon is not ready unless Setup keeps the name (see
+logs (`plugin/src/ui/panel/panel.ts:56`). The name is hidden while there is no computer, and once
+pasokon has been not ready for 3 s unless Setup keeps the name (see
 [sidebar-and-tab](sidebar-and-tab.md#setup)). This serves a No room list that closes, Setup finishing
 and another computer coming on show. Left over and the fixes row, as they go, give it to the list.
 
@@ -57,6 +63,6 @@ and another computer coming on show. Left over and the fixes row, as they go, gi
 - Otherwise, as when one closes by itself, the logs give it to the list's heading and No room rests
   it as above (`plugin/src/ui/panel/controls/focus.ts:28`): a key meant for the list would press
   whatever got the focus. Never to the picture, where what is typed next goes to the computer.
-- A New computer form that closes while pasokon is not ready, by Cancel or because a Create was
-  answered, sends it to Setup's heading, as its button is hidden then
+- A New computer form that closes, by Cancel or because a Create was answered, gives the focus back
+  to its button. After 3 s of pasokon not ready that button is hidden, so Setup's heading takes it
   (`plugin/src/ui/panel/new-computer/new-computer.ts:75`).
