@@ -1,7 +1,7 @@
 ---
 summary: The pasokon mcp stdio server: code mode search and execute, direct mode, limits, stopping and privacy
 paths: crates/pasokon/src/mcp/**, crates/pasokon/src/cli/args/mcp.rs, crates/pasokon/tests/mcp/**, crates/pasokon/tests/live_docker/mcp.rs
-updated: e9ea007
+updated: 9b0ddbd
 ---
 
 # MCP
