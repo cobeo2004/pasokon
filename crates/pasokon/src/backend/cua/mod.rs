@@ -7,6 +7,7 @@ mod engine;
 pub mod errors;
 pub mod home;
 mod list;
+pub mod logs;
 pub mod memory;
 pub mod owned;
 mod power;

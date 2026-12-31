@@ -13,6 +13,15 @@ pub struct SpaceRuntime {
     pub memory_mb: u64,
 }
 
+/// The last lines of a Space's own console.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SpaceLogs {
+    /// The lines, oldest first.
+    pub lines: Vec<String>,
+    /// Whether earlier lines or the start of a line were left out.
+    pub truncated: bool,
+}
+
 /// A request to create a new Space.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CreateRequest {

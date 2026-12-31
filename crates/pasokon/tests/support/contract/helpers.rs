@@ -76,6 +76,7 @@ pub(super) async fn assert_absent_ops(backend: &dyn SpaceBackend, id: SpaceId) {
         ("stop absent", backend.stop(id).await),
         ("delete absent", backend.delete(id).await),
         ("connect absent", backend.connect(id).await.map(|_| ())),
+        ("logs absent", backend.logs(id).await.map(|_| ())),
     ] {
         assert_code(result, ErrorCode::SpaceNotFound, what);
     }

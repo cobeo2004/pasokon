@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use pasokon::backend::fake::{FakeBackend, Op};
-use pasokon::backend::{CreateRequest, ProgressSink, SpaceBackend, SpaceRuntime};
+use pasokon::backend::{CreateRequest, ProgressSink, SpaceBackend, SpaceLogs, SpaceRuntime};
 use pasokon_core::{Backend, CoreError, DockerMemory, SpaceId};
 use tokio::sync::Notify;
 
@@ -265,5 +265,9 @@ impl SpaceBackend for TestBackend {
         self.maybe_panic(Op::Connect).await;
         self.wait_hold(Op::Connect).await;
         self.inner.connect(id).await
+    }
+
+    async fn logs(&self, id: SpaceId) -> Result<SpaceLogs, CoreError> {
+        self.inner.logs(id).await
     }
 }
