@@ -1,0 +1,167 @@
+// Test rigs: fake deps and a mounted worker over a fake daemon.
+
+import type { JsonValue } from 'orca'
+import { mockHost, mountWorker, type MockHost, type TestWorker } from 'orca/testing'
+import type { OrcaWorkerApi } from 'orca/worker'
+import { fakeClock } from '../../ui/testing/fake-clock.ts'
+import { realFiles, realHttp, type Clipboard, type Deps, type Files } from '../deps.ts'
+import activate, { deactivate } from '../main.ts'
+import { createFakeDaemon, type FakeDaemon, type FakeRequest } from './fake-daemon.ts'
+import { createFakeSpawner, type FakeBehavior, type FakeSpawner } from './fake-spawn.ts'
+
+export type { FakeBehavior, FakeSpawner } from './fake-spawn.ts'
+
+export type FakeClipboard = Clipboard & { copied: string[]; ok: boolean }
+
+export function createFakeClipboard(ok = true): FakeClipboard {
+  const clipboard: FakeClipboard = {
+    copied: [],
+    ok,
+    async copy(text: string) {
+      clipboard.copied.push(text)
+      return clipboard.ok
+    }
+  }
+  return clipboard
+}
+
+export type Rig = {
+  worker: TestWorker
+  host: MockHost
+  daemon: FakeDaemon
+  clock: ReturnType<typeof fakeClock>
+  spawner: FakeSpawner
+  clipboard: FakeClipboard
+  deps: Deps
+  requests(): FakeRequest[]
+  stop(): Promise<void>
+}
+
+export type StartOptions = {
+  daemon?: FakeDaemon
+  clockStart?: number
+  env?: Record<string, string | undefined>
+  files?: Files
+  workspaceList?: unknown
+  settings?: Record<string, JsonValue>
+  hostResults?: Record<string, unknown>
+  spawner?: FakeSpawner
+  spawnBehavior?: FakeBehavior
+  clipboardOk?: boolean
+  daemonToken?: string
+}
+
+const DEFAULT_WORKSPACE_LIST = {
+  workspaces: [
+    {
+      id: 'ws-local',
+      kind: 'worktree',
+      name: 'local',
+      project: null,
+      projectId: null,
+      path: '/tmp/pasokon-ws',
+      branch: null,
+      hostId: null
+    }
+  ],
+  truncated: false
+}
+
+export async function startWorker(options: StartOptions = {}): Promise<Rig> {
+  const clock = fakeClock(options.clockStart ?? 1_000_000)
+  const daemon =
+    options.daemon ??
+    (await createFakeDaemon(
+      options.daemonToken !== undefined ? { token: options.daemonToken } : undefined
+    ))
+  const spawner =
+    options.spawner ??
+    createFakeSpawner({
+      ready: () => ({ port: daemon.port, token: daemon.token }),
+      behavior: options.spawnBehavior
+    })
+  const clipboard = createFakeClipboard(options.clipboardOk ?? true)
+  const files: Files = options.files ?? {
+    ...realFiles,
+    isExecutableFile: (path) =>
+      path === '/usr/local/bin/pasokon' || realFiles.isExecutableFile(path)
+  }
+  const deps: Deps = {
+    clock,
+    spawn: spawner.spawn,
+    http: realHttp,
+    files,
+    clipboard,
+    env: {
+      HOME: '/home/test',
+      PATH: '/usr/local/bin:/usr/bin:/bin',
+      SHELL: '/bin/zsh',
+      ...options.env
+    }
+  }
+  const host = mockHost({
+    capabilities: ['workspace:read', 'workspace:write', 'notifications:show', 'settings:own'],
+    settings: options.settings ?? { idleSuspendMinutes: 30 },
+    results: {
+      'workspace.list': options.workspaceList ?? DEFAULT_WORKSPACE_LIST,
+      'notifications.show': { delivered: true },
+      'statusBar.update': { ok: true },
+      'workspace.open': { opened: true },
+      'editor.open': { opened: true },
+      ...options.hostResults
+    }
+  })
+  const worker = await mountWorker(
+    {
+      default: (orca: OrcaWorkerApi) => activate(orca, deps),
+      deactivate: () => deactivate()
+    },
+    {
+      host,
+      events: ['workspace.created', 'workspace.removed', 'workspace.changed'],
+      hooks: [{ event: 'agent.launch.before', onError: 'pass' }]
+    }
+  )
+  return {
+    worker,
+    host,
+    daemon,
+    clock,
+    spawner,
+    clipboard,
+    deps,
+    requests: () => daemon.requests,
+    async stop() {
+      try {
+        await worker.deactivate()
+      } finally {
+        await daemon.close()
+      }
+    }
+  }
+}
+
+/** Yields to real I/O until `load` passes. No timers or sleeps. */
+export async function until<T>(
+  load: () => T | Promise<T>,
+  ok: (value: T) => boolean,
+  turns = 4000
+): Promise<T> {
+  for (let i = 0; i < turns; i++) {
+    const value = await load()
+    if (ok(value)) return value
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+  throw new Error('timed out waiting for a condition')
+}
+
+export async function stopRig(rig: Rig | null): Promise<void> {
+  if (rig) await rig.stop()
+}
+
+export async function waitHealth(rig: Rig, expected: 'ok' | 'blocked' | 'checking' = 'ok') {
+  return until(
+    () => rig.worker.request('state.get'),
+    (snapshot) => snapshot.health.state === expected
+  )
+}
