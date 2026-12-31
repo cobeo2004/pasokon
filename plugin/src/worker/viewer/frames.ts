@@ -21,7 +21,10 @@ export function createFrameSender(options: {
 
   function send(record: FrameRecord): void {
     if (record.codec === 'h264' && dropping) {
-      if (!record.key) return
+      if (!record.key) {
+        options.askKey()
+        return
+      }
       dropping = false
     }
     const frame: Frame = {

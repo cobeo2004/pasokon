@@ -102,3 +102,59 @@ test('the 151st frame in 10 s is dropped, nothing goes out until a key frame, an
   assert.equal(last.data.length, 245_760)
   assert.ok(JSON.stringify(last).length < 256 * 1024, 'whole post stays under 256 KiB')
 })
+
+test('while dropping, frames keep asking for a key no more than once a second', async () => {
+  const daemon = await createFakeDaemon({
+    snapshot: daemonSnapshot({ spaces: [daemonSpace('app')] })
+  })
+  daemon.override = (request) => (request.path.endsWith('/key') ? { json: {} } : undefined)
+  const fake = fakeStream()
+  rig = await startWorker({ daemon, stream: fake.stream })
+  const r = rig
+  await waitHealth(r)
+  const pending = r.worker.request(
+    'viewer.open',
+    { spaceId: 'app', profile: 'tab', codecs: ['h264', 'jpeg'], takeOver: true },
+    { panel: 'tab' }
+  )
+  await until(() => fake.calls.length, (count) => count >= 1)
+  const call = fake.calls[0]!
+  call.onHead(200)
+  call.onData(encodeViewerRecord({ type: 'opened', viewerId: 'v1' }))
+  assert.ok((await pending).ok)
+
+  const burst = Array.from({ length: 150 }, (_, i) => frameRecord(new Uint8Array([i % 256])))
+  call.onData(join(burst))
+  await r.clock.advance(0)
+  assert.equal(framePosts(r).length, 150)
+
+  const sendDelta = async (): Promise<void> => {
+    call.onData(frameRecord(new Uint8Array([1]), { key: false }))
+    await r.clock.advance(0)
+  }
+  await sendDelta()
+  assert.equal(framePosts(r).length, 150, 'the dropped frame does not go out')
+  await until(() => keyRequests(r).length, (count) => count >= 1)
+  await flushIO()
+  assert.equal(keyRequests(r).length, 1)
+
+  // Less than a second after the first request: still dropping, frames keep coming.
+  await r.clock.advance(500)
+  await sendDelta()
+  await r.clock.advance(400)
+  await sendDelta()
+  assert.equal(keyRequests(r).length, 1, 'not before a full second')
+
+  await r.clock.advance(100)
+  await sendDelta()
+  await until(() => keyRequests(r).length, (count) => count >= 2)
+  await flushIO()
+  assert.equal(keyRequests(r).length, 2, 'a second request once the second has passed')
+
+  for (let i = 0; i < 5; i++) {
+    await r.clock.advance(100)
+    await sendDelta()
+  }
+  await flushIO()
+  assert.equal(keyRequests(r).length, 2, 'no more than one key request a second')
+})
