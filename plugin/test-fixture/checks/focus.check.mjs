@@ -133,3 +133,18 @@ for (const [how, press] of [
     assert.deepEqual(await keys(page), ['KeyA+', 'KeyA-'])
   })
 }
+
+// A screen reader presses the button without the focus leaving the field being typed in.
+check('Take Control by a screen reader while typing in New computer leaves the field the keys', {}, async (page) => {
+  await page.waitFor(LIVE)
+  await click(page, '.pk-new', 'New computer')
+  await page.waitFor(`document.activeElement.id === 'pk-new-name'`)
+  await page.act({ type: 'my' })
+  await taken(page, byReader('.pk-take'))
+  await page.clearCalls()
+  await answer(page)
+  await page.act({ type: 'box' })
+  await sleep(600)
+  assert.equal(await page.evaluate('document.activeElement.value'), 'mybox')
+  assert.deepEqual(await keys(page), [])
+})

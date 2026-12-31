@@ -17,7 +17,9 @@ export function focusKept(document: Document, canvas: HTMLElement): () => boolea
     if (!document.hasFocus()) return false
     const now = document.activeElement
     if (now === canvas) return true
-    if (now !== document.body) return now === before
+    // A field keeps it even where the press came with it there: a screen reader presses a button
+    // without the focus leaving what is being typed in.
+    if (now !== document.body) return now === before && !/^(input|textarea)$/i.test(now?.tagName ?? '')
     // On the body, what had it may only have been hidden, as the button is by a Snapshot that comes
     // first. Not where another element has had it since, or where the person left the picture.
     return !visited && before !== canvas

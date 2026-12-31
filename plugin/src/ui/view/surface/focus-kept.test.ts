@@ -3,11 +3,11 @@
 import { assert, test } from 'orca/testing'
 import { focusKept } from './focus-kept.ts'
 
-const element = () => ({}) as HTMLElement
+const element = (tagName = 'BUTTON') => ({ tagName }) as HTMLElement
 
 /** A document with the focus on `at` as Take Control is asked for. */
-function asked(at: 'button' | 'canvas' | 'body') {
-  const parts = { body: element(), canvas: element(), button: element() }
+function asked(at: 'button' | 'canvas' | 'body' | 'input' | 'textarea') {
+  const parts = { body: element(), canvas: element(), button: element(), input: element('INPUT'), textarea: element('TEXTAREA') }
   let focus = true
   const listeners = new Set<(event: unknown) => void>()
   const document = {
@@ -53,6 +53,10 @@ test('not once the person has moved it to a field', () => {
     r.moveTo(element())
     assert.equal(r.may(), false, at)
   }
+})
+
+test('nor while it is in a field, though the press came with it there, as a screen reader’s does', () => {
+  for (const at of ['input', 'textarea'] as const) assert.equal(asked(at).may(), false, at)
 })
 
 test('nor to another button', () => {
