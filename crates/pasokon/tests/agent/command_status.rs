@@ -6,8 +6,18 @@ use super::support::grpc_web::{self, Reply};
 use super::support::{assert_json, error_body};
 
 fn start_event(pid: u32) -> Vec<u8> {
+    start_event_at(pid, 0, 0)
+}
+
+fn start_event_at(pid: u32, scrollback_start: u64, output_end: u64) -> Vec<u8> {
     let mut start = Vec::new();
     grpc_web::field_varint(&mut start, 1, u64::from(pid));
+    if scrollback_start != 0 {
+        grpc_web::field_varint(&mut start, 4, scrollback_start);
+    }
+    if output_end != 0 {
+        grpc_web::field_varint(&mut start, 5, output_end);
+    }
     let mut event = Vec::new();
     grpc_web::field_msg(&mut event, 1, &start);
     let mut response = Vec::new();
@@ -78,6 +88,21 @@ fn signals() -> (Seen, SignalHandler) {
         }
         if grpc_web::contains(request, b"noexit") {
             return Reply::ok(vec![start_event(4242)]);
+        }
+        if grpc_web::contains(request, b"lostbefore") {
+            let three_mib = 3 * 1024 * 1024;
+            return Reply::ok(vec![
+                start_event_at(4242, three_mib, three_mib),
+                end_event(Some(0), None, None),
+            ]);
+        }
+        if grpc_web::contains(request, b"smallgap") {
+            return Reply::ok(vec![
+                start_event(4242),
+                data_event(0, b"hello"),
+                data_event(10, b"world"),
+                end_event(Some(0), None, None),
+            ]);
         }
         if grpc_web::contains(request, b"dropped") {
             let total = 3 * large;
@@ -186,4 +211,36 @@ async fn exec_dropped_output_sets_dropped_bytes_and_truncated() {
     assert_eq!(result["droppedBytes"], 2000);
     assert_eq!(result["truncated"], true);
     assert!(result["stdout"].as_str().unwrap_or("").len() < 70_000);
+}
+
+#[tokio::test]
+async fn exec_output_lost_before_start_reply_is_counted() {
+    let harness = super::support::start().await;
+    let (id, _seen, _server) = fake_space(&harness).await;
+    let response = harness
+        .tool_id("exec", id, json!({"command": "lostbefore"}))
+        .await;
+    assert_eq!(response.status, 200, "body: {}", response.text());
+    let result = response.json()["result"].clone();
+    assert_eq!(
+        result["droppedBytes"].as_u64().expect("droppedBytes"),
+        3 * 1024 * 1024
+    );
+    assert_eq!(result["truncated"], true);
+    assert_eq!(result["stdout"], "");
+    assert_eq!(result["stderr"], "");
+}
+
+#[tokio::test]
+async fn exec_small_output_gap_sets_truncated_without_cutting_text() {
+    let harness = super::support::start().await;
+    let (id, _seen, _server) = fake_space(&harness).await;
+    let response = harness
+        .tool_id("exec", id, json!({"command": "smallgap"}))
+        .await;
+    assert_eq!(response.status, 200, "body: {}", response.text());
+    let result = response.json()["result"].clone();
+    assert_eq!(result["stdout"], "helloworld");
+    assert_eq!(result["droppedBytes"], 5);
+    assert_eq!(result["truncated"], true);
 }

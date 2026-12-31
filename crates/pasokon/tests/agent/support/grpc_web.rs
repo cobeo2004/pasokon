@@ -12,6 +12,7 @@ pub struct Reply {
     pub status: i32,
     pub message: String,
     pub hold: bool,
+    keep_open: bool,
 }
 
 impl Reply {
@@ -21,6 +22,7 @@ impl Reply {
             status: 0,
             message: String::new(),
             hold: false,
+            keep_open: false,
         }
     }
 
@@ -30,12 +32,20 @@ impl Reply {
             status,
             message: String::new(),
             hold: false,
+            keep_open: false,
         }
     }
 
     pub fn held(messages: Vec<Vec<u8>>) -> Self {
         Self {
             hold: true,
+            ..Self::ok(messages)
+        }
+    }
+
+    pub fn hold(messages: Vec<Vec<u8>>) -> Self {
+        Self {
+            keep_open: true,
             ..Self::ok(messages)
         }
     }
@@ -154,6 +164,17 @@ async fn serve(stream: tokio::net::TcpStream, handler: Handler) {
     let mut frames = Vec::new();
     for message in &reply.messages {
         frame(&mut frames, 0, message);
+    }
+    if reply.keep_open {
+        let head = "HTTP/1.1 200 OK\r\ncontent-type: application/grpc-web+proto\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\n";
+        let _ = write.write_all(head.as_bytes()).await;
+        let chunk = format!("{:x}\r\n", frames.len());
+        let _ = write.write_all(chunk.as_bytes()).await;
+        let _ = write.write_all(&frames).await;
+        let _ = write.write_all(b"\r\n").await;
+        let _ = write.flush().await;
+        tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        return;
     }
     let mut trailers = format!("grpc-status: {}\r\n", reply.status);
     if !reply.message.is_empty() {

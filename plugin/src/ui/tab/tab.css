@@ -56,6 +56,11 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The focus lands here when the file moves to another computer. */
+.pk-tab-name:focus-visible {
+  outline: 2px solid var(--orca-ring);
+  outline-offset: 1px;
+}
 .pk-tab-status {
   flex: none;
   color: var(--orca-muted-foreground);

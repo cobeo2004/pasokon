@@ -56,7 +56,7 @@ async function setUp(startError: Failure | undefined, { kind = 'panel' as 'panel
     settings: { get: async () => 30, onDidChange: () => ({ dispose() {} }) },
     document: { onDidChange: () => ({ dispose() {} }) }
   }
-  const document = { ...events, visibilityState: 'visible', defaultView: view, createElement: () => canvas }
+  const document = { ...events, visibilityState: 'visible', defaultView: view, createElement: () => canvas, body: {}, activeElement: null, hasFocus: () => true }
   const surface = createSurface({
     kind,
     orca: orca as never,

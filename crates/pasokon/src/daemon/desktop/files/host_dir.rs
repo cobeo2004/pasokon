@@ -44,7 +44,8 @@ fn path_err(errno: Errno) -> CoreError {
 }
 
 fn open_root(root: &Path) -> Result<OwnedFd, CoreError> {
-    open(root, dir_flags(), Mode::empty()).map_err(path_err)
+    let flags = OFlags::DIRECTORY | OFlags::CLOEXEC | OFlags::NOFOLLOW_ANY;
+    open(root, flags, Mode::empty()).map_err(path_err)
 }
 
 fn open_required(root: &Path, parts: &[OsString]) -> Result<OwnedFd, CoreError> {
@@ -184,15 +185,52 @@ pub(crate) fn write_new(root: &Path, parts: &[OsString], bytes: &[u8]) -> Result
     drop(file);
     #[cfg(feature = "testing")]
     host_hook::on_write(&joined(root, parts));
-    match linkat(
+    #[cfg(feature = "testing")]
+    let link = if host_hook::take_link_notsup(&joined(root, parts)) {
+        Err(Errno::NOTSUP)
+    } else {
+        linkat(
+            &dir,
+            temp.as_os_str(),
+            &dir,
+            last.as_os_str(),
+            AtFlags::empty(),
+        )
+    };
+    #[cfg(not(feature = "testing"))]
+    let link = linkat(
         &dir,
         temp.as_os_str(),
         &dir,
         last.as_os_str(),
         AtFlags::empty(),
-    ) {
+    );
+    match link {
         Ok(()) => Ok(bytes.len() as u64),
         Err(Errno::EXIST) => Err(errors::already_there()),
+        Err(errno) if errno == Errno::NOTSUP || errno == Errno::OPNOTSUPP => {
+            copy_new(&dir, last, bytes)
+        }
         Err(errno) => Err(map_err(errno)),
     }
+}
+
+/// For a volume without hard links: creates the final name itself, never replacing a file.
+fn copy_new(dir: &OwnedFd, name: &OsString, bytes: &[u8]) -> Result<u64, CoreError> {
+    let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let fd =
+        openat(dir, name.as_os_str(), flags, Mode::from(0o600)).map_err(|errno| match errno {
+            Errno::EXIST => errors::already_there(),
+            _ => map_err(errno),
+        })?;
+    let mut file = File::from(fd);
+    let written = file
+        .write_all(bytes)
+        .map_err(|error| io_err(&error))
+        .and_then(|()| fsync(&file).map_err(map_err));
+    if let Err(error) = written {
+        let _ = unlinkat(dir, name.as_os_str(), AtFlags::empty());
+        return Err(error);
+    }
+    Ok(bytes.len() as u64)
 }

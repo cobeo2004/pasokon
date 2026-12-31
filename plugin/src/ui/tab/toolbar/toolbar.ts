@@ -9,7 +9,7 @@ type Menu = ReturnType<typeof createMenu>
 
 /** `more` is the More menu's element, which fills and opens itself. */
 export function createToolbar({ clipboard, sendKeys, more }: { clipboard: Menu; sendKeys: Menu; more: HTMLElement }) {
-  const name = el('h1', { class: 'pk-tab-name' })
+  const name = el('h1', { class: 'pk-tab-name', tabIndex: -1 })
   const status = el('p', { class: 'pk-tab-status' })
   const element = el(
     'header',
@@ -25,7 +25,8 @@ export function createToolbar({ clipboard, sendKeys, more }: { clipboard: Menu; 
     if (menu.button.getAttribute('aria-expanded') === 'true' && (!items.length || !sameSpace)) {
       const had = menu.element.contains(element.ownerDocument.activeElement)
       menu.close()
-      if (had) (items.length ? menu.button : (more.children[0] as HTMLElement)).focus()
+      // For another computer the page places the focus, and never on a button.
+      if (had && sameSpace) (more.children[0] as HTMLElement).focus()
     }
     menu.element.hidden = !items.length
     menu.update(items)
@@ -33,6 +34,7 @@ export function createToolbar({ clipboard, sendKeys, more }: { clipboard: Menu; 
 
   return {
     element,
+    name,
     update(space: Space | null, items: { clipboard: MenuItem[]; sendKeys: MenuItem[] }): void {
       const sameSpace = (space?.id ?? null) === shownId
       shownId = space?.id ?? null

@@ -3,7 +3,7 @@
 import { el, setText } from '../../view/elements/el.ts'
 import type { Surface } from '../../view/surface/surface.ts'
 import { answered } from '../controls/answered.ts'
-import { onShow } from '../controls/focus.ts'
+import { focusBack, type Opened } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { fileName, logsModel, SAVE_STATUS } from './logs-model.ts'
 
@@ -29,7 +29,7 @@ export function createLogs(
     say: (text: string) => void
     /** It opened or closed, so what stands where it does has to be drawn again. */
     onToggle: () => void
-    /** It had the focus, and the button that opened it is not there to take it back. */
+    /** It had the focus, and it is not to go back to what opened it. */
     onClosed: () => void
   }
 ) {
@@ -42,7 +42,7 @@ export function createLogs(
   const status = el('p', { class: 'pk-logs-note pk-muted' })
   const refresh = pressButton('Refresh', { target: () => view?.spaceId ?? '', run: () => void fetch() })
   const save = pressButton('Save…', { target: () => view?.spaceId ?? '', run: saveFile })
-  const close = pressButton('Close', { target: () => view?.spaceId ?? '', run: shut })
+  const close = pressButton('Close', { target: () => view?.spaceId ?? '', run: () => shut(true) })
   const element = el(
     'section',
     { class: 'pk-part pk-logs', hidden: true },
@@ -56,7 +56,7 @@ export function createLogs(
   )
 
   let view: View | null = null
-  let opener: HTMLElement | null = null
+  let opened: Opened = { opener: null, shown: null }
   /** Counts requests, so only the latest answer is used. */
   let asked = 0
   let timer = 0
@@ -107,7 +107,8 @@ export function createLogs(
     )
   }
 
-  function shut(): void {
+  /** `pressed`: the person closed it, with Close. */
+  function shut(pressed = false): void {
     if (!view) return
     const inside = element.contains(surface.document.activeElement)
     // A request or a save still on its way keeps the view, but not the lines.
@@ -117,8 +118,7 @@ export function createLogs(
     update()
     onToggle()
     if (!inside) return
-    if (opener && opener !== surface.document.body && opener.isConnected && onShow(opener)) opener.focus()
-    else onClosed()
+    if (!focusBack(opened, { pressed, shown: surface.space?.id ?? null, body: surface.document.body })) onClosed()
   }
 
   function update(): void {
@@ -161,7 +161,7 @@ export function createLogs(
     open(spaceId: string): void {
       if (surface.store.lost) return
       if (view?.spaceId === spaceId) return heading.focus()
-      opener = surface.document.activeElement as HTMLElement | null
+      opened = { opener: surface.document.activeElement as HTMLElement | null, shown: surface.space?.id ?? null }
       window.clearTimeout(timer)
       if (view) view.lines = null
       view = { spaceId, name: '', lines: null, truncated: false, refused: null, saved: null }

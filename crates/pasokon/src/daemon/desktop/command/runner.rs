@@ -74,6 +74,7 @@ pub(crate) async fn run(
         StartOutcome::Unwanted => return Err(errors::caller_gone_error()),
         StartOutcome::Failed(error) => return Err(error),
     };
+    let lost_before_start = handle.output_offset();
     let deadline = tokio::time::Instant::now() + request.limits.timeout + request.limits.grace;
     if let Some(input) = request.stdin {
         write_stdin(&handle, input, &connection, &shared, &caller_gone).await?;
@@ -96,6 +97,8 @@ pub(crate) async fn run(
             Ok(Ok(Some(ProcessEvent::Pty { data, .. }))) => stdout.push(&data),
             Ok(Ok(Some(ProcessEvent::Exit(exit)))) => break exit,
             Ok(Ok(None)) => {
+                // ProcessHandle yields None only after Exit was already returned;
+                // this guard is not reachable by a test.
                 stop::stop(&shared).await;
                 return Err(errors::desktop_failed());
             }
@@ -112,7 +115,7 @@ pub(crate) async fn run(
             }
         }
     };
-    let dropped = handle.dropped_bytes();
+    let dropped = lost_before_start.saturating_add(handle.dropped_bytes());
     status::check(&status)?;
     Ok(Output {
         status,

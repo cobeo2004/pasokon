@@ -1,5 +1,7 @@
 //! Listing one level of a desktop folder.
 
+use std::collections::BTreeSet;
+
 use cua_spacesd_client::pb;
 use pasokon_core::CoreError;
 use serde::Deserialize;
@@ -47,6 +49,7 @@ pub(crate) async fn fs_list(
         let mut token = String::new();
         let mut truncated = false;
         let mut pages = 0usize;
+        let mut seen = BTreeSet::new();
         loop {
             let request = pb::ListDirRequest {
                 path: path.clone(),
@@ -83,6 +86,9 @@ pub(crate) async fn fs_list(
             }
             if response.next_page_token.is_empty() {
                 break;
+            }
+            if !seen.insert(response.next_page_token.clone()) {
+                return Err(errors::desktop_failed());
             }
             if pages >= MAX_PAGES {
                 truncated = true;

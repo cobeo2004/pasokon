@@ -1,6 +1,5 @@
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use cua_spacesd_client::SpacesdClient;
@@ -16,30 +15,14 @@ use super::http;
 
 pub mod browser;
 pub mod calls;
+mod checks;
+mod clock;
 pub mod grpc_web;
 pub mod proxy;
-
-pub struct ManualClock {
-    now: AtomicU64,
-}
-
-impl ManualClock {
-    pub fn new(start: u64) -> Self {
-        Self {
-            now: AtomicU64::new(start),
-        }
-    }
-
-    pub fn advance(&self, delta: u64) {
-        self.now.fetch_add(delta, Ordering::SeqCst);
-    }
-}
-
-impl Clock for ManualClock {
-    fn now(&self) -> u64 {
-        self.now.load(Ordering::SeqCst)
-    }
-}
+mod wait;
+pub use checks::{agent, assert_json, error_body};
+pub use clock::ManualClock;
+pub use wait::wait_until;
 
 pub struct Harness {
     pub hub: Arc<Hub>,
@@ -234,35 +217,5 @@ impl Harness {
             .lock()
             .expect("keyboard lock")
             .clone()
-    }
-}
-
-pub fn agent(id: &str, label: &str) -> Value {
-    json!({"id": id, "label": label})
-}
-
-pub fn error_body(code: &str, message: &str) -> Value {
-    json!({"error": {"code": code, "message": message}})
-}
-
-pub fn assert_json(response: &http::Response, status: u16, expected: &Value) {
-    assert_eq!(response.status, status, "body: {}", response.text());
-    assert_eq!(&response.json(), expected, "body: {}", response.text());
-}
-
-pub async fn wait_until<T, Fut>(mut check: impl FnMut() -> Fut, timeout: std::time::Duration) -> T
-where
-    Fut: std::future::Future<Output = Option<T>>,
-{
-    let deadline = tokio::time::Instant::now() + timeout;
-    loop {
-        if let Some(value) = check().await {
-            return value;
-        }
-        assert!(
-            tokio::time::Instant::now() < deadline,
-            "condition was not met in time"
-        );
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }
 }

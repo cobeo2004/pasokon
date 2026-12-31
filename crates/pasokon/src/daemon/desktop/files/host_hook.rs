@@ -1,6 +1,6 @@
 //! Test hooks at the host file seams.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
@@ -57,4 +57,28 @@ pub(crate) fn set_read(path: &str, hook: impl FnOnce() + Send + 'static) {
 /// Registers a write hook for the canonical root joined with the parts.
 pub(crate) fn set_write(path: &str, hook: impl FnOnce() + Send + 'static) {
     set("write", Path::new(path), hook);
+}
+
+fn no_link() -> &'static Mutex<HashSet<String>> {
+    static NO_LINK: OnceLock<Mutex<HashSet<String>>> = OnceLock::new();
+    NO_LINK.get_or_init(|| Mutex::new(HashSet::new()))
+}
+
+/// Makes the next `linkat` for this path answer `NOTSUP`.
+pub(crate) fn set_link_notsup(path: &str) {
+    let mut guard = match no_link().lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    guard.insert(path.to_string());
+}
+
+/// Takes whether `linkat` for this path must answer `NOTSUP`.
+pub(crate) fn take_link_notsup(path: &Path) -> bool {
+    let key = path.to_string_lossy();
+    let mut guard = match no_link().lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    guard.remove(key.as_ref())
 }

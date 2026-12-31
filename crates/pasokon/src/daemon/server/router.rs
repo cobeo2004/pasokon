@@ -182,6 +182,12 @@ impl RunningServer {
     pub fn set_host_write_hook(&self, path: &str, hook: impl FnOnce() + Send + 'static) {
         crate::daemon::desktop::files::set_host_write_hook(path, hook);
     }
+
+    /// Makes the next host write `linkat` for this path answer `NOTSUP`, for tests.
+    #[cfg(feature = "testing")]
+    pub fn set_host_link_notsup_hook(&self, path: &str) {
+        crate::daemon::desktop::files::set_host_link_notsup_hook(path);
+    }
 }
 
 fn build_router(

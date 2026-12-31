@@ -41,11 +41,10 @@ pub(crate) async fn fs_copy_out(
         let limits = hub.lock().limits;
         let stored = hub.workspace_path(id);
         let first_stored = stored.clone();
-        let hook_root = stored.clone();
         let hook_to = to.clone();
         let (root, parts) = tokio::task::spawn_blocking(move || {
-            let root = host_path::workspace_root(hook_root)?;
-            let parts = host_path::inside_for_write(stored.as_deref(), &root, &hook_to)?;
+            let root = host_path::workspace_root(stored)?;
+            let parts = host_path::inside_for_write(&root, &hook_to)?;
             host_dir::check_free(&root, &parts)?;
             Ok::<_, CoreError>((root, parts))
         })

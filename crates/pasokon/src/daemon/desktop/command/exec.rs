@@ -88,6 +88,9 @@ async fn run(
         let entry = connection
             .request_file(request, || async move { client.stat(&path).await })
             .await?;
+        if caller_gone.is_cancelled() {
+            return Err(errors::caller_gone_error());
+        }
         if matches!(
             pb_file_type(&entry),
             Ok(cua_spacesd_client::pb::FileType::File)

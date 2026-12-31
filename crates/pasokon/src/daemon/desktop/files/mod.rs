@@ -20,4 +20,7 @@ pub(crate) use read::fs_read;
 pub(crate) use write::fs_write;
 
 #[cfg(feature = "testing")]
-pub(crate) use host_hook::{set_read as set_host_read_hook, set_write as set_host_write_hook};
+pub(crate) use host_hook::{
+    set_link_notsup as set_host_link_notsup_hook, set_read as set_host_read_hook,
+    set_write as set_host_write_hook,
+};

@@ -71,10 +71,13 @@ for (const [name, from, find, to, call] of BUTTONS) {
     await toBot(page, to)
     await page.act({ up: ' ' })
     await sleep(400)
-    assert.equal(await page.evaluate('window.clicks'), 1, 'the click reached the same button')
+    assert.equal(await page.evaluate('window.clicks'), 0, 'the focus had left the button')
     assert.deepEqual(await asked(page), [])
     await tap(page, ' ')
-    assert.deepEqual(await asked(page), [[call, 'bot']], 'a fresh Space')
+    assert.deepEqual(await asked(page), [], 'a fresh Space, on the new name')
+    await focusOn(page, find)
+    await tap(page, ' ')
+    assert.deepEqual(await asked(page), [[call, 'bot']], 'a fresh Space, once the person is back on the button')
   })
 
   // Enter clicks on the way down, while app is still there: that one is meant.

@@ -1,0 +1,107 @@
+---
+summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
+paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/tests/cli.rs
+updated: b4d8130
+---
+
+# Architecture
+
+pasokon gives an Orca workspace its own Docker desktop, driven by agents through tools and taken over by a person. In
+`main` the Rust side is a pure rules crate, a Docker/Cua backend, and one `pasokon daemon` service with a loopback HTTP
+API and agent desktop tools. The UI is built and tested against a stand-in worker; the real Orca worker and plugin
+manifest, the CLI, the MCP server and the viewer proxy are not in `main` yet.
+
+```mermaid
+flowchart LR
+  UI["Orca UI: sidebar and tab"] -. "protocol.ts; real worker not built" .-> W["Orca worker"]
+  W -- "operator key: /v1/operator" --> D["pasokon daemon"]
+  A["Agents: CLI, MCP, direct HTTP (clients not built)"] -- "agent key: /v1/agent/tools" --> D
+  D --> C["pasokon-core rules"]
+  D --> H["Hub: state.json, operations, gate"]
+  H --> T["SpaceBackend trait"]
+  T --> B["DockerBackend: embedded Cua SDK"]
+  T --> F["FakeBackend: tests only"]
+  B --> DK["Docker container pasokon-<id>: cua-spacesd and desktop"]
+  D --> I["daemon.json: agent key and port"]
+```
+
+## Parts and who talks to whom
+
+- **Agents** call the daemon's `/v1/agent/tools/{name}` route with an agent key. The 25 tools read,
+  manage and type into a desktop, run shell commands, move files, and ask for or wait on a person. There is no CLI or MCP
+  client in `main`; agents call the HTTP route directly for now
+  (`crates/pasokon/src/daemon/server/agent/dispatch.rs:26-59`). Desktop calls pass the [hub](daemon-hub.md) gate; the
+  server is in [daemon-server-and-tools](daemon-server-and-tools.md), and the tool route, commands and files are in
+  [agent-tools](agent-tools.md).
+- **The Orca worker** does not exist in `plugin/` yet. In the design it starts the daemon, sends the
+  settings line on stdin, holds the operator key and passes messages between the UI and the
+  daemon. The UI has run only against the fixture stand-in
+  (`plugin/test-fixture/worker.ts:1`); see [ui-architecture](ui-architecture.md).
+- **The daemon** owns saved state, starts and stops desktops through the backend, enforces control
+  and limits, and serves both keys. Its HTTP surface is `/v1/operator` and `/v1/agent`
+  (`crates/pasokon/src/daemon/server/router.rs:209-240`). `pasokon daemon --stdio-parent` is the
+  only subcommand besides `--version` (`crates/pasokon/src/main.rs:10-27`).
+- **`pasokon-core`** holds pure rules with no Cua, network or file system: the lease, limits, start
+  gate, Space ids and lookup, saved state and reconciliation. The daemon applies them; see
+  [control-and-limits](control-and-limits.md).
+- **The Docker and Cua backend** sits behind the `SpaceBackend` trait so the daemon can run on the
+  in-memory fake in tests and the real Docker backend in production
+  (`crates/pasokon/src/backend/space_backend.rs:9-67`). `DockerBackend` embeds Cua's SDK, creates
+  the pinned Linux container and connects to its `cua-spacesd`; the real-desktop traps are in
+  [cua-gotchas](cua-gotchas.md).
+- **The desktop** is one `pasokon-<16hex>` Docker container per Space, with `cua-spacesd` and its
+  X desktop inside (`crates/pasokon-core/src/registry/space_id.rs:34-43`). Cua's firewall blocks
+  host and other-Space network access by default (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:573-575`).
+
+## The two keys
+
+Both keys are 32 random bytes as 64 lowercase hex, made new at each daemon start and compared in constant time
+(`crates/pasokon/src/daemon/auth/tokens.rs:6-34`).
+
+| Key | Where it goes | What it may do |
+|---|---|---|
+| Operator | Printed once on stdout in the daemon's ready line; held by the Orca worker by design (`crates/pasokon/src/daemon/process/run.rs:101-107`). Never in `daemon.json` | `/v1/operator`: read snapshot and long-poll; create Space; run start, resume, restart, suspend, stop, reset, delete, keep; take and hand back control; attach, stop or delete an orphan; sync or remove workspaces; change settings (`crates/pasokon/src/daemon/server/router.rs:209-221`) |
+| Agent | Written to the 0600 `daemon.json` in the data folder, readable by local agent clients (`crates/pasokon/src/daemon/auth/info_file.rs:14-22`, `crates/pasokon/src/daemon/process/run.rs:92-100`). Never on stdout | `/v1/agent/info` and `/v1/agent/tools/{name}`: the 25 desktop, look, manage, input, command, file and takeover tools (`crates/pasokon/src/daemon/server/router.rs:222-227`, `crates/pasokon/src/daemon/server/agent/dispatch.rs:26-59`) |
+
+A key for one route group is refused on the other. Both require the exact loopback `Host` and refuse any `Origin`
+(`crates/pasokon/src/daemon/server/guard.rs:18-52`); details are in
+[daemon-server-and-tools](daemon-server-and-tools.md).
+
+## In main, and still missing
+
+In `main`: `pasokon-core` with lease, limits, start gate, registry and their tests; `pasokon` with the Cua Docker
+backend, failing/holdable fake, shared backend contract, ignored live Docker tests, the hub with reconciliation and
+timers, the gate, state store, auth, desktop tools, HTTP server and process lifecycle. On the UI side `plugin/src/ui`
+and `plugin/test-fixture` run against each other.
+
+Missing from `main`:
+
+- **CLI and MCP.** `src/cli/` and `src/mcp/` from the layout do not exist; the binary accepts only
+  `--version` and `daemon`, and agents use HTTP directly (`crates/pasokon/src/main.rs:10-27`).
+- **Viewer.** There is no viewer page, ticket proxy, media stream or clipboard route in the daemon;
+  the server has only the operator and agent routes
+  (`crates/pasokon/src/daemon/server/router.rs:209-240`). The UI viewer is covered in
+  [viewer-and-video](viewer-and-video.md).
+- **Real worker and plugin manifest.** `plugin/` holds `protocol.ts`, the UI under `src/ui` and the
+  test fixture; the fixture manifest is `plugin/test-fixture/manifest.json` and no root manifest or
+  real worker is committed. The UI has run only against the stand-in worker
+  ([plugin-testing](plugin-testing.md), PR #14).
+- **Other backends and tools.** Only Docker is implemented; `Remote` and `Lume` are enum values
+  without a backend. Browser agent tools are not in the dispatch table; the command and five file tools are
+  (`crates/pasokon-core/src/registry/record.rs:8-17`,
+  `crates/pasokon/src/daemon/server/agent/dispatch.rs:32-58`).
+
+## Where to start
+
+| Task | Open |
+|---|---|
+| Lease, limits, start gate, Space lookup, idle rule | [control-and-limits](control-and-limits.md) |
+| Hub operations, state file, reconciliation, call gate | [daemon-hub](daemon-hub.md) |
+| Daemon start/stop, HTTP checks and errors | [daemon-server-and-tools](daemon-server-and-tools.md) |
+| Agent tool route, connection, input, commands, files | [agent-tools](agent-tools.md) |
+| Real Docker/Cua traps and the backend | [cua-gotchas](cua-gotchas.md) |
+| UI wiring and worker protocol | [ui-architecture](ui-architecture.md) |
+| Live picture, profiles and reopening | [viewer-and-video](viewer-and-video.md) |
+| Takeover strip, input queue and held keys | [input-and-takeover-ui](input-and-takeover-ui.md) |
+| Sidebar, full tab and `.pasokon` file | [sidebar-and-tab](sidebar-and-tab.md) |
+| UI fakes, fixture worker and headless checks | [plugin-testing](plugin-testing.md) |
