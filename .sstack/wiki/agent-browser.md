@@ -1,7 +1,7 @@
 ---
 summary: The agent browser: our own Chromium in the desktop, the embedded Python CDP helper, five tools, privacy and survival
 paths: crates/pasokon/src/daemon/desktop/browser/**, crates/pasokon/src/daemon/desktop/command/runner.rs, crates/pasokon/tests/agent/browser.rs, crates/pasokon/tests/live_docker/browser.rs
-updated: 1cc1fd0
+updated: 58e5c62
 ---
 
 # Agent browser
@@ -100,7 +100,7 @@ pasokon drives its own Chromium inside the desktop through a small Python CDP he
   is broken, empty, too large or lost is the generic `backend_failed`
   (`browser/helper.rs:32-60`, `browser/helper.rs:123-165`, `helper/main.py:14-35`). The privacy child test puts a
   secret into rejected browser arguments and finds it in neither the error nor stderr
-  (`crates/pasokon/tests/agent/privacy.rs:252-277`); no browser module logs anything.
+  (`crates/pasokon/tests/agent/privacy.rs:252-278`); no browser module logs anything.
 - The probe report measured Cua's browser dying and its cookie loss; pasokon's own profile is ours only and never
   forwarded to this Mac (`probe-browser.md:7-13`, `probe-browser.md:90-149`, `chrome.py:9-12`, `chrome.py:103-105`).
 
