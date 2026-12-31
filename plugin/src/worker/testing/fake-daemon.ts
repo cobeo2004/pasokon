@@ -170,6 +170,8 @@ export async function createFakeDaemon(
       }
       const handBack = path.match(/^\/v1\/operator\/spaces\/([^/]+)\/hand-back$/)
       if (request.method === 'POST' && handBack) return send(res, { json: { lease: agentLease() } })
+      const clipboard = path.match(/^\/v1\/operator\/spaces\/([^/]+)\/clipboard\/(send|fetch)$/)
+      if (request.method === 'POST' && clipboard) return send(res, { json: { bytes: 0 } })
       const orphan = path.match(/^\/v1\/operator\/orphans\/([^/]+)\/run$/)
       if (request.method === 'POST' && orphan) return send(res, { json: { spaceId: null } })
       if (request.method === 'POST' && path === '/v1/operator/workspaces/sync') {

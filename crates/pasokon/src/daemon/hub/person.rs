@@ -17,6 +17,17 @@ use crate::daemon::desktop::person::hands::{PersonHands, send_event};
 const RELEASE_LIMIT: Duration = Duration::from_secs(1);
 
 impl Hub {
+    /// Returns the lease epoch when a person holds control of the Space.
+    pub fn person_epoch(&self, id: SpaceId) -> Result<u64, CoreError> {
+        let inner = self.lock();
+        let Some(record) = inner.state.spaces.get(&id) else {
+            return Err(space_not_running_error());
+        };
+        let epoch = record.lease.epoch();
+        record.lease.check_input(epoch)?;
+        Ok(epoch)
+    }
+
     /// Checks the person still holds the lease and the Space is running.
     pub fn person_input(&self, id: SpaceId, epoch: u64) -> Result<(), CoreError> {
         let now = self.now();

@@ -1,5 +1,6 @@
 mod browser;
 mod cli;
+mod clipboard;
 mod codemode;
 mod commands;
 #[path = "../support/contract/mod.rs"]

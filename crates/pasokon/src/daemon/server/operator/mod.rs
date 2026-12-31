@@ -1,5 +1,6 @@
 //! Operator-facing route handlers.
 
+mod clipboard;
 mod control;
 mod input;
 mod orphans;
@@ -9,6 +10,7 @@ mod spaces;
 mod viewer;
 mod workspaces;
 
+pub(crate) use clipboard::{fetch_clipboard, send_clipboard};
 pub(crate) use control::{hand_back_control, take_control};
 pub(crate) use input::person_input;
 pub(crate) use orphans::run_orphan;

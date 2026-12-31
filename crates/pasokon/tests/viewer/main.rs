@@ -5,6 +5,7 @@ mod support;
 mod agent_actions;
 mod agent_stream;
 mod agent_takeover;
+mod clipboard;
 mod input;
 mod input_checks;
 mod input_ended;

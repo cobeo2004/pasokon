@@ -21,8 +21,6 @@ test('every later request answers not_supported with its sentence, and no daemon
   const before = r.requests().length
   const cases: [string, unknown][] = [
     ['external.prepare', { spaceId: 'app' }],
-    ['clipboard.send', { spaceId: 'app' }],
-    ['clipboard.fetch', { spaceId: 'app' }],
     ['teleport.apps', { spaceId: 'app' }],
     ['teleport.plan', { spaceId: 'app', appId: 'browser' }],
     ['teleport.run', { spaceId: 'app', planId: 'plan-1', include: ['bookmarks'] }],
@@ -39,8 +37,6 @@ test('the later requests still check their input at the edge', async () => {
   const r = await start()
   const bad: [string, unknown][] = [
     ['external.prepare', { spaceId: '' }],
-    ['clipboard.send', { spaceId: 1 }],
-    ['clipboard.fetch', null],
     ['teleport.apps', {}],
     ['teleport.plan', { spaceId: 'app', appId: '' }],
     ['teleport.run', { spaceId: 'app', planId: 'p', include: [1] }],

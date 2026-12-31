@@ -1,6 +1,7 @@
 //! Shared fakes and helpers for the viewer and person input tests.
 
 pub mod agent;
+pub mod clipboard;
 pub mod decode;
 pub mod front;
 pub mod grpc;
