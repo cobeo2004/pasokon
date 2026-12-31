@@ -1,7 +1,7 @@
 ---
 summary: Agent tool route, cached connection, input turn and held input, time limits, commands and desktop files
 paths: crates/pasokon/src/daemon/desktop/**, crates/pasokon/src/daemon/server/agent/**, crates/pasokon/tests/agent/**
-updated: b4d8130
+updated: fa90347
 ---
 
 # Agent tools
@@ -108,7 +108,7 @@ leaves the daemon's process group and outlives the call (`crates/pasokon/tests/l
 Five tools: `fs_read` (Read) returns `{content, encoding, size}` with `utf8` or `base64` when not valid UTF-8; `fs_write` (Change, no turn) takes
 `path`, `content` and optional `encoding` (`utf8` default or `base64`), replaces the file and makes missing folders; `fs_list` (Read) returns one
 level, keeps the first 1,000 entries in the desktop's order, then sorts them, and says `truncated`; it reads at most 20 pages while tokens are new, and
-a token already seen in the listing is `backend_failed`; types are `file`, `folder`, `link` or `other`; `fs_copy_in` (Change, no turn) copies from this Mac to the desktop; `fs_copy_out` (Read) copies from
+a token already seen in the listing is `backend_failed` unless the listing has already reached 1,000 entries; types are `file`, `folder`, `link` or `other`; `fs_copy_in` (Change, no turn) copies from this Mac to the desktop; `fs_copy_out` (Read) copies from
 the desktop to this Mac and never replaces (`crates/pasokon/src/daemon/server/agent/dispatch.rs:53-57`, `files/read.rs:23-65`, `files/write.rs:25-53`,
 `files/list.rs:15-17`, `list.rs:25-114`, `files/copy_in.rs:24-53`, `files/copy_out.rs:25-78`, `tests/agent/files_list.rs:73-159`). Desktop paths are
 absolute, at most 4,096 bytes and without a NUL (`files/guest_path.rs:7-14`).
@@ -117,7 +117,7 @@ absolute, at most 4,096 bytes and without a NUL (`files/guest_path.rs:7-14`).
 through `check_file_size` before content is sent and answers `file_too_large` (`files/read.rs:15`, `read.rs:30-49`, `files/write.rs:14`,
 `write.rs:39-45`, `files/copy_out.rs:62-63`, `crates/pasokon-core/src/limits/files.rs:7-15`, `crates/pasokon/tests/agent/files.rs:105-243`). A
 download asks for the limit plus one byte, never zero, so a file that grew within the limit arrives whole and one that grew past it is
-`file_too_large` (`files/transfer.rs:8-33`, `crates/pasokon/tests/agent/copy_held.rs:75-128`, `crates/pasokon/tests/agent/copy_out.rs:31-144`). The
+`file_too_large` (`files/transfer.rs:8-33`, `crates/pasokon/tests/agent/copy_held.rs:75-128`, `crates/pasokon/tests/agent/copy_out.rs:31-144`).
 An upload is never sent twice: on native gRPC the content is sent once because `UploadOptions.resumable` is `Some(false)`, so a lost reply is `backend_failed` and nothing is sent again; over gRPC-Web the client may ask for the commit of an upload twice after a lost reply, but it does not write the content twice (`files/transfer.rs:35-55`, `crates/pasokon/tests/agent/copy_reply.rs:24-114`, [cua-gotchas](cua-gotchas.md)).
 
 ## Copies and this Mac
@@ -132,9 +132,9 @@ the canonical workspace root with `DIRECTORY | CLOEXEC | NOFOLLOW_ANY`, walks ea
 reads the last part with `NOFOLLOW | NONBLOCK`, checks the opened file's type and size, and creates files with a temp file, `fsync`, `linkat` and
 `unlinkat` (`files/host_dir.rs:35-70`, `host_dir.rs:89-121`, `host_dir.rs:145-217`, `crates/pasokon/tests/agent/copy_seams.rs:19-105`). When `linkat`
 answers `NOTSUP` or `OPNOTSUPP`, `copy_new` creates the final name with `CREATE | EXCL | NOFOLLOW`, 0600, writes and `fsync`s it, removes it on
-failure, and never replaces (`host_dir.rs:208-236`, `tests/agent/copy_seams.rs:281-348`). Copy in may follow a link that stays inside the workspace
-because it canonicalizes first and takes only parts inside the root; copy out does not canonicalize and refuses every link on the way and at the
-target (`host_path.rs:17-45`, `host_path.rs:49-84`, `host_dir.rs:59-70`, `host_dir.rs:123-144`,
+failure, and never replaces (`host_dir.rs:208-236`, `tests/agent/copy_seams.rs:281-348`); there the final name exists before the file is whole, so a
+daemon killed during the copy leaves a part of it. Copy in may follow a link that stays inside the workspace because it canonicalizes first and takes only parts inside the root; copy out follows links only to find the workspace itself in an absolute path,
+and refuses every link below that folder and at the target (`host_path.rs:17-45`, `host_path.rs:49-84`, `host_dir.rs:59-70`, `host_dir.rs:123-144`,
 `crates/pasokon/tests/agent/copy_seams.rs:107-126`, `copy_seams.rs:196-232`, `copy_refuse.rs:15-48`). A copy-out target with a part named `.git`
 in any letter case, or spelled with characters HFS+ ignores before comparing, is refused because files there, such as hooks, can run on this Mac
 (`host_path.rs:73-81`, `host_path.rs:93-105`, `copy_paths.rs:105-151`). Copy out never replaces: an existing file or folder is `invalid_input`,
