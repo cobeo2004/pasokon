@@ -1,17 +1,28 @@
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::support::{FAILED, TAB, call_answer, ok_answer};
 
+fn element(name: &str, value: &str, role: &str) -> Value {
+    json!({
+        "selector": "#field",
+        "role": role,
+        "name": name,
+        "value": value,
+        "x": 1.0,
+        "y": 2.0,
+        "width": 3.0,
+        "height": 4.0
+    })
+}
+
 fn state_answer(
-    tab_title: String,
-    tab_url: String,
-    title: String,
-    url: String,
-    name: String,
-    value: String,
-    text: String,
-    role: &str,
-) -> serde_json::Value {
+    tab_title: &str,
+    tab_url: &str,
+    title: &str,
+    url: &str,
+    element: Value,
+    text: &str,
+) -> Value {
     ok_answer(json!({
         "tabs": [{"tabId": TAB, "title": tab_title, "url": tab_url}],
         "page": {
@@ -20,16 +31,7 @@ fn state_answer(
             "title": title,
             "loading": false,
             "text": text,
-            "elements": [{
-                "selector": "#field",
-                "role": role,
-                "name": name,
-                "value": value,
-                "x": 1.0,
-                "y": 2.0,
-                "width": 3.0,
-                "height": 4.0
-            }],
+            "elements": [element],
             "truncated": true
         }
     }))
@@ -40,10 +42,16 @@ async fn browser_answers_over_string_limits_are_backend_failed() {
     let harness = super::support::start().await;
     let id = harness.create_space("Desk").await;
     let ok_url = "https://example.test/";
+    let long_title = "t".repeat(501);
+    let long_url = "u".repeat(8193);
+    let long_name = "n".repeat(201);
+    let long_value = "v".repeat(1001);
+    let long_text = "x".repeat(32 * 1024 + 1);
+    let plain = || element("name", "value", "textbox");
     let open_title = ok_answer(json!({
         "tabId": TAB,
         "url": ok_url,
-        "title": "t".repeat(501),
+        "title": &long_title,
         "loading": false
     }));
     let response = call_answer(
@@ -61,7 +69,7 @@ async fn browser_answers_over_string_limits_are_backend_failed() {
     );
     let open_url = ok_answer(json!({
         "tabId": TAB,
-        "url": "u".repeat(8193),
+        "url": &long_url,
         "title": "ok",
         "loading": false
     }));
@@ -79,86 +87,35 @@ async fn browser_answers_over_string_limits_are_backend_failed() {
         &crate::support::error_body("backend_failed", FAILED),
     );
     let cases = [
+        state_answer("tab", ok_url, &long_title, ok_url, plain(), "text"),
+        state_answer("tab", ok_url, "title", &long_url, plain(), "text"),
+        state_answer(&long_title, ok_url, "title", ok_url, plain(), "text"),
+        state_answer("tab", &long_url, "title", ok_url, plain(), "text"),
         state_answer(
-            "tab".to_string(),
-            ok_url.to_string(),
-            "t".repeat(501),
-            ok_url.to_string(),
-            "name".to_string(),
-            "value".to_string(),
-            "text".to_string(),
-            "textbox",
+            "tab",
+            ok_url,
+            "title",
+            ok_url,
+            element(&long_name, "value", "textbox"),
+            "text",
         ),
         state_answer(
-            "tab".to_string(),
-            ok_url.to_string(),
-            "title".to_string(),
-            "u".repeat(8193),
-            "name".to_string(),
-            "value".to_string(),
-            "text".to_string(),
-            "textbox",
+            "tab",
+            ok_url,
+            "title",
+            ok_url,
+            element("name", &long_value, "textbox"),
+            "text",
         ),
         state_answer(
-            "t".repeat(501),
-            ok_url.to_string(),
-            "title".to_string(),
-            ok_url.to_string(),
-            "name".to_string(),
-            "value".to_string(),
-            "text".to_string(),
-            "textbox",
+            "tab",
+            ok_url,
+            "title",
+            ok_url,
+            element("name", "secret", "password"),
+            "text",
         ),
-        state_answer(
-            "tab".to_string(),
-            "u".repeat(8193),
-            "title".to_string(),
-            ok_url.to_string(),
-            "name".to_string(),
-            "value".to_string(),
-            "text".to_string(),
-            "textbox",
-        ),
-        state_answer(
-            "tab".to_string(),
-            ok_url.to_string(),
-            "title".to_string(),
-            ok_url.to_string(),
-            "n".repeat(201),
-            "value".to_string(),
-            "text".to_string(),
-            "textbox",
-        ),
-        state_answer(
-            "tab".to_string(),
-            ok_url.to_string(),
-            "title".to_string(),
-            ok_url.to_string(),
-            "name".to_string(),
-            "v".repeat(1001),
-            "text".to_string(),
-            "textbox",
-        ),
-        state_answer(
-            "tab".to_string(),
-            ok_url.to_string(),
-            "title".to_string(),
-            ok_url.to_string(),
-            "name".to_string(),
-            "secret".to_string(),
-            "text".to_string(),
-            "password",
-        ),
-        state_answer(
-            "tab".to_string(),
-            ok_url.to_string(),
-            "title".to_string(),
-            ok_url.to_string(),
-            "name".to_string(),
-            "value".to_string(),
-            "x".repeat(32 * 1024 + 1),
-            "textbox",
-        ),
+        state_answer("tab", ok_url, "title", ok_url, plain(), &long_text),
     ];
     for answer in cases {
         let response = call_answer(&harness, id, "browser_state", json!({}), answer).await;
@@ -176,15 +133,16 @@ async fn browser_string_limits_are_in_characters_and_exact_answers_pass() {
     let id = harness.create_space("Desk").await;
     let title = "é".repeat(500);
     let url = "https://example.test/".to_string() + &"a".repeat(8192 - 21);
+    let name = "é".repeat(200);
+    let value = "é".repeat(1000);
+    let text = "x".repeat(32 * 1024);
     let answer = state_answer(
-        "tab".to_string(),
-        "https://example.test/".to_string(),
-        title,
-        url,
-        "é".repeat(200),
-        "é".repeat(1000),
-        "x".repeat(32 * 1024),
-        "textbox",
+        "tab",
+        "https://example.test/",
+        &title,
+        &url,
+        element(&name, &value, "textbox"),
+        &text,
     );
     let response = call_answer(&harness, id, "browser_state", json!({}), answer).await;
     assert_eq!(response.status, 200, "body: {}", response.text());
