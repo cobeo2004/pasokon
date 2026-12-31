@@ -1,7 +1,7 @@
 ---
 summary: UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
 paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/shown-space.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css
-updated: c8621a8
+updated: 799c5eb
 ---
 
 # UI architecture
@@ -60,7 +60,7 @@ exception: it turns the state `live`, so `bind` runs and the parts redraw
 - A key or pointer on the picture: `bind` runs first, so a press is judged against the newest
   lease (`plugin/src/ui/view/surface/input.ts:116`). The queue then sends `viewer.input` with the
   viewer id and lease epoch (`plugin/src/ui/view/surface/input.ts:89`).
-- A button such as Start or Stop: `space.run` (`plugin/src/ui/view/screen/screen.ts:64`). The
+- A button such as Start or Stop: `space.run` (`plugin/src/ui/view/screen/screen.ts:73`). The
   effect arrives in a later Snapshot.
 
 ## The contract

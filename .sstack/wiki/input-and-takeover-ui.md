@@ -1,7 +1,7 @@
 ---
 summary: Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
 paths: plugin/src/ui/core/input/**, plugin/src/ui/core/pacing.ts, plugin/src/ui/core/pacing.test.ts, plugin/src/ui/view/lease/**, plugin/src/ui/view/surface/input.ts, plugin/src/ui/view/surface/control.ts, plugin/src/ui/view/surface/focus-kept.ts, plugin/src/ui/view/screen/screen-input.ts
-updated: c8621a8
+updated: 799c5eb
 ---
 
 # Input and takeover
@@ -78,7 +78,7 @@ Keys from a Mac (`plugin/src/ui/core/input/keys.ts:33`):
 - Control+Option alone, let go, leaves the picture for Orca's own keys
   (`plugin/src/ui/core/input/keys.ts:112`).
 - Command+V pastes the computer's own clipboard, and the UI says so once per page
-  (`plugin/src/ui/view/screen/screen.ts:150`).
+  (`plugin/src/ui/view/screen/screen.ts:162`).
 
 Chords that this computer or Orca would take come from the Send keys menu in the full tab
 (`plugin/src/ui/core/input/send-keys.ts:32`).
@@ -121,7 +121,7 @@ count (`plugin/src/ui/view/surface/input.ts:93`). A new lease removes the messag
   focus by then, such as a menu's first item or the neighbour of a removed button
   (`plugin/src/ui/view/elements/held-keys.ts:10`, PR #6, commit bb3c531 for Space). On the
   canvas and in the note, the Enter that brought the person there is ignored too
-  (`plugin/src/ui/view/lease/lease-strip.ts:171`).
+  (`plugin/src/ui/view/lease/lease-strip.ts:172`).
 - **The aim is that nothing takes the focus from someone typing.** Keys meant for one place
   would land in another (PR #12). The lease strip scrolls a failure into view only when focus is
   already in it (`plugin/src/ui/view/lease/lease-strip.ts:81`, PR #15).
@@ -140,10 +140,10 @@ count (`plugin/src/ui/view/surface/input.ts:93`). A new lease removes the messag
     (`plugin/src/ui/view/lease/lease-strip.ts:130`). Never to Take Control, after the person's own
     hand back too: they may still be typing after Command+Enter, and a space there would take the
     computer back and send it the rest. Cancel leads to Hand Back, as that is their own press
-    (`plugin/src/ui/view/lease/lease-strip.ts:165`). With the strip hidden, nothing moves.
+    (`plugin/src/ui/view/lease/lease-strip.ts:166`). With the strip hidden, nothing moves.
   - Other moves a Snapshot makes (menus, questions, headings, the strip's words) do not check
     `hasFocus()`. None sends keys to a computer. Whether they take the keyboard from Orca has
     to be tried inside Orca.
 
-  The sidebar's rules, and both pages' rule for when the computer on show changes, are in
-  [sidebar-and-tab](sidebar-and-tab.md#when-the-computer-on-show-changes).
+  The rules for menus, questions and closing lists, and both pages' rule for when the computer on
+  show changes, are in [focus](focus.md).

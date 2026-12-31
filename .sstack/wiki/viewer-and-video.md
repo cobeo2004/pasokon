@@ -1,7 +1,7 @@
 ---
 summary: The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time
 paths: plugin/src/ui/core/viewer/**, plugin/src/ui/view/screen/player.ts, plugin/src/ui/view/screen/player.test.ts, plugin/src/ui/view/screen/player.fallback.test.ts, plugin/src/ui/view/screen/screen.ts, plugin/src/ui/view/screen/screen-model.ts, plugin/src/ui/view/screen/screen.css
-updated: 16ac348
+updated: 799c5eb
 ---
 
 # Viewer and video
@@ -111,7 +111,7 @@ When contact returns, a picture given up on is opened again
 Only one viewer streams in the whole plugin (`plugin/src/protocol.ts:234`). `takeOver` is true
 only when a person asked: opening the page, picking a computer, Show here, Try again
 (`plugin/src/ui/view/surface/surface.ts:243`), or a computer just made or re-attached being put on
-show (`plugin/src/ui/panel/shown-space/show-wish.ts:36`). Without it `viewer_elsewhere` shows as
+show (`plugin/src/ui/panel/shown-space/show-wish.ts:44`). Without it `viewer_elsewhere` shows as
 `displaced`, which is not a failure (`plugin/src/ui/core/viewer/open.ts:74`).
 
 A press holds for 2 s (`plugin/src/ui/core/viewer/viewer-client.ts:15`). A retry after that
