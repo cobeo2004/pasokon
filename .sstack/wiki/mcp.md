@@ -17,6 +17,8 @@ call), `answer.rs` (text, pictures, errors), and the script child pieces: `child
 script-worker` command), `spawn.rs` (starting, reading and killing it) and `wire.rs` (the line types both use).
 `mod.rs` only declares and re-exports. `cli/args/mcp.rs` defines the flags and `cli/run.rs` only picks the command.
 
+Protocol version `2026-07-28` requires `resultType`, `ttlMs` and `cacheScope` on list results, so `tools/list` answers `ttlMs: 0` and `cacheScope: "private"`. A harness such as DeepSeek Harness may refuse to start an agent when the server fails to answer that version as required.
+
 ## Adding it to an agent
 
 It comes by itself in Orca: the plugin manifest offers `pasokon mcp` to every agent Orca starts, and the "Tools for
