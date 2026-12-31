@@ -54,6 +54,6 @@ async fn every_command_sends_the_exact_tool_name_and_json() {
             stderr_text(&output)
         );
     }
-    assert_eq!(all.len(), 25, "dispatch tools in main");
-    assert_eq!(proxy.count(), 25);
+    assert_eq!(all.len(), 30, "dispatch tools");
+    assert_eq!(proxy.count(), 30);
 }

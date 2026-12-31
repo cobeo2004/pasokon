@@ -7,6 +7,7 @@ use super::request::SpaceSpec;
 use super::spaces;
 use super::takeover;
 use crate::daemon::desktop::Call;
+use crate::daemon::desktop::browser;
 use crate::daemon::desktop::command;
 use crate::daemon::desktop::files;
 use crate::daemon::desktop::input::{keyboard, pointer};
@@ -50,6 +51,11 @@ pub(crate) async fn run(
         "type_text" => keyboard::type_text(call, space, args).await,
         "press_key" => keyboard::press_key(call, space, args).await,
         "exec" => command::exec(call, space, args).await,
+        "browser_open" => browser::browser_open(call, space, args).await,
+        "browser_state" => browser::browser_state(call, space, args).await,
+        "browser_click" => browser::browser_click(call, space, args).await,
+        "browser_type" => browser::browser_type(call, space, args).await,
+        "browser_eval" => browser::browser_eval(call, space, args).await,
         "fs_read" => files::fs_read(call, space, args).await,
         "fs_write" => files::fs_write(call, space, args).await,
         "fs_list" => files::fs_list(call, space, args).await,

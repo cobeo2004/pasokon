@@ -2,6 +2,9 @@
 
 use clap::{Parser, Subcommand};
 
+use super::browser::{
+    BrowserClickArgs, BrowserEvalArgs, BrowserOpenArgs, BrowserStateArgs, BrowserTypeArgs,
+};
 use super::control::{ExecArgs, RequestHumanTakeoverArgs, TakeoverStatusArgs};
 use super::desktop::{
     ClickArgs, DragArgs, FocusWindowArgs, LaunchAppArgs, MoveMouseArgs, PressKeyArgs,
@@ -92,6 +95,21 @@ pub enum Command {
     /// Run a shell command on the desktop and print its output; other programs of this user can see arguments, so secrets go through stdin.
     #[command(name = "exec")]
     Exec(ExecArgs),
+    /// Open a page in the browser; other programs of this user can see arguments.
+    #[command(name = "browser-open")]
+    BrowserOpen(BrowserOpenArgs),
+    /// Show the browser tabs and the current page.
+    #[command(name = "browser-state")]
+    BrowserState(BrowserStateArgs),
+    /// Click a page control or point.
+    #[command(name = "browser-click")]
+    BrowserClick(BrowserClickArgs),
+    /// Type into a page field, or - to read text from stdin; other programs of this user can see arguments, so secrets go through stdin.
+    #[command(name = "browser-type")]
+    BrowserType(BrowserTypeArgs),
+    /// Run a script in a page, or - to read it from stdin; other programs of this user can see arguments, so secrets go through stdin.
+    #[command(name = "browser-eval")]
+    BrowserEval(BrowserEvalArgs),
     /// Read a desktop file and write its bytes to stdout.
     #[command(name = "fs-read")]
     FsRead(PathArgs),
