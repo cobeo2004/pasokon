@@ -141,11 +141,7 @@ impl Lease {
         let mut delivered = Vec::new();
         let mut kept = Vec::new();
         for note in std::mem::take(&mut self.notes) {
-            let deliver = match &note.for_agent {
-                Some(target) => target == agent_id,
-                None => true,
-            };
-            if deliver {
+            if note_is_for(&note, agent_id) {
                 delivered.push(note.text);
             } else {
                 kept.push(note);
@@ -153,6 +149,11 @@ impl Lease {
         }
         self.notes = kept;
         delivered
+    }
+
+    /// Reports whether a note is waiting for this agent while an agent has control.
+    pub fn has_note_for(&self, agent_id: &str) -> bool {
+        self.owner == Owner::Agent && self.notes.iter().any(|note| note_is_for(note, agent_id))
     }
 
     fn store_note(&mut self, for_agent: Option<String>, text: Private) {
@@ -163,5 +164,12 @@ impl Lease {
         if excess > 0 {
             self.notes.drain(..excess);
         }
+    }
+}
+
+fn note_is_for(note: &Note, agent_id: &str) -> bool {
+    match &note.for_agent {
+        Some(target) => target == agent_id,
+        None => true,
     }
 }

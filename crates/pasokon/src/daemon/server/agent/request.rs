@@ -21,6 +21,8 @@ use crate::daemon::desktop::{Call, invalid_input};
 #[derive(Serialize)]
 pub(crate) struct ToolResponse {
     result: Value,
+    #[serde(rename = "noteWaiting", skip_serializing_if = "is_false")]
+    note_waiting: bool,
 }
 
 #[derive(Deserialize)]
@@ -94,19 +96,47 @@ pub(crate) async fn call_tool(
             agent,
             caller_gone: work_token,
         };
-        dispatch::run(&call, &name, &body.space, body.args).await
+        let result = dispatch::run(&call, &name, &body.space, body.args).await;
+        let note_waiting = match &result {
+            Ok(_) if checks_note(&name) => match resolve_space(&call, &body.space).await {
+                Ok(id) => call.hub.note_waiting(id, &call.agent.id),
+                Err(_) => false,
+            },
+            _ => false,
+        };
+        (result, note_waiting)
     };
-    let result = match tokio::spawn(work).await {
-        Ok(Ok(value)) => Ok(value),
-        Ok(Err(error)) if dispatch::is_unknown_tool(&error) => Err(ApiError::unknown_tool()),
-        Ok(Err(error)) => Err(ApiError::from_core(error)),
-        Err(_) => Err(ApiError::from_core(CoreError::new(
-            ErrorCode::BackendFailed,
-            "The operation did not finish.",
-        ))),
+    let (result, note_waiting) = match tokio::spawn(work).await {
+        Ok(outcome) => outcome,
+        Err(_) => (
+            Err(CoreError::new(
+                ErrorCode::BackendFailed,
+                "The operation did not finish.",
+            )),
+            false,
+        ),
     };
     drop(guard);
-    Ok(Json(ToolResponse { result: result? }))
+    let result = match result {
+        Ok(value) => value,
+        Err(error) if dispatch::is_unknown_tool(&error) => return Err(ApiError::unknown_tool()),
+        Err(error) => return Err(ApiError::from_core(error)),
+    };
+    Ok(Json(ToolResponse {
+        result,
+        note_waiting,
+    }))
+}
+
+fn checks_note(name: &str) -> bool {
+    !matches!(
+        name,
+        "takeover_status" | "request_human_takeover" | "space_list"
+    )
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 fn validate_agent(agent: AgentBody) -> Result<AgentRef, CoreError> {

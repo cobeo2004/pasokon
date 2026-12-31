@@ -59,6 +59,9 @@ pub fn error_json(error: &ClientError) -> Result<(), ()> {
 /// Prints an error as one stderr line without private text.
 pub fn error_text(error: &ClientError) {
     stderr_line(&format!("pasokon: {} ({})", error.message, error.code));
+    if error.code == "human_in_control" {
+        stderr_line("Run \"pasokon takeover-status\" to wait until they hand back.");
+    }
 }
 
 /// Reports bad usage with clap-shaped text on stderr.

@@ -410,7 +410,7 @@ async fn frozen_launch_app_times_out_at_launch_limit_and_reconnects() {
     )
     .await;
     let baseline = grpc_requests(&harness);
-    proxy.hold_replies(true);
+    proxy.hold_after_request(b"chromium");
     let started = Instant::now();
     let response = tokio::time::timeout(
         Duration::from_secs(2),
@@ -424,7 +424,11 @@ async fn frozen_launch_app_times_out_at_launch_limit_and_reconnects() {
         "launch_app used its longer limit: {:?}",
         started.elapsed()
     );
-    assert_eq!(grpc_requests(&harness) - baseline, 1, "sent once");
+    assert_eq!(
+        grpc_requests(&harness) - baseline,
+        2,
+        "list and launch sent once each"
+    );
     assert_eq!(connects(&harness, id), 1);
     assert_eq!(
         observed_windows(&harness)

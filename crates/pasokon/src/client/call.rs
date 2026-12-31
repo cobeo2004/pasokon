@@ -14,6 +14,14 @@ use super::info::{self, DaemonInfo};
 
 type Lookup = Arc<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
+/// One tool answer: its result and whether a person's note is waiting.
+pub struct Answer {
+    /// The tool's result value.
+    pub result: Value,
+    /// True when the daemon says a note is waiting for this agent.
+    pub note_waiting: bool,
+}
+
 /// Calls the daemon's agent tool route with a stable caller identity.
 pub struct DaemonClient {
     agent: Agent,
@@ -64,6 +72,16 @@ impl DaemonClient {
         args: Value,
         limit: Duration,
     ) -> Result<Value, ClientError> {
+        Ok(self.call(name, args, limit).await?.result)
+    }
+
+    /// Runs one tool and returns its result and waiting-note flag.
+    pub async fn call(
+        &self,
+        name: &str,
+        args: Value,
+        limit: Duration,
+    ) -> Result<Answer, ClientError> {
         let body = serde_json::to_vec(&json!({
             "space": &self.space,
             "agent": &self.agent,
@@ -88,7 +106,7 @@ impl DaemonClient {
                     retried = true;
                 }
                 HttpOutcome::Response { status: 200, body } => {
-                    return parse_result(&body);
+                    return parse_answer(&body);
                 }
                 HttpOutcome::Response { body, .. } => {
                     return Err(parse_error(&body));
@@ -133,10 +151,19 @@ fn header_usable(token: &str) -> bool {
     !token.is_empty() && HeaderValue::from_str(&format!("Bearer {token}")).is_ok()
 }
 
-fn parse_result(body: &[u8]) -> Result<Value, ClientError> {
+fn parse_answer(body: &[u8]) -> Result<Answer, ClientError> {
     let value: Value = serde_json::from_slice(body).map_err(|_| bad_answer())?;
     let object = value.as_object().ok_or_else(bad_answer)?;
-    object.get("result").cloned().ok_or_else(bad_answer)
+    let result = object.get("result").cloned().ok_or_else(bad_answer)?;
+    let note_waiting = match object.get("noteWaiting") {
+        None => false,
+        Some(Value::Bool(value)) => *value,
+        Some(_) => return Err(bad_answer()),
+    };
+    Ok(Answer {
+        result,
+        note_waiting,
+    })
 }
 
 fn parse_error(body: &[u8]) -> ClientError {

@@ -11,6 +11,7 @@ mod http;
 mod input;
 mod limit;
 mod map;
+mod note_waiting;
 mod output;
 #[path = "../support/prepared.rs"]
 mod prepared;
