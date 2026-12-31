@@ -28,7 +28,8 @@
         "description": "A computer nobody uses is paused after this long. Its windows stay open.",
         "type": "integer",
         "default": 30,
-        "minimum": 1
+        "minimum": 1,
+        "maximum": 1440
       }
     ],
     "statusBarItems": [

@@ -172,3 +172,9 @@ test('the worker starts the daemon with the setting and PUTs it when it changes'
     await daemon.close()
   }
 })
+
+test('an idle setting above what the daemon accepts becomes its maximum', () => {
+  assert.equal(normalizeIdleMinutes(1440), 1440)
+  assert.equal(normalizeIdleMinutes(1441), 1440)
+  assert.equal(normalizeIdleMinutes(2000), 1440)
+})

@@ -3,7 +3,7 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { Client } from '../daemon/client.ts'
 import type { Deps } from '../deps.ts'
-import type { Workspaces } from './list.ts'
+import type { ListResult, Workspaces } from './list.ts'
 import { removeWorkspace, syncWorkspaces } from './sync.ts'
 
 const LIST_PERIOD_MS = 5 * 60_000
@@ -31,12 +31,21 @@ export function followWorkspaces({
   let lastList: Awaited<ReturnType<Workspaces['refresh']>> = null
   let listTimer: (() => void) | null = null
   let stopped = false
+  let syncing: Promise<unknown> = Promise.resolve()
+
+  // One sync at a time, and only the newest list: the daemon may finish two in any order.
+  function sync(result: ListResult): Promise<unknown> {
+    syncing = syncing
+      .then(() => (result === lastList && client.ready() ? syncWorkspaces(client, result) : undefined))
+      .catch(() => {})
+    return syncing
+  }
 
   async function refreshAndSync(): Promise<void> {
     const result = await workspaces.refresh()
     if (result) {
       lastList = result
-      if (client.ready()) await syncWorkspaces(client, result)
+      await sync(result)
     }
     onChange()
   }
@@ -68,7 +77,7 @@ export function followWorkspaces({
   return {
     refreshAndSync,
     syncLast() {
-      if (lastList) void syncWorkspaces(client, lastList)
+      if (lastList) void sync(lastList)
     },
     startTimer: schedule,
     stop() {

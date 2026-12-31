@@ -56,6 +56,8 @@ export function createWorkspaces(
   let rows: WorkspaceRow[] = []
   let lastResult: ListResult | null = null
   let focusedId: string | null = null
+  let asked = 0
+  let applied = 0
 
   function focused(): Focused {
     if (!focusedId) return null
@@ -66,12 +68,16 @@ export function createWorkspaces(
 
   return {
     async refresh() {
+      const turn = ++asked
       let answer
       try {
         answer = await orca.host.call('workspace.list')
       } catch {
         return null
       }
+      // An older answer that comes last must not undo a newer one: it would sync as complete.
+      if (turn < applied) return null
+      applied = turn
       const list = Array.isArray(answer?.workspaces) ? answer.workspaces : []
       rows = list.map((row) => {
         const hostId = typeof row.hostId === 'string' ? row.hostId : null
