@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 pub async fn wait_until<T, Fut>(mut check: impl FnMut() -> Fut, timeout: std::time::Duration) -> T
 where
     Fut: std::future::Future<Output = Option<T>>,
