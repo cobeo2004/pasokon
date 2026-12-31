@@ -220,6 +220,35 @@ async fn ten_runs_leave_no_children_and_no_zombies() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_stuck_script_times_out_and_its_child_is_gone() {
+    let _stuck = lock_stuck().await;
+    let (_harness, id, env) = desk().await;
+    let space = id.to_string();
+    let mut wire = code(&env, Some(&space)).await;
+    let request_id = wire.next_id();
+    let mut sent = request_id;
+    let started = Instant::now();
+    wire.send_tool_call(
+        &mut sent,
+        "execute",
+        json!({"script": STUCK, "timeoutSeconds": 1}),
+    )
+    .await;
+    let response = wire.read_until_id(request_id, Duration::from_secs(4)).await;
+    let value = report(&response);
+    assert_eq!(value["ok"], json!(false), "{value}");
+    assert_eq!(value["error"]["code"], json!("script_timeout"), "{value}");
+    assert!(started.elapsed() < Duration::from_secs(4));
+    wait_until(
+        || async { children(wire.pid()).is_empty().then_some(()) },
+        Duration::from_secs(1),
+    )
+    .await;
+    wire.close_stdin().await;
+    let _ = wire.wait_exit(Duration::from_secs(3)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_script_marker_is_not_in_the_child_arguments_or_on_stderr() {
     let (_harness, id, env) = desk().await;
     let space = id.to_string();
