@@ -22,7 +22,8 @@ test('More’s question goes before the focus is taken off what hides, so it can
     space: app,
     viewer: { kind: 'closed' },
     busy: null,
-    onChange: () => () => {}
+    onChange: () => () => {},
+    onAgent: () => () => {}
   }) as unknown as Surface
   const shown = createShownSpace(surface, {
     under: fake.document.createElement('div') as unknown as HTMLElement,

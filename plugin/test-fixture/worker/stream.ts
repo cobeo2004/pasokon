@@ -1,7 +1,7 @@
 // The one viewer that is open, the streams it can be sent and the sending of their pictures.
 
 import type { OrcaWorkerApi } from 'orca/worker'
-import { LIMITS, PROFILES, type Frame, type FrameCodec, type Profile, type ViewerEnd } from '../../src/protocol.ts'
+import { LIMITS, PROFILES, type AgentAction, type Frame, type FrameCodec, type Profile, type ViewerEnd } from '../../src/protocol.ts'
 import { CLIP_SIZE, clipFrames, STILL_JPEG_BASE64, STILL_SIZE } from '../media/clip.ts'
 import { recordedFrames, RECORDING_MS, RECORDING_SIZE } from '../media/recording.ts'
 import type { State, Time } from './state.ts'
@@ -15,6 +15,9 @@ const ENDED: Record<ViewerEnd, string> = {
   stream_failed: 'The picture failed.',
   sidecar_lost: 'pasokon stopped answering.'
 }
+
+/** An action as a test or a shot names it: the worker numbers and times it. */
+export type Told = Omit<AgentAction, 'seq' | 'at'>
 
 export type Viewer = {
   id: string
@@ -60,6 +63,8 @@ export function createStreams(orca: OrcaWorkerApi, time: Time, state: State) {
   let viewer: Viewer | null = null
   let cancel: (() => void) | null = null
   let stalled = false
+  /** The `seq` of the last action told to the viewer there is. */
+  let told = 0
 
   function stop(): void {
     cancel?.()
@@ -116,6 +121,7 @@ export function createStreams(orca: OrcaWorkerApi, time: Time, state: State) {
     current: () => viewer,
     open(next: Viewer): void {
       viewer = next
+      told = 0
       schedule(VIDEO_MS)
     },
     stop,
@@ -148,6 +154,13 @@ export function createStreams(orca: OrcaWorkerApi, time: Time, state: State) {
     /** No longer stalled, and the stream goes on from where it is. */
     unstall(): void {
       stalled = false
+    },
+    /** Tells the watching surface what the agent does, each action `apartMs` after the one before. */
+    agent(actions: Told[], apartMs = 0): void {
+      if (!viewer) return
+      const now = time.now()
+      const numbered: AgentAction[] = actions.map((action, i) => ({ ...action, seq: ++told, at: now + i * apartMs }))
+      orca.panels.post('viewer.agent', { viewerId: viewer.id, actions: numbered }, { panel: viewer.panel })
     },
     skipSeq(): void {
       if (viewer) viewer.seq++
