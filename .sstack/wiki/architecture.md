@@ -1,21 +1,21 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
-paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/src/codemode/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, crates/pasokon/tests/codemode/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: 9e7594f
+paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/src/codemode/**, crates/pasokon/src/mcp/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, crates/pasokon/tests/codemode/**, crates/pasokon/tests/mcp/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
+updated: e9ea007
 ---
 
 # Architecture
 
 pasokon gives an Orca workspace its own Docker desktop, driven by agents through tools and taken over by a person. In
 `main` the Rust side is a pure rules crate, a Docker/Cua backend, one `pasokon daemon` service with a loopback HTTP
-API and agent desktop tools, and the `pasokon` CLI with its shared daemon client. The Orca worker and plugin manifest
-are in `plugin/`; the MCP server is not in `main` yet.
+API and agent desktop tools, the `pasokon` CLI with its shared daemon client, and the `pasokon mcp` stdio server. The
+Orca worker and plugin manifest are in `plugin/`.
 
 ```mermaid
 flowchart LR
   UI["Orca UI: sidebar and tab"] <-->|"protocol.ts"| W["Orca worker"]
   W -- "operator key: /v1/operator" --> D["pasokon daemon"]
-  A["Agents: pasokon CLI, direct HTTP (MCP not built)"] -- "agent key: /v1/agent/tools" --> D
+  A["Agents: pasokon CLI, pasokon mcp, direct HTTP"] -- "agent key: /v1/agent/tools" --> D
   D --> C["pasokon-core rules"]
   D --> H["Hub: state.json, operations, gate"]
   H --> T["SpaceBackend trait"]
@@ -31,12 +31,13 @@ flowchart LR
   `crates/pasokon/src/daemon/server/agent/tools/mod.rs` with catalog metadata and search in `crates/pasokon/src/catalog/`;
   `dispatch.rs` runs the entry it finds (`crates/pasokon/src/daemon/server/agent/dispatch.rs:20-32`). The `pasokon` CLI drives
   them through the shared `src/client/`, and `pasokon tools` reads the catalog without a daemon; `pasokon run` executes
-  plain async JavaScript in an in-process QuickJS engine (`src/codemode/`) that can call only the same daemon tools; the
-  MCP server is not built yet, and agents can still call the HTTP route directly. Desktop calls
+  plain async JavaScript in an in-process QuickJS engine (`src/codemode/`) that can call only the same daemon tools;
+  `pasokon mcp` serves `search` and `execute` over stdio or every tool directly (`src/mcp/`), and agents can still call
+  the HTTP route directly. Desktop calls
   pass the [hub](daemon-hub.md) gate; the server is in [daemon-server-and-tools](daemon-server-and-tools.md), the tool
   route, commands and files are in [agent-tools](agent-tools.md), the browser tools are in
-  [agent-browser](agent-browser.md), the CLI and client are in [cli-and-client](cli-and-client.md), and scripts and
-  `pasokon run` are in [codemode](codemode.md).
+  [agent-browser](agent-browser.md), the CLI and client are in [cli-and-client](cli-and-client.md), scripts and
+  `pasokon run` are in [codemode](codemode.md), and the MCP server is in [mcp](mcp.md).
 - **The Orca worker** (`plugin/src/worker/main.ts:1`) starts the daemon as a child, sends the
   settings line on stdin, holds the operator token in memory, maps the daemon's snapshot and answers
   every request of `plugin/src/protocol.ts`. It is tested over a fake loopback daemon and against the
@@ -78,12 +79,11 @@ A key for one route group is refused on the other. Both require the exact loopba
 In `main`: `pasokon-core` with lease, limits, start gate, registry and their tests; `pasokon` with the Cua Docker
 backend, failing/holdable fake, shared backend contract, ignored live Docker tests, the hub with reconciliation and
 timers, the gate, state store, auth, desktop tools, HTTP server and process lifecycle, the CLI with its shared
-daemon client, and the Code Mode QuickJS engine with its `pasokon run` command. On the plugin side the worker, manifest, real pages, `plugin/src/ui` and
-`plugin/test-fixture` are present.
+daemon client, the Code Mode QuickJS engine with its `pasokon run` command, and the MCP stdio server `pasokon mcp`. On
+the plugin side the worker, manifest, real pages, `plugin/src/ui` and `plugin/test-fixture` are present.
 
 Missing from `main`:
 
-- **MCP.** `src/mcp/` does not exist yet; slice 5e will use `src/client/` (`crates/pasokon/src/client/mod.rs:1-12`).
 - **Other requests.** `external.prepare`, `clipboard.*`, `teleport.*` and `space.logs` still answer
   `not_supported` with "This isn't here yet." ([orca-worker](orca-worker.md)).
 - **Other backends.** Only Docker is implemented; `Remote` and `Lume` are enum values
@@ -98,6 +98,7 @@ Missing from `main`:
 | Lease, limits, start gate, Space lookup, idle rule | [control-and-limits](control-and-limits.md) |
 | CLI, shared client, retries and exit codes | [cli-and-client](cli-and-client.md) |
 | Code Mode scripts, limits, stopping, report, `pasokon run` | [codemode](codemode.md) |
+| MCP server, code and direct modes, stopping and privacy | [mcp](mcp.md) |
 | Hub operations, state file, reconciliation, call gate | [daemon-hub](daemon-hub.md) |
 | Daemon start/stop, HTTP checks and errors | [daemon-server-and-tools](daemon-server-and-tools.md) |
 | Agent tool route, connection, input, commands, files | [agent-tools](agent-tools.md) |

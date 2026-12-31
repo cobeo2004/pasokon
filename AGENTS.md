@@ -14,10 +14,10 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
   - `tests/{shared,lease,limits,registry}/` tests grouped by the same topics
 - `crates/pasokon/` the `pasokon` binary:
   - `src/main.rs` picks the command
-  - `src/catalog/` the tool catalog shared by the CLI and later MCP: tool metadata, schema cleaning, TypeScript signatures and search
-  - `src/cli/` the `pasokon` CLI: clap arguments (`args/`, including `args/run.rs`), command-to-tool requests (`request/`, including the five browser commands), stdin input, output and exit codes (`output/`), and `tools list|search|describe` (`tools.rs`); `script.rs` runs `pasokon run` with signals, pictures and reports
-  - `src/client/` the shared daemon client: `daemon.json`, caller identity, one-request HTTP, tool calls (`tool_at`), `for_space`, retries, errors and waiting for a person (`takeover.rs`); no printing, exit codes or clap
-  - `src/codemode/` the in-process QuickJS-NG script engine shared by `pasokon run` and later MCP: constants (`limits.rs`), `Report`/`ScriptError`/`Image` and error classification (`report.rs`), log and result caps (`text.rs`), pausable wall clock (`clock.rs`), the one stop and poll tracker (`stop.rs`), one run's Space/epoch/call count/slots/takeover lock and logging (`session.rs`), issued error table (`issued.rs`), active waits (`active.rs`), tool calls and `requestHumanTakeover` (`calls.rs`), picture checks (`images.rs`), native bridge functions (`bridge.rs`), `prelude.js`, and the script thread/runtime/evaluation (`engine.rs`)
+  - `src/catalog/` the tool catalog shared by the CLI and MCP: tool metadata, schema cleaning, TypeScript signatures and search
+  - `src/cli/` the `pasokon` CLI: clap arguments (`args/`, including `args/run.rs` and `args/mcp.rs`), command-to-tool requests (`request/`, including the five browser commands), stdin input, output and exit codes (`output/`), and `tools list|search|describe` (`tools.rs`); `script.rs` runs `pasokon run` with signals, pictures and reports
+  - `src/client/` the shared daemon client: `daemon.json`, caller identity, one-request HTTP, tool calls (`tool_at`), `for_space`, time limits (`limit.rs`), retries, errors and waiting for a person (`takeover.rs`); no printing, exit codes or clap
+  - `src/codemode/` the in-process QuickJS-NG script engine shared by `pasokon run` and MCP `execute`: constants (`limits.rs`), `Report`/`ScriptError`/`Image` and error classification (`report.rs`), log and result caps (`text.rs`), pausable wall clock (`clock.rs`), the one stop and poll tracker (`stop.rs`), one run's Space/epoch/call count/slots/takeover lock and logging (`session.rs`), issued error table (`issued.rs`), active waits (`active.rs`), tool calls and `requestHumanTakeover` (`calls.rs`), picture checks (`images.rs`), native bridge functions (`bridge.rs`), `prelude.js`, and the script thread/runtime/evaluation (`engine.rs`)
   - `src/backend/{cua,fake}/` the Docker Space backend through Cua, behind one trait, plus its in-memory fake for tests
   - `src/daemon/` the local service:
     - `hub/` saved state, Space operations, control, agent calls, person input admission and release, snapshots and close
@@ -27,11 +27,12 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
     - `server/` loopback HTTP API: per-role guard, safe extractors, paths, operator routes (including the viewer and person input), agent routes (info and `tools/{name}`), and wire JSON shapes
     - `process/` daemon startup: environment re-exec, private folders, lock, stdin settings line, signals and ordered shutdown
     - `log.rs` one-line stderr events with no user text
-  - `src/mcp/` future MCP server, using `client/`
+  - `src/mcp/` the `pasokon mcp` stdio server on rmcp 3.4.1: runtime, signals, stdin end and exit code (`serve.rs`, `input.rs`), the hand-written `ServerHandler` for both modes (`server.rs`), the two tool definitions and fixed texts (`tools.rs`), `search` (`search.rs`), `execute` with runs, progress and cancel (`execute.rs`), the catalog as direct tools (`direct.rs`), and replies with text, image blocks and errors (`answer.rs`)
   - `tests/{client,cli}/` shared client and CLI binary tests
   - `tests/codemode/` QuickJS script tests: catalog, limits, isolation, control, pictures and errors
+  - `tests/mcp/` MCP binary tests over raw JSON lines: handshake, search, execute, stopping, notes, concurrency and progress, direct mode, privacy and the ignored live flow
   - `tests/catalog/` tool table, cleaned schema, signature, search and CLI case checks
-  - `tests/{backend,daemon,server,process,agent,viewer,live_docker,fixtures}/` backend, hub, in-process server, agent desktop-tool, viewer and person input, command, browser and file tests, ignored live Docker tests (including agent tools, commands, files, browser, the CLI, `pasokon run` and the viewer) and fixtures
+  - `tests/{backend,daemon,server,process,agent,viewer,live_docker,fixtures}/` backend, hub, in-process server, agent desktop-tool, viewer and person input, command, browser and file tests, ignored live Docker tests (including agent tools, commands, files, browser, the CLI, `pasokon run`, MCP and the viewer) and fixtures
   - `tests/support/` shared test helpers: the in-process agent harness (`harness.rs`), HTTP, prepared and recording loopback servers, `daemon.json` writing, and checks
 - `plugin/` Orca plugin:
   - `orca-plugin.json` manifest

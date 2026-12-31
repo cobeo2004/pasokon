@@ -17,4 +17,5 @@ An Orca plugin that gives each workspace its own desktop computer, which agents 
    `settings:own`. Orca only loads a trusted worker after that approval.
 
 The clipboard, teleport, external viewer and logs are not here yet; those requests answer that they
-are not supported yet. `pasokon mcp` is not built yet.
+are not supported yet. `pasokon mcp` serves the tools over stdio in code mode (`search` and
+`execute`, the default) or with `--mode direct`; see `.sstack/wiki/mcp.md`.
