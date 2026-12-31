@@ -80,7 +80,7 @@
     );
     let holds = false;
     for (const field of fields) {
-      if (isPassword(field)) { holds = true; break; }
+      if (field.tagName !== 'INPUT' && isPassword(field)) { holds = true; break; }
     }
     if (!holds) return node.innerText || node.textContent || '';
     const parts = [];

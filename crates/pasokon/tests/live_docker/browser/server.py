@@ -131,6 +131,14 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "</label><input id='inside-label' value='x'>"
                 "</form></body></html>"
             )
+        elif path == "/text.html":
+            self.send(
+                "<html><head><title>Text</title></head><body>"
+                "<input id='pw' type='password' value='secret'>"
+                "<p>First paragraph</p><p>Second paragraph</p>"
+                "<div style='display:none'>Hidden text</div>"
+                "</body></html>"
+            )
         elif path == "/move.html":
             self.send(
                 "<html><head><title>Move</title></head><body>"

@@ -54,6 +54,18 @@ pub async fn run(deploy: &Deploy, id: SpaceId, base: &str) {
     assert_eq!(plain["role"], "textbox");
     assert_eq!(plain["value"], "shown");
 
+    let text_page = open_tab(deploy, id, &format!("{base}/text.html"), false).await;
+    let text_tab = text_page["tabId"].as_str().expect("text tab").to_string();
+    let state = tool_ok(deploy, id, "browser_state", json!({"tabId": text_tab})).await;
+    let text = state["page"]["text"].as_str().expect("text");
+    let lines: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect();
+    assert_eq!(lines, ["First paragraph", "Second paragraph"], "{text}");
+    assert!(!text.contains("Hidden text"), "{text}");
+
     let surrogate = open_tab(deploy, id, &format!("{base}/surrogate.html"), false).await;
     let surrogate_tab = surrogate["tabId"]
         .as_str()
