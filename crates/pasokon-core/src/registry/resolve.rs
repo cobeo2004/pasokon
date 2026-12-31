@@ -2,12 +2,18 @@
 
 use super::state::space_not_found;
 use super::{SpaceId, State};
-use crate::shared::CoreError;
+use crate::shared::{CoreError, ErrorCode};
 use std::path::{Component, Path};
+
+const NO_COMPUTER_MESSAGE: &str =
+    "This workspace has no computer. A person can make one in the Pasokon panel in Orca.";
 
 impl State {
     /// Resolves which Space an explicit id, environment id or folder refers to.
     /// Resolve links and letter case in the path first.
+    /// An explicit id never falls back. A malformed environment id is an error
+    /// with no fallback, but a well-formed environment id that is not saved is
+    /// treated as absent and resolution goes on with the folder.
     pub fn resolve(
         &self,
         explicit: Option<&str>,
@@ -18,10 +24,13 @@ impl State {
             return self.resolve_id(value);
         }
         if let Some(value) = env.filter(|value| !value.is_empty()) {
-            return self.resolve_id(value);
+            let id = SpaceId::parse(value).map_err(|_| space_not_found())?;
+            if self.spaces.contains_key(&id) {
+                return Ok(id);
+            }
         }
-        let cwd = cwd.ok_or_else(space_not_found)?;
-        let cwd_parts = path_parts(cwd).ok_or_else(space_not_found)?;
+        let cwd = cwd.ok_or_else(no_computer)?;
+        let cwd_parts = path_parts(cwd).ok_or_else(no_computer)?;
         let mut best: Option<(SpaceId, usize)> = None;
         for (id, record) in &self.spaces {
             let Some(binding) = &record.binding else {
@@ -39,7 +48,7 @@ impl State {
                 _ => best = Some((*id, length)),
             }
         }
-        best.map(|(id, _)| id).ok_or_else(space_not_found)
+        best.map(|(id, _)| id).ok_or_else(no_computer)
     }
 
     fn resolve_id(&self, value: &str) -> Result<SpaceId, CoreError> {
@@ -50,6 +59,10 @@ impl State {
             Err(space_not_found())
         }
     }
+}
+
+fn no_computer() -> CoreError {
+    CoreError::new(ErrorCode::SpaceNotFound, NO_COMPUTER_MESSAGE)
 }
 
 #[derive(PartialEq, Eq)]
