@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { Frame, Snapshot } from '../protocol.ts'
+import type { AgentAction, Frame, Snapshot } from '../protocol.ts'
 import { fakeClock } from '../ui/testing/fake-clock.ts'
 import { createPosts } from './posts.ts'
 
@@ -73,4 +73,41 @@ test('the window is 10 s and drops old posts at its edge; mayPostNow allows 20 s
   assert.equal(second.posts.mayPostNow(), false)
   await second.clock.advance(1)
   assert.equal(second.posts.mayPostNow(), true)
+})
+
+const agentAction = (seq: number): AgentAction => ({
+  seq, at: seq, kind: 'click', x: 0.5, y: 0.5
+})
+const agentList = (seq = 1) => ({ viewerId: 'v1', actions: [agentAction(seq)] })
+
+test('agent lists have a limit of 20 and count toward the 190 with frames', () => {
+  const own = setup()
+  for (let i = 0; i < 20; i++) {
+    assert.equal(own.posts.agent(agentList(i + 1), 'panel'), true, `${i + 1}`)
+  }
+  assert.equal(own.posts.agent(agentList(21), 'panel'), false, 'the 21st action list is left out')
+  assert.equal(own.posts.agent({ viewerId: 'v1', actions: [] }, 'panel'), true, 'an empty list only needs the 190')
+  assert.equal(own.posts.state({ rev: 1 } as Snapshot), undefined)
+  assert.equal(own.posted.at(-1)?.event, 'state.changed')
+  assert.equal(own.posts.mayPostNow(), true, 'agent posts are not state posts')
+
+  const exact = setup()
+  for (let i = 0; i < 150; i++) assert.equal(exact.posts.frame(frame(i + 1), 'panel'), true)
+  for (let i = 0; i < 20; i++) exact.posts.state({ rev: i } as Snapshot)
+  for (let i = 0; i < 20; i++) {
+    assert.equal(exact.posts.agent(agentList(i + 1), 'panel'), true, `agent ${i + 1}`)
+  }
+  assert.equal(exact.posted.length, 190)
+  assert.equal(exact.posts.frame(frame(151), 'panel'), false)
+  exact.posts.state({ rev: 99 } as Snapshot)
+  assert.equal(exact.posted.at(-1)?.event, 'state.changed', 'state still goes')
+  exact.posts.ended({ viewerId: 'v1', why: 'timed_out', message: 'x' }, 'panel')
+  assert.equal(exact.posted.at(-1)?.event, 'viewer.ended', 'viewer.ended still goes')
+
+  const almost = setup()
+  for (let i = 0; i < 150; i++) almost.posts.frame(frame(i + 1), 'panel')
+  for (let i = 0; i < 20; i++) almost.posts.state({ rev: i } as Snapshot)
+  for (let i = 0; i < 19; i++) assert.equal(almost.posts.agent(agentList(i + 1), 'panel'), true)
+  assert.equal(almost.posts.agent({ viewerId: 'v1', actions: [] }, 'panel'), true)
+  assert.equal(almost.posts.agent({ viewerId: 'v1', actions: [] }, 'panel'), false, '190 all posts')
 })

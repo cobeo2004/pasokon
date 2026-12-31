@@ -19,6 +19,7 @@ mod screenless;
 mod setup;
 mod tools;
 mod viewer;
+mod viewer_agent;
 #[path = "../viewer/support/stream.rs"]
 mod viewer_stream;
 mod viewer_support;

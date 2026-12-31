@@ -58,8 +58,15 @@ pub(crate) fn handle(path: &str, payload: &[u8], state: &State) -> Reply {
     }
     if path.ends_with("/ListDisplays") {
         *state.display_reads.lock().unwrap() += 1;
-        let (width, height) = *state.display_size.lock().unwrap();
         state.bump();
+        if let Some(code) = state.display_fail.lock().unwrap().take() {
+            return Reply::error(code);
+        }
+        let (width, height) = *state.display_size.lock().unwrap();
+        let delayed = state.display_delay.lock().unwrap().take();
+        if let Some(gate) = delayed {
+            return Reply::delayed(gate, vec![decode::encode_displays(width, height)]);
+        }
         return Reply::ok(vec![decode::encode_displays(width, height)]);
     }
     if path.ends_with("/Pointer") {
@@ -112,6 +119,17 @@ pub(crate) fn handle(path: &str, payload: &[u8], state: &State) -> Reply {
         if *state.hold_keyboard_at.lock().unwrap() == Some(count) {
             return Reply::hold(Vec::new());
         }
+        let delayed = {
+            let mut delay = state.delay_keyboard.lock().unwrap();
+            if delay.as_ref().is_some_and(|(at, _)| *at == count) {
+                delay.take().map(|(_, gate)| gate)
+            } else {
+                None
+            }
+        };
+        if let Some(gate) = delayed {
+            return Reply::delayed(gate, vec![Vec::new()]);
+        }
         let fail_at = {
             let mut fail = state.fail_keyboard_at.lock().unwrap();
             if fail.is_some_and(|(at, _)| at == count) {
@@ -128,7 +146,65 @@ pub(crate) fn handle(path: &str, payload: &[u8], state: &State) -> Reply {
         }
         return Reply::ok(vec![Vec::new()]);
     }
+    if path.ends_with("/StartProcess") {
+        let answer = state
+            .process_answers
+            .lock()
+            .unwrap()
+            .pop_front()
+            .unwrap_or_default();
+        let mut events = vec![start_event(4242)];
+        if !answer.is_empty() {
+            events.push(data_event(0, &answer));
+        }
+        events.push(end_event(Some(0)));
+        state.bump();
+        return Reply::ok(events);
+    }
+    if path.ends_with("/SendInput")
+        || path.ends_with("/CloseStdin")
+        || path.ends_with("/SignalProcess")
+        || path.ends_with("/KillProcess")
+    {
+        return Reply::ok(vec![Vec::new()]);
+    }
     Reply::error(12)
+}
+
+fn start_event(pid: u32) -> Vec<u8> {
+    use crate::support::grpc_web::{field_msg, field_varint};
+    let mut start = Vec::new();
+    field_varint(&mut start, 1, u64::from(pid));
+    let mut event = Vec::new();
+    field_msg(&mut event, 1, &start);
+    let mut response = Vec::new();
+    field_msg(&mut response, 1, &event);
+    response
+}
+
+fn data_event(offset: u64, stdout: &[u8]) -> Vec<u8> {
+    use crate::support::grpc_web::{field_bytes, field_msg, field_varint};
+    let mut data = Vec::new();
+    field_varint(&mut data, 1, offset);
+    field_bytes(&mut data, 2, stdout);
+    let mut event = Vec::new();
+    field_msg(&mut event, 2, &data);
+    let mut response = Vec::new();
+    field_msg(&mut response, 1, &event);
+    response
+}
+
+fn end_event(code: Option<i32>) -> Vec<u8> {
+    use crate::support::grpc_web::{field_msg, field_varint};
+    let mut end = Vec::new();
+    if let Some(code) = code {
+        field_varint(&mut end, 1, code as u64);
+    }
+    let mut event = Vec::new();
+    field_msg(&mut event, 3, &end);
+    let mut response = Vec::new();
+    field_msg(&mut response, 1, &event);
+    response
 }
 
 fn delivery_failed_status() -> Vec<u8> {

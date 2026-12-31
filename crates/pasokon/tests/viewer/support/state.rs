@@ -1,6 +1,7 @@
 //! Shared state and replies for the fake viewer front.
 #![allow(dead_code)]
 
+use std::collections::VecDeque;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
@@ -50,6 +51,10 @@ pub struct State {
     pub(crate) fail_keyboard_delivery: Mutex<bool>,
     pub(crate) refused_key: Mutex<Option<KeyCall>>,
     pub(crate) delay_pointer: Mutex<Option<(usize, Arc<tokio::sync::Notify>)>>,
+    pub(crate) delay_keyboard: Mutex<Option<(usize, Arc<tokio::sync::Notify>)>>,
+    pub(crate) display_fail: Mutex<Option<i32>>,
+    pub(crate) display_delay: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    pub(crate) process_answers: Mutex<VecDeque<Vec<u8>>>,
     pub(crate) changed: watch::Sender<u64>,
 }
 
@@ -90,6 +95,10 @@ impl State {
             fail_keyboard_delivery: Mutex::new(false),
             refused_key: Mutex::new(None),
             delay_pointer: Mutex::new(None),
+            delay_keyboard: Mutex::new(None),
+            display_fail: Mutex::new(None),
+            display_delay: Mutex::new(None),
+            process_answers: Mutex::new(VecDeque::new()),
             changed,
         }
     }
@@ -161,6 +170,26 @@ impl State {
         let gate = Arc::new(tokio::sync::Notify::new());
         *self.delay_pointer.lock().unwrap() = Some((count, Arc::clone(&gate)));
         gate
+    }
+
+    pub fn delay_keyboard_at(&self, count: usize) -> Arc<tokio::sync::Notify> {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        *self.delay_keyboard.lock().unwrap() = Some((count, Arc::clone(&gate)));
+        gate
+    }
+
+    pub fn fail_next_display(&self, code: i32) {
+        *self.display_fail.lock().unwrap() = Some(code);
+    }
+
+    pub fn delay_displays(&self) -> Arc<tokio::sync::Notify> {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        *self.display_delay.lock().unwrap() = Some(Arc::clone(&gate));
+        gate
+    }
+
+    pub fn push_process_answer(&self, answer: Vec<u8>) {
+        self.process_answers.lock().unwrap().push_back(answer);
     }
 
     pub fn open_count(&self) -> usize {
