@@ -32,10 +32,18 @@ pub struct Space {
 
 /// Picks the agent id and label from a lookup over environment names.
 pub fn agent(lookup: impl Fn(&str) -> Option<String>) -> Agent {
+    agent_with_fallback(lookup, "cli")
+}
+
+/// Picks the agent id and label from a lookup, using `fallback` when no name gives one.
+pub fn agent_with_fallback(
+    lookup: impl Fn(&str) -> Option<String>,
+    fallback: impl Into<String>,
+) -> Agent {
     let id = ["PASOKON_AGENT_ID", "ORCA_AGENT_SESSION_ID"]
         .into_iter()
         .find_map(|name| lookup(name).filter(|value| valid_id(value)))
-        .unwrap_or_else(|| "cli".to_string());
+        .unwrap_or_else(|| fallback.into());
     let label = lookup("PASOKON_AGENT_LABEL")
         .filter(|value| valid_label(value))
         .unwrap_or_else(|| "Agent".to_string());

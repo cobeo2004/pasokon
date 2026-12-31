@@ -26,6 +26,7 @@ rustix = { version = "1", features = ["fs", "process"] }
 schemars = { version = "1.2", default-features = false, features = ["derive", "std"] }
 getrandom = "0.4"
 rquickjs = { version = "=0.15.0", default-features = false, features = ["std", "futures", "parallel"] }
+rmcp = { version = "=3.4.1", default-features = false, features = ["server", "transport-io"] }
 cua-sdk = { version = "=0.36.21", default-features = false, features = ["local", "spaces", "media"] }
 cua-spacesd-client = "=0.36.21"
 cua-vmm = { version = "=0.36.21", default-features = false, features = ["container"] }

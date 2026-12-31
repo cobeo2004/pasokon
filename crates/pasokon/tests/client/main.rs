@@ -7,6 +7,7 @@ mod harness;
 #[path = "../support/http.rs"]
 mod http;
 mod info;
+mod limit;
 #[path = "../support/prepared.rs"]
 mod support;
 #[path = "../support/wait.rs"]

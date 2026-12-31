@@ -8,24 +8,15 @@ use super::super::args::{ExecArgs, RequestHumanTakeoverArgs, TakeoverStatusArgs}
 use super::prepare::{
     Action, PrepareError, Prepared, object, read_text, simple, with, with_action,
 };
-
-const EXEC_DEFAULT_SECONDS: u32 = 60;
-const EXEC_EXTRA_SECONDS: u64 = 120;
-const MAX_CLIENT_SECONDS: u64 = 86_400;
+use crate::client::limit;
 
 /// The client time limit for an `exec` call: its own time plus 120 seconds.
 pub fn exec_limit(timeout_seconds: Option<u32>) -> Duration {
-    let seconds = timeout_seconds.unwrap_or(EXEC_DEFAULT_SECONDS);
-    Duration::from_secs(
-        u64::from(seconds)
-            .saturating_add(EXEC_EXTRA_SECONDS)
-            .min(MAX_CLIENT_SECONDS),
-    )
+    limit::exec_limit(timeout_seconds)
 }
 
 pub(super) fn exec_args(args: &ExecArgs) -> Result<Prepared, PrepareError> {
     let command = read_text(&args.command)?;
-    let limit = exec_limit(args.timeout_seconds);
     let mut entries = vec![("command", json!(command))];
     with(&mut entries, "cwd", args.cwd.as_ref().map(|v| json!(v)));
     with(
@@ -33,7 +24,9 @@ pub(super) fn exec_args(args: &ExecArgs) -> Result<Prepared, PrepareError> {
         "timeoutSeconds",
         args.timeout_seconds.map(|v| json!(v)),
     );
-    let prepared = simple("exec", object(entries), limit);
+    let args = object(entries);
+    let limit = limit::tool_limit("exec", &args);
+    let prepared = simple("exec", args, limit);
     Ok(with_action(prepared, Action::Exec))
 }
 
