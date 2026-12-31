@@ -28,8 +28,10 @@ function setUp(options: Partial<Parameters<typeof createScreen>[1]> = {}) {
     inputError: null,
     idleMinutes: 30,
     request: () => new Promise((resolve) => waiting.push(resolve)),
-    onChange: (run: () => void) => ((changed = run), () => {})
+    onChange: (run: () => void) => ((changed = run), () => {}),
+    onAgent: () => (listening++, () => void listening--)
   }
+  let listening = 0
   const screen = createScreen(surface as unknown as Surface, { rest: () => quiet.focus(), ...options })
   const element = screen.element as unknown as FakeElement
   fake.document.body.append(element, quiet)
@@ -43,6 +45,8 @@ function setUp(options: Partial<Parameters<typeof createScreen>[1]> = {}) {
       changed()
     },
     said: () => (said().hidden ? '' : said().textContent),
+    dispose: screen.dispose,
+    listening: () => listening,
     async resume(answer: Result<unknown> | Promise<never>) {
       const [button] = element.all((node) => node.textContent === 'Resume' && node.tagName === 'button')
       button!.dispatch('click', { detail: 0 })
@@ -74,6 +78,13 @@ test('without the option every refusal is said, a request that never got there i
   assert.equal(plain.said(), 'Full.')
   await plain.resume(Promise.reject(new Error('gone')))
   assert.equal(plain.said(), 'Something went wrong with this computer.')
+})
+
+test("disposing the screen stops listening for the agent's actions", () => {
+  const screen = setUp()
+  assert.equal(screen.listening(), 1)
+  screen.dispose()
+  assert.equal(screen.listening(), 0)
 })
 
 test('the Stop question, withdrawn as the computer changes status, leaves the focus where the page rests it', () => {

@@ -11,7 +11,8 @@ async function shoot(preview, shot) {
     page = await preview.open(shot)
     await sleep(shot.wait ?? 700)
     for (const step of shot.act ?? []) await page.act(step)
-    await sleep(250)
+    // Nothing waits where the picture is of something on its way out.
+    await sleep(shot.settle ?? 250)
     if (shot.out) await page.screenshot(shot.out)
     return { out: shot.out, calls: await page.calls(), errors: page.errors, threw: page.threw }
   } catch (error) {

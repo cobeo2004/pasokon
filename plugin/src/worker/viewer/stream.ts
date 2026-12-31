@@ -1,6 +1,6 @@
 // One open viewer stream: response head, records, the end and abort.
 
-import type { FrameCodec, Profile } from '../../protocol.ts'
+import type { AgentAction, FrameCodec, Profile } from '../../protocol.ts'
 import { failureForAnswer } from '../daemon/errors.ts'
 import type { Deps, StreamCall } from '../deps.ts'
 import type { Connection } from '../sidecar/supervisor.ts'
@@ -12,6 +12,7 @@ export type StreamHandlers = {
   onRefused: (failure: ReturnType<typeof failureForAnswer>) => void
   onOpened: (viewerId: string) => void
   onFrame: (frame: FrameRecord) => void
+  onAgent: (actions: AgentAction[]) => void
   onEnded: (why: DaemonEndWhy) => void
   onBroken: () => void
   onClosed: () => void
@@ -123,6 +124,8 @@ export function openViewerStream(options: {
           handlers.onOpened(record.viewerId)
         } else if (record.type === 'frame') {
           handlers.onFrame(record)
+        } else if (record.type === 'agent') {
+          handlers.onAgent(record.actions)
         } else {
           terminal = true
           handlers.onEnded(record.why)

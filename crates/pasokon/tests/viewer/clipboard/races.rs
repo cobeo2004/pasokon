@@ -1,4 +1,6 @@
 use std::fs;
+use std::sync::Arc;
+use std::time::Duration;
 
 use super::support::{self, assert_error, quoted, wait_for_file_text, wait_for_path};
 use crate::http;
@@ -110,4 +112,27 @@ async fn a_fetch_keeps_going_when_the_caller_goes_away() {
     drop(stream);
     gate.notify_one();
     wait_for_file_text(&dest, "caller gone fetch").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_hand_back_waits_for_a_send_that_is_setting_the_desktop() {
+    let h = Arc::new(support::start().await);
+    let (id, epoch) = h.controlled("Desk").await;
+    h.set_read_script("printf 'mac text'");
+    let gate = h.front.state.hold_next_clipboard_set();
+    let sender = Arc::clone(&h);
+    let send = tokio::spawn(async move { sender.send(id).await });
+    h.front
+        .state
+        .wait(|state| (state.clipboard_sets().len() == 1).then_some(()))
+        .await;
+    let person = Arc::clone(&h);
+    let hand_back = tokio::spawn(async move { person.hand_back(id, epoch).await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(!hand_back.is_finished(), "the hand back did not wait");
+    gate.notify_one();
+    let response = send.await.expect("send task");
+    assert_eq!(response.status, 200, "send: {}", response.text());
+    let response = hand_back.await.expect("hand back task");
+    assert_eq!(response.status, 200, "hand back: {}", response.text());
 }

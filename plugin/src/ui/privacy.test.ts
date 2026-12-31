@@ -9,9 +9,10 @@ import { createKeys } from './core/input/keys.ts'
 import { done, fail } from './core/result.ts'
 import { fakeClock, settle } from './testing/fake-clock.ts'
 import { useFakeDocument, type FakeElement } from './testing/fake-dom.ts'
-import { buttons, fakeSurface, press } from './testing/fake-surface.ts'
+import { buttons, fakeSurface, press, read } from './testing/fake-surface.ts'
 import { frame } from './testing/frames.ts'
-import { space } from './testing/snapshots.ts'
+import { panelPage } from './testing/panel-page.ts'
+import { snapshot, space } from './testing/snapshots.ts'
 import { fakeWebCodecs } from './testing/webcodecs.ts'
 import { createPlayer, type PlayerDeps } from './view/screen/player.ts'
 import type { Surface } from './view/surface/surface.ts'
@@ -123,7 +124,7 @@ test('typed text and screen content are never logged, stored or put in an error'
 function holds(node: FakeElement, text: string): boolean {
   const own = Object.entries(node)
     .filter(([key]) => key !== 'parent' && key !== 'ownerDocument' && key !== 'children')
-    .flatMap(([, value]) => (value instanceof Map ? [...value.values()] : [value]))
+    .flatMap(([, value]) => (value instanceof Map ? [...value.values()] : value && typeof value === 'object' ? Object.values(value) : [value]))
   return own.some((value) => typeof value === 'string' && value.includes(text)) || node.children.some((child) => holds(child, text))
 }
 
@@ -197,6 +198,37 @@ test('log lines are in no element, console line or storage once the view is clos
       assert.equal(holds(fake.document.body, LOG_LINE), false)
     })
     assert.equal(saved.length, 1)
+    assert.deepEqual(lines, [])
+  } finally {
+    fake.restore()
+  }
+})
+
+test("what the agent typed, were it in a post of its actions, reaches no element, console line or storage", async () => {
+  const fake = useFakeDocument()
+  try {
+    const page = await panelPage(fake.document, snapshot(1, { spaces: [space('app')] }))
+    await page.post('viewer.frame', frame(1, { codec: 'jpeg', key: true }))
+    // Fields the contract does not have, and the text where a number or a kind belongs.
+    const extra = { text: TYPED, key: TYPED, code: TYPED }
+    const action = (seq: number, over: object) => ({ seq, at: 1000 + seq * 100, x: 0.5, y: 0.5, ...extra, ...over })
+    const actions = [
+      action(1, { kind: 'type' }),
+      action(2, { kind: TYPED }),
+      action(3, { kind: 'drag', toX: TYPED, toY: TYPED }),
+      action(4, { kind: 'click', x: TYPED, y: TYPED }),
+      action(5, { kind: 'key' })
+    ]
+    const said: string[] = []
+    const lines = await written(async () => {
+      await page.post('viewer.agent', { viewerId: 'v1', actions, ...extra })
+      for (let i = 0; i < 8; i++) {
+        said.push(...read(page.body, 'pk-agent-pill'))
+        assert.equal(holds(fake.document.body, TYPED), false)
+        await page.clock.advance(100)
+      }
+    })
+    assert.ok(said.includes('Typing') && said.includes('Key'), 'the post was played')
     assert.deepEqual(lines, [])
   } finally {
     fake.restore()

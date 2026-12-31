@@ -1,7 +1,7 @@
 ---
 summary: Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms
 paths: plugin/src/ui/view/elements/computer-change.ts, plugin/src/ui/view/elements/menu.ts, plugin/src/ui/view/elements/confirm.ts, plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**, plugin/src/ui/view/screen/screen.ts
-updated: b29bc87
+updated: 7516c54
 ---
 
 # Focus when something changes by itself

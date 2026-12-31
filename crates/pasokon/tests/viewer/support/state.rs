@@ -1,6 +1,7 @@
 //! Shared state and replies for the fake viewer front.
 #![allow(dead_code)]
 
+use std::collections::VecDeque;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
 
@@ -50,10 +51,15 @@ pub struct State {
     pub(crate) fail_keyboard_delivery: Mutex<bool>,
     pub(crate) refused_key: Mutex<Option<KeyCall>>,
     pub(crate) delay_pointer: Mutex<Option<(usize, Arc<tokio::sync::Notify>)>>,
+    pub(crate) delay_keyboard: Mutex<Option<(usize, Arc<tokio::sync::Notify>)>>,
+    pub(crate) display_fail: Mutex<Option<i32>>,
+    pub(crate) display_delay: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    pub(crate) process_answers: Mutex<VecDeque<Vec<u8>>>,
     pub(crate) clipboard_value: Mutex<Option<String>>,
     pub(crate) clipboard_gets: Mutex<u32>,
     pub(crate) clipboard_sets: Mutex<Vec<String>>,
     pub(crate) clipboard_delay_get: Mutex<Option<Arc<tokio::sync::Notify>>>,
+    pub(crate) clipboard_delay_set: Mutex<Option<Arc<tokio::sync::Notify>>>,
     pub(crate) changed: watch::Sender<u64>,
 }
 
@@ -94,10 +100,15 @@ impl State {
             fail_keyboard_delivery: Mutex::new(false),
             refused_key: Mutex::new(None),
             delay_pointer: Mutex::new(None),
+            delay_keyboard: Mutex::new(None),
+            display_fail: Mutex::new(None),
+            display_delay: Mutex::new(None),
+            process_answers: Mutex::new(VecDeque::new()),
             clipboard_value: Mutex::new(None),
             clipboard_gets: Mutex::new(0),
             clipboard_sets: Mutex::new(Vec::new()),
             clipboard_delay_get: Mutex::new(None),
+            clipboard_delay_set: Mutex::new(None),
             changed,
         }
     }
@@ -171,6 +182,26 @@ impl State {
         gate
     }
 
+    pub fn delay_keyboard_at(&self, count: usize) -> Arc<tokio::sync::Notify> {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        *self.delay_keyboard.lock().unwrap() = Some((count, Arc::clone(&gate)));
+        gate
+    }
+
+    pub fn fail_next_display(&self, code: i32) {
+        *self.display_fail.lock().unwrap() = Some(code);
+    }
+
+    pub fn delay_displays(&self) -> Arc<tokio::sync::Notify> {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        *self.display_delay.lock().unwrap() = Some(Arc::clone(&gate));
+        gate
+    }
+
+    pub fn push_process_answer(&self, answer: Vec<u8>) {
+        self.process_answers.lock().unwrap().push_back(answer);
+    }
+
     pub fn open_count(&self) -> usize {
         self.opens.lock().unwrap().len()
     }
@@ -197,6 +228,12 @@ impl State {
 
     pub fn clipboard_sets(&self) -> Vec<String> {
         self.clipboard_sets.lock().unwrap().clone()
+    }
+
+    pub fn hold_next_clipboard_set(&self) -> Arc<tokio::sync::Notify> {
+        let gate = Arc::new(tokio::sync::Notify::new());
+        *self.clipboard_delay_set.lock().unwrap() = Some(Arc::clone(&gate));
+        gate
     }
 
     pub fn hold_next_clipboard_get(&self) -> Arc<tokio::sync::Notify> {

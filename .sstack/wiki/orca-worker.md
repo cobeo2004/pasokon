@@ -1,7 +1,7 @@
 ---
-summary: The Orca plugin worker: daemon child, state, workspaces, requests, hook, attention and the decisions behind them
+summary: The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention
 paths: plugin/orca-plugin.json, plugin/src/worker/**, plugin/src/ui/panel/index.html, plugin/src/ui/tab/index.html
-updated: fe27bc6
+updated: aec2050
 ---
 
 # Orca worker
@@ -18,21 +18,20 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
 | `src/worker/main.ts` | builds the parts, wires events, timers and recheck |
 | `src/worker/deps.ts` | the real clock, timers, spawn, streaming HTTP, files and `pbcopy` |
 | `src/worker/http.ts` | the real loopback JSON request and streaming response |
-| `src/worker/posts.ts` | the only `orca.panels.post` call, with Orca's 10 s post budget |
+| `src/worker/posts.ts` and `viewer/agent.ts` | the only `orca.panels.post` call, its budget with agent lists; the agent pointer sender and its gap |
 | `src/worker/sidecar/{find,process,supervisor}.ts` | find the binary; one run and its pipes; discovery, back-off, connection |
 | `src/worker/daemon/{client,errors,watch}.ts` | operator requests; error table; the 25 s long poll |
 | `src/worker/state/{map,health,publisher}.ts` | wire to contract (pure); checks and `health.state` (pure); `rev` and posting |
 | `src/worker/workspaces/{list,sync}.ts` | local workspaces, focus, sync and removal |
 | `src/worker/requests/register.ts` and `{spaces,lease,setup,tab,later,viewer,clipboard}.ts` | every contract request in one Record |
 | `src/worker/requests/clipboard.ts` | the Mac <-> desktop clipboard requests: `{}` posted, `{bytes}` checked, 30 s limit |
-| `src/worker/viewer/records.ts` | daemon viewer stream bytes to records (pure) |
-| `src/worker/viewer/stream.ts` | one open viewer stream: head, records, end and abort |
-| `src/worker/viewer/slot.ts` | the one viewer slot: open, replace, end, heartbeat and silence |
+| `src/worker/viewer/records.ts` | daemon viewer stream bytes to records, including agent actions (pure) |
+| `src/worker/viewer/stream.ts` | one open viewer stream: head, records, agent actions, end and abort |
+| `src/worker/viewer/{slot,hold,ends,keys}.ts` | the one viewer slot and its failure hold; end words and errors; key requests |
 | `src/worker/viewer/frames.ts` | a daemon frame to a posted `Frame`: seq, base64 and key-frame recovery |
 | `src/worker/{launch-hook,attention,settings}.ts` | agent env, notifications and status bar, the idle and MCP mode settings |
 
-`src/worker/testing/` has the fake daemon (a real loopback HTTP server with viewer routes and streaming replies),
-the fake child script used by process tests, and the rig that mounts the worker over them. Tests sit beside the code.
+`src/worker/testing/` has the fake daemon (a real loopback HTTP server with viewer routes and streaming replies), the fake child script used by process tests, and the rig that mounts the worker over them. Tests sit beside the code.
 
 ## What the code does not show
 
@@ -106,7 +105,7 @@ the fake child script used by process tests, and the rig that mounts the worker 
   JSON error up to 64 KiB answers through `failureForAnswer` and frees the slot; no `opened` in 20 s
   is `backend_failed`; an aborted request signal frees the slot. Records after `opened` wait for a
   0 ms timer so the answer leaves before the first frame post. Every stream callback checks the
-  viewer still holds the slot.
+  viewer still holds the slot. A viewer with an id that ended `stream_failed`, `sidecar_lost` or `space_stopped` holds its panel for 3 s (`viewer/hold.ts`): another panel's open without `takeOver` is `viewer_elsewhere`; the same panel, `takeOver`, any accepted open, close of that viewer id, deactivate or the clock clear it; `displaced`, `timed_out`, close and an open without an id leave none.
 - **Viewer ends and silence.** `ended` records map `space_stopped` and `stream_failed` as they are,
   `closing` to `sidecar_lost` and `replaced` to `displaced`. A body closing without `ended` is
   `sidecar_lost` when the client has no connection, else `stream_failed`. Losing the daemon posts
@@ -115,10 +114,8 @@ the fake child script used by process tests, and the rig that mounts the worker 
   `timed_out`; `viewer.heartbeat` moves `heardAt` and asks for a key frame without waiting for the
   daemon. Deactivate aborts the stream and posts nothing.
 - **The post budget.** Orca allows 200 posts per 10 s for the whole plugin and 256 KiB per post, and
-  drops over-limit posts silently. `posts.ts` keeps the last 10 s of frame and other post times (and
-  state posts separately): a frame goes only while fewer than 150 frames and fewer than 190 posts of
-  all kinds lie in the window, and `viewer.ended` and state posts always go. The publisher asks
-  `mayPostNow` before posting a lease change at once.
+  drops over-limit posts silently. `posts.ts` keeps the last 10 s of frame, other and agent post times (state posts separately): a frame goes only while fewer than 150 frames and fewer than 190 posts of all kinds lie in the window; an agent list with actions also needs fewer than 20 agent posts, an empty list needs only the 190, and both count in the 190 for frames. `viewer.ended` and state posts always go. The publisher asks `mayPostNow` before posting a lease change at once.
+- **Agent pointer in the viewer.** `viewer.agent` records go through the same 0 ms queue as frames. `viewer/agent.ts` posts the first list at once, then at most one per 500 ms with moves joined (the later one) and at most 16; an empty list drops what waits, posts at once and a second empty list is not posted; a false `posts.agent` drops the list; every viewer end calls `stop()`. Nothing carries text, a key name or a selector, and nothing is logged.
 - **Frames and viewer requests.** A daemon frame becomes a `Frame` with base64 data and a sequence
   that rises only when the frame is posted; after an H.264 frame is dropped, frames are dropped
   until a key frame and one is asked for, while a dropped JPEG is just dropped. Nothing else thins

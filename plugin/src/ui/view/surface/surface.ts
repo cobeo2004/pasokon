@@ -5,6 +5,7 @@ import type { OrcaFrameApi } from 'orca/frame'
 import type { Failure, Snapshot } from '../../../protocol.ts'
 import { createStore, type Selection } from '../../core/state/store.ts'
 import { stopHeldKeys } from '../elements/held-keys.ts'
+import { createAgentPosts } from './agent-posts.ts'
 import { createBridge } from './bridge.ts'
 import { createControl } from './control.ts'
 import { createIdleSetting } from './idle-setting.ts'
@@ -140,6 +141,7 @@ export function createSurface({
   const input = createInput({ request, now, setTimer, store, client, shownSpace: shown.space, handing, bind, changed })
   const control = createControl({ request, store, shown, input, canvas, document, onStartRefused, changed, update, isDisposed })
   const idle = createIdleSetting(bridge, { changed, isDisposed })
+  const agentPosts = createAgentPosts({ viewerId: () => client.viewerId, document })
 
   const seen = () => client.setVisible(document.visibilityState !== 'hidden')
   const used = () => client.activity()
@@ -150,6 +152,7 @@ export function createSurface({
     if (disposed) return
     disposed = true
     listeners.clear()
+    agentPosts.clear()
     for (const subscription of subscriptions) subscription.dispose()
     document.removeEventListener('visibilitychange', seen)
     allowHeldKeys()
@@ -166,7 +169,8 @@ export function createSurface({
     ...bridge.onPosts({
       state: (snapshot) => store.apply(snapshot),
       frame: (frame) => client.frame(frame),
-      ended: (event) => client.ended(event)
+      ended: (event) => client.ended(event),
+      agent: agentPosts.receive
     })
   )
   subscriptions.push(idle.follow())
@@ -200,6 +204,8 @@ export function createSurface({
       listeners.add(listener)
       return () => void listeners.delete(listener)
     },
+    /** What the agent does on the picture on show. */
+    onAgent: agentPosts.on,
     /** The shown Space with the newest lease known. */
     get space() { return shown.space() },
     get viewer() { return client.state },

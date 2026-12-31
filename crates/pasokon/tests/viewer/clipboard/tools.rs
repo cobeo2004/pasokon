@@ -118,3 +118,21 @@ async fn tools_get_a_utf8_locale_and_no_inherited_environment() {
         Some("LC_ALL=en_US.UTF-8 HOME=unset")
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_write_tool_gets_the_same_environment() {
+    let h = support::start().await;
+    let (id, _epoch) = h.controlled("Desk").await;
+    let dest = h.path("environment.txt");
+    h.front.state.set_clipboard_content(Some("text"));
+    h.set_write_script(&format!(
+        "/bin/cat > /dev/null\nprintf 'LC_ALL=%s HOME=%s' \"$LC_ALL\" \"${{HOME-unset}}\" > {}",
+        quoted(&dest)
+    ));
+    let response = h.fetch(id).await;
+    assert_eq!(response.status, 200, "fetch: {}", response.text());
+    assert_eq!(
+        fs::read_to_string(&dest).expect("environment"),
+        "LC_ALL=en_US.UTF-8 HOME=unset"
+    );
+}

@@ -53,7 +53,7 @@ pub(crate) async fn browser_eval(
         "tabId": args.tab_id,
         "script": args.script,
     });
-    let value = helper::change(call, space, request).await?;
+    let value = helper::change(call, space, request, None).await?;
     if let Ok(value_result) = serde_json::from_value::<ValueResult>(value.clone()) {
         let bytes =
             serde_json::to_vec(&value_result.value).map_err(|_| errors::desktop_failed())?;

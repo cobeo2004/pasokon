@@ -1,5 +1,6 @@
 //! Live video, stills and the viewer's task.
 
+mod agent;
 mod gate;
 mod media;
 mod packet;
@@ -9,6 +10,7 @@ mod registry;
 mod run;
 mod stills;
 
+pub(crate) use agent::{Kind, Shown, spawn as spawn_agent};
 pub(crate) use profile::{Codec, Profile};
 pub(crate) use record::{EndWhy, ended, opened};
 pub(crate) use registry::{LiveViewer, ViewerRegistry};

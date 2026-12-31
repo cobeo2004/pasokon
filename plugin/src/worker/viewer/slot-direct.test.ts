@@ -16,6 +16,7 @@ function makeSlot(clock: Clock, stream: Stream) {
     state() {},
     ended(event: ViewerEnded, panel: string) { ended.push({ event, panel }) },
     frame() { return true },
+    agent() { return true },
     mayPostNow() { return true }
   } as unknown as Posts
   let connected = true
