@@ -12,11 +12,6 @@ const notYet = (): { ok: false; error: { code: 'not_supported'; message: string 
 })
 
 export function createLaterRequests() {
-  async function externalPrepare(raw: unknown): Promise<Output<'external.prepare'>> {
-    if (!isRecord(raw) || !isString(raw.spaceId) || raw.spaceId.length === 0) return invalid()
-    return notYet()
-  }
-
   async function teleportApps(raw: unknown): Promise<Output<'teleport.apps'>> {
     if (!isRecord(raw) || !isString(raw.spaceId) || raw.spaceId.length === 0) return invalid()
     return notYet()
@@ -44,5 +39,5 @@ export function createLaterRequests() {
     return notYet()
   }
 
-  return { externalPrepare, teleportApps, teleportPlan, teleportRun, spaceLogs }
+  return { teleportApps, teleportPlan, teleportRun, spaceLogs }
 }

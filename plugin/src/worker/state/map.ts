@@ -61,7 +61,7 @@ const PHASES: Record<string, string> = {
   ready: 'Ready'
 }
 
-const CAN = { teleport: false, clipboard: true, externalViewer: false, reset: true, suspend: true }
+const CAN = { teleport: false, clipboard: true, externalViewer: true, reset: true, suspend: true }
 
 function mapDetail(detail: DaemonProgress | null | undefined): string | undefined {
   if (!detail || typeof detail.phase !== 'string') return undefined

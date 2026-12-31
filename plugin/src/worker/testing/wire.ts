@@ -82,7 +82,7 @@ export function contractSpace(id: string, over: Partial<Space> = {}): Space {
     status: { kind: 'running' },
     lease: { owner: 'agent', epoch: 1, agent: null },
     lastActiveAt: NOW,
-    can: { teleport: false, clipboard: false, externalViewer: false, reset: true, suspend: true },
+    can: { teleport: false, clipboard: false, externalViewer: true, reset: true, suspend: true },
     ...over
   }
 }
