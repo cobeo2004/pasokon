@@ -1,7 +1,7 @@
 ---
 summary: The Orca plugin worker: daemon child, state, workspaces, requests, hook, attention and the decisions behind them
 paths: plugin/orca-plugin.json, plugin/src/worker/**, plugin/src/ui/panel/index.html, plugin/src/ui/tab/index.html
-updated: f8e253b
+updated: 882c78a
 ---
 
 # Orca worker
@@ -17,16 +17,23 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
 | File | Job |
 |---|---|
 | `src/worker/main.ts` | builds the parts, wires events, timers and recheck |
-| `src/worker/deps.ts` | the real clock, timers, spawn, loopback HTTP, files and `pbcopy` |
+| `src/worker/deps.ts` | the real clock, timers, spawn, streaming HTTP, files and `pbcopy` |
+| `src/worker/http.ts` | the real loopback JSON request and streaming response |
+| `src/worker/posts.ts` | the only `orca.panels.post` call, with Orca's 10 s post budget |
 | `src/worker/sidecar/{find,process,supervisor}.ts` | find the binary; one run and its pipes; discovery, back-off, connection |
 | `src/worker/daemon/{client,errors,watch}.ts` | operator requests; error table; the 25 s long poll |
 | `src/worker/state/{map,health,publisher}.ts` | wire to contract (pure); checks and `health.state` (pure); `rev` and posting |
 | `src/worker/workspaces/{list,sync}.ts` | local workspaces, focus, sync and removal |
-| `src/worker/requests/register.ts` and `{spaces,lease,setup,tab,later}.ts` | every contract request in one Record |
+| `src/worker/requests/register.ts` and `{spaces,lease,setup,tab,later,viewer}.ts` | every contract request in one Record |
+| `src/worker/viewer/records.ts` | daemon viewer stream bytes to records (pure) |
+| `src/worker/viewer/stream.ts` | one open viewer stream: head, records, end and abort |
+| `src/worker/viewer/slot.ts` | the one viewer slot: open, replace, end, heartbeat and silence |
+| `src/worker/viewer/frames.ts` | a daemon frame to a posted `Frame`: seq, base64 and key-frame recovery |
 | `src/worker/{launch-hook,attention,settings}.ts` | agent env, notifications and status bar, the idle setting |
 
-`src/worker/testing/` has the fake daemon (a real loopback HTTP server), the fake child script used by
-process tests, and the rig that mounts the worker over them. Tests sit beside the code.
+`src/worker/testing/` has the fake daemon (a real loopback HTTP server with viewer routes and streaming
+replies), the fake child script used by process tests, and the rig that mounts the worker over them.
+Tests sit beside the code.
 
 ## What the code does not show
 
@@ -60,9 +67,11 @@ process tests, and the rig that mounts the worker over them. Tests sit beside th
   failure message.
 - **`rev` and joining posts.** `rev` starts at the worker's clock so a restarted worker is still ahead
   of what a UI frame holds, and rises by one only when a Snapshot is posted. A full change coalesces
-  to one post per 500 ms with the newest state kept; a lease change posts at once; a change to only
+  to one post per 500 ms with the newest state kept; a lease change posts at once only while fewer
+  than 20 state posts lie in the last 10 s, else it takes the normal 500 ms gap; a change to only
   `lastActiveAt` or `lastActionAt` posts at most once per 30 s. `state.get` flushes a pending post
-  first, and `viewer.heartbeat` answers the last posted rev with `viewer: 'gone'`.
+  first, and `viewer.heartbeat` answers the last posted rev with `live` when the id is the slot's,
+  else `gone`.
 - **Health is careful with input.** `checking` is only before the first result and while rechecking
   after `blocked`; a routine recheck never leaves `ok`. Docker failing on the first snapshot blocks at
   once; once `ok`, a Docker failure blocks only after 12 s. A failed PATH check shows but never blocks.
@@ -82,6 +91,35 @@ process tests, and the rig that mounts the worker over them. Tests sit beside th
   characters, no control characters), and the command is never changed. One `notifications.show` per
   Space request epoch uses the Space's name only, never the reason, and the status bar changes to
   "Pasokon: needs you" until no Space waits.
+- **The one viewer slot.** `viewer.open` checks input and daemon readiness, then the worker's own
+  Space (unknown or not running is refused before anything is displaced), then whether another
+  panel's live viewer holds the slot. Without `takeOver` that answers `viewer_elsewhere`; a viewer
+  still opening is not silent. Clear then claim the slot synchronously: a same-panel viewer is
+  replaced without `viewer.ended`, another panel's is told `displaced` (message is
+  `errorText('viewer_elsewhere')`) or `timed_out` if silent, and its stream is aborted at once. A
+  JSON error up to 64 KiB answers through `failureForAnswer` and frees the slot; no `opened` in 20 s
+  is `backend_failed`; an aborted request signal frees the slot. Records after `opened` wait for a
+  0 ms timer so the answer leaves before the first frame post. Every stream callback checks the
+  viewer still holds the slot.
+- **Viewer ends and silence.** `ended` records map `space_stopped` and `stream_failed` as they are,
+  `closing` to `sidecar_lost` and `replaced` to `displaced`. A body closing without `ended` is
+  `sidecar_lost` when the client has no connection, else `stream_failed`. Losing the daemon posts
+  `sidecar_lost` before the blocked Snapshot is rendered, because the UI waits for a Snapshot newer
+  than the end. One timer from `heardAt` ends a silent viewer (`viewerSilenceMs`, 7 s) as
+  `timed_out`; `viewer.heartbeat` moves `heardAt` and asks for a key frame without waiting for the
+  daemon. Deactivate aborts the stream and posts nothing.
+- **The post budget.** Orca allows 200 posts per 10 s for the whole plugin and 256 KiB per post, and
+  drops over-limit posts silently. `posts.ts` keeps the last 10 s of frame and other post times (and
+  state posts separately): a frame goes only while fewer than 150 frames and fewer than 190 posts of
+  all kinds lie in the window, and `viewer.ended` and state posts always go. The publisher asks
+  `mayPostNow` before posting a lease change at once.
+- **Frames and viewer requests.** A daemon frame becomes a `Frame` with base64 data and a sequence
+  that rises only when the frame is posted; after an H.264 frame is dropped, frames are dropped
+  until a key frame and one is asked for, while a dropped JPEG is just dropped. Nothing else thins
+  H.264. `viewer.input` batches are serialized per viewer with a 10 s limit; a batch whose turn
+  comes after its viewer ended answers `viewer_gone` without being sent, and empty batches are sent.
+  Key requests are at most one a second and one at a time, failures ignored. Input, positions, keys,
+  frames and viewer ids are never logged.
 - **Two workspace id shapes.** `workspace.list` and `workspace.changed` name a Git worktree
   `identity:<key>` when Orca knows its identity, while `agent.launch.before` gives the raw
   `<projectId>::<absolute path>` id; folder workspaces use the same `folder:<id>` in both. The hook

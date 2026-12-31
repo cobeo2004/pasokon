@@ -1,8 +1,10 @@
 import { assert, test } from 'orca/testing'
 import type { Snapshot } from '../../protocol.ts'
+import type { OrcaWorkerApi } from 'orca/worker'
 import { fakeClock } from '../../ui/testing/fake-clock.ts'
 import { realDeps, type Deps } from '../deps.ts'
 import { createPublisher, REST_GAP_MS, ACTIVITY_GAP_MS } from './publisher.ts'
+import { createPosts } from '../posts.ts'
 import { contractSpace, NOW, parts } from '../testing/wire.ts'
 
 function setup(start = 5000, initial = parts()) {
@@ -117,4 +119,39 @@ test('a reverted change cancels its pending post, and peek never posts', async (
   assert.equal(posts.length, 1)
   await clock.advance(1000)
   assert.equal(posts.length, 1)
+})
+
+test('100 lease changes in 3 s post at most 26 states, and the last state is the newest', async () => {
+  const clock = fakeClock(5000)
+  const posted: Snapshot[] = []
+  const orca = {
+    panels: {
+      post: (event: string, payload: unknown) => {
+        if (event === 'state.changed') posted.push(payload as Snapshot)
+      }
+    }
+  } as unknown as OrcaWorkerApi
+  const posts = createPosts({ orca, clock })
+  const deps: Deps = { ...realDeps(), clock, env: {} }
+  const initial = parts({
+    spaces: [contractSpace('s', { lease: { owner: 'agent', epoch: 1, agent: null } })]
+  })
+  const publisher = createPublisher({
+    deps,
+    post: (snapshot) => posts.state(snapshot),
+    mayPostNow: () => posts.mayPostNow(),
+    initial
+  })
+  publisher.get()
+  for (let i = 1; i <= 100; i++) {
+    const lease =
+      i % 2 === 0
+        ? ({ owner: 'agent', epoch: i + 1, agent: null } as const)
+        : ({ owner: 'human', epoch: i + 1, since: NOW + i, request: null } as const)
+    publisher.apply(parts({ spaces: [contractSpace('s', { lease })] }))
+    await clock.advance(30)
+  }
+  publisher.get()
+  assert.ok(posted.length <= 26, `${posted.length} posts in 3 s`)
+  assert.equal(posted.at(-1)?.spaces[0]?.lease.epoch, 101)
 })

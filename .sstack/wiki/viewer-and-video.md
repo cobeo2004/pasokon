@@ -1,7 +1,7 @@
 ---
 summary: The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time
-paths: plugin/src/ui/core/viewer/**, plugin/src/ui/view/screen/player.ts, plugin/src/ui/view/screen/player.test.ts, plugin/src/ui/view/screen/player.fallback.test.ts, plugin/src/ui/view/screen/screen.ts, plugin/src/ui/view/screen/screen-model.ts, plugin/src/ui/view/screen/screen.css
-updated: 799c5eb
+paths: plugin/src/ui/core/viewer/**, plugin/src/ui/view/screen/player.ts, plugin/src/ui/view/screen/player.test.ts, plugin/src/ui/view/screen/player.fallback.test.ts, plugin/src/ui/view/screen/screen.ts, plugin/src/ui/view/screen/screen-model.ts, plugin/src/ui/view/screen/screen.css, plugin/src/worker/viewer/**, plugin/src/worker/requests/viewer.ts, plugin/src/worker/posts.ts
+updated: 882c78a
 ---
 
 # Viewer and video
@@ -26,8 +26,10 @@ Limits of Orca 1.4.327: the first is from its plugin guide, the rest were measur
 An H.264 delta frame builds on the one before it, so one dropped post stops the picture until
 the next key frame. A stream must therefore never be thinned on the way. The rate is set where it is
 encoded, by the viewer's profile (`plugin/src/protocol.ts:30`): at most 15 per second, which
-leaves 50 posts in 10 s for state (`plugin/src/protocol.ts:15`). The worker's viewer requests are
-not built yet: they answer `not_supported` (`plugin/src/worker/requests/later.ts:1`).
+leaves 50 posts in 10 s for state (`plugin/src/protocol.ts:15`). The worker answers the viewer
+requests in `plugin/src/worker/requests/viewer.ts`; the one viewer slot is
+`plugin/src/worker/viewer/slot.ts`, the stream `plugin/src/worker/viewer/stream.ts`, and the post
+budget `plugin/src/worker/posts.ts`.
 
 ## From `viewer.open` to a drawn picture
 

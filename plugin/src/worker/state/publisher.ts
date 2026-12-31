@@ -26,6 +26,8 @@ type Options = {
   deps: Deps
   post: (snapshot: Snapshot) => void
   initial: PublisherParts
+  /** False while the lease-change post should take the normal 500 ms gap instead. */
+  mayPostNow?: () => boolean
 }
 
 function deepEqual(a: unknown, b: unknown): boolean {
@@ -160,7 +162,8 @@ export function createPublisher(options: Options): Publisher {
         return
       }
       if (leaseChanged(baseline, parts)) {
-        postNow()
+        if (options.mayPostNow?.() ?? true) postNow()
+        else scheduleAt(lastPostAt + REST_GAP_MS)
         return
       }
       scheduleAt(lastPostAt + REST_GAP_MS)
