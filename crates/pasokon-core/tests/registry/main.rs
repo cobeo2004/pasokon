@@ -59,6 +59,7 @@ fn state_with(records: Vec<SpaceRecord>) -> State {
 }
 
 mod ids;
+mod rebind;
 mod reconcile;
 mod resolve;
 mod state;
