@@ -1,5 +1,5 @@
-// The canvas with everything on it (ui-plan sections 4 and 5): the picture states and their
-// buttons, and the lines under the picture.
+// The canvas with everything on it (ui-plan sections 4 and 5): what the agent does, the picture
+// states and their buttons, and the lines under the picture.
 
 import type { PluginRequestInput } from 'orca'
 import type { Failure } from '../../../protocol.ts'
@@ -9,6 +9,7 @@ import { el, setChildren, setText } from '../elements/el.ts'
 import { onPress } from '../elements/press.ts'
 import type { Surface } from '../surface/surface.ts'
 import { confirmText, DESKTOP_HELD_LABEL, DESKTOP_LABEL, DESKTOP_TAKE_LABEL, LEAVE_HINT, pasteNotice, TAKE_HINT } from '../words.ts'
+import { createAgentPointer } from './agent-pointer.ts'
 import { createScreenInput } from './screen-input.ts'
 import { canTake, pictureModel, type Action, type ActionId, type Run } from './screen-model.ts'
 
@@ -44,7 +45,9 @@ export function createScreen(
     el('div', { class: 'pk-overlay-box' }, text, detail, actions, confirm.element, failure)
   )
   const hint = el('div', { class: 'pk-hint', 'aria-hidden': 'true' }, TAKE_HINT)
-  const view = el('div', { class: 'pk-view' }, canvas, overlay, hint)
+  // Under the overlay and the hint, so that both lie over it.
+  const pointer = createAgentPointer(surface)
+  const view = el('div', { class: 'pk-view' }, canvas, pointer.element, overlay, hint)
   const leave = el('p', { class: 'pk-line pk-leave' }, LEAVE_HINT)
   const notice = el('p', { class: 'pk-line pk-notice', role: 'status' })
   const inputFailure = el('p', { class: 'pk-error pk-input-error', role: 'alert' })
@@ -175,6 +178,7 @@ export function createScreen(
     dispose(): void {
       unsubscribe()
       input.dispose()
+      pointer.dispose()
       confirm.cancel()
     }
   }

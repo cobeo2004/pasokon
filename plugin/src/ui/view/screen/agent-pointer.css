@@ -1,0 +1,122 @@
+/* What the agent does, over the picture. The colours are fixed, not from the theme: they lie over a
+   desktop, not over Orca. The times match agent-pointer.ts. base.css turns every animation and
+   transition off when motion is reduced, so what is written outside the media query here is the
+   still form. */
+.pk-agent {
+  position: absolute;
+  overflow: hidden;
+}
+.pk-agent,
+.pk-agent * {
+  pointer-events: none;
+}
+.pk-agent--leaving {
+  opacity: 0;
+  transition: opacity 400ms linear;
+}
+
+/* The pointer, placed by its tip */
+.pk-agent-pointer {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 55%));
+  transition:
+    left 150ms ease-out,
+    top 150ms ease-out;
+}
+.pk-agent-pointer--jump {
+  transition: none;
+}
+.pk-agent-pointer--drag {
+  transition-duration: 400ms;
+  transition-timing-function: linear;
+}
+.pk-agent-pointer svg {
+  display: block;
+  overflow: visible;
+  fill: #7c3aed;
+  /* Painted under the fill, so half of it shows: an outline of 1.5 px. */
+  stroke: #fff;
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+
+/* The word */
+.pk-agent-pill {
+  position: absolute;
+  border-radius: var(--orca-radius);
+  background: #6d28d9;
+  color: #fff;
+  padding: 1px 6px;
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+/* A click's ring and a drag's line */
+.pk-agent-ring {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  border: 2px solid #7c3aed;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 1px #fff,
+    inset 0 0 0 1px #fff;
+}
+.pk-agent-lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.pk-agent-line {
+  stroke: #7c3aed;
+  stroke-width: 3px;
+  stroke-linecap: round;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pk-agent-ring {
+    opacity: 0;
+    animation: pk-agent-ring 450ms ease-out forwards;
+  }
+  .pk-agent-ring--again {
+    animation-delay: 120ms;
+  }
+  /* The line's length counts as 1, so one dash of 1 is all of it. */
+  .pk-agent-line {
+    stroke-dasharray: 1 1;
+    animation:
+      pk-agent-grow 400ms linear backwards,
+      pk-agent-fade 600ms linear 400ms forwards;
+  }
+}
+@keyframes pk-agent-ring {
+  from {
+    width: 8px;
+    height: 8px;
+    opacity: 1;
+  }
+  to {
+    width: 36px;
+    height: 36px;
+    opacity: 0;
+  }
+}
+@keyframes pk-agent-grow {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes pk-agent-fade {
+  to {
+    opacity: 0;
+  }
+}
