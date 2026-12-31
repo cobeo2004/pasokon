@@ -10,6 +10,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::super::connections::{AbortOnDrop, Connection};
 use super::super::errors;
+use super::super::viewer::Shown;
 use super::actions::{Held, Input, changes};
 use super::held::lift_all_until;
 
@@ -47,11 +48,19 @@ impl Hands {
     }
 
     pub(crate) async fn step(&self, input: Input) -> Result<(), CoreError> {
+        self.run_step(input, None).await
+    }
+
+    pub(crate) async fn step_shown(&self, input: Input, shown: Shown) -> Result<(), CoreError> {
+        self.run_step(input, Some(shown)).await
+    }
+
+    async fn run_step(&self, input: Input, shown: Option<Shown>) -> Result<(), CoreError> {
         if self.refused() {
             return Err(self.refused_error());
         }
         let hands = self.clone();
-        match tokio::spawn(async move { hands.step_inner(input).await }).await {
+        match tokio::spawn(async move { hands.step_inner(input, shown).await }).await {
             Ok(result) => result,
             Err(_) => Err(errors::desktop_failed()),
         }
@@ -80,7 +89,7 @@ impl Hands {
         }
     }
 
-    async fn step_inner(&self, input: Input) -> Result<(), CoreError> {
+    async fn step_inner(&self, input: Input, shown: Option<Shown>) -> Result<(), CoreError> {
         let mut state = self.state.lock().await;
         if self.refused() {
             return Err(self.refused_error());
@@ -103,6 +112,9 @@ impl Hands {
                 state.held.push(item.clone());
             }
             record.add(space, item);
+        }
+        if let Some(shown) = shown {
+            self.connection.connections().viewers().show(space, shown);
         }
         self.send(&input).await?;
         for item in releases {

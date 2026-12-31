@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use super::super::call::Call;
 use super::super::errors;
 use super::super::input::buttons::Button;
+use super::super::viewer::{Kind, Shown};
 use super::helper;
 use crate::daemon::server::agent::{SpaceSpec, parse_args};
 
@@ -64,7 +65,7 @@ pub(crate) async fn browser_click(
         (None, Some(x), Some(y)) if x.is_finite() && y.is_finite() => (None, Some(x), Some(y)),
         _ => return Err(errors::invalid_input()),
     };
-    let button = args.button.unwrap_or(Button::Left).name();
+    let button = args.button.unwrap_or(Button::Left);
     let count = args.count.unwrap_or(1);
     if !(MIN_CLICK_COUNT..=MAX_CLICK_COUNT).contains(&count) {
         return Err(errors::invalid_input());
@@ -75,10 +76,11 @@ pub(crate) async fn browser_click(
         "selector": selector,
         "x": x,
         "y": y,
-        "button": button,
+        "button": button.name(),
         "count": count,
     });
-    let value = helper::change(call, space, request).await?;
+    let shown = Some(Shown::only(Kind::click(button.code(), count)));
+    let value = helper::change(call, space, request, shown).await?;
     let result: ClickResult =
         serde_json::from_value(value).map_err(|_| errors::desktop_failed())?;
     if !result.x.is_finite() || !result.y.is_finite() {
