@@ -43,18 +43,8 @@ pub(crate) async fn focus_window(
     let reference = window_id::parse(&args.window_id)?;
     let id = resolve_space(call, space).await?;
     call.change(id, Turn::Take, move |connection| async move {
-        let request = pb::ActivateWindowRequest {
-            window: Some(reference),
-        };
-        let mut windows = connection.client().windows();
-        let response = connection
-            .request(connection.timeouts().request, || {
-                windows.activate_window(request)
-            })
-            .await?
-            .into_inner();
-        let info = response.window.ok_or_else(errors::desktop_failed)?;
-        windows::window_json(windows::from_info(&info)?)
+        let entry = windows::activate(&connection, reference).await?;
+        windows::window_json(entry)
     })
     .await
 }

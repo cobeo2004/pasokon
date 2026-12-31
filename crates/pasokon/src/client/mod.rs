@@ -6,7 +6,7 @@ mod error;
 mod http;
 mod info;
 
-pub use call::DaemonClient;
+pub use call::{Answer, DaemonClient};
 pub use caller::{Agent, Space, agent, space};
 pub use error::ClientError;
 pub use info::{DaemonInfo, read as read_info, read_in as read_info_in};

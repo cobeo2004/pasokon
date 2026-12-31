@@ -60,6 +60,24 @@ pub(crate) async fn list_entries(connection: &Connection) -> Result<Vec<WindowEn
     response.windows.iter().map(from_info).collect()
 }
 
+pub(crate) async fn activate(
+    connection: &Connection,
+    reference: pb::WindowRef,
+) -> Result<WindowEntry, CoreError> {
+    let request = pb::ActivateWindowRequest {
+        window: Some(reference),
+    };
+    let mut windows = connection.client().windows();
+    let response = connection
+        .request(connection.timeouts().request, || {
+            windows.activate_window(request)
+        })
+        .await?
+        .into_inner();
+    let info = response.window.ok_or_else(errors::desktop_failed)?;
+    from_info(&info)
+}
+
 pub(crate) fn from_info(info: &pb::WindowInfo) -> Result<WindowEntry, CoreError> {
     let reference = info.r#ref.as_ref().ok_or_else(errors::desktop_failed)?;
     let bounds = info.bounds.as_ref();

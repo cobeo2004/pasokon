@@ -20,6 +20,16 @@ enum Evaluation {
 }
 
 impl Hub {
+    /// Reports whether a note is waiting for this agent without taking it.
+    pub fn note_waiting(&self, id: SpaceId, agent_id: &str) -> bool {
+        let inner = self.lock();
+        inner
+            .state
+            .spaces
+            .get(&id)
+            .is_some_and(|record| record.lease.has_note_for(agent_id))
+    }
+
     /// Asks a person to take control and cancels every running call on the Space.
     pub fn request_human(
         &self,
