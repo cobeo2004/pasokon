@@ -1,7 +1,7 @@
 ---
 summary: What real Docker desktops taught us: stop, firewall helper, ownership, held input, screenless start, memory, pins
 paths: crates/pasokon/src/backend/cua/**, crates/pasokon/tests/live_docker/**, crates/pasokon/tests/backend/create.rs, crates/pasokon/tests/backend/memory.rs, crates/pasokon/tests/backend/owned.rs, crates/pasokon/tests/backend/home/**
-updated: 0f2b80f
+updated: 470b623
 ---
 
 # Cua gotchas
@@ -117,11 +117,33 @@ off (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:192-193`,
 
 The daemon uses both kinds of call from the `cua-spacesd-client` 0.36.21 crate. Raw clients (`driver()`, `computer()`,
 `windows()`) have no time limit; typed helpers have 60 seconds, or ten minutes for long calls, as the crate's
-`client.rs` says in `ConnectOptions` (lines 139-142) and `long_call_timeout` (lines 469-490)
+`client.rs` says in `ConnectOptions` (lines 139-142) and `long_call_timeout` (lines 485-490)
 (`crates/pasokon/Cargo.toml:21-23` pins only the version). All pointer and keyboard input uses the typed
 `client().pointer()` and `client().keyboard()`, with the ten-minute long limit
 (`crates/pasokon/src/daemon/desktop/input/hands.rs:125-209`); `displays()` and `cursor_position()` have 60 seconds
 (`crates/pasokon/src/daemon/desktop/look/screen.rs:94`, `crates/pasokon/src/daemon/desktop/look/screen.rs:110`). That is
-why the daemon puts its own limit on both kinds: 15 seconds normally (20 for `launch_app`), inside
-`Connection::request`, with no retry (`crates/pasokon/src/daemon/desktop/connections.rs:23-30`,
-`crates/pasokon/src/daemon/desktop/connections.rs:182-199`; PR #17).
+why the daemon puts its own limit on both kinds: 15 seconds normally (60 for transfers, 20 for `launch_app`), inside
+`Connection::request` and `request_file`, with no retry (`crates/pasokon/src/daemon/desktop/connections.rs:24-33`,
+`crates/pasokon/src/daemon/desktop/connection.rs:74-117`; PR #17).
+
+## Files and uploads
+
+- `download_under` removes its temp `.cua-dl-<hex>.part` file only after its download future returns, so cutting that
+  future off leaves the part file next to the target; the daemon downloads into memory and only then writes
+  (`crates/pasokon/src/daemon/desktop/files/transfer.rs:9-33`,
+  `crates/pasokon/src/daemon/desktop/files/host_dir.rs:155-197`,
+  `crates/pasokon/tests/agent/copy_wait.rs:107-132`).
+- A `ReadFile` length of 0 means to the end of the file, so asking with the size read earlier would copy a file that grew
+  whole; the daemon asks for the limit plus one byte and checks what arrived
+  (`transfer.rs:8-31`, `host_dir.rs:110-118`, `crates/pasokon/tests/agent/copy_out.rs:31-144`).
+- An upload whose reply is lost is sent again through the client's resumable fallback unless `resumable` is
+  `Some(false)`; the daemon sets it, so a lost reply gets `backend_failed` after one write
+  (`transfer.rs:35-55`, `crates/pasokon/tests/agent/copy_reply.rs:23-77`).
+
+## The 120-second deadline
+
+The 120-second desktop wait (`crates/pasokon/src/backend/cua/power.rs:18-24`) passes the time left to the readiness
+wait (`crates/pasokon/src/backend/cua/ready.rs:33-37`) and is checked between calls, but Cua's `spaces().start` and
+Docker's unpause, stop and inspect are awaited directly
+(`crates/pasokon/src/backend/cua/power.rs:26-82`, `power.rs:106-143`); the deadline does not cut off a Cua or Docker
+call that is already waiting.
