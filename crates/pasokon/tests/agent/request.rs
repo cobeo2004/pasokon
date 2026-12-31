@@ -4,6 +4,8 @@ use super::support::{agent, assert_json, error_body};
 
 const MISSING: &str = "0000000000000000";
 const INVALID: &str = "The request is not valid.";
+const NO_COMPUTER: &str =
+    "This workspace has no computer. A person can make one in the Pasokon panel in Orca.";
 
 async fn outside(harness: &super::support::Harness, name: &str, args: Value) {
     let response = harness
@@ -138,7 +140,6 @@ async fn space_resolves_by_id_env_folder_and_symlink() {
     }
     for space in [
         json!({}),
-        json!({"id": MISSING}),
         json!({"env": MISSING}),
         json!({"cwd": "/nowhere/at/all"}),
     ] {
@@ -146,11 +147,21 @@ async fn space_resolves_by_id_env_folder_and_symlink() {
             .tool("space_info", space, agent("agent-a", "Agent A"), json!({}))
             .await;
         assert_eq!(response.status, 404, "body: {}", response.text());
-        assert_eq!(
-            response.json(),
-            error_body("space_not_found", "Space not found.")
-        );
+        assert_eq!(response.json(), error_body("space_not_found", NO_COMPUTER));
     }
+    let response = harness
+        .tool(
+            "space_info",
+            json!({"id": MISSING}),
+            agent("agent-a", "Agent A"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(response.status, 404, "body: {}", response.text());
+    assert_eq!(
+        response.json(),
+        error_body("space_not_found", "Space not found.")
+    );
     let response = harness
         .tool(
             "space_info",
@@ -163,6 +174,46 @@ async fn space_resolves_by_id_env_folder_and_symlink() {
         &response,
         400,
         &error_body("invalid_input", "The request is not valid."),
+    );
+}
+
+#[tokio::test]
+async fn deleted_env_id_falls_back_to_the_folder_but_explicit_id_does_not() {
+    let harness = super::support::start().await;
+    let workspace = harness.dir.path().join("workspace");
+    std::fs::create_dir_all(&workspace).expect("workspace dir");
+    let old_id = harness.create_bound("Old", &workspace).await;
+    let old_text = old_id.to_string();
+    let deleting = harness.hub.delete(old_id).await.expect("delete starts");
+    deleting.wait().await.expect("delete finishes");
+    let new_id = harness.create_bound("New", &workspace).await;
+    let new_text = new_id.to_string();
+    assert_ne!(old_text, new_text);
+    let folder = workspace.to_string_lossy().into_owned();
+
+    let response = harness
+        .tool(
+            "space_info",
+            json!({"env": old_text, "cwd": folder}),
+            agent("agent-a", "Agent A"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(response.status, 200, "body: {}", response.text());
+    assert_eq!(response.json()["result"]["id"], new_text);
+
+    let response = harness
+        .tool(
+            "space_info",
+            json!({"id": old_text, "cwd": folder}),
+            agent("agent-a", "Agent A"),
+            json!({}),
+        )
+        .await;
+    assert_eq!(response.status, 404, "body: {}", response.text());
+    assert_eq!(
+        response.json(),
+        error_body("space_not_found", "Space not found.")
     );
 }
 

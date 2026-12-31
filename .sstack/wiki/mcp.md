@@ -1,7 +1,7 @@
 ---
 summary: The pasokon mcp stdio server: mcp.json and --mode, code and direct tools, child scripts, limits, stopping and privacy
 paths: crates/pasokon/src/mcp/**, crates/pasokon/src/cli/args/mcp.rs, crates/pasokon/src/client/mcp_file.rs, crates/pasokon/src/daemon/process/mcp_file.rs, crates/pasokon/tests/mcp/**, crates/pasokon/tests/live_docker/mcp.rs
-updated: fe27bc6
+updated: fdcb8f4
 ---
 
 # MCP
@@ -17,6 +17,8 @@ call), `answer.rs` (text, pictures, errors), and the script child pieces: `child
 script-worker` command), `spawn.rs` (starting, reading and killing it) and `wire.rs` (the line types both use).
 `mod.rs` only declares and re-exports. `cli/args/mcp.rs` defines the flags and `cli/run.rs` only picks the command.
 
+Protocol version `2026-07-28` requires `resultType`, `ttlMs` and `cacheScope` on list results, so `tools/list` answers `ttlMs: 0` and `cacheScope: "private"`. A harness such as DeepSeek Harness may refuse to start an agent when the server fails to answer that version as required.
+
 ## Adding it to an agent
 
 It comes by itself in Orca: the plugin manifest offers `pasokon mcp` to every agent Orca starts, and the "Tools for
@@ -25,6 +27,10 @@ afterwards. Whoever added it by hand should remove that entry, or the agent sees
 `pasokon mcp` from the workspace folder: the started folder is sent as the Space `cwd`, `PASOKON_SPACE_ID` fills
 `env`, and `--space` wins, exactly as for the CLI. Without an environment name the agent id is `mcp-<process id>`, so
 two servers are two agents; `PASOKON_AGENT_ID`, `ORCA_AGENT_SESSION_ID` and `PASOKON_AGENT_LABEL` work as for the CLI.
+
+`PASOKON_SPACE_ID` wins only while it names a saved Space, a well-formed id whose computer is gone falls back to the
+folder, and `--space` never falls back; with no match, `search` still works without a computer while `execute` answers
+`This workspace has no computer. A person can make one in the Pasokon panel in Orca.`
 
 `--mode codemode|direct` wins when given. Left out, the server reads `mcp.json` from the data folder
 (`client/mcp_file.rs`: no link, own user, not open to others, at most 1 KiB); missing, unreadable or an unknown word is

@@ -7,6 +7,8 @@ use super::harness::{self, Harness};
 use super::support::{Env, code};
 
 const ARGUMENTS_MESSAGE: &str = "The arguments are script and timeoutSeconds.";
+const NO_COMPUTER: &str =
+    "This workspace has no computer. A person can make one in the Pasokon panel in Orca.";
 
 async fn desk() -> (Harness, SpaceId, Env) {
     let harness = harness::start().await;
@@ -158,6 +160,24 @@ async fn report_text_equals_pasokon_run_json() {
     assert!(output.status.success(), "{output:?}");
     let stdout = String::from_utf8(output.stdout).expect("stdout UTF-8");
     assert_eq!(text, stdout.trim_end());
+    wire.close_stdin().await;
+    let _ = wire.wait_exit(Duration::from_secs(3)).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn execute_without_a_computer_reports_space_not_found() {
+    let harness = harness::start().await;
+    let env = Env::new();
+    env.write_harness(&harness);
+    let mut wire = code(&env, None).await;
+    let response = wire
+        .call_tool("execute", json!({"script": "return 1 + 1"}))
+        .await;
+    assert_eq!(response["result"]["isError"], json!(true), "{response}");
+    let value = report(&response);
+    assert_eq!(value["ok"], json!(false), "{value}");
+    assert_eq!(value["error"]["code"], json!("space_not_found"), "{value}");
+    assert_eq!(value["error"]["message"], json!(NO_COMPUTER), "{value}");
     wire.close_stdin().await;
     let _ = wire.wait_exit(Duration::from_secs(3)).await;
 }
