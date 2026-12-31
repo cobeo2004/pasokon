@@ -1,7 +1,7 @@
 ---
 summary: The Orca plugin worker: daemon child, state, workspaces, requests, hook, attention and the decisions behind them
 paths: plugin/orca-plugin.json, plugin/src/worker/**, plugin/src/ui/panel/index.html, plugin/src/ui/tab/index.html
-updated: 8dd2bce
+updated: d622a79
 ---
 
 # Orca worker
@@ -24,7 +24,8 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
 | `src/worker/daemon/{client,errors,watch}.ts` | operator requests; error table; the 25 s long poll |
 | `src/worker/state/{map,health,publisher}.ts` | wire to contract (pure); checks and `health.state` (pure); `rev` and posting |
 | `src/worker/workspaces/{list,sync}.ts` | local workspaces, focus, sync and removal |
-| `src/worker/requests/register.ts` and `{spaces,lease,setup,tab,later,viewer}.ts` | every contract request in one Record |
+| `src/worker/requests/register.ts` and `{spaces,lease,setup,tab,later,viewer,clipboard}.ts` | every contract request in one Record |
+| `src/worker/requests/clipboard.ts` | the Mac <-> desktop clipboard requests: `{}` posted, `{bytes}` checked, 30 s limit |
 | `src/worker/viewer/records.ts` | daemon viewer stream bytes to records (pure) |
 | `src/worker/viewer/stream.ts` | one open viewer stream: head, records, end and abort |
 | `src/worker/viewer/slot.ts` | the one viewer slot: open, replace, end, heartbeat and silence |
@@ -91,6 +92,11 @@ Tests sit beside the code.
   characters, no control characters), and the command is never changed. One `notifications.show` per
   Space request epoch uses the Space's name only, never the reason, and the status bar changes to
   "Pasokon: needs you" until no Space waits.
+- **The clipboard.** `clipboard.send` and `clipboard.fetch` check `spaceId`, answer `not_ready` before
+  the daemon is ready, else post `{}` to `/spaces/<id>/clipboard/send` or `/fetch` with a 30 s limit.
+  Only a whole `bytes` of 0 or more is accepted, else `backend_failed`; only `{ bytes }` is returned,
+  so text never enters the worker, the page, a log or a post. `state/map.ts` sets `can.clipboard`
+  true, so the tab's Clipboard menu shows both items for a person in control; the fake daemon has both routes.
 - **The one viewer slot.** `viewer.open` checks input and daemon readiness, then the worker's own
   Space (unknown or not running is refused before anything is displaced), then whether another
   panel's live viewer holds the slot. Without `takeOver` that answers `viewer_elsewhere`; a viewer

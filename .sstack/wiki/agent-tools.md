@@ -1,7 +1,7 @@
 ---
 summary: The one tool table and catalog, tool route, cached connection, input turn, time limits, commands and files
 paths: crates/pasokon/src/catalog/**, crates/pasokon/src/daemon/desktop/**, crates/pasokon/src/daemon/server/agent/**, crates/pasokon/tests/agent/**, crates/pasokon/tests/catalog/**
-updated: e613f53
+updated: d622a79
 ---
 
 # Agent tools
@@ -18,7 +18,7 @@ To add a tool: write its argument struct and handler with `Deserialize, JsonSche
 
 `POST /v1/agent/tools/{name}` dispatches those 30 tools, with `type_text` taking 1 to 10,000 characters and `press_key` 1 to 50 repeats (`crates/pasokon/src/daemon/desktop/input/keyboard.rs:17-20`, `keyboard.rs:51-54`, `keyboard.rs:83-87`; [agent-browser](agent-browser.md)).
 
-A tool body is parsed by `ToolJsonBody`, capped at 6 MiB + 256 KiB because 1 MiB of content can take six bytes per byte as `\u00XX` escapes in JSON; every other route keeps the 256 KiB `JsonBody` (`crates/pasokon/src/daemon/server/body.rs:13-14`, `body.rs:19-57`). The key guard is middleware on the agent routes, so a wrong key is refused without reading the body (`crates/pasokon/src/daemon/server/router.rs:222-227`, `crates/pasokon/tests/agent/body.rs:106-127`).
+A tool body is parsed by `ToolJsonBody`, capped at 6 MiB + 256 KiB because 1 MiB of content can take six bytes per byte as `\u00XX` escapes in JSON; every other route keeps the 256 KiB `JsonBody` (`crates/pasokon/src/daemon/server/body.rs:13-14`, `body.rs:19-57`). The key guard is middleware on the agent routes, so a wrong key is refused without reading the body (`crates/pasokon/src/daemon/server/router.rs:73-78`, `crates/pasokon/tests/agent/body.rs:106-127`).
 
 Tool work runs in its own task while a drop guard cancels the caller token if the HTTP caller leaves; read and change calls check that token after
 acquiring a connection, `Hands` checks it every step, and a waiting takeover returns without taking notes for a departed caller
