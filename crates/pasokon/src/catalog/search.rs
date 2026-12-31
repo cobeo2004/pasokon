@@ -8,6 +8,7 @@ use super::rank;
 use super::schema;
 use super::signature;
 use super::tool::{Category, ToolInfo};
+use crate::catalog::camel_case;
 
 const MAX_QUERY_CHARS: usize = 200;
 
@@ -124,6 +125,19 @@ pub fn describe(name: &str) -> Result<Answer, CoreError> {
     Ok(Answer::Tool(answer(&tool, true)?))
 }
 
+/// The catalog tools in table order as `(daemon name, camelCase name)`.
+pub(crate) fn script_tools() -> Vec<(&'static str, String)> {
+    let mut entries = Vec::new();
+    if let Answer::List { categories } = list() {
+        for category in categories {
+            for name in category.tools {
+                entries.push((name, camel_case(name)));
+            }
+        }
+    }
+    entries
+}
+
 /// The one tool table, for tests.
 #[cfg(feature = "testing")]
 pub fn table() -> Vec<ToolInfo> {
@@ -166,22 +180,6 @@ fn matches_name(tool: &ToolInfo, name: &str) -> bool {
         return true;
     }
     camel_case(tool.name) == name
-}
-
-fn camel_case(name: &str) -> String {
-    let mut result = String::new();
-    for (index, part) in name.split('_').enumerate() {
-        if index == 0 {
-            result.push_str(part);
-        } else {
-            let mut chars = part.chars();
-            if let Some(first) = chars.next() {
-                result.extend(first.to_uppercase());
-                result.push_str(chars.as_str());
-            }
-        }
-    }
-    result
 }
 
 fn unknown_category() -> CoreError {

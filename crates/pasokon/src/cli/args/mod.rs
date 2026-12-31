@@ -5,6 +5,7 @@ mod command;
 mod control;
 mod desktop;
 mod files;
+mod run;
 mod tools;
 
 pub use browser::{
@@ -17,4 +18,5 @@ pub use desktop::{
     SetWindowFrameArgs, TypeTextArgs, WindowIdArgs,
 };
 pub use files::{CopyArgs, PathArgs, WriteArgs};
+pub use run::RunArgs;
 pub use tools::{ToolsArgs, ToolsCommand};

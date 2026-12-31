@@ -3,7 +3,8 @@
 use base64::Engine as _;
 use pasokon_core::{CoreError, Limits, check_file_size};
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
 
 use super::super::call::{Call, Turn};
@@ -14,12 +15,22 @@ use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 const MAX_CONTENT_BYTES: u64 = 1024 * 1024;
 
-#[derive(Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-#[schemars(inline)]
+#[derive(JsonSchema)]
+#[schemars(rename_all = "lowercase", inline)]
 pub(crate) enum Encoding {
     Utf8,
     Base64,
+}
+
+impl<'de> Deserialize<'de> for Encoding {
+    /// Reads only a plain string: a derived enum also accepts an object such as {"utf8": null}.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match String::deserialize(deserializer)?.as_str() {
+            "utf8" => Ok(Self::Utf8),
+            "base64" => Ok(Self::Base64),
+            _ => Err(D::Error::custom("unknown name")),
+        }
+    }
 }
 
 #[derive(Deserialize, JsonSchema)]

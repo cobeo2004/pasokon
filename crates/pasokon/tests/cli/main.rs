@@ -21,6 +21,7 @@ mod process_support;
 #[path = "../support/proxy.rs"]
 mod proxy;
 mod real_daemon;
+mod run;
 mod screenshot;
 mod signals;
 mod support;

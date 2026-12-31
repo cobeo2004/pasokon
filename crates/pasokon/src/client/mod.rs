@@ -5,6 +5,7 @@ mod caller;
 mod error;
 mod http;
 mod info;
+pub mod takeover;
 
 pub use call::{Answer, DaemonClient};
 pub use caller::{Agent, Space, agent, space};

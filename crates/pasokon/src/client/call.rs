@@ -75,6 +75,17 @@ impl DaemonClient {
         Ok(self.call(name, args, limit).await?.result)
     }
 
+    /// Runs one tool with an optional expected control number.
+    pub async fn tool_at(
+        &self,
+        name: &str,
+        args: Value,
+        limit: Duration,
+        epoch: Option<u64>,
+    ) -> Result<Value, ClientError> {
+        Ok(self.call_at(name, args, limit, epoch).await?.result)
+    }
+
     /// Runs one tool and returns its result and waiting-note flag.
     pub async fn call(
         &self,
@@ -82,12 +93,28 @@ impl DaemonClient {
         args: Value,
         limit: Duration,
     ) -> Result<Answer, ClientError> {
-        let body = serde_json::to_vec(&json!({
+        self.call_at(name, args, limit, None).await
+    }
+
+    /// Runs one tool with an optional expected control number.
+    pub async fn call_at(
+        &self,
+        name: &str,
+        args: Value,
+        limit: Duration,
+        epoch: Option<u64>,
+    ) -> Result<Answer, ClientError> {
+        let mut payload = json!({
             "space": &self.space,
             "agent": &self.agent,
             "args": args,
-        }))
-        .map_err(|_| bad_answer())?;
+        });
+        if let Some(epoch) = epoch
+            && let Some(object) = payload.as_object_mut()
+        {
+            object.insert("epoch".to_string(), json!(epoch));
+        }
+        let body = serde_json::to_vec(&payload).map_err(|_| bad_answer())?;
         let mut info = self.load_info()?;
         let mut token = self.choose_token(&info);
         let mut retried = false;
@@ -129,6 +156,20 @@ impl DaemonClient {
                 }
                 HttpOutcome::TooLarge => return Err(bad_answer()),
             }
+        }
+    }
+
+    /// The same agent, lookup and data folder, fixed to one Space id.
+    pub fn for_space(&self, id: &str) -> DaemonClient {
+        DaemonClient {
+            agent: self.agent.clone(),
+            space: Space {
+                id: Some(id.to_string()),
+                env: None,
+                cwd: None,
+            },
+            lookup: Arc::clone(&self.lookup),
+            data_dir: self.data_dir.clone(),
         }
     }
 

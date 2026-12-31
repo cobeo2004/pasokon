@@ -92,3 +92,84 @@ pub fn screenshot_line(output: &Path, size: u64) -> String {
 fn save_failed() -> ClientError {
     ClientError::new("backend_failed", "The screenshot could not be saved.")
 }
+
+static NEXT_PICTURE: AtomicU64 = AtomicU64::new(0);
+
+/// Checks that an output folder exists and is a folder.
+pub fn check_out_dir(dir: &Path) -> Result<(), ClientError> {
+    match std::fs::metadata(dir) {
+        Ok(metadata) if metadata.is_dir() => Ok(()),
+        Ok(_) => Err(ClientError::new(
+            "invalid_input",
+            "The output path is not a folder.",
+        )),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(ClientError::new(
+            "invalid_input",
+            "The output folder does not exist.",
+        )),
+        Err(_) => Err(ClientError::new(
+            "invalid_input",
+            "The output folder could not be read.",
+        )),
+    }
+}
+
+/// Saves one picture under the next free `pasokon-<n>.jpg` name.
+pub fn save_picture(dir: &Path, bytes: &[u8]) -> Result<std::path::PathBuf, ()> {
+    let target = reserve_name(dir)?;
+    for _ in 0..32 {
+        let number = NEXT_PICTURE.fetch_add(1, Ordering::Relaxed);
+        let temp = dir.join(format!(".pasokon-pic-{}-{number}.tmp", std::process::id()));
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true).mode(0o600);
+        match options.open(&temp) {
+            Ok(mut file) => {
+                let written = file
+                    .write_all(bytes)
+                    .and_then(|()| file.flush())
+                    .and_then(|()| file.set_permissions(std::fs::Permissions::from_mode(0o600)));
+                drop(file);
+                if written.is_err() {
+                    let _ = std::fs::remove_file(&temp);
+                    let _ = std::fs::remove_file(&target);
+                    return Err(());
+                }
+                if std::fs::rename(&temp, &target).is_err() {
+                    let _ = std::fs::remove_file(&temp);
+                    let _ = std::fs::remove_file(&target);
+                    return Err(());
+                }
+                return Ok(target);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(_) => {
+                let _ = std::fs::remove_file(&target);
+                return Err(());
+            }
+        }
+    }
+    let _ = std::fs::remove_file(&target);
+    Err(())
+}
+
+fn reserve_name(dir: &Path) -> Result<std::path::PathBuf, ()> {
+    let mut number = 1u64;
+    loop {
+        let candidate = dir.join(format!("pasokon-{number}.jpg"));
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true).mode(0o600);
+        match options.open(&candidate) {
+            Ok(file) => {
+                drop(file);
+                return Ok(candidate);
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                number = match number.checked_add(1) {
+                    Some(next) => next,
+                    None => return Err(()),
+                };
+            }
+            Err(_) => return Err(()),
+        }
+    }
+}

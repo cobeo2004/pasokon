@@ -81,6 +81,11 @@ fn search_ranks_the_expected_tools_first() {
 
     let browser_only = tool_names(&search("click", Some("browser"), false));
     assert_eq!(browser_only, vec!["browser_click"]);
+
+    let browser_open = tool_names(&search("browserOpen", None, false));
+    assert_eq!(browser_open.first().copied(), Some("browser_open"));
+    let fs_read = tool_names(&search("fsRead", None, false));
+    assert_eq!(fs_read.first().copied(), Some("fs_read"));
 }
 
 #[test]

@@ -4,6 +4,7 @@ use pasokon_core::{CoreError, ErrorCode};
 
 use super::schema;
 use super::tool::{Category, ToolInfo};
+use crate::catalog::camel_case;
 
 const MAX_RESULTS: usize = 10;
 
@@ -20,7 +21,8 @@ pub(super) fn rank<'a>(
             continue;
         }
         let mut points = 0u32;
-        if query_as_name(&lower) == tool.name {
+        let as_name = query_as_name(&lower);
+        if as_name == tool.name || as_name == camel_case(tool.name).to_lowercase() {
             points = points.saturating_add(100);
         }
         if !words.is_empty() {
