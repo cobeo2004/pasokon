@@ -128,7 +128,10 @@ async fn takeover_while_actions_wait_for_the_screen_size_drops_them() {
 
     let _epoch = harness.take(id).await;
     let empty = agent::actions(&mut stream).await;
-    assert!(empty.is_empty(), "no action that was waiting may show: {empty:?}");
+    assert!(
+        empty.is_empty(),
+        "no action that was waiting may show: {empty:?}"
+    );
     gate.notify_one();
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert!(
