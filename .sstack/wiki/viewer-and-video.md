@@ -1,7 +1,7 @@
 ---
 summary: The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time
 paths: plugin/src/ui/core/viewer/**, plugin/src/ui/view/screen/player.ts, plugin/src/ui/view/screen/player.test.ts, plugin/src/ui/view/screen/player.fallback.test.ts, plugin/src/ui/view/screen/screen.ts, plugin/src/ui/view/screen/screen-model.ts, plugin/src/ui/view/screen/screen.css
-updated: 6e8bb7c
+updated: 16ac348
 ---
 
 # Viewer and video
@@ -74,7 +74,8 @@ first failure reopens at once and the second in a row stays, with Try again
 (`plugin/src/ui/core/viewer/viewer-client.ts:118`). The count starts over after a picture lasted
 10 s (with no such wait, a stream that dies at once would reopen for ever), on every `open()` (a
 computer taken up, Try again, Show here, the reopen for JPEG) and when contact returns
-(`plugin/src/ui/core/viewer/viewer-client.ts:174`, `plugin/src/ui/core/viewer/viewer-client.ts:240`).
+(`plugin/src/ui/core/viewer/viewer-client.ts:199`, `plugin/src/ui/core/viewer/viewer-client.ts:174`,
+`plugin/src/ui/core/viewer/viewer-client.ts:240`).
 
 A still desktop is not a failure because the stream still sends a key frame about every 3 s
 (measured, [backend plan](../runs/cua-orca-plugin-20261230-1622/backend-plan.md)).
@@ -86,7 +87,8 @@ A still desktop is not a failure because the stream still sends a key frame abou
   (`plugin/src/ui/core/viewer/viewer-client.ts:220`).
 - A sidebar with no pointer or key event for 5 minutes does the same, unless the person holds
   the lease. A lease change or an `open()` starts the five minutes again
-  (`plugin/src/ui/core/viewer/viewer-client.ts:210`). The full tab does not go idle this way
+  (`plugin/src/ui/core/viewer/viewer-client.ts:176`, `plugin/src/ui/core/viewer/viewer-client.ts:210`).
+  The full tab does not go idle this way
   (`plugin/src/ui/core/viewer/profile.ts:37`).
 - Whether Orca reports a closed sidebar as hidden has not been measured.
 
@@ -120,9 +122,12 @@ take the picture when it comes up (`plugin/src/ui/view/surface/surface.ts:105`).
 
 ## Watching is not activity
 
-Watching must not keep a computer from pausing. The plan rules out the stream's own refresh
-frames ([backend plan](../runs/cua-orca-plugin-20261230-1622/backend-plan.md)). The UI sends
-heartbeats every 2 s for as long as the page lives, viewer or not
-(`plugin/src/ui/core/viewer/heartbeat.ts:51-56`), so a backend that counted them as use would never
-pause anything. The daemon takes no heartbeat or viewer input yet; its idle clock and what moves it
-are in [control-and-limits](control-and-limits.md).
+The plan pauses a computer after 30 minutes without an agent call, human input or lease change,
+and watching does not count
+([backend plan](../runs/cua-orca-plugin-20261230-1622/backend-plan.md), line 98). It rules out the
+stream's own refresh frames too. The UI sends heartbeats every 2 s for as long as the page lives,
+viewer or not (`plugin/src/ui/core/viewer/heartbeat.ts:51-56`), so a backend that counted them as
+use would never pause anything. The daemon takes no heartbeat or viewer input yet; its idle clock
+and what moves it are in [control-and-limits](control-and-limits.md). An agent's request for a
+person and its time-out don't restart it. A person's input has to: whoever adds `viewer.input` to
+the daemon restarts the clock there.

@@ -1,0 +1,64 @@
+// Where the full tab's focus is once its file names another computer: never on a control of the old one.
+
+import { afterEach, assert, beforeEach, test } from 'orca/testing'
+import { useFakeDocument, type FakeElement } from '../testing/fake-dom.ts'
+import { press } from '../testing/fake-surface.ts'
+import { agentLease, humanLease, snapshot, space } from '../testing/snapshots.ts'
+import { naming, tabPage } from '../testing/tab-page.ts'
+
+let fake: ReturnType<typeof useFakeDocument>
+beforeEach(() => void (fake = useFakeDocument()))
+afterEach(() => fake.restore())
+
+type Page = Awaited<ReturnType<typeof tabPage>>
+
+const held = { lease: humanLease(2) }
+const on = (over = {}) => tabPage(fake.document, snapshot(1, { spaces: [space('app', over), space('docs', over)] }))
+const focus = () => fake.document.activeElement
+const picture = (page: Page) => page.body.all((node) => node.className === 'pk-canvas')[0]!
+
+const AT: Record<string, { over?: object; find: (page: Page) => FakeElement | void }> = {
+  'Take Control': { find: (page) => page.button('Take Control') },
+  'the picture': { find: picture },
+  'Hand Back': { over: held, find: (page) => page.button('Hand Back') },
+  More: { find: (page) => page.button('More') },
+  'an open More menu': { find: (page) => press(page.button('More')) },
+  'a question More asked': { find: (page) => (press(page.button('More')), press(page.button('Reset…'))) },
+  'an open Send keys menu': { over: held, find: (page) => press(page.button('Send keys')) },
+  'an open Clipboard menu': { over: held, find: (page) => press(page.button('Clipboard')) }
+}
+
+for (const [what, { over, find }] of Object.entries(AT)) {
+  test(`a focus on ${what} goes to the new computer's name as the file moves`, async () => {
+    const page = await on(over)
+    const found = find(page)
+    if (found) found.focus()
+    await page.file(naming('docs'))
+    assert.equal(page.name().textContent, 'docs')
+    assert.ok(focus() === page.name())
+    assert.equal(page.name().tabIndex, -1)
+  })
+}
+
+test('a note closed by the file moving leaves the focus on the strip’s words', async () => {
+  const page = await on(held)
+  press(page.button('Hand Back'))
+  await page.file(naming('docs'))
+  assert.equal(focus()!.className, 'pk-strip-text')
+})
+
+test('with no computer to show, the focus is blurred', async () => {
+  const page = await on()
+  picture(page).focus()
+  await page.file('not a computer')
+  assert.ok(focus() === fake.document.body)
+})
+
+test('another Snapshot of the same computer moves nothing', async () => {
+  const page = await on()
+  const take = page.button('Take Control')
+  take.focus()
+  await page.next({ spaces: [space('app', { lease: agentLease(2) }), space('docs')] })
+  await page.file(naming('app'))
+  assert.ok(focus() === take)
+})

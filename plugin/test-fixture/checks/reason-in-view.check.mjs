@@ -16,7 +16,8 @@ const IN_STRIP = '.pk-lease > .pk-error'
 
 /**
  * From now these requests fail, each after its wait in ms: the input with the usual words, the lease
- * requests with `why`. The fixture's worker cannot refuse a lease request, so the page's own `orca` does.
+ * requests with `why`. The fixture's worker can answer `stale_lease` to `lease.handBack` through
+ * `fixture.act`, but cannot refuse a lease request with another error, so the page's own `orca` does.
  */
 const fail = (page, waits, why = WHY) =>
   page.evaluate(`(() => {

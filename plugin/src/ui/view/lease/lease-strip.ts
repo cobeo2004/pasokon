@@ -13,7 +13,8 @@ export function createLeaseStrip(surface: Surface) {
   const id = `pk-note-${++made}`
   const polite = el('div', { class: 'pk-sr', 'aria-live': 'polite' })
   const urgent = el('div', { class: 'pk-sr', 'aria-live': 'assertive' })
-  const text = el('p', { class: 'pk-strip-text' })
+  // Takes the focus of a note that closed other than by Cancel: a space or Enter on it presses nothing.
+  const text = el('p', { class: 'pk-strip-text', tabIndex: -1 })
   const reason = el('p', { class: 'pk-strip-reason' })
   const waits = el('p', { class: 'pk-strip-waits' })
   const take = el('button', { type: 'button', class: 'pk-button pk-take' })
@@ -51,8 +52,11 @@ export function createLeaseStrip(surface: Surface) {
   let heldOver = false
   /** Whether the line about lost typing was up at the last render. */
   let saidLost = false
+  /** The note closed with the focus in it, and the next render has to place it. */
+  let focusLeaves = false
 
   function closeNote(): void {
+    focusLeaves ||= box.contains(element.ownerDocument.activeElement)
     writing = null
     box.hidden = true
     note.value = ''
@@ -96,7 +100,6 @@ export function createLeaseStrip(surface: Surface) {
     const { busy, locale, store } = surface
     const model = stripModel({ space, busy, locale, noteOpen: writing !== null, lost: store.lost, ready: surface.ready })
     const moved = writing && (writing.spaceId !== space?.id || writing.epoch !== space.lease.epoch || !model?.handBack)
-    const focusLeaves = moved && box.contains(element.ownerDocument.activeElement)
     if (moved) closeNote()
 
     strip.hidden = !model
@@ -122,7 +125,10 @@ export function createLeaseStrip(surface: Surface) {
     saidLost = typingLost
     sayWhy(noteFailure, writing ? why : '', covered)
     sayWhy(failure, writing ? '' : why, covered)
-    if (focusLeaves) take.focus()
+    // Never on to a button: the person may still be typing, after Command+Enter too. With the strip
+    // hidden, nothing moves.
+    if (focusLeaves && !strip.hidden) text.focus()
+    focusLeaves = false
   }
 
   /** A press that cannot work, or would have to wait for another. */
@@ -156,9 +162,9 @@ export function createLeaseStrip(surface: Surface) {
     note.scrollIntoView({ block: 'nearest' })
   })
   cancel.addEventListener('click', () => {
+    handBack.focus() // the person's own press, so on to Hand Back: out of the note before it closes
     closeNote()
     render()
-    handBack.focus()
   })
   onPress(send, () => writing && leaseOf(writing), () => void submit())
   // Held on, the Enter that opened the note would fill it with blank lines, or with Command send it.
@@ -178,5 +184,6 @@ export function createLeaseStrip(surface: Surface) {
   render()
 
   // A surface that hides what is around the strip places `announcers` outside it, where they can be heard.
-  return { element, announcers: [polite, urgent], dispose: unsubscribe }
+  // `words` is where a key does nothing: the focus may stay there when the computer changes.
+  return { element, words: text, announcers: [polite, urgent], dispose: unsubscribe }
 }

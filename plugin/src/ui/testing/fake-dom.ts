@@ -117,6 +117,9 @@ export class FakeElement {
   focus(): void {
     this.ownerDocument.activeElement = this
   }
+  blur(): void {
+    if (this.ownerDocument.activeElement === this) this.ownerDocument.activeElement = this.ownerDocument.body
+  }
   /** Nothing here has a place to be scrolled to. */
   scrollIntoView(): void {}
 
@@ -131,6 +134,11 @@ export function fakeDocument() {
     activeElement: null as FakeElement | null,
     body: null as unknown as FakeElement,
     createElement: (tag: string): FakeElement => new FakeElement(tag, document),
+    createTextNode(text: string): FakeElement {
+      const node = new FakeElement('#text', document)
+      node.textContent = text
+      return node
+    },
     addEventListener() {},
     removeEventListener() {},
     defaultView: {
