@@ -102,11 +102,37 @@ impl RunningServer {
         .await
     }
 
+    /// Starts with the expected viewer page hashes given by a test.
+    #[cfg(feature = "testing")]
+    pub async fn start_with_viewer_hashes(
+        hub: Arc<Hub>,
+        hashes: [String; 5],
+    ) -> Result<Self, CoreError> {
+        Self::start_server(
+            hub,
+            CancellationToken::new(),
+            Timeouts::default(),
+            default_clipboard(),
+            Some(hashes),
+        )
+        .await
+    }
+
     async fn start_with(
         hub: Arc<Hub>,
         shutdown: CancellationToken,
         timeouts: Timeouts,
         clipboard: Arc<HostClipboard>,
+    ) -> Result<Self, CoreError> {
+        Self::start_server(hub, shutdown, timeouts, clipboard, None).await
+    }
+
+    async fn start_server(
+        hub: Arc<Hub>,
+        shutdown: CancellationToken,
+        timeouts: Timeouts,
+        clipboard: Arc<HostClipboard>,
+        viewer_hashes: Option<[String; 5]>,
     ) -> Result<Self, CoreError> {
         let listener = TcpListener::bind(("127.0.0.1", 0))
             .await
@@ -114,7 +140,13 @@ impl RunningServer {
         let address = listener.local_addr().map_err(|_| server_error())?;
         let port = address.port();
         let tokens = Tokens::generate()?;
-        let connections = Arc::new(Connections::new_with_timeouts(Arc::clone(&hub), timeouts));
+        let connections = Connections::new_with_timeouts(Arc::clone(&hub), timeouts);
+        #[cfg(feature = "testing")]
+        if let Some(hashes) = viewer_hashes {
+            connections.external().set_expected_hashes(hashes);
+        }
+        #[cfg(not(feature = "testing"))]
+        let _ = viewer_hashes;
         let viewers = connections.viewers();
         #[cfg(feature = "testing")]
         let kept_connections = Arc::clone(&connections);

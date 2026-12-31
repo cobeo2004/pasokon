@@ -2,6 +2,7 @@
 
 mod clipboard;
 mod control;
+mod external;
 mod input;
 mod orphans;
 mod settings;
@@ -12,6 +13,7 @@ mod workspaces;
 
 pub(crate) use clipboard::{fetch_clipboard, send_clipboard};
 pub(crate) use control::{hand_back_control, take_control};
+pub(crate) use external::prepare_external;
 pub(crate) use input::person_input;
 pub(crate) use orphans::run_orphan;
 pub(crate) use settings::put_settings;

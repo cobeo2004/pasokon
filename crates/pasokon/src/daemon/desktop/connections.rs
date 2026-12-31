@@ -15,6 +15,7 @@ use crate::daemon::Hub;
 use super::input::held::HeldRecord;
 use super::person::hands::PersonHands;
 use super::viewer::ViewerRegistry;
+use crate::daemon::external::ExternalViewers;
 
 /// Limits for every desktop request and for a normal call's final release.
 #[derive(Clone, Copy)]
@@ -50,24 +51,26 @@ pub(crate) struct Connections {
     people: Mutex<BTreeMap<SpaceId, Arc<tokio::sync::Mutex<PersonHands>>>>,
     held: HeldRecord,
     viewers: Arc<ViewerRegistry>,
+    external: Arc<ExternalViewers>,
     timeouts: Timeouts,
     #[cfg(feature = "testing")]
     fail_release: Arc<AtomicBool>,
 }
 
 impl Connections {
-    pub(crate) fn new_with_timeouts(hub: Arc<Hub>, timeouts: Timeouts) -> Self {
-        Self {
+    pub(crate) fn new_with_timeouts(hub: Arc<Hub>, timeouts: Timeouts) -> Arc<Self> {
+        Arc::new_cyclic(|weak| Self {
             hub,
             entries: Mutex::new(BTreeMap::new()),
             turns: Mutex::new(BTreeMap::new()),
             people: Mutex::new(BTreeMap::new()),
             held: HeldRecord::new(),
             viewers: Arc::new(ViewerRegistry::new()),
+            external: Arc::new(ExternalViewers::new(weak.clone())),
             timeouts,
             #[cfg(feature = "testing")]
             fail_release: Arc::new(AtomicBool::new(false)),
-        }
+        })
     }
 
     pub(crate) fn timeouts(&self) -> Timeouts {
@@ -76,6 +79,10 @@ impl Connections {
 
     pub(crate) fn viewers(&self) -> Arc<ViewerRegistry> {
         Arc::clone(&self.viewers)
+    }
+
+    pub(crate) fn external(&self) -> Arc<ExternalViewers> {
+        Arc::clone(&self.external)
     }
 
     pub(crate) async fn turn(&self, id: SpaceId) -> tokio::sync::OwnedMutexGuard<()> {

@@ -4,6 +4,7 @@ mod atomic_file;
 mod auth;
 mod clock;
 mod desktop;
+pub(crate) mod external;
 mod gate;
 mod hub;
 pub mod log;
