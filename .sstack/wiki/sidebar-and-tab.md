@@ -1,7 +1,7 @@
 ---
 summary: Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
 paths: plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**
-updated: d911d98
+updated: 16ac348
 ---
 
 # Sidebar and full tab
@@ -22,7 +22,7 @@ Both sit on one surface ([ui-architecture](ui-architecture.md)) and share the sc
 `panel.ts` also connects the parts: a refusal in one opens the no-room list, a new computer
 asks to be shown, and the logs stand where the list of computers does. Its live regions sit
 outside everything that gets hidden, or their first words go unheard
-(`plugin/src/ui/panel/panel.ts:97`).
+(`plugin/src/ui/panel/panel.ts:98`).
 
 ## Which computer the sidebar shows
 
@@ -58,14 +58,19 @@ A start refused for `space_limit_reached` or `not_enough_memory`
 - The list closes itself when what was refused no longer needs room
   (`plugin/src/ui/panel/no-room/no-room-model.ts:69`).
 - A late failure never reopens a closed list. It only goes to the screen-reader live region
-  (`plugin/src/ui/panel/no-room/no-room.ts:156`,
+  (`plugin/src/ui/panel/no-room/no-room.ts:159`,
   `plugin/src/ui/panel/controls/announcer.ts:7`).
 - A refusal does not take the focus while the person types. Typing in the New computer form
   that was refused does not count, since its answer is what they await
-  (`plugin/src/ui/panel/no-room/no-room.ts:230`, commit 614aa5b).
+  (`plugin/src/ui/panel/no-room/no-room.ts:233`, commit 614aa5b).
 
-A refusal of the start that comes with Take Control opens the list without taking focus, since
-the canvas has it (`plugin/src/ui/panel/panel.ts:33`).
+A refusal of the start that comes with Take Control opens the list without taking focus: the
+picture may have it, or the person may be typing elsewhere (`plugin/src/ui/panel/panel.ts:35`).
+
+The list never gives the focus back to the picture. Opened from there and closed with the focus
+inside it, by a Snapshot, an answer or Close, it goes to a heading
+(`plugin/src/ui/panel/no-room/no-room.ts:92`). Back on the picture, keys meant for a button in the
+list would go to the computer.
 
 ## Setup
 
@@ -75,13 +80,15 @@ above if the person has it or an agent asks for them, so it can still be handed 
 
 Once ready, a check that still fails gets one closed row at the foot, "1 thing needs fixing".
 It never opens by itself, so a usable sidebar does not rearrange under the person, and it goes
-once nothing is left to fix (`plugin/src/ui/panel/setup/fixes.ts:50`).
+once nothing is left to fix (`plugin/src/ui/panel/setup/fixes.ts:52`).
 
 A Snapshot never closes an open New computer form, ready or not
 (`plugin/src/ui/panel/new-computer/new-computer.ts:133`).
 
-Known limit (PR #15): a computer made while pasokon is not ready leaves the focus nowhere when
-the form closes.
+Create does nothing while pasokon is not ready (`plugin/src/ui/panel/new-computer/new-computer.ts:84`).
+Known limit (PR #15): a computer asked for while it was ready, and answered after it stopped being
+so, leaves the focus nowhere when the form closes
+(`plugin/src/ui/panel/new-computer/new-computer.ts:109`).
 
 ## The `.pasokon` file
 
@@ -115,7 +122,7 @@ Orca refuses a link that is not opened straight from a press, so the address is 
 More opens and the item waits for it (`plugin/src/ui/view/space/space-menu.ts:129`). The link
 works once. The external viewer is view only unless the person holds the lease, and hand back
 cuts it off (`plugin/src/protocol.ts:256`), which the note box says if the UI opened one
-(`plugin/src/ui/view/lease/lease-strip.ts:117`). The worker that does the cutting is not built.
+(`plugin/src/ui/view/lease/lease-strip.ts:120`). The worker that does the cutting is not built.
 
 The clipboard's text never enters the page: the UI asks the worker to move it and learns only
 its size (`plugin/src/protocol.ts:259`). The items work only while the person has control with

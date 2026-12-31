@@ -1,7 +1,7 @@
 ---
 summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
-updated: d911d98
+updated: 16ac348
 ---
 
 # Plugin testing
@@ -92,10 +92,18 @@ requests in order found no drift in PR #14.
 - `test-fixture/.build` is a copy made by `build.mjs` (`plugin/test-fixture/build.mjs:12`).
   Rebuild it before testing the built plugin, or the old code is what passes. Page checks and
   previews read the sources, not the copy.
-- `fixture.act` with `stale_lease` makes `lease.handBack` answer that
-  (`plugin/test-fixture/worker/spaces.ts:104`). The fixture cannot refuse a lease request with
-  another error, such as `backend_failed`, and leave the rest working. A check that needs that
-  replaces `window.orca.plugin.request` in the page
+- `fixture.act` with `stale_lease` makes the next `viewer.input` or `lease.handBack`, whichever
+  comes first, answer that (`plugin/test-fixture/worker/viewer.ts:55`,
+  `plugin/test-fixture/worker/spaces.ts:104`); `times` can cover both. The fixture cannot refuse
+  a lease request with another error, such as `backend_failed`, and leave the rest working. A
+  check that needs that replaces `window.orca.plugin.request` in the page
   (`plugin/test-fixture/checks/reason-in-view.check.mjs:19`).
+- A page check's `document.hasFocus()` is true: `preview/page.mjs` turns focus emulation on
+  (`plugin/test-fixture/preview/page.mjs:89`). Only a unit test can say otherwise.
+- The page checks can hang. Seen once (31 Dec 2026, cause unknown): a full run, under three
+  minutes alone, sat at no CPU for ten; node held no socket to Chrome, which still ran with one
+  check's page open. Pending calls already fail when that socket closes and each is timed out
+  after 15 s (`plugin/test-fixture/preview/chrome.mjs:31`), so what it waited on is not known.
+  SIGINT to the runner closes its Chrome and profile.
 - The test host gives every caller the panel id `test-panel`, so worker tests with two
   surfaces wrap it (`plugin/test-fixture/worker/rig.ts:14`).
