@@ -182,7 +182,6 @@ export type InputEvent =
   | { kind: 'scroll'; x: number; y: number; dx: number; dy: number; mods: Modifier[] }
   /** `key` and `code` as KeyboardEvent gives them, after Command is mapped to Control. */
   | { kind: 'key'; key: string; code: string; down: boolean; repeat: boolean; mods: Modifier[] }
-
 export type AgentActionKind =
   | 'move' | 'click' | 'double_click' | 'right_click' | 'drag' | 'scroll' | 'type' | 'key'
 /** What the agent does with the mouse and keyboard, for showing only. Never the text or the key. */
