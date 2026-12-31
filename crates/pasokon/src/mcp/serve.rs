@@ -31,6 +31,10 @@ pub fn run(mode: Mode, space_id: Option<&str>) -> ExitCode {
 }
 
 async fn run_async(mode: Mode, space_id: Option<&str>) -> ExitCode {
+    let program = match std::env::current_exe() {
+        Ok(path) => path,
+        Err(_) => return ExitCode::from(1),
+    };
     let shutdown = CancellationToken::new();
     let service_cancel = CancellationToken::new();
     let signal_hit = CancellationToken::new();
@@ -45,10 +49,6 @@ async fn run_async(mode: Mode, space_id: Option<&str>) -> ExitCode {
     let cwd = std::env::current_dir().ok();
     let space = client::space(env_lookup, space_id, cwd.as_deref());
     let daemon = DaemonClient::new(agent, space);
-    let program = match std::env::current_exe() {
-        Ok(path) => path,
-        Err(_) => std::path::PathBuf::from("pasokon"),
-    };
     let server = Server::new(daemon, mode, shutdown.clone(), PROGRESS_INTERVAL, program);
     let transport = (input::stdin(shutdown.clone()), tokio::io::stdout());
     let running = match serve_server_with_ct(server, transport, service_cancel.clone()).await {

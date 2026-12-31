@@ -65,7 +65,7 @@ pub async fn run(
         }
         Some(Err(_)) => {
             drop(stdin);
-            let _ = child.wait().await;
+            kill_and_wait(&mut child).await;
             return if cancel.is_cancelled() {
                 Outcome::Cancelled
             } else {
@@ -86,7 +86,7 @@ pub async fn run(
             read = reader.read_line(&mut text) => match read {
                 Ok(0) => {
                     drop(stdin);
-                    let _ = child.wait().await;
+                    kill_and_wait(&mut child).await;
                     return if cancel.is_cancelled() {
                         Outcome::Cancelled
                     } else {
