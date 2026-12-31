@@ -1,6 +1,7 @@
+#![allow(dead_code)]
 use serde_json::{Value, json};
 
-use super::http;
+use crate::http;
 
 pub fn agent(id: &str, label: &str) -> Value {
     json!({"id": id, "label": label})
