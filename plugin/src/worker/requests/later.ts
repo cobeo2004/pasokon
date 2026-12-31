@@ -34,10 +34,5 @@ export function createLaterRequests() {
     return notYet()
   }
 
-  async function spaceLogs(raw: unknown): Promise<Output<'space.logs'>> {
-    if (!isRecord(raw) || !isString(raw.spaceId) || raw.spaceId.length === 0) return invalid()
-    return notYet()
-  }
-
-  return { teleportApps, teleportPlan, teleportRun, spaceLogs }
+  return { teleportApps, teleportPlan, teleportRun }
 }
