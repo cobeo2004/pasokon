@@ -47,22 +47,31 @@ async fn every_desktop_tool_refuses_a_stale_number_and_reaches_nothing() {
         ("fs_read", json!({"path": "/a"})),
         ("fs_write", json!({"path": "/a", "content": "a"})),
         ("fs_copy_in", json!({"from": host, "to": "/a"})),
-        ("fs_copy_out", json!({"from": "/a", "to": dir.path().join("b")})),
+        (
+            "fs_copy_out",
+            json!({"from": "/a", "to": dir.path().join("b")}),
+        ),
         ("fs_list", json!({"path": "/"})),
     ];
     assert_eq!(all.len(), DESKTOP_TOOLS, "every desktop tool is listed");
     let before = connects(&harness, id);
     for (name, args) in all {
         let response = call_tool(&harness, name, id, Some(json!(1)), args).await;
-        assert_json(
-            &response,
-            409,
-            &error_body("human_in_control", HUMAN),
-        );
+        assert_json(&response, 409, &error_body("human_in_control", HUMAN));
     }
-    assert_eq!(connects(&harness, id), before, "a desktop connection was made");
-    assert!(harness.observed_pointer().is_empty(), "pointer reached desktop");
-    assert!(harness.observed_keyboard().is_empty(), "keyboard reached desktop");
+    assert_eq!(
+        connects(&harness, id),
+        before,
+        "a desktop connection was made"
+    );
+    assert!(
+        harness.observed_pointer().is_empty(),
+        "pointer reached desktop"
+    );
+    assert!(
+        harness.observed_keyboard().is_empty(),
+        "keyboard reached desktop"
+    );
     assert!(harness.mock.state.started_processes().is_empty());
     let observed = &harness.mock.state.observed;
     assert!(
@@ -78,7 +87,11 @@ async fn every_desktop_tool_refuses_a_stale_number_and_reaches_nothing() {
         "accessibility action reached desktop"
     );
     assert!(
-        observed.screenshots.lock().expect("screenshots lock").is_empty(),
+        observed
+            .screenshots
+            .lock()
+            .expect("screenshots lock")
+            .is_empty(),
         "screenshot reached desktop"
     );
 }
