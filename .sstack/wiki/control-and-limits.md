@@ -1,12 +1,12 @@
 ---
 summary: Core rules: takeover lease, limits and start gate, Space lookup, saved state and the idle pause
 paths: crates/pasokon-core/src/**, crates/pasokon-core/tests/**
-updated: b4d8130
+updated: 0fc3b03
 ---
 
 # Control and limits
 
-`pasokon-core` holds the pure rules shared by the daemon and future CLI, MCP and UI: no Cua, no network and no file
+`pasokon-core` holds the pure rules shared by the daemon, CLI, MCP and UI: no Cua, no network and no file
 system (`crates/pasokon-core/src/lib.rs:1`). The daemon applies them in [daemon-hub](daemon-hub.md); the desktop side is
 in [cua-gotchas](cua-gotchas.md).
 

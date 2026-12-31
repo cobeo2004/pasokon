@@ -14,6 +14,8 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
   - `tests/{shared,lease,limits,registry}/` tests grouped by the same topics
 - `crates/pasokon/` the `pasokon` binary:
   - `src/main.rs` picks the command
+  - `src/cli/` the `pasokon` CLI: clap arguments (`args/`), command-to-tool requests (`request/`), stdin input, output and exit codes (`output/`), and waiting for a person
+  - `src/client/` the shared daemon client: `daemon.json`, caller identity, one-request HTTP, tool calls, retries and errors; no printing, exit codes or clap
   - `src/backend/{cua,fake}/` the Docker Space backend through Cua, behind one trait, plus its in-memory fake for tests
   - `src/daemon/` the local service:
     - `hub/` saved state, Space operations, control, agent calls, snapshots and close
@@ -23,8 +25,10 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
     - `server/` loopback HTTP API: per-role guard, safe extractors, paths, operator and agent routes (info and `tools/{name}`), and wire JSON shapes
     - `process/` daemon startup: environment re-exec, private folders, lock, stdin settings line, signals and ordered shutdown
     - `log.rs` one-line stderr events with no user text
-  - `src/cli/`, `src/mcp/` future commands
-  - `tests/{backend,daemon,server,process,agent,live_docker,fixtures}/` backend, hub, in-process server, agent desktop-tool, command, browser and file tests, ignored live Docker tests (including agent tools, commands, files and browser) and fixtures
+  - `src/mcp/` future MCP server, using `client/`
+  - `tests/{client,cli}/` shared client and CLI binary tests
+  - `tests/{backend,daemon,server,process,agent,live_docker,fixtures}/` backend, hub, in-process server, agent desktop-tool, command, browser and file tests, ignored live Docker tests (including agent tools, commands, files, browser and the CLI) and fixtures
+  - `tests/support/` shared test helpers: the in-process agent harness (`harness.rs`), HTTP, prepared and recording loopback servers, `daemon.json` writing, and checks
 - `plugin/` Orca plugin manifest, worker, UI and shared protocol
 - Wiki: `.sstack/wiki/` (start at `.sstack/wiki/architecture.md`; the generated index is `.sstack/wiki/index.md`).
 

@@ -8,7 +8,7 @@ updated: 69c0b4f
 
 The tool route, cached connection, input rules, commands and desktop files are here. The daemon process, two doors, request checks and errors are in
 [daemon-server-and-tools](daemon-server-and-tools.md); core rules are in [control-and-limits](control-and-limits.md); real desktop traps are in
-[cua-gotchas](cua-gotchas.md).
+[cua-gotchas](cua-gotchas.md). The `pasokon` CLI calls these tools through the shared client; see [cli-and-client](cli-and-client.md).
 
 ## The tool route
 
