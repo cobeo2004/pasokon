@@ -4,11 +4,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use rquickjs::{Ctx, Function, Value as JsValue};
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use super::bridge;
 use super::clock::Clock;
 use super::issued::Issued;
+use super::json;
 use super::limits::{ARGUMENT_BYTES, MAX_CALLS, TOOL_LIMIT_SECONDS};
 use super::session::Session;
 use super::stop::Reason;
@@ -92,7 +93,7 @@ async fn takeover(session: Arc<Session>, args: Value) -> Outcome {
                 if let Some(epoch) = answer.get("epoch").and_then(Value::as_u64) {
                     session.set_epoch(epoch);
                 }
-                let value = json!({
+                let value = serde_json::json!({
                     "handedBack": true,
                     "humanNote": human_note(&answer),
                 });
@@ -178,7 +179,15 @@ pub fn call_function<'js>(
                     session.issue("invalid_input", "The arguments are too large.", Some(tool));
                 return bridge::rejected(ctx, &issued);
             }
-            let parsed: Value = match serde_json::from_str(&args_json) {
+            if json::too_many_values(&args_json) {
+                let issued = session.issue(
+                    "invalid_input",
+                    "The arguments hold too many values.",
+                    Some(tool),
+                );
+                return bridge::rejected(ctx, &issued);
+            }
+            let parsed: Value = match serde_json::from_str(&json::well_formed(&args_json)) {
                 Ok(value) => value,
                 Err(_) => {
                     let issued = session.issue(
@@ -201,9 +210,15 @@ pub fn call_function<'js>(
             let future_session = Arc::clone(&session);
             ctx.spawn(async move {
                 let _guard = guard;
+                let stop = future_session.stop();
                 match run(future_session, tool, parsed).await {
+                    // The heap has no room for the answer, so the script can never hear of it.
                     Outcome::Value(text) => {
-                        let _ = resolve.call::<_, ()>((text,));
+                        if resolve.call::<_, ()>((text,)).is_err() {
+                            let _ = future_ctx.catch();
+                            stop.set(Reason::out_of_memory());
+                            std::future::pending::<()>().await;
+                        }
                     }
                     Outcome::Error(issued) => {
                         bridge::reject_marker(&future_ctx, &reject, &issued);

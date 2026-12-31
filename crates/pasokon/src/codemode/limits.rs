@@ -8,6 +8,8 @@ pub const STACK_BYTES: usize = 512 * 1024;
 pub const SCRIPT_BYTES: usize = 64 * 1024;
 /// Largest tool argument JSON text in bytes.
 pub const ARGUMENT_BYTES: usize = 6 * 1024 * 1024 + 256 * 1024;
+/// Most JSON values in one argument, or in a result or picture we parse.
+pub const MAX_JSON_VALUES: usize = 5_000;
 /// Largest result JSON and log text together in bytes.
 pub const TEXT_BYTES: usize = 64 * 1024;
 /// Log text guaranteed its own room out of [`TEXT_BYTES`].
@@ -30,6 +32,10 @@ pub const MAX_TIMEOUT_SECONDS: u64 = 300;
 pub const TOOL_LIMIT_SECONDS: u64 = 330;
 /// Client time limit for the first `space_info` call.
 pub const SPACE_INFO_LIMIT_SECONDS: u64 = 30;
+/// How often the caller looks whether the script should have ended, in milliseconds.
+pub const WATCH_MS: u64 = 100;
+/// How long a stopped script thread gets to end before the caller stops waiting, in milliseconds.
+pub const GRACE_MS: u64 = 1000;
 /// Stack size of the script thread.
 pub const THREAD_STACK_BYTES: usize = 4 * 1024 * 1024;
 /// Longest `script_error` message in characters.

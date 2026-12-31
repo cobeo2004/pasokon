@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use rquickjs::context::EvalOptions;
 use rquickjs::{AsyncContext, AsyncRuntime, Ctx, Value};
-use serde_json::Value as JsonValue;
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
@@ -18,9 +17,11 @@ use super::limits::{
 use super::report::{self, Ending, Report, ScriptError};
 use super::session::Session;
 use super::stop::{CancelGuard, PollStart, Stop, Tracked};
+use super::text::ScriptValue;
+use super::watch;
 use crate::client::DaemonClient;
 
-type ScriptEnd = Result<JsonValue, ScriptError>;
+type ScriptEnd = Result<ScriptValue, ScriptError>;
 
 /// Runs one script in a fresh thread and QuickJS runtime.
 pub async fn run(
@@ -64,12 +65,21 @@ pub async fn run_with(
     let panic_session = Arc::clone(&session);
     let thread_stop = Arc::clone(&stop);
     let thread_cancel = cancel.clone();
+    let poll = Arc::new(PollStart::new());
+    let thread_poll = Arc::clone(&poll);
     let spawn = std::thread::Builder::new()
         .name("pasokon-script".to_string())
         .stack_size(THREAD_STACK_BYTES)
         .spawn(move || {
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                run_thread(thread_session, script, timeout, thread_stop, thread_cancel)
+                run_thread(
+                    thread_session,
+                    script,
+                    timeout,
+                    thread_stop,
+                    thread_cancel,
+                    thread_poll,
+                )
             }));
             let report = match outcome {
                 Ok(report) => report,
@@ -82,9 +92,15 @@ pub async fn run_with(
         Err(_) => return Report::fixed("backend_failed", "The script could not be run."),
     };
     let mut guard = CancelGuard::new(Arc::clone(&stop));
-    let report = match receiver.await {
-        Ok(report) => report,
-        Err(_) => report::panic_report(&session),
+    let report = tokio::select! {
+        biased;
+        received = receiver => match received {
+            Ok(report) => report,
+            Err(_) => report::panic_report(&session),
+        },
+        () = watch::overdue(&session, &poll, timeout, &cancel) => {
+            report::finish_report(&session, Ending::Stopped)
+        }
     };
     guard.armed = false;
     report
@@ -96,6 +112,7 @@ fn run_thread(
     timeout: Duration,
     stop: Arc<Stop>,
     cancel: CancellationToken,
+    poll: Arc<PollStart>,
 ) -> Report {
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -111,7 +128,6 @@ fn run_thread(
         };
         quick.set_memory_limit(HEAP_BYTES).await;
         quick.set_max_stack_size(STACK_BYTES).await;
-        let poll = Arc::new(PollStart::new());
         let stop_handler = Arc::clone(&stop);
         let clock_handler = session.clock();
         let poll_handler = Arc::clone(&poll);
@@ -147,10 +163,7 @@ fn run_thread(
                     .await
                 {
                     Ok(end) => end,
-                    Err(_) => Err(ScriptError::new(
-                        "script_error",
-                        "Error: The script could not be run.",
-                    )),
+                    Err(error) => Err(ctx.with(|ctx| bridge::job_error(&ctx, error)).await),
                 }
             };
             let mut tracked = Tracked::new(future, Arc::clone(&poll));

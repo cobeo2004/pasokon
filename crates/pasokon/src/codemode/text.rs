@@ -55,6 +55,14 @@ impl Logs {
     }
 }
 
+/// What a script returned.
+pub enum ScriptValue {
+    /// A result we parsed.
+    Json(Value),
+    /// JSON text over the text limit with too many values to parse; it is always cut.
+    Long(String),
+}
+
 /// The capped result and logs of one report.
 pub struct Capped {
     /// The result value after capping, when the run succeeded.
@@ -66,21 +74,24 @@ pub struct Capped {
 }
 
 /// Caps result JSON and log text together at 64 KiB.
-pub fn cap(result: Option<Value>, logs: &Logs) -> Capped {
+pub fn cap(result: Option<ScriptValue>, logs: &Logs) -> Capped {
     let log_bytes: usize = logs.entries.iter().map(|line| line_cost(line)).sum();
     let reserved = log_bytes.min(LOGS_GUARANTEE);
     let mut truncated = logs.cut;
     let (result, result_len) = match result {
         None => (None, 0usize),
-        Some(value) => {
-            let original = match serde_json::to_string(&value) {
-                Ok(text) => text,
-                Err(_) => "null".to_string(),
+        Some(result) => {
+            let (value, original) = match result {
+                ScriptValue::Json(value) => {
+                    let text = serde_json::to_string(&value).unwrap_or_else(|_| "null".to_string());
+                    (Some(value), text)
+                }
+                ScriptValue::Long(text) => (None, text),
             };
             let budget = TEXT_BYTES.saturating_sub(reserved);
-            if original.len() <= budget {
+            if value.is_some() && original.len() <= budget {
                 let len = original.len();
-                (Some(value), len)
+                (value, len)
             } else {
                 truncated = true;
                 let prefix = fit_json_string(&original, budget);
@@ -198,7 +209,11 @@ fn cut_logs(entries: &[String], available: usize) -> (Vec<String>, bool) {
 
 /// Builds the native log function.
 pub fn log_function<'js>(ctx: Ctx<'js>, session: Arc<Session>) -> rquickjs::Result<Function<'js>> {
-    Function::new(ctx, move |line: String| {
-        session.push_log(line);
-    })
+    Function::new(
+        ctx,
+        move |line: rquickjs::String<'js>| -> rquickjs::Result<()> {
+            session.push_log(line.to_string_lossy()?);
+            Ok(())
+        },
+    )
 }

@@ -12,6 +12,7 @@ mod harness;
 mod http;
 mod isolation;
 mod limits;
+mod native;
 mod notes;
 mod pictures;
 mod support;

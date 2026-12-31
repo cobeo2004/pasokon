@@ -9,9 +9,11 @@ use serde_json::Value as JsonValue;
 
 use super::bridge::{self, Helpers};
 use super::images;
+use super::json;
+use super::limits::TEXT_BYTES;
 use super::session::Session;
 use super::stop::Reason;
-use super::text::{self, Logs};
+use super::text::{self, Logs, ScriptValue};
 
 #[derive(serde::Serialize)]
 pub struct ScriptError {
@@ -79,7 +81,12 @@ pub struct Report {
 }
 
 impl Report {
-    pub fn success(result: JsonValue, logs: &Logs, calls_made: usize, images: Vec<Image>) -> Self {
+    pub fn success(
+        result: ScriptValue,
+        logs: &Logs,
+        calls_made: usize,
+        images: Vec<Image>,
+    ) -> Self {
         let capped = text::cap(Some(result), logs);
         Self {
             ok: true,
@@ -166,7 +173,7 @@ impl std::fmt::Debug for Report {
 
 pub enum Ending {
     Stopped,
-    Finished(Result<JsonValue, ScriptError>),
+    Finished(Result<ScriptValue, ScriptError>),
 }
 
 pub fn finish_report(session: &Arc<Session>, ending: Ending) -> Report {
@@ -186,10 +193,12 @@ pub fn finish_report(session: &Arc<Session>, ending: Ending) -> Report {
             )
         }
         Ending::Finished(Ok(result)) => {
-            if images::is_screenshot_answer(&result) {
-                match images::attach(session, &result) {
+            if let ScriptValue::Json(shot) = &result
+                && images::is_screenshot_answer(shot)
+            {
+                match images::attach(session, shot) {
                     Ok(number) => Report::success(
-                        serde_json::json!({"attachedImage": number}),
+                        ScriptValue::Json(serde_json::json!({"attachedImage": number})),
                         &logs,
                         calls,
                         session.report_images(),
@@ -227,7 +236,7 @@ pub fn finish_value<'js>(
     session: &Session,
     helpers: &Helpers<'js>,
     value: Value<'js>,
-) -> Result<JsonValue, ScriptError> {
+) -> Result<ScriptValue, ScriptError> {
     let text = match helpers.encode_result.call::<_, String>((value,)) {
         Ok(text) => text,
         Err(error) => {
@@ -244,6 +253,11 @@ pub fn finish_value<'js>(
             return Err(bridge::rquick_error(ctx, error));
         }
     };
+    let text = json::well_formed(&text);
+    if text.len() > TEXT_BYTES && json::too_many_values(&text) {
+        return Ok(ScriptValue::Long(text.into_owned()));
+    }
     serde_json::from_str::<JsonValue>(&text)
+        .map(ScriptValue::Json)
         .map_err(|_| ScriptError::new("script_error", "The result could not be written as JSON."))
 }
