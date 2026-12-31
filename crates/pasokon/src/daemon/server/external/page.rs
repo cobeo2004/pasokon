@@ -8,8 +8,11 @@ use super::super::router::AppState;
 use super::headers::{closed_error, closed_page, page_response, refused};
 use crate::daemon::external::page_spec;
 
+const OUR_INDEX: &str = include_str!("page/index.html");
+const OUR_SCRIPT: &str = include_str!("page/pasokon.js");
+
 pub(crate) async fn index(State(state): State<AppState>, Path(sid): Path<String>) -> Response {
-    serve(&state, &sid, "index.html")
+    serve(&state, &sid, "")
 }
 
 pub(crate) async fn file(
@@ -27,6 +30,9 @@ fn serve(state: &AppState, sid: &str, name: &str) -> Response {
     if !session.live() {
         return closed_page();
     }
+    if let Some((content_type, bytes)) = our_file(name) {
+        return page_response(content_type, bytes.as_bytes(), state.port);
+    }
     let Some(spec) = page_spec(name) else {
         return refused(StatusCode::NOT_FOUND);
     };
@@ -37,4 +43,12 @@ fn serve(state: &AppState, sid: &str, name: &str) -> Response {
         return closed_error();
     };
     page_response(content_type, bytes, state.port)
+}
+
+fn our_file(name: &str) -> Option<(&'static str, &'static str)> {
+    match name {
+        "" | "index.html" => Some(("text/html; charset=utf-8", OUR_INDEX)),
+        "pasokon.js" => Some(("text/javascript; charset=utf-8", OUR_SCRIPT)),
+        _ => None,
+    }
 }

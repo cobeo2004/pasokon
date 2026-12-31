@@ -73,10 +73,10 @@ pub(crate) async fn enter(State(state): State<AppState>, Path(token): Path<Strin
                 Arc::clone(&session),
                 state.shutdown.clone(),
             );
-            let mut fragment = format!("#ticket={}&clipboard=off", session.key().as_str());
+            let mut fragment = format!("#ticket={}&clipboard=0&audio=off", session.key().as_str());
             if !human {
                 fragment = format!(
-                    "#ticket={}&view_only=1&clipboard=off",
+                    "#ticket={}&view_only=1&clipboard=0&audio=off",
                     session.key().as_str()
                 );
             }
