@@ -3,7 +3,7 @@
 import { el, setText } from '../../view/elements/el.ts'
 import type { Surface } from '../../view/surface/surface.ts'
 import { answered } from '../controls/answered.ts'
-import { onShow } from '../controls/focus.ts'
+import { focusBack } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { fileName, logsModel, SAVE_STATUS } from './logs-model.ts'
 
@@ -117,8 +117,7 @@ export function createLogs(
     update()
     onToggle()
     if (!inside) return
-    if (opener && opener !== surface.document.body && opener.isConnected && onShow(opener)) opener.focus()
-    else onClosed()
+    if (!focusBack(opener, surface.document.body)) onClosed()
   }
 
   function update(): void {

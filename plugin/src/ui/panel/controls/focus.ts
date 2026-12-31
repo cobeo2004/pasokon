@@ -17,6 +17,18 @@ export function onShow(node: HTMLElement): boolean {
 }
 
 /**
+ * Gives the focus back to what a list or a view was opened from, and says whether it could. Never to
+ * the picture: what is typed next would go to the computer, and whoever was in the list or the view
+ * did not mean that. A click on the picture gives it the keys again.
+ */
+export function focusBack(opener: HTMLElement | null, body: Element): boolean {
+  if (!opener || opener === body || opener.tagName.toLowerCase() === 'canvas') return false
+  if (!opener.isConnected || !onShow(opener)) return false
+  opener.focus()
+  return true
+}
+
+/**
  * Runs `change`. If the focus was inside `part`, it stays where it was, a row that moved included.
  * If what had it has gone, it goes to `fallback`, when that is still on show.
  */

@@ -6,7 +6,7 @@ import { el, setChildren, setText } from '../../view/elements/el.ts'
 import type { Surface } from '../../view/surface/surface.ts'
 import { confirmText } from '../../view/words.ts'
 import { answered } from '../controls/answered.ts'
-import { keepingFocus, onShow, typing } from '../controls/focus.ts'
+import { focusBack, keepingFocus, typing } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { isRoomError, noRoomModel, offeredOp, overtaken, type Asked, type Refusal } from './no-room-model.ts'
 import { createRoomRow } from './room-row.ts'
@@ -87,11 +87,7 @@ export function createNoRoom(
     failures.clear()
     update()
     if (!inside) return
-    // Never back to the picture: what is typed next would go to the computer, and whoever was on a
-    // button in the list did not mean that. A click on it gives it the keys again.
-    const picture = opener?.tagName.toLowerCase() === 'canvas'
-    if (opener && !picture && opener !== surface.document.body && opener.isConnected && onShow(opener)) opener.focus()
-    else onClosed()
+    if (!focusBack(opener, surface.document.body)) onClosed()
   }
 
   async function act(spaceId: string, op: 'suspend' | 'stop'): Promise<void> {
