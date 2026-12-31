@@ -1,7 +1,7 @@
 ---
 summary: The daemon's live picture, agent pointer and a person's input: routes, one viewer, gate, stills, held input and release
 paths: crates/pasokon/src/daemon/desktop/viewer/**, crates/pasokon/src/daemon/desktop/input/**, crates/pasokon/src/daemon/desktop/browser/**, crates/pasokon/src/daemon/desktop/connections.rs, crates/pasokon/src/daemon/desktop/person/**, crates/pasokon/src/daemon/hub/person.rs, crates/pasokon/src/daemon/server/operator/viewer.rs, crates/pasokon/src/daemon/server/operator/input.rs, crates/pasokon/src/daemon/server/router.rs, crates/pasokon/src/daemon/server/wire/viewer.rs, crates/pasokon/tests/viewer/**, crates/pasokon/tests/live_docker/viewer*.rs
-updated: c35c4e0
+updated: 2c187c4
 ---
 
 # Daemon viewer and person input
@@ -62,7 +62,7 @@ scroll in their one step; a drag on its `Down` step with both ends (moves and `U
 first chunk and again on the first chunk starting 1 s or more after the last shown; `press_key` on the first repeat
 only. `browser/helper.rs` takes an optional `Shown` and shows it inside the closure before `invoke`: `browser_click`
 gives its click kind without a place, `browser_type` gives `type`, and eval and open give none. Looking, windows,
-files, commands, launch and a person's input show nothing; a refused, cancelled or unprepared call shows nothing.
+files, commands, launch and a person's input show nothing; a refused, cancelled or unprepared call shows nothing. A browser click is shown just before it is sent, so a click on an element that does not exist still shows.
 
 ## Video, gate and stills
 
