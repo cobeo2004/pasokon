@@ -44,6 +44,21 @@ pub async fn run(deploy: &Deploy, id: SpaceId, base: &str) {
     );
     let title = evaluate(deploy, id, &long_tab, "document.title").await;
     assert_eq!(title["value"], "Far clicked");
+    for index in 0..8 {
+        let url = format!("{base}/long.html?round={index}");
+        let page = open_tab(deploy, id, &url, false).await;
+        let round_tab = page["tabId"].as_str().expect("round tab").to_string();
+        let clicked = tool_ok(
+            deploy,
+            id,
+            "browser_click",
+            json!({"tabId": round_tab, "selector": "#far"}),
+        )
+        .await;
+        assert!(clicked["x"].is_number() && clicked["y"].is_number());
+        let title = evaluate(deploy, id, &round_tab, "document.title").await;
+        assert_eq!(title["value"], "Far clicked", "round {index}");
+    }
 
     let sizes = open_tab(deploy, id, &format!("{base}/sizes.html"), false).await;
     let sizes_tab = sizes["tabId"].as_str().expect("sizes tab").to_string();
@@ -81,4 +96,21 @@ pub async fn run(deploy: &Deploy, id: SpaceId, base: &str) {
         8192
     );
     assert_eq!(state["page"]["truncated"], true);
+
+    let hash_page = open_tab(deploy, id, &format!("{base}/"), false).await;
+    let hash_tab = hash_page["tabId"].as_str().expect("hash tab").to_string();
+    let script = "location.hash = 'x'.repeat(1200000); 0";
+    let value = evaluate(deploy, id, &hash_tab, script).await;
+    assert_eq!(value["value"], 0);
+    let other = open_tab(deploy, id, &format!("{base}/page2.html"), true).await;
+    let other_tab = other["tabId"].as_str().expect("hash other tab").to_string();
+    let state = tool_ok(deploy, id, "browser_state", json!({"tabId": other_tab})).await;
+    assert_eq!(state["page"]["title"], "Page Two");
+    assert!(
+        state["tabs"]
+            .as_array()
+            .expect("tabs")
+            .iter()
+            .any(|tab| { tab["tabId"] == hash_tab })
+    );
 }

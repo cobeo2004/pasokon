@@ -95,4 +95,47 @@ pub async fn run(deploy: &Deploy, id: SpaceId, base: &str) {
     let script = "document.querySelector('#editable').value";
     let value = evaluate(deploy, id, &type_tab, script).await;
     assert_eq!(value["value"], "ok");
+    evaluate(
+        deploy,
+        id,
+        &type_tab,
+        "document.getElementById('readonly').focus(); 1",
+    )
+    .await;
+    let cleared = tool_ok(
+        deploy,
+        id,
+        "browser_type",
+        json!({"tabId": type_tab, "text": "", "clear": true}),
+    )
+    .await;
+    assert_eq!(cleared, json!({}));
+    let readonly = evaluate(
+        deploy,
+        id,
+        &type_tab,
+        "document.getElementById('readonly').value",
+    )
+    .await;
+    assert_eq!(readonly["value"], "stay");
+
+    let moving = open_tab(deploy, id, &format!("{base}/move.html"), false).await;
+    let moving_tab = moving["tabId"].as_str().expect("move tab").to_string();
+    let response = tool(
+        deploy,
+        id,
+        "browser_type",
+        json!({
+            "tabId": moving_tab,
+            "selector": "#a",
+            "text": "typed",
+            "clear": true
+        }),
+    )
+    .await;
+    tool_error(&response, 400, "invalid_input", NOT_TEXT).await;
+    let script = "document.getElementById('a').value + ',' + \
+        document.getElementById('b').value";
+    let values = evaluate(deploy, id, &moving_tab, script).await;
+    assert_eq!(values["value"], ",");
 }

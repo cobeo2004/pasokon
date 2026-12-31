@@ -16,7 +16,7 @@ def _http_json(port, path, timeout=0.6):
     try:
         url = "http://127.0.0.1:%d%s" % (port, path)
         with OPENER.open(url, timeout=timeout) as resp:
-            raw = resp.read(1024 * 1024)
+            raw = resp.read(64 * 1024 * 1024)
             if resp.status != 200:
                 return None
             return clean_data(json.loads(raw.decode("utf-8")))
@@ -117,7 +117,7 @@ def ensure_browser():
         port = None
     if port is not None:
         return port
-    os.makedirs("/home/cua/.pasokon", mode=0o700, exist_ok=True)
+    os.makedirs(os.path.dirname(PROFILE), mode=0o700, exist_ok=True)
     os.makedirs(PROFILE, mode=0o700, exist_ok=True)
     try:
         os.chmod(PROFILE, 0o700)
@@ -129,10 +129,7 @@ def ensure_browser():
         return None
     try:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
-        try:
-            port = find_port()
-        except CdpTimeout:
-            port = None
+        port = find_port(wait=5.0)
         if port is not None:
             return port
         if not _cleanup():

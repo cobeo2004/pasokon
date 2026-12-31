@@ -113,7 +113,32 @@ class Handler(http.server.BaseHTTPRequestHandler):
                 "<label for='pwc'>Current</label>"
                 "<input id='pwc' autocomplete='section-a current-password' "
                 "value='current-secret'>"
+                "<textarea id='ta-secret' autocomplete='new-password'>"
+                "SECRET-TA</textarea>"
+                "<div id='ce-secret' contenteditable role='textbox' "
+                "autocomplete='new-password'>SECRET-CE</div>"
+                "<label id='wrap-label'>Pass "
+                "<textarea autocomplete='current-password'>SECRET-LAB</textarea>"
+                "</label>"
+                "<input id='by-label' aria-labelledby='wrap-label' value='x'>"
+                "<div id='by-target'>Named "
+                "<textarea autocomplete='new-password'>SECRET-BY</textarea></div>"
+                "<input id='by-aria' aria-labelledby='by-target' value='x'>"
+                "<div id='wrap-named' role='button'>Wrap "
+                "<textarea autocomplete='new-password'>SECRET-NAMED</textarea></div>"
+                "<label for='inside-label'>Inner "
+                "<textarea autocomplete='new-password'>SECRET-INNER</textarea>"
+                "</label><input id='inside-label' value='x'>"
                 "</form></body></html>"
+            )
+        elif path == "/move.html":
+            self.send(
+                "<html><head><title>Move</title></head><body>"
+                "<input id='a' value='old'><input id='b' value=''>"
+                "<script>document.getElementById('a').addEventListener("
+                "'input', function () { if (!document.getElementById('a').value) "
+                "document.getElementById('b').focus(); });</script>"
+                "</body></html>"
             )
         elif path == "/smooth.html":
             self.send(

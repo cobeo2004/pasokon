@@ -71,6 +71,36 @@
     }
     return 'generic';
   };
+  const textOf = (node) => {
+    if (!node) return '';
+    if (node.nodeType === 1 && isPassword(node)) return '';
+    if (node.nodeType !== 1) return node.textContent || '';
+    const fields = node.querySelectorAll(
+      'input, textarea, [contenteditable], [autocomplete]'
+    );
+    let holds = false;
+    for (const field of fields) {
+      if (isPassword(field)) { holds = true; break; }
+    }
+    if (!holds) return node.innerText || node.textContent || '';
+    const parts = [];
+    const walker = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const current = walker.currentNode;
+      let parent = current.parentElement;
+      let skip = false;
+      while (parent && parent !== node.parentElement) {
+        if (isPassword(parent) || parent.tagName === 'SCRIPT'
+            || parent.tagName === 'STYLE') {
+          skip = true;
+          break;
+        }
+        parent = parent.parentElement;
+      }
+      if (!skip) parts.push(current.nodeValue || '');
+    }
+    return parts.join(' ');
+  };
   const nameOf = (el) => {
     const aria = el.getAttribute('aria-label');
     if (aria && aria.trim()) {
@@ -80,7 +110,7 @@
     if (by) {
       const txt = by.split(/\s+/).map((id) => {
         const n = document.getElementById(id);
-        return n ? (n.innerText || n.textContent || '') : '';
+        return n ? textOf(n) : '';
       }).join(' ').trim();
       if (txt) {
         return txt.replace(/\s+/g, ' ');
@@ -88,7 +118,7 @@
     }
     if (el.labels && el.labels.length) {
       const txt = Array.from(el.labels)
-        .map((l) => l.innerText || l.textContent || '')
+        .map((l) => textOf(l))
         .join(' ').trim();
       if (txt) {
         return txt.replace(/\s+/g, ' ');
@@ -101,7 +131,7 @@
         return v;
       }
     }
-    const text = safe(el.innerText || el.textContent || '').trim();
+    const text = safe(textOf(el)).trim();
     if (text) {
       return text.replace(/\s+/g, ' ');
     }
@@ -166,15 +196,21 @@
     }
     return parts.join(' > ');
   };
-  let text = (document.body
-    ? document.body.innerText
-    : (document.documentElement ? document.documentElement.innerText : '')) || '';
+  const bodyNode = document.body || document.documentElement;
+  let text = textOf(bodyNode) || '';
   let truncated = false;
   const chars = Array.from(text);
   if (chars.length > 32768) {
     text = chars.slice(0, 32768).join('');
     truncated = true;
   }
+  const cut = (value, limit) => {
+    if (value === null || value.length <= limit * 2) {
+      return value;
+    }
+    truncated = true;
+    return value.slice(0, limit * 2);
+  };
   const elements = [];
   const nodes = document.querySelectorAll(
     'a, button, input, textarea, select, [role], [contenteditable]'
@@ -191,8 +227,8 @@
     elements.push({
       selector: selectorOf(el),
       role: roleOf(el),
-      name: nameOf(el),
-      value: valueOf(el),
+      name: cut(nameOf(el), 200),
+      value: cut(valueOf(el), 1000),
       x: r.left,
       y: r.top,
       width: r.width,
@@ -201,7 +237,7 @@
   }
   return {
     url: location.href,
-    title: document.title,
+    title: cut(safe(document.title), 500),
     loading: document.readyState !== 'complete',
     text: text,
     elements: elements,

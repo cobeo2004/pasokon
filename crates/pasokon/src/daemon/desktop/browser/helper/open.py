@@ -3,7 +3,10 @@ import time
 
 
 def open_page(req):
-    port = ensure_browser()
+    try:
+        port = ensure_browser()
+    except CdpTimeout:
+        return error("no_answer")
     if port is None:
         return error("backend")
     deadline = time.monotonic() + 10.0
@@ -26,7 +29,10 @@ def open_page(req):
         conn = Cdp(tab["ws"], 5.0)
         try:
             remaining = max(0.05, deadline - time.monotonic())
-            conn.call("Page.bringToFront", {}, remaining)
+            try:
+                conn.call("Page.bringToFront", {}, min(remaining, 5.0))
+            except CdpTimeout:
+                return error("no_answer")
             remaining = max(0.05, deadline - time.monotonic())
             nav = conn.call("Page.navigate", {"url": req["url"]}, remaining)
         except CdpTimeout:
@@ -51,6 +57,8 @@ def open_page(req):
             )
             try:
                 value = eval_js(conn, expression, remaining)
+            except CdpClosed:
+                return error("tab_gone")
             except CdpError:
                 time.sleep(0.05)
                 continue

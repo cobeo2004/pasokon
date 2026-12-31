@@ -141,3 +141,51 @@ for count, expected in [
     );
     run_python(&script);
 }
+
+#[test]
+fn helper_ensure_browser_waits_for_alive_browser_and_never_starts_second() {
+    let script = format!(
+        r##"{PRELUDE}
+import os
+import subprocess
+import tempfile
+import time
+base = tempfile.mkdtemp()
+profile = os.path.join(base, "browser")
+os.makedirs(profile)
+PROFILE = profile
+PORT_FILE = profile + "/DevToolsActivePort"
+LOCK_FILE = profile + "/.pasokon-lock"
+def no_popen(*args, **kwargs):
+    raise AssertionError("started a second browser")
+subprocess.Popen = no_popen
+started = time.monotonic()
+def later_port_file():
+    if time.monotonic() - started < 2.0:
+        return None
+    return (9222, "/devtools/browser/alive")
+def later_version(port):
+    if time.monotonic() - started < 2.0:
+        return None
+    return {{
+        "webSocketDebuggerUrl":
+            "ws://127.0.0.1:9222/devtools/browser/alive"
+    }}
+_port_file = later_port_file
+_version = later_version
+_our_chromium_alive = lambda: True
+port = ensure_browser()
+assert port == 9222, port
+assert time.monotonic() - started >= 1.9
+started = time.monotonic()
+_port_file = lambda: None
+_version = lambda port: None
+answer = open_page({{"tool": "open", "url": "about:blank"}})
+assert answer == {{"ok": False, "error": "no_answer"}}, answer
+elapsed = time.monotonic() - started
+assert elapsed >= 4.8, elapsed
+assert elapsed < 8.0, elapsed
+"##
+    );
+    run_python(&script);
+}

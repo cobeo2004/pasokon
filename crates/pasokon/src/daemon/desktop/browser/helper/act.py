@@ -1,6 +1,11 @@
 import json
 
 MAX_VALUE_BYTES = 64 * 1024
+# After a scroll, input goes to the old picture until the next one is shown.
+SETTLE_JS = (
+    "new Promise((done) => { setTimeout(done, 300); "
+    "requestAnimationFrame(() => requestAnimationFrame(done)); })"
+)
 
 
 def _exception_text(details):
@@ -34,6 +39,13 @@ def click_page(req):
         if selector is not None:
             literal = json.dumps(selector, ensure_ascii=True)
             expression = "(" + CLICK_JS + ")(" + literal + ")"
+            problem = js_error(eval_js(conn, expression, 5.0))
+            if problem is not None:
+                return problem
+            conn.call("Runtime.evaluate", {
+                "expression": SETTLE_JS,
+                "awaitPromise": True,
+            }, 5.0)
             value = eval_js(conn, expression, 5.0)
             problem = js_error(value)
             if problem is not None:

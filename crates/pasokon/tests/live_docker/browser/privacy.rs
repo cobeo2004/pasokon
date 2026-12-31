@@ -12,17 +12,40 @@ pub async fn run(deploy: &Deploy, id: SpaceId, base: &str) {
         .to_string();
     let state = tool_ok(deploy, id, "browser_state", json!({"tabId": password_tab})).await;
     let serialised = serde_json::to_string(&state).unwrap();
-    for secret in ["s3cr3t-pw", "shown-secret", "current-secret"] {
+    let secrets = [
+        "s3cr3t-pw",
+        "shown-secret",
+        "current-secret",
+        "SECRET-TA",
+        "SECRET-CE",
+        "SECRET-LAB",
+        "SECRET-BY",
+        "SECRET-NAMED",
+        "SECRET-INNER",
+    ];
+    for secret in secrets {
         assert!(!serialised.contains(secret), "secret left state: {secret}");
     }
     let elements = state["page"]["elements"].as_array().expect("elements");
-    for selector in ["#pw", "#pwt", "#pwc"] {
+    for selector in ["#pw", "#pwt", "#pwc", "#ta-secret", "#ce-secret"] {
         let item = elements
             .iter()
             .find(|el| el["selector"] == selector)
             .expect("password element");
         assert_eq!(item["role"], "password", "{selector}");
         assert!(item["value"].is_null(), "{selector}");
+    }
+    for (selector, name) in [
+        ("#by-label", "Pass"),
+        ("#by-aria", "Named"),
+        ("#wrap-named", "Wrap"),
+        ("#inside-label", "Inner"),
+    ] {
+        let item = elements
+            .iter()
+            .find(|el| el["selector"] == selector)
+            .expect("named element");
+        assert_eq!(item["name"], name, "{selector}");
     }
     let plain = elements
         .iter()

@@ -65,8 +65,11 @@
       return { error: 'not_text' };
     }
   }
-  if (clear && el && el !== document.body) {
+  if (clear && el && canType(el)) {
     clearField(el);
+    if (document.activeElement !== el) {
+      return { error: 'not_text' };
+    }
   }
   return { ok: true };
 }
