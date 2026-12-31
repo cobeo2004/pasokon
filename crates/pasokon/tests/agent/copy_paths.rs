@@ -66,6 +66,11 @@ async fn host_paths_inside_the_workspace_only_are_allowed() {
         .status()
         .expect("mkfifo");
     assert!(status.success());
+    let watchdog_fifo = fifo.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(4));
+        let _ = std::fs::OpenOptions::new().write(true).open(watchdog_fifo);
+    });
     let response = tokio::time::timeout(
         Duration::from_secs(3),
         harness.tool_id(
@@ -103,7 +108,13 @@ async fn git_parts_and_swapped_links_are_refused() {
     let ws = workspace(&harness, "ws");
     let id = harness.create_bound("Desk", &ws).await;
     harness.mock.state.put_file("/home/cua/ok", b"ok".to_vec());
-    for target in [".git/hooks/x", ".GIT/x", "a/.Git/hooks/y"] {
+    for target in [
+        ".git/hooks/x",
+        ".GIT/x",
+        "a/.Git/hooks/y",
+        "./.git/hooks/a",
+        ".g\u{200c}it/hooks/a",
+    ] {
         let response = harness
             .tool_id(
                 "fs_copy_out",
@@ -161,5 +172,53 @@ async fn copy_guest_paths_are_validated_before_host_work() {
     ] {
         let response = harness.tool_id("fs_copy_out", id, args).await;
         assert_json(&response, 400, &error_body("invalid_input", INVALID));
+    }
+}
+
+#[tokio::test]
+async fn copy_out_accepts_dot_relative_and_absolute_workspace_spellings() {
+    let harness = super::support::start().await;
+    let ws = workspace(&harness, "Ws");
+    let id = harness.create_bound("Desk", &ws).await;
+    harness
+        .mock
+        .state
+        .put_file("/home/cua/spell.bin", b"spelled".to_vec());
+    for (target, expected) in [
+        ("./out.txt", ws.join("out.txt")),
+        ("./sub/out.txt", ws.join("sub/out.txt")),
+    ] {
+        let response = harness
+            .tool_id(
+                "fs_copy_out",
+                id,
+                json!({"from": "/home/cua/spell.bin", "to": target}),
+            )
+            .await;
+        assert_json(&response, 200, &json!({"result": {"size": 7}}));
+        assert_eq!(std::fs::read(&expected).expect("copied"), b"spelled");
+    }
+    let alias = harness.dir.path().join("alias");
+    std::os::unix::fs::symlink(&ws, &alias).expect("alias link");
+    let mut absolute = vec![ws.join("resolved.txt"), alias.join("alias.txt")];
+    let lower = ws.parent().expect("parent").join("ws");
+    if lower != ws && lower.exists() {
+        absolute.push(lower.join("case.txt"));
+    } else {
+        eprintln!("skipping other-case copy out: this volume tells letter cases apart");
+    }
+    for target in absolute {
+        let response = harness
+            .tool_id(
+                "fs_copy_out",
+                id,
+                json!({"from": "/home/cua/spell.bin", "to": target.to_string_lossy()}),
+            )
+            .await;
+        assert_json(&response, 200, &json!({"result": {"size": 7}}));
+        assert_eq!(
+            std::fs::read(&target).expect("copied by absolute path"),
+            b"spelled"
+        );
     }
 }
