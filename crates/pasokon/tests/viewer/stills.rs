@@ -62,40 +62,50 @@ async fn stills_step_quality_then_dimension_and_profile_resets_size() {
 
 #[tokio::test]
 async fn stills_hold_same_bytes_back_until_two_seconds() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
     let harness = harness::start().await;
     let id = harness.create_space("Desk").await;
-    harness.front.state.set_shot(|_| ShotReply::Ok {
-        bytes: b"same".to_vec(),
-        width: 960,
-        height: 720,
+    let calls = std::sync::Arc::new(AtomicUsize::new(0));
+    let counter = std::sync::Arc::clone(&calls);
+    harness.front.state.set_shot(move |_| {
+        let index = counter.fetch_add(1, Ordering::SeqCst) + 1;
+        ShotReply::Ok {
+            bytes: if index <= 2 {
+                b"same".to_vec()
+            } else {
+                b"different".to_vec()
+            },
+            width: 960,
+            height: 720,
+        }
     });
     let mut stream = harness.open(id, "panel", &["jpeg"]).await.expect_stream();
     stream.record().await.expect("opened");
     let first = stream.record().await.expect("first still");
     assert_eq!(first.payload, b"same");
-    tokio::time::pause();
-    tokio::time::advance(Duration::from_millis(200)).await;
     harness
         .front
         .state
-        .wait(|state| (state.screenshot_count() >= 2).then_some(()))
+        .wait(|state| (state.screenshot_count() >= 3).then_some(()))
         .await;
-    harness.front.state.set_shot(|_| ShotReply::Ok {
-        bytes: b"different".to_vec(),
-        width: 960,
-        height: 720,
-    });
-    tokio::time::advance(Duration::from_millis(200)).await;
     let frame = stream.record().await.expect("different still");
     assert_eq!(frame.payload, b"different");
+    let sent_at = std::time::Instant::now();
     harness.front.state.set_shot(|_| ShotReply::Ok {
         bytes: b"different".to_vec(),
         width: 960,
         height: 720,
     });
-    tokio::time::advance(Duration::from_millis(2100)).await;
-    let frame = stream.record().await.expect("same after two seconds");
+    let frame = stream
+        .next_within(Duration::from_secs(3))
+        .await
+        .expect("same bytes after two seconds");
     assert_eq!(frame.payload, b"different");
+    assert!(
+        sent_at.elapsed() >= Duration::from_millis(1800),
+        "same bytes were held until two seconds: {:?}",
+        sent_at.elapsed()
+    );
 }
 
 #[tokio::test]
