@@ -1,7 +1,7 @@
 ---
 summary: Core rules: takeover lease, limits and start gate, Space lookup, saved state and the idle pause
 paths: crates/pasokon-core/src/**, crates/pasokon-core/tests/**, crates/pasokon/src/daemon/gate/run.rs, crates/pasokon/src/daemon/hub/takeover.rs
-updated: fe27bc6
+updated: fdcb8f4
 ---
 
 # Control and limits
@@ -67,13 +67,20 @@ waiting for a person does not use up the agent call's 30-second busy limit
 ## Finding a Space
 
 Resolution order is explicit id, then non-empty environment id, then folder
-(`crates/pasokon-core/src/registry/resolve.rs:17-23`). An id is exactly 16 lowercase hex characters and must be saved
-(`crates/pasokon-core/src/registry/space_id.rs:18-32`, `crates/pasokon-core/src/registry/resolve.rs:45-52`). A folder
-match needs an absolute bound path whose path parts are a prefix of the folder's parts; the longest match wins, and `.`
-is ignored while `..` makes a path unusable (`crates/pasokon-core/src/registry/resolve.rs:23-43`,
-`crates/pasokon-core/src/registry/resolve.rs:55-80`). The daemon canonicalizes existing paths and rejects a relative
-agent `cwd` before calling core (`crates/pasokon/src/daemon/server/paths.rs:3-10`,
-`crates/pasokon/src/daemon/server/agent/request.rs:61-73`).
+(`crates/pasokon-core/src/registry/resolve.rs:17-32`). An explicit id and a malformed environment id must name a saved
+Space and never fall back (`crates/pasokon-core/src/registry/resolve.rs:23-31`,
+`crates/pasokon-core/src/registry/resolve.rs:54-61`). A well-formed environment id whose Space is no longer saved is
+treated as absent so resolution goes on with the folder, because an agent started before its computer was deleted and
+replaced in the same workspace keeps the old `PASOKON_SPACE_ID` while its folder leads to the new Space; a saved
+environment id still wins over the folder (`crates/pasokon-core/src/registry/resolve.rs:26-31`). An id is exactly 16
+lowercase hex characters (`crates/pasokon-core/src/registry/space_id.rs:18-32`). A folder match needs an absolute bound
+path whose path parts are a prefix of the folder's parts; the longest match wins, and `.` is ignored while `..` makes a
+path unusable (`crates/pasokon-core/src/registry/resolve.rs:32-51`,
+`crates/pasokon-core/src/registry/resolve.rs:75-93`). When the folder part finds nothing, the error is `space_not_found`
+with `This workspace has no computer. A person can make one in the Pasokon panel in Orca.`
+(`crates/pasokon-core/src/registry/resolve.rs:8-9`, `crates/pasokon-core/src/registry/resolve.rs:64-66`). The daemon
+canonicalizes existing paths and rejects a relative agent `cwd` before calling core
+(`crates/pasokon/src/daemon/server/paths.rs:3-10`, `crates/pasokon/src/daemon/server/agent/request.rs:61-73`).
 
 ## Limits and the start gate
 
