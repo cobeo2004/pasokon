@@ -19,5 +19,9 @@ An Orca plugin that gives each workspace its own desktop computer, which agents 
 The clipboard is here: while a person has control, "Send my clipboard to this computer" and "Copy
 this computer's clipboard to my Mac" move text through the daemon, and only its size reaches the
 page. The teleport, external viewer and logs are not here yet; those requests answer that they are
-not supported yet. `pasokon mcp` serves the tools over stdio in code mode (`search` and `execute`,
-the default) or with `--mode direct`; see `.sstack/wiki/mcp.md`.
+not supported yet. Pasokon's MCP server comes by itself in every agent Orca starts; the "Tools for
+agents" setting picks `codemode` (`search` and `execute`, fewer tokens) or `direct` (every tool by
+itself) for agents started afterwards. If you added `pasokon mcp` to an agent by hand, remove that
+entry or the agent sees it twice. `--mode` overrides the mode; when left out, `pasokon mcp` reads
+the 0600 `mcp.json` the daemon keeps in its data folder and uses `codemode` when it is missing,
+unreadable or holds an unknown word; see `.sstack/wiki/mcp.md`.

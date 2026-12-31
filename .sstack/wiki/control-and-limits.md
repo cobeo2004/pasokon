@@ -1,7 +1,7 @@
 ---
 summary: Core rules: takeover lease, limits and start gate, Space lookup, saved state and the idle pause
 paths: crates/pasokon-core/src/**, crates/pasokon-core/tests/**, crates/pasokon/src/daemon/gate/run.rs, crates/pasokon/src/daemon/hub/takeover.rs
-updated: fb8101e
+updated: fe27bc6
 ---
 
 # Control and limits
@@ -79,7 +79,7 @@ agent `cwd` before calling core (`crates/pasokon/src/daemon/server/paths.rs:3-10
 
 Defaults are `max_running` 3, `memory_mb` 2048, `idle_suspend_minutes` 30, and `max_file_bytes` 10 MiB; each has a fixed
 allowed range (`crates/pasokon-core/src/limits/settings.rs:23-56`). The daemon validates limits on open and on each
-change (`crates/pasokon/src/daemon/hub/reconcile.rs:26`, `crates/pasokon/src/daemon/hub/state.rs:213-220`).
+change (`crates/pasokon/src/daemon/hub/reconcile.rs:26`, `crates/pasokon/src/daemon/hub/settings.rs:22-44`).
 
 `StartGate::reserve` refuses a second reservation for one id (`space_busy`), a Space already running (`invalid_input`),
 and a start when live running Spaces plus reservations reach `max_running` (`space_limit_reached`)
