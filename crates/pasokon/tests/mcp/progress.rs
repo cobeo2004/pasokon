@@ -186,6 +186,7 @@ async fn progress_comes_with_a_token_with_messages_and_not_without_one() {
     )
     .await;
     let taken = harness.hub.take(id).await.expect("take");
+    tokio::time::sleep(Duration::from_millis(200)).await;
     harness
         .hub
         .hand_back(id, taken.epoch, Some(Private::new("done")))
