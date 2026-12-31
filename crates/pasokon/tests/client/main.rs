@@ -8,6 +8,7 @@ mod harness;
 mod http;
 mod info;
 mod limit;
+mod mcp_file;
 #[path = "../support/prepared.rs"]
 mod support;
 #[path = "../support/wait.rs"]

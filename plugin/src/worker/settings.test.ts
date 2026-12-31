@@ -4,7 +4,15 @@ import type { Snapshot } from '../protocol.ts'
 import { fakeClock } from '../ui/testing/fake-clock.ts'
 import { realDeps, type Deps } from './deps.ts'
 import activate, { deactivate } from './main.ts'
-import { normalizeIdleMinutes, readSettings, watchSettings } from './settings.ts'
+import {
+  DEFAULT_MCP_MODE,
+  MCP_MODES,
+  normalizeIdleMinutes,
+  normalizeMcpMode,
+  readSettings,
+  watchSettings
+} from './settings.ts'
+import { WORKER_VERSION } from './sidecar/supervisor.ts'
 import { createFakeDaemon } from './testing/fake-daemon.ts'
 import { createFakeSpawner } from './testing/fake-spawn.ts'
 import { until } from './testing/rig.ts'
@@ -81,6 +89,16 @@ test('the idle setting normalizes to a whole number from 1 up, otherwise 30', as
   }
 })
 
+test('the mcp setting accepts only codemode and direct, otherwise codemode', () => {
+  assert.deepEqual([...MCP_MODES], ['codemode', 'direct'])
+  assert.equal(DEFAULT_MCP_MODE, 'codemode')
+  assert.equal(normalizeMcpMode('codemode'), 'codemode')
+  assert.equal(normalizeMcpMode('direct'), 'direct')
+  for (const bad of ['', 'Direct', 'all', 'codemode ', 1, true, null, undefined, {}]) {
+    assert.equal(normalizeMcpMode(bad), 'codemode', String(bad))
+  }
+})
+
 test('reading the setting falls back to 30 when the host refuses it', async () => {
   const orca = {
     settings: {
@@ -134,17 +152,48 @@ test('the settings watcher reports only real changes and ignores a failed read',
   listener = null
 })
 
-test('the worker starts the daemon with the setting and PUTs it when it changes', async () => {
-  const daemon = await createFakeDaemon({
-    snapshot: daemonSnapshot({ spaces: [daemonSpace('app')] })
-  })
-  const spawner = createFakeSpawner({
-    ready: () => ({ port: daemon.port, token: daemon.token })
-  })
-  const clock = fakeClock(1000)
-  const deps: Deps = {
+test('the settings watcher reads only the changed setting again', async () => {
+  let values: Record<string, unknown> = { idleSuspendMinutes: 30, mcpMode: 'codemode' }
+  const gets: string[] = []
+  let listener: ((change: { key: string }) => void) | null = null
+  const orca = {
+    settings: {
+      get: async (key: string) => {
+        gets.push(key)
+        return values[key]
+      },
+      onDidChange: (next: (change: { key: string }) => void) => {
+        listener = next
+        return { dispose: () => (listener = null) }
+      }
+    }
+  } as unknown as OrcaWorkerApi
+  const seen: unknown[] = []
+  const watcher = watchSettings(
+    orca,
+    { idleSuspendMinutes: 30, mcpMode: 'codemode' },
+    (settings) => seen.push(settings)
+  )
+  values = { ...values, mcpMode: 'direct' }
+  listener!({ key: 'mcpMode' })
+  await until(() => seen.length, (count) => count >= 1)
+  assert.deepEqual(gets, ['mcpMode'])
+  values = { ...values, idleSuspendMinutes: 45 }
+  listener!({ key: 'idleSuspendMinutes' })
+  await until(() => seen.length, (count) => count >= 2)
+  assert.deepEqual(gets, ['mcpMode', 'idleSuspendMinutes'])
+  listener!({ key: 'somethingElse' })
+  await new Promise<void>((resolve) => setImmediate(resolve))
+  assert.deepEqual(gets, ['mcpMode', 'idleSuspendMinutes'])
+  assert.deepEqual(watcher.settings(), { idleSuspendMinutes: 45, mcpMode: 'direct' })
+  watcher.stop()
+  listener = null
+})
+
+function workerDeps(spawner: ReturnType<typeof createFakeSpawner>): Deps {
+  return {
     ...realDeps(),
-    clock,
+    clock: fakeClock(1000),
     spawn: spawner.spawn,
     files: {
       ...realDeps().files,
@@ -152,6 +201,16 @@ test('the worker starts the daemon with the setting and PUTs it when it changes'
     },
     env: { HOME: '/home/test', PATH: '/usr/local/bin', SHELL: '/bin/zsh' }
   }
+}
+
+test('the worker starts the daemon with the setting and PUTs it when it changes', async () => {
+  const daemon = await createFakeDaemon({
+    snapshot: daemonSnapshot({ spaces: [daemonSpace('app')] })
+  })
+  const spawner = createFakeSpawner({
+    ready: () => ({ port: daemon.port, token: daemon.token })
+  })
+  const deps = workerDeps(spawner)
   const fake = fakeOrca({ idleSuspendMinutes: 30, mcpMode: 'codemode' })
   await activate(fake.orca, deps)
   try {
@@ -175,6 +234,84 @@ test('the worker starts the daemon with the setting and PUTs it when it changes'
     fake.changeSetting('idleSuspendMinutes', 'not a number')
     await new Promise<void>((resolve) => setImmediate(resolve))
     assert.equal(puts().length, 2, 'the same normalized value is not sent again')
+
+    fake.changeSetting('mcpMode', 'direct')
+    await until(() => puts().length, (count) => count >= 3)
+    assert.deepEqual(puts()[2]!.body, { idleSuspendMinutes: 30, mcpMode: 'direct' })
+
+    fake.changeSetting('idleSuspendMinutes', 60)
+    await until(() => puts().length, (count) => count >= 4)
+    assert.deepEqual(puts()[3]!.body, { idleSuspendMinutes: 60, mcpMode: 'direct' })
+
+    fake.changeSetting('mcpMode', 'all')
+    await until(() => puts().length, (count) => count >= 5)
+    assert.deepEqual(puts()[4]!.body, { idleSuspendMinutes: 60, mcpMode: 'codemode' })
+
+    for (const request of puts()) {
+      assert.deepEqual(Object.keys(request.body as object).sort(), [
+        'idleSuspendMinutes',
+        'mcpMode'
+      ])
+    }
+  } finally {
+    await deactivate()
+    await daemon.close()
+  }
+})
+
+test('a wrong mcp mode is read as codemode when the worker starts', async () => {
+  const daemon = await createFakeDaemon()
+  const spawner = createFakeSpawner({
+    ready: () => ({ port: daemon.port, token: daemon.token })
+  })
+  const fake = fakeOrca({ idleSuspendMinutes: 30, mcpMode: 'everything' })
+  await activate(fake.orca, workerDeps(spawner))
+  try {
+    await until(() => fake.state(), (snapshot) => snapshot.health.state === 'ok')
+    assert.deepEqual(spawner.children[0]!.settings, [
+      '{"protocol":1,"settings":{"idleSuspendMinutes":30,"mcpMode":"codemode"}}\n'
+    ])
+  } finally {
+    await deactivate()
+    await daemon.close()
+  }
+})
+
+test('changes before the daemon is ready are sent as the latest whole settings object', async () => {
+  const daemon = await createFakeDaemon()
+  const spawner = createFakeSpawner({
+    ready: () => ({ port: daemon.port, token: daemon.token }),
+    behavior: { kind: 'silent' }
+  })
+  const fake = fakeOrca({ idleSuspendMinutes: 30, mcpMode: 'codemode' })
+  await activate(fake.orca, workerDeps(spawner))
+  try {
+    await until(() => spawner.children.length, (count) => count >= 1)
+    assert.deepEqual(spawner.children[0]!.settings, [
+      '{"protocol":1,"settings":{"idleSuspendMinutes":30,"mcpMode":"codemode"}}\n'
+    ])
+    const puts = () =>
+      daemon.requests.filter(
+        (request) => request.method === 'PUT' && request.path === '/v1/operator/settings'
+      )
+    fake.changeSetting('idleSuspendMinutes', 45)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    fake.changeSetting('mcpMode', 'direct')
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    fake.changeSetting('idleSuspendMinutes', 50)
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    assert.equal(puts().length, 0, 'nothing is sent before the daemon is ready')
+    spawner.children[0]!.child.emitLine({
+      ready: true,
+      port: daemon.port,
+      operatorToken: daemon.token,
+      version: WORKER_VERSION,
+      protocol: 1
+    })
+    await until(() => fake.state(), (snapshot) => snapshot.health.state === 'ok')
+    await until(() => puts().length, (count) => count >= 1)
+    assert.equal(puts().length, 1)
+    assert.deepEqual(puts()[0]!.body, { idleSuspendMinutes: 50, mcpMode: 'direct' })
   } finally {
     await deactivate()
     await daemon.close()
