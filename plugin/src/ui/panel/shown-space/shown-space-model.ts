@@ -27,15 +27,18 @@ function emptyText({ focused }: Snapshot): string {
 export function shownModel({
   snapshot,
   lost,
-  space
+  space,
+  settling = false
 }: {
   snapshot: Snapshot | null
   lost: boolean
   space: Space | null
+  /** pasokon has only just stopped being ready, and Setup does not stand here yet. */
+  settling?: boolean
 }): ShownModel {
   const say = (text: string): ShownModel => ({ kind: 'text', text })
   if (!snapshot) return say(lost ? LOST : LOADING)
-  if (snapshot.health.state !== 'ok') {
+  if (snapshot.health.state !== 'ok' && !settling) {
     return { kind: 'setup', holding: space && space.lease.owner !== 'agent' ? space.name : null }
   }
   // Why there is none comes from a Snapshot that may no longer be true.

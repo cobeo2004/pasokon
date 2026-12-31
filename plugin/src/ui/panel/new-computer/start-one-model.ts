@@ -16,7 +16,8 @@ export function startOneModel({
   lost,
   space,
   pending,
-  refused
+  refused,
+  settling = false
 }: {
   snapshot: Snapshot | null
   lost: boolean
@@ -25,16 +26,19 @@ export function startOneModel({
   /** Workspaces whose computer is being asked for. */
   pending: ReadonlySet<string>
   refused: ReadonlyMap<string, string>
+  /** pasokon has only just stopped being ready: the button stays, and is off. */
+  settling?: boolean
 }): StartOne | null {
   const focused = snapshot?.focused
   // A workspace has at most one computer.
-  if (!snapshot || snapshot.health.state !== 'ok' || space || !focused?.local) return null
+  const ready = snapshot?.health.state === 'ok'
+  if (!snapshot || (!ready && !settling) || space || !focused?.local) return null
   if (snapshot.spaces.some((found) => found.workspace?.id === focused.id)) return null
   const busy = pending.has(focused.id)
   return {
     workspace: { id: focused.id, name: focused.name },
     label: busy ? busyText('creating') : 'Start one',
-    disabled: lost || busy,
+    disabled: lost || busy || !ready,
     refused: refused.get(focused.id) ?? null
   }
 }

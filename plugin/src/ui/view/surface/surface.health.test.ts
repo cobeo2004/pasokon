@@ -231,3 +231,13 @@ test('the wait holds across a new lease too', async () => {
   assert.deepEqual(it.sent, ['KeyA+', 'KeyA-'])
   assert.deepEqual([...it.host.onSpace], [])
 })
+
+test('held keys are let go at once, while the page is still drawn as it was', async () => {
+  const it = await rig()
+  await holding(it)
+  it.host.setHealth('blocked')
+  await it.host.wait(100)
+  assert.equal(it.surface.settling, true)
+  assert.equal(it.surface.ready, false)
+  assert.deepEqual(it.sent, ['left-', 'KeyC-', 'ShiftLeft-'])
+})
