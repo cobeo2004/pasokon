@@ -1,0 +1,101 @@
+---
+summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
+paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
+updated: d911d98
+---
+
+# Plugin testing
+
+The commands are listed in [AGENTS.md](../../AGENTS.md). Nothing here runs inside Orca or
+against a real desktop. What is under test is described in [ui-architecture](ui-architecture.md).
+
+## Three layers
+
+| Layer | What runs | Catches | Misses |
+|---|---|---|---|
+| Unit tests beside the code, with fakes from `plugin/src/ui/testing` | Node, through `orca plugin test plugin` | Models, store, viewer, queue, whole-surface timing | Layout and styles: the fake document has none (`plugin/src/ui/testing/fake-dom.ts:1`) |
+| Stand-in worker (`plugin/test-fixture/worker.ts:1`) | Its own tests, under the same command | The contract from the worker's side: scenarios, streaming, one viewer | What a real backend does |
+| Page checks (`plugin/test-fixture/checks/run.mjs:1`) | The fixture pages in headless Chrome | Real events, focus, geometry, decoding, styles | Orca itself |
+
+`orca plugin validate` and `check` run on the built fixture. Orca's own tools cannot drive HTML
+panels (`plugin shot --act` and `*.check.ts` do not work on them, Orca 1.4.327), so the repo
+has its own Chrome harness. A custom editor can be shot and driven through Orca, with its
+window hidden or minimized.
+
+The stand-in enforces neither Orca's post budget nor its request limit, refuses settings
+(`plugin/test-fixture/preview/stand-in.mjs:88`) and draws with approximate theme colours
+(`plugin/test-fixture/preview/theme.mjs:3`).
+
+## Adding a scenario
+
+A scenario is a whole Snapshot by name. Sidebar ones go in `sidebar-scenarios.ts`, shared ones
+in `scenarios.ts`; the worker merges them (`plugin/test-fixture/worker/acts.ts:14`). A test
+requires every computer status and lease shape to have a shared scenario
+(`plugin/test-fixture/scenarios.test.ts:8`).
+
+For a moment rather than a state, such as a lost frame, a stall, lost contact or a refusal, use
+`fixture.act` (`plugin/test-fixture/worker/acts.ts:17`). `fixture.calls` reads back the
+requests the UI made, the last 5,000 of them (`plugin/test-fixture/worker/requests.ts:8`).
+
+## Adding a unit test
+
+- Time is `fakeClock`: `advance(ms)` runs due timers in order and settles resolved promises
+  between them (`plugin/src/ui/testing/fake-clock.ts:22`). Nothing sleeps. A promise chain
+  longer than `settle`'s 30 turns needs another call (`plugin/src/ui/testing/fake-clock.ts:4`).
+- Start from a rig: `surface-rig.ts`, `viewer-rig.ts`, `queue-rig.ts`, `control-rig.ts`,
+  `player-rig.ts`, or `fake-host.ts` for a whole surface over a worker that can be cut off,
+  rate limited or made to fail.
+- A fake surface must have `ready`. Without it controls turn off and nothing fails the type
+  check (`plugin/src/ui/testing/fake-surface.ts:26`).
+- `privacy.test.ts` holds the rule that typed text, tokens and log lines reach no log,
+  storage or error (`plugin/src/ui/privacy.test.ts:52`).
+
+## Adding a page check and taking shots
+
+Add `check(name, options, run)` to a `*.check.mjs` file in `checks/`; `run.mjs` picks up every
+one, three at a time, and fails a check if the page reported an error
+(`plugin/test-fixture/checks/run.mjs:38`). Pass part of a name to run fewer. `harness.mjs` has
+the common steps, such as waiting for a picture and taking control.
+
+`preview/preview.mjs` draws one page to a PNG, with a scenario, size, theme and input steps
+(`plugin/test-fixture/preview/preview.mjs:5`); `preview/take-shots.mjs <folder>` takes the
+listed set. Shots are not committed. Two runs differ in the video and pulsing status text
+(measured 31 Dec 2026), so compare by looking before calling a difference a change.
+
+The Chrome path is the macOS one (`plugin/test-fixture/preview/chrome.mjs:9`).
+
+## Random sessions
+
+In the repo, each with fixed seeds so a failure can be replayed:
+
+| Test | Holds |
+|---|---|
+| `plugin/src/ui/core/input/input-queue.random.test.ts:124` | Nothing left down, nothing released under a finger without a failure, order kept |
+| `plugin/src/ui/view/surface/surface.random.test.ts:214` | Only a press takes control; no input after a hand back is asked, without the lease, to a stopped computer or while contact is lost; nothing left down |
+| `plugin/src/ui/view/surface/surface.random.test.ts:231` | The same with health coming and going: only releases go while not ready |
+| `plugin/src/ui/view/surface/surface.health.random.test.ts:75` | Once ready again, no key stays down without a further press |
+
+Longer runs were throwaway and are not committed. To write one again (PR #15 work): 1000 seeds
+of 80 steps, then 160 steps weighted to typing, with readiness, contact, rate limits and
+failures changing; check that no key is down at the end, no input leaves before a rate limit's
+wait ends (a wait Orca does not name included), and every queued press, click or scroll arrives,
+or a message shows within 6 s, or the computer stops or the lease moves within 6 s. That shows
+a message was up, not that this loss put it there.
+
+For a refactor, running old and new code over the same random sessions and comparing the
+requests in order found no drift in PR #14.
+
+## Traps
+
+- `test command | grep` returns grep's exit code. A failing test was committed that way. In
+  zsh, read `${pipestatus[1]}`.
+- `test-fixture/.build` is a copy made by `build.mjs` (`plugin/test-fixture/build.mjs:12`).
+  Rebuild it before testing the built plugin, or the old code is what passes. Page checks and
+  previews read the sources, not the copy.
+- `fixture.act` with `stale_lease` makes `lease.handBack` answer that
+  (`plugin/test-fixture/worker/spaces.ts:104`). The fixture cannot refuse a lease request with
+  another error, such as `backend_failed`, and leave the rest working. A check that needs that
+  replaces `window.orca.plugin.request` in the page
+  (`plugin/test-fixture/checks/reason-in-view.check.mjs:19`).
+- The test host gives every caller the panel id `test-panel`, so worker tests with two
+  surfaces wrap it (`plugin/test-fixture/worker/rig.ts:14`).
