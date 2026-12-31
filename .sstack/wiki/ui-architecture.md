@@ -13,6 +13,7 @@ Orca or with a real desktop (PR #14). `plugin/` holds no real worker or manifest
 Read next: [viewer-and-video](viewer-and-video.md) for the picture,
 [input-and-takeover-ui](input-and-takeover-ui.md) for control,
 [sidebar-and-tab](sidebar-and-tab.md) for the two pages, [plugin-testing](plugin-testing.md).
+The backend entry page is [architecture](architecture.md).
 
 ## Layers
 

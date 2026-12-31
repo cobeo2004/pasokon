@@ -126,14 +126,8 @@ The plan pauses a computer after 30 minutes without an agent call, human input o
 and watching does not count
 ([backend plan](../runs/cua-orca-plugin-20261230-1622/backend-plan.md), line 98). It rules out the
 stream's own refresh frames too. The UI sends heartbeats every 2 s for as long as the page lives,
-viewer or not (`plugin/src/ui/core/viewer/heartbeat.ts:51`), so a backend that counted them as use
-would never pause anything.
-
-In the daemon, which takes no heartbeat or viewer input yet, the idle clock starts again on an
-agent's desktop calls (`crates/pasokon/src/daemon/gate/running.rs:60`), a person taking control or
-handing back (`crates/pasokon/src/daemon/hub/control.rs:53`,
-`crates/pasokon/src/daemon/hub/control.rs:147`), Space operations that succeed
-(`crates/pasokon/src/daemon/hub/finish.rs:88`) and a failed idle pause
-(`crates/pasokon/src/daemon/hub/power.rs:182`). An agent's request for a person and its time-out
-don't restart it. A person's input has to: whoever adds `viewer.input` to the daemon restarts the
-clock there.
+viewer or not (`plugin/src/ui/core/viewer/heartbeat.ts:51-56`), so a backend that counted them as
+use would never pause anything. The daemon takes no heartbeat or viewer input yet; its idle clock
+and what moves it are in [control-and-limits](control-and-limits.md). An agent's request for a
+person and its time-out don't restart it. A person's input has to: whoever adds `viewer.input` to
+the daemon restarts the clock there.
