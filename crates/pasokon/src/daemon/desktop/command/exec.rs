@@ -88,6 +88,9 @@ async fn run(
         let entry = connection
             .request_file(request, || async move { client.stat(&path).await })
             .await?;
+        if caller_gone.is_cancelled() {
+            return Err(errors::caller_gone_error());
+        }
         if matches!(
             pb_file_type(&entry),
             Ok(cua_spacesd_client::pb::FileType::File)
@@ -125,6 +128,7 @@ async fn run(
     let deadline = tokio::time::Instant::now()
         + Duration::from_secs(u64::from(timeout_seconds))
         + Duration::from_secs(EXTRA_SECONDS);
+    let lost_before_start = handle.output_offset();
     let mut stdout = Captured::new();
     let mut stderr = Captured::new();
     let status = loop {
@@ -142,6 +146,8 @@ async fn run(
             Ok(Ok(Some(ProcessEvent::Pty { data, .. }))) => stdout.push(&data),
             Ok(Ok(Some(ProcessEvent::Exit(exit)))) => break exit,
             Ok(Ok(None)) => {
+                // ProcessHandle yields None only after Exit was already returned;
+                // this guard is not reachable by a test.
                 stop::stop(&shared).await;
                 return Err(errors::desktop_failed());
             }
@@ -158,7 +164,7 @@ async fn run(
             }
         }
     };
-    let dropped = handle.dropped_bytes();
+    let dropped = lost_before_start.saturating_add(handle.dropped_bytes());
     status::check(&status)?;
     let (stdout, stdout_cut) = stdout.finish();
     let (stderr, stderr_cut) = stderr.finish();

@@ -1,10 +1,12 @@
 use std::time::{Duration, Instant};
 
+use cua_spacesd_client::SpacesdClient;
 use cua_spacesd_client::pb;
 use serde_json::json;
 
 use super::support::calls::{body, spawn_tool, started_count, wait_pid};
-use super::support::{agent, assert_json, error_body};
+use super::support::proxy::ReplyProxy;
+use super::support::{agent, assert_json, error_body, wait_until};
 
 const INVALID: &str = "The request is not valid.";
 const MISSING: &str = "0000000000000000";
@@ -225,4 +227,47 @@ async fn exec_cwd_missing_or_file_is_refused_without_starting() {
         &error_body("invalid_input", "That is not a folder."),
     );
     assert_eq!(started_count(&harness), before, "no command started");
+}
+
+#[tokio::test]
+async fn exec_caller_leaves_during_cwd_stat_starts_no_command() {
+    let harness = super::support::start().await;
+    let id = harness.create_space("Desk").await;
+    harness.client.make_dir("/tmp").await.expect("tmp dir");
+    let proxy = ReplyProxy::start(harness.mock.addr).await;
+    let client = SpacesdClient::connect_url(&proxy.url(), None)
+        .await
+        .expect("proxy client");
+    harness.fake.set_client(id, client);
+    proxy.hold_after_request(b"/tmp");
+    let payload = body(
+        &id.to_string(),
+        "agent-a",
+        json!({"command": "echo hi", "cwd": "/tmp"}),
+    );
+    let bytes = super::http::encode(
+        "POST",
+        "/v1/agent/tools/exec",
+        &harness.agent_headers(),
+        payload.as_bytes(),
+    );
+    let stream = super::http::open_and_send(harness.port(), &bytes).await;
+    wait_until(
+        || async {
+            (!harness
+                .mock
+                .state
+                .observed
+                .run_as_of("Stat", "/tmp")
+                .is_empty())
+            .then_some(())
+        },
+        Duration::from_secs(3),
+    )
+    .await;
+    drop(stream);
+    tokio::time::sleep(Duration::from_millis(80)).await;
+    proxy.hold_replies(false);
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(started_count(&harness), 0, "no command started");
 }

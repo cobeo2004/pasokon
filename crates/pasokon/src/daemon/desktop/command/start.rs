@@ -1,6 +1,6 @@
 //! The start task for one command.
 
-use cua_spacesd_client::{Command, ProcessHandle};
+use cua_spacesd_client::{Command, Error as ClientError, ProcessHandle};
 use pasokon_core::CoreError;
 
 use super::stop::{self, Handle};
@@ -26,7 +26,7 @@ pub(crate) async fn run(
             StartOutcome::Failed(connection.timed_out())
         }
         Ok(Err(error)) => {
-            if errors::drops_connection(&error) {
+            if errors::drops_connection(&error) || matches!(error, ClientError::Protocol(_)) {
                 stop::kill_tag(connection.client(), &tag).await;
             }
             StartOutcome::Failed(connection.fail(error))

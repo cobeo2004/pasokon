@@ -205,8 +205,36 @@ async fn exec_start_without_reply_times_out_and_reconnects() {
         &error_body("backend_failed", "The desktop did not answer in time."),
     );
     assert_eq!(connects(&harness, id), 1);
+    let pid = harness.mock.state.last_pid().expect("start reached mock");
+    wait_killed(&harness, pid).await;
     proxy.hold_replies(false);
     let response = harness.tool_id("get_screen_size", id, json!({})).await;
     assert_eq!(response.status, 200);
     assert_eq!(connects(&harness, id), 2);
+}
+
+#[tokio::test]
+async fn exec_start_transport_error_kills_by_tag() {
+    let harness = super::support::start().await;
+    let id = harness.create_space("Desk").await;
+    let proxy = ReplyProxy::start(harness.mock.addr).await;
+    let client = SpacesdClient::connect_url(&proxy.url(), None)
+        .await
+        .expect("proxy client");
+    harness.fake.set_client(id, client);
+    proxy.drop_next_reply();
+    let response = harness
+        .tool_id(
+            "exec",
+            id,
+            json!({"command": "sleep 300000", "timeoutSeconds": 600}),
+        )
+        .await;
+    assert_json(
+        &response,
+        500,
+        &error_body("backend_failed", "The desktop could not do that."),
+    );
+    let pid = harness.mock.state.last_pid().expect("start reached mock");
+    wait_killed(&harness, pid).await;
 }
