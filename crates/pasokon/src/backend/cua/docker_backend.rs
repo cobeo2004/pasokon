@@ -7,9 +7,9 @@ use cua_sdk::{Cua, CuaConfig};
 use cua_spacesd_client::SpacesdClient;
 use pasokon_core::{Backend, CoreError, DockerMemory, SpaceId};
 
-use super::{create, creating::Creating, errors, home::CuaHome, list, memory, power};
+use super::{create, creating::Creating, errors, home::CuaHome, list, logs, memory, power};
 use crate::backend::space_backend::SpaceBackend;
-use crate::backend::types::{CreateRequest, ProgressSink, SpaceRuntime};
+use crate::backend::types::{CreateRequest, ProgressSink, SpaceLogs, SpaceRuntime};
 
 /// The Docker Space backend backed by the embedded Cua SDK.
 #[derive(Clone)]
@@ -91,5 +91,9 @@ impl SpaceBackend for DockerBackend {
 
     async fn connect(&self, id: SpaceId) -> Result<SpacesdClient, CoreError> {
         power::connect(&self.cua, self.home.tag(), id).await
+    }
+
+    async fn logs(&self, id: SpaceId) -> Result<SpaceLogs, CoreError> {
+        logs::logs(self.home.tag(), id).await
     }
 }

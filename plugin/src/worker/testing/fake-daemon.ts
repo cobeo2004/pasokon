@@ -172,6 +172,8 @@ export async function createFakeDaemon(
       if (request.method === 'POST' && handBack) return send(res, { json: { lease: agentLease() } })
       const clipboard = path.match(/^\/v1\/operator\/spaces\/([^/]+)\/clipboard\/(send|fetch)$/)
       if (request.method === 'POST' && clipboard) return send(res, { json: { bytes: 0 } })
+      const logs = path.match(/^\/v1\/operator\/spaces\/([^/]+)\/logs$/)
+      if (request.method === 'GET' && logs) return send(res, { json: { lines: [], truncated: false } })
       const external = path.match(/^\/v1\/operator\/spaces\/([^/]+)\/external$/)
       if (request.method === 'POST' && external) {
         return send(res, {

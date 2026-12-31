@@ -1,7 +1,7 @@
 ---
 summary: The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention
 paths: plugin/orca-plugin.json, plugin/src/worker/**, plugin/src/ui/panel/index.html, plugin/src/ui/tab/index.html
-updated: e39bd32
+updated: 6cd9949
 ---
 
 # Orca worker
@@ -23,8 +23,9 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
 | `src/worker/daemon/{client,errors,watch}.ts` | operator requests; error table; the 25 s long poll |
 | `src/worker/state/{map,health,publisher}.ts` | wire to contract (pure); checks and `health.state` (pure); `rev` and posting |
 | `src/worker/workspaces/{list,sync}.ts` | local workspaces, focus, sync and removal |
-| `src/worker/requests/register.ts` and `{spaces,lease,setup,tab,later,viewer,clipboard,external}.ts` | every contract request in one Record |
+| `src/worker/requests/register.ts` and `{spaces,lease,setup,tab,later,viewer,clipboard,external,logs}.ts` | every contract request in one Record |
 | `src/worker/requests/clipboard.ts` | the Mac <-> desktop clipboard requests: `{}` posted, `{bytes}` checked, 30 s limit |
+| `src/worker/requests/logs.ts` | `space.logs`: GET `/spaces/<encoded>/logs` with the default limit, `lines`/`truncated` checked, only those returned, lines never logged |
 | `src/worker/requests/external.ts` | the external viewer link: `{}` posted, one-time loopback URL and expiry checked, URL never logged |
 | `src/worker/viewer/records.ts` | daemon viewer stream bytes to records, including agent actions (pure) |
 | `src/worker/viewer/stream.ts` | one open viewer stream: head, records, agent actions, end and abort |
@@ -92,6 +93,10 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
   Only a whole `bytes` of 0 or more is accepted, else `backend_failed`; only `{ bytes }` is returned,
   so text never enters the worker, the page, a log or a post. `state/map.ts` sets `can.clipboard`
   true, so the tab's Clipboard menu shows both items for a person in control; the fake daemon has both routes.
+- **Computer logs.** `space.logs` checks `spaceId`, answers `not_ready` before the daemon is ready, else gets
+  `/spaces/<encoded>/logs` with the default time limit. A body is accepted only when `lines` is an array of strings and
+  `truncated` is a boolean, else `backend_failed`; daemon errors pass on, only `{ lines, truncated }` is returned (extra
+  fields are dropped), and log lines are never logged.
 - **The external viewer link.** `external.prepare` checks `spaceId`, answers `not_ready` before the daemon is ready, else posts `{}` to `/spaces/<id>/external` with a 30 s limit. It accepts only a URL matching `^http://127\.0\.0\.1:<daemon port>/x/[0-9a-f]{64}$` and a whole non-negative `expiresAt`, else `backend_failed`; only `{ url, expiresAt }` is returned and the URL is never logged or put in an error. `state/map.ts` and `testing/wire.ts` set `can.externalViewer` true; the rest is in [external-viewer](external-viewer.md).
 - **Settings and agents.** `idleSuspendMinutes` (1 to 1440, else 30) and `mcpMode` (`codemode` or `direct`,
   else `codemode`) are watched together and sent as one object in the first line and every PUT; a pending

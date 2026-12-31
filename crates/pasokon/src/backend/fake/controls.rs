@@ -6,6 +6,8 @@ use cua_spacesd_client::SpacesdClient;
 use pasokon_core::{CoreError, SpaceId};
 use tokio::sync::Notify;
 
+use crate::backend::types::SpaceLogs;
+
 use super::fake_backend::FakeBackend;
 use super::state::{State, cancelled};
 
@@ -30,6 +32,8 @@ pub enum Op {
     Delete,
     /// `connect`.
     Connect,
+    /// `logs`.
+    Logs,
 }
 
 /// One call made to the fake backend: an operation and an optional Space id.
@@ -95,6 +99,11 @@ impl FakeBackend {
     /// Sets the client `connect` returns for a Space.
     pub fn set_client(&self, id: SpaceId, client: SpacesdClient) {
         self.lock().clients.insert(id, client);
+    }
+
+    /// Sets the answer `logs` returns for a Space.
+    pub fn set_logs(&self, id: SpaceId, logs: SpaceLogs) {
+        self.lock().logs.insert(id, logs);
     }
 
     /// Returns the calls made so far, oldest first.

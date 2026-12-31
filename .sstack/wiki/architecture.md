@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
 paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/src/codemode/**, crates/pasokon/src/mcp/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, crates/pasokon/tests/codemode/**, crates/pasokon/tests/mcp/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: 0869acc
+updated: 6cd9949
 ---
 
 # Architecture
@@ -82,11 +82,12 @@ backend, failing/holdable fake, shared backend contract, ignored live Docker tes
 timers, the gate, state store, auth, desktop tools, HTTP server and process lifecycle, the CLI with its shared
 daemon client, the Code Mode QuickJS engine with its `pasokon run` command, and the MCP stdio server `pasokon mcp`. On
 the plugin side the worker, manifest, real pages, `plugin/src/ui` and `plugin/test-fixture` are present. The external
-viewer page surface is in the daemon and worker; see [external-viewer](external-viewer.md).
+viewer page surface is in the daemon and worker; see [external-viewer](external-viewer.md). The computer logs are in:
+the operator route reads only each Space's own container console and the worker answers `space.logs`.
 
 Missing from `main`:
 
-- **Other requests.** `teleport.*` and `space.logs` still answer
+- **Other requests.** `teleport.*` still answer
   `not_supported` with "This isn't here yet." ([orca-worker](orca-worker.md)). The clipboard is in:
   its two operator routes move text for a person and only its size reaches the page
   ([daemon-viewer-and-input](daemon-viewer-and-input.md)). The external viewer is in

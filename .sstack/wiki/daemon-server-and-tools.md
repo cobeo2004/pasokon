@@ -1,7 +1,7 @@
 ---
 summary: The daemon process, its two HTTP doors, the /x viewer surface, request checks and safe errors
 paths: crates/pasokon/src/daemon/auth/**, crates/pasokon/src/daemon/log.rs, crates/pasokon/src/daemon/process/**, crates/pasokon/src/daemon/server/*.rs, crates/pasokon/src/daemon/server/operator/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/wire/**, crates/pasokon/tests/process/**, crates/pasokon/tests/server/**, crates/pasokon/tests/external/**
-updated: 0869acc
+updated: 6cd9949
 ---
 
 # Daemon and server
@@ -91,6 +91,29 @@ read (`crates/pasokon/src/daemon/server/router.rs:75-80`). Path Space ids must b
 `-`; labels 1 to 80 with no control characters (`crates/pasokon/src/daemon/server/agent/request.rs:145-161`). Every
 response carries `Cache-Control: no-store` (`crates/pasokon/src/daemon/server/router.rs:95`,
 `crates/pasokon/src/daemon/server/error.rs:116-122`).
+
+## Computer logs
+
+`GET /v1/operator/spaces/{id}/logs` takes no body and answers `{"lines":[…],"truncated":bool}`
+(`crates/pasokon/src/daemon/server/operator/logs.rs:1-26`, `crates/pasokon/src/daemon/server/router.rs:60`). It is on
+the operator routes only: no agent route, CLI command, MCP tool or catalog entry exists. It reads the last lines of the
+Space's own container console through Docker logs with `follow=false`, stdout and stderr, `tail="201"`, after finding
+the exact `pasokon-<id>` container among our home-tagged sandboxes, so only our own container is ever read
+(`crates/pasokon/src/backend/cua/logs.rs:19-53`). It never reads `/var/log/supervisor/desktop.log` or
+`cua-spacesd.log`, because apps write there and page text or paths could leak to the page; it runs no exec, no guest
+call and no Cua call (`crates/pasokon/src/backend/cua/logs.rs:1-53`). On the real image the container console holds only
+supervisord lines, so it works while the Space is running, paused or stopped.
+
+The whole call, Docker connect included, has a 10-second timeout; a timeout is `backend_failed` "The operation timed
+out." It keeps the newest 256 KiB of raw bytes across chunks, drops a half first line when the front was cut, decodes
+once, removes ANSI CSI sequences, control characters (keeping tab) and bidi marks, shortens a line above 2,000
+characters with "…", and keeps the last 200 lines; `truncated` is true when the front was cut or there were more than
+200 lines (`crates/pasokon/src/backend/cua/logs.rs:54-131`). Docker errors use the fixed sentences in `from_docker`. A
+saved Space whose container is not made yet or is gone answers `SpaceLogs::default()` (empty lines, not truncated);
+an unknown Space is `space_not_found` (`crates/pasokon/src/daemon/hub/logs.rs:10-27`). The hub checks the closing
+state and record under its lock, releases it before awaiting the backend, and changes nothing: no `last_active_at`, no
+dirty mark, no change-counter bump, no failure entry, and no refusal while a person has control or another operation
+runs. The route adds no log line; a line never enters an error, a log line or a debug print.
 
 ## Errors without private text
 

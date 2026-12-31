@@ -6,6 +6,7 @@ mod control;
 mod create;
 mod delete;
 mod finish;
+mod logs;
 mod orphans;
 pub(crate) mod person;
 mod power;

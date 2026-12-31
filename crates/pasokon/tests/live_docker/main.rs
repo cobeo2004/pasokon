@@ -12,6 +12,7 @@ mod files;
 mod http;
 mod launch;
 mod life;
+mod logs;
 mod mcp;
 mod memory;
 mod orphan;
