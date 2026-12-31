@@ -1,7 +1,7 @@
 ---
 summary: The agent browser: our own Chromium in the desktop, the embedded Python CDP helper, five tools, privacy and survival
 paths: crates/pasokon/src/daemon/desktop/browser/**, crates/pasokon/src/daemon/desktop/command/runner.rs, crates/pasokon/tests/agent/browser/**, crates/pasokon/tests/live_docker/browser/**
-updated: 421130f
+updated: fb945b3
 ---
 
 # Agent browser
