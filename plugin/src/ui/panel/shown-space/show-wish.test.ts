@@ -145,7 +145,8 @@ test('so is one answered first and in a Snapshot after the newer, or along with 
     newer('two')
     if (!together) r.arrive('app', 'two')
     r.arrive('app', 'two', 'one')
-    assert.deepEqual(r.said, together ? [ready('one'), ready('two')] : [ready('two'), ready('one')])
+    // Along with it, one message says both: a second would replace the first before it is read.
+    assert.deepEqual(r.said, together ? [`${ready('one')} ${ready('two')}`] : [ready('two'), ready('one')])
     assert.deepEqual(r.shown, [])
   }
 })

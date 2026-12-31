@@ -62,10 +62,13 @@ test('when the focused item goes, the focus goes to the menu itself and not to i
 
 test('on the menu itself a space and Enter do nothing, the arrows go to an end and Escape closes', () => {
   const it = opened('suspend', 'restart', 'suspend', 'stop')
+  // On an item a space is still the item's own press.
+  assert.equal(it.row('suspend').dispatch('keydown', { key: ' ' }).defaultPrevented, false)
   it.update('restart', 'resume', 'stop')
   for (const key of [' ', 'Enter']) {
     const event = it.list.dispatch('keydown', { key })
-    assert.equal(event.defaultPrevented, false, key)
+    // Nor does the space scroll the page.
+    assert.equal(event.defaultPrevented, key === ' ', key)
     assert.ok(fake.document.activeElement === it.list, key)
   }
   assert.deepEqual(ran, [])

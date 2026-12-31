@@ -51,6 +51,8 @@ export function createShownSpace(
       const whole = model.kind === 'space'
       const name = whole ? model.name : ((model.kind === 'setup' && model.holding) || '')
       // Without the whole Space only its name and lease strip stay, if even those.
+      // Its question goes first, while the focus can still be placed.
+      if (!whole) actions.update(null)
       const going = !name ? [section] : whole ? [] : [screen.element, actions.element]
       if (going.some((part) => part.contains(surface.document.activeElement))) {
         // Hiding does not always blur, and the canvas lets go of held keys when it loses focus.

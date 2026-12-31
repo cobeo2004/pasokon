@@ -143,3 +143,16 @@ test('a list opened from the picture does not give the focus back to it, however
     assert.equal(r.elsewhere(), 1, close)
   }
 })
+
+test('a Stop… that turns into Suspend under the focus gives the focus to the list’s heading', () => {
+  const cannot = { ...bot, can: { ...bot.can, suspend: false } }
+  const r = setUp([app, web, cannot])
+  r.refuseStart()
+  const [stop] = buttons(r.element, 'Stop…')
+  stop!.focus()
+  r.next([app, web, cannot])
+  assert.ok(fake.document.activeElement === stop, 'nothing turned')
+  r.next([app, web, bot])
+  assert.equal(stop!.textContent, 'Suspend')
+  assert.ok(fake.document.activeElement === r.heading())
+})

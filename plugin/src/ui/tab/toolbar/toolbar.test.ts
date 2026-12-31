@@ -108,3 +108,11 @@ test('a menu open for one Space closes when another is shown, and gives its butt
   assert.equal(t.clipboard.list.hidden, true)
   assert.notEqual(focus(), t.clipboard.button)
 })
+
+test('a closed menu’s button that goes while it has the focus sends it to the computer’s name', () => {
+  const t = setUp()
+  t.toolbar.update(app, all)
+  t.clipboard.button.focus()
+  t.toolbar.update(app, { ...all, clipboard: [] })
+  assert.ok(focus() === t.name())
+})
