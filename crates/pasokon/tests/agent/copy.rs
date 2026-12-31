@@ -3,6 +3,7 @@ use std::path::PathBuf;
 use pasokon_core::Limits;
 use serde_json::json;
 
+use super::results::check_result;
 use super::support::{Harness, assert_json, error_body};
 
 const TOO_LARGE: &str = "The file is too large.";
@@ -40,6 +41,7 @@ async fn copy_in_and_out_move_bytes_and_create_folders() {
         )
         .await;
     assert_json(&response, 200, &json!({"result": {"size": bytes.len()}}));
+    check_result("fs_copy_in", &response.json()["result"]);
     assert_eq!(
         harness.mock.state.file("/home/cua/in/copied.bin"),
         Some(bytes.clone())
@@ -82,6 +84,7 @@ async fn copy_in_and_out_move_bytes_and_create_folders() {
         )
         .await;
     assert_json(&response, 200, &json!({"result": {"size": 14}}));
+    check_result("fs_copy_out", &response.json()["result"]);
     assert_eq!(
         std::fs::read(ws.join("nested/out.txt")).expect("host out"),
         b"copy out bytes"

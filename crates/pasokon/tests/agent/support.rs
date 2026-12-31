@@ -1,5 +1,6 @@
 pub mod browser;
 pub mod calls;
+pub mod epoch;
 pub mod grpc_web;
 pub mod proxy;
 

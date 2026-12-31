@@ -54,6 +54,7 @@ async fn every_command_sends_the_exact_tool_name_and_json() {
             stderr_text(&output)
         );
     }
-    assert_eq!(all.len(), 30, "dispatch tools");
-    assert_eq!(proxy.count(), 30);
+    let count = pasokon::catalog::table().len();
+    assert_eq!(all.len(), count, "dispatch tools");
+    assert_eq!(proxy.count(), count);
 }

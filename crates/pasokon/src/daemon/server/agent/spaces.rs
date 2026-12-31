@@ -1,6 +1,7 @@
 //! Listing Spaces and reading one Space's control state.
 
 use pasokon_core::{CoreError, ErrorCode, Owner};
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -9,13 +10,13 @@ use super::super::wire::snapshot::{StatusWire, status as status_wire};
 use super::request::{SpaceSpec, parse_args, resolve_space};
 use crate::daemon::desktop::Call;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct SpaceListArgs {}
+pub(crate) struct SpaceListArgs {}
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct SpaceInfoArgs {}
+pub(crate) struct SpaceInfoArgs {}
 
 #[derive(Serialize)]
 struct SpaceEntry {
@@ -24,6 +25,7 @@ struct SpaceEntry {
     workspace: Option<String>,
     status: StatusWire,
     control: &'static str,
+    epoch: u64,
 }
 
 pub(crate) async fn space_list(
@@ -66,6 +68,7 @@ fn entry(view: &crate::daemon::SpaceView) -> SpaceEntry {
         workspace,
         status: status_wire(&view.status),
         control,
+        epoch: view.lease.epoch,
     }
 }
 

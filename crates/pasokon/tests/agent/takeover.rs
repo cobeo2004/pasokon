@@ -5,6 +5,7 @@ use pasokon_core::{Owner, Private};
 use serde_json::json;
 
 use super::http;
+use super::results::check_result;
 use super::support::{agent, assert_json, error_body, wait_until};
 
 const NEXT_WAITING: &str = "A person has been asked. Call takeover_status again to keep waiting.";
@@ -31,8 +32,9 @@ async fn takeover_states_notes_and_timeout_are_exact() {
     assert_json(
         &response,
         200,
-        &json!({"result": {"state": "agent_in_control", "next": NEXT_AGENT, "notes": []}}),
+        &json!({"result": {"state": "agent_in_control", "next": NEXT_AGENT, "epoch": 1, "notes": []}}),
     );
+    check_result("takeover_status", &response.json()["result"]);
 
     let port = harness.port();
     let headers = harness.agent_headers();
@@ -75,6 +77,7 @@ async fn takeover_states_notes_and_timeout_are_exact() {
         &json!({"result": {
             "state": "waiting",
             "next": NEXT_WAITING,
+            "epoch": 2,
             "expiresAt": 1_900_000,
         }}),
     );
@@ -101,7 +104,7 @@ async fn takeover_states_notes_and_timeout_are_exact() {
     assert_json(
         &response,
         200,
-        &json!({"result": {"state": "human_in_control", "next": NEXT_HUMAN}}),
+        &json!({"result": {"state": "human_in_control", "next": NEXT_HUMAN, "epoch": 3}}),
     );
     let response = harness
         .tool_id("takeover_status", id, json!({"waitSeconds": 0}))
@@ -109,9 +112,10 @@ async fn takeover_states_notes_and_timeout_are_exact() {
     assert_json(
         &response,
         200,
-        &json!({"result": {"state": "human_in_control", "next": NEXT_HUMAN}}),
+        &json!({"result": {"state": "human_in_control", "next": NEXT_HUMAN, "epoch": 3}}),
     );
     let response = harness.tool_id("space_info", id, json!({})).await;
+    check_result("space_info", &response.json()["result"]);
     assert_eq!(response.json()["result"]["control"], "human");
 
     let hand_back = harness
@@ -134,7 +138,7 @@ async fn takeover_states_notes_and_timeout_are_exact() {
     assert_json(
         &response,
         200,
-        &json!({"result": {"state": "agent_in_control", "next": NEXT_AGENT, "notes": []}}),
+        &json!({"result": {"state": "agent_in_control", "next": NEXT_AGENT, "epoch": 4, "notes": []}}),
     );
     let response = harness
         .tool_id("takeover_status", id, json!({"waitSeconds": 0}))
@@ -145,6 +149,7 @@ async fn takeover_states_notes_and_timeout_are_exact() {
         &json!({"result": {
             "state": "agent_in_control",
             "next": NEXT_AGENT,
+            "epoch": 4,
             "notes": ["note for A"],
         }}),
     );
@@ -154,7 +159,7 @@ async fn takeover_states_notes_and_timeout_are_exact() {
     assert_json(
         &response,
         200,
-        &json!({"result": {"state": "agent_in_control", "next": NEXT_AGENT, "notes": []}}),
+        &json!({"result": {"state": "agent_in_control", "next": NEXT_AGENT, "epoch": 4, "notes": []}}),
     );
     let response = harness
         .tool_id("takeover_status", id, json!({"waitSeconds": 45}))
@@ -162,7 +167,7 @@ async fn takeover_states_notes_and_timeout_are_exact() {
     assert_json(
         &response,
         200,
-        &json!({"result": {"state": "agent_in_control", "next": NEXT_AGENT, "notes": []}}),
+        &json!({"result": {"state": "agent_in_control", "next": NEXT_AGENT, "epoch": 4, "notes": []}}),
     );
 
     harness
@@ -209,5 +214,9 @@ async fn hub_takeover_timeout_maps_to_the_same_error() {
         .expect("request human");
     harness.clock.advance(1_001);
     let state = harness.hub.takeover_status(id, "agent-a", 0).await.unwrap();
-    assert_eq!(state, TakeoverState::HumanInControl { timed_out: true });
+    assert_eq!(
+        state.state,
+        TakeoverState::HumanInControl { timed_out: true }
+    );
+    assert_eq!(state.epoch, 3);
 }

@@ -5,14 +5,16 @@ mod command;
 mod control;
 mod desktop;
 mod files;
+mod tools;
 
 pub use browser::{
     BrowserClickArgs, BrowserEvalArgs, BrowserOpenArgs, BrowserStateArgs, BrowserTypeArgs,
 };
-pub use command::{Cli, Command};
+pub use command::{Cli, Command, ToolCommand};
 pub use control::{ExecArgs, RequestHumanTakeoverArgs, TakeoverStatusArgs};
 pub use desktop::{
     ClickArgs, DragArgs, LaunchAppArgs, MoveMouseArgs, PressKeyArgs, ScreenshotArgs, ScrollArgs,
     SetWindowFrameArgs, TypeTextArgs, WindowIdArgs,
 };
 pub use files::{CopyArgs, PathArgs, WriteArgs};
+pub use tools::{ToolsArgs, ToolsCommand};

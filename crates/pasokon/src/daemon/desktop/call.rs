@@ -25,6 +25,7 @@ pub(crate) struct Call {
     pub(crate) connections: Arc<Connections>,
     pub(crate) agent: AgentRef,
     pub(crate) caller_gone: CancellationToken,
+    pub(crate) expected_epoch: Option<u64>,
 }
 
 impl Call {
@@ -56,6 +57,7 @@ impl Call {
             id,
             agent,
             CallKind::Read,
+            self.expected_epoch,
             move |_ctx| async move {
                 let connection = connections.acquire(id).await?;
                 if caller_gone.is_cancelled() {
@@ -102,6 +104,7 @@ impl Call {
             id,
             agent,
             CallKind::Change,
+            self.expected_epoch,
             move |_ctx| async move {
                 let _turn = match turn {
                     Turn::Take => Some(wait_turn(&connections, id, &caller_gone).await?),
@@ -146,6 +149,7 @@ impl Call {
             id,
             agent,
             CallKind::Change,
+            self.expected_epoch,
             move |context| {
                 let connections = Arc::clone(&connections);
                 let caller_gone = caller_gone.clone();

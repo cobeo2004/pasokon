@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use cua_spacesd_client::pb;
 use pasokon_core::{CoreError, check_file_size};
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -15,10 +16,13 @@ use super::host_path;
 use super::transfer;
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct CopyOutArgs {
+pub(crate) struct CopyOutArgs {
+    /// The source path on the desktop
+    #[schemars(length(max = guest_path::MAX_PATH_BYTES))]
     from: String,
+    /// The destination path on this Mac inside the workspace
     to: String,
 }
 
