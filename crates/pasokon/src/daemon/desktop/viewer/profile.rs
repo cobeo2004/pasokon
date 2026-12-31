@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use serde::Deserialize;
+use tokio::time::Instant;
 
 use super::record::EndWhy;
 use super::run::Runner;
@@ -63,6 +64,17 @@ impl Profile {
 }
 
 impl Runner {
+    pub(super) fn next_deadline(&self) -> Option<Instant> {
+        [self.retry_at, self.key_wait, self.next_still]
+            .into_iter()
+            .flatten()
+            .min()
+    }
+
+    pub(super) fn uses_video(&self) -> bool {
+        self.profile.uses_video(&self.codecs)
+    }
+
     pub(super) async fn change_profile(&mut self, profile: Profile) -> Option<EndWhy> {
         self.profile = profile;
         self.gate.set_profile(profile);

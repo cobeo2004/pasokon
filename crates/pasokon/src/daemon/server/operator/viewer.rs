@@ -48,9 +48,10 @@ pub(crate) async fn open_viewer(
     let reason = Arc::new(StdMutex::new(None));
     let (commands, commands_rx) = mpsc::unbounded_channel();
     let caller_gone = CancellationToken::new();
-    let live = LiveViewer::new(viewer_id.clone(), id, commands);
+    let replaced = CancellationToken::new();
+    let live = LiveViewer::new(viewer_id.clone(), id, commands, replaced.clone());
     if let Some(old) = state.viewers.install(live) {
-        old.stop(EndWhy::Replaced);
+        old.replace();
     }
     spawn(Session {
         hub: Arc::clone(&state.hub),
@@ -66,6 +67,7 @@ pub(crate) async fn open_viewer(
         reason: Arc::clone(&reason),
         caller_gone: caller_gone.clone(),
         shutdown: state.shutdown.clone(),
+        replaced,
     });
     let stream = RecordStream::new(opened(&viewer_id), frames_rx, reason, caller_gone);
     let mut response = Response::new(Body::from_stream(stream));

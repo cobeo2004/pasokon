@@ -46,6 +46,15 @@ impl Hub {
             record.lease.owner() == Owner::Human && record.lease.epoch() == epoch
         })
     }
+
+    pub(crate) fn human_owns(&self, id: SpaceId) -> bool {
+        let inner = self.lock();
+        inner
+            .state
+            .spaces
+            .get(&id)
+            .is_some_and(|record| record.lease.owner() == Owner::Human)
+    }
 }
 
 /// Checks the batch, then sends its events one at a time under the person lock.
@@ -106,13 +115,16 @@ async fn prepare(
 }
 
 /// Releases what the person holds when their viewer ends.
-pub(crate) async fn release_on_viewer_end(connection: &Connection) {
+pub(crate) async fn release_on_viewer_end(hub: &Hub, connection: &Connection) {
     let connections = connection.connections();
     let space = connection.space_id();
     let lock = connections.person(space);
     let deadline = tokio::time::Instant::now() + RELEASE_LIMIT;
     match tokio::time::timeout_at(deadline, lock.lock_owned()).await {
         Ok(mut person) => {
+            if !hub.human_owns(space) {
+                return;
+            }
             let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
             let released =
                 tokio::time::timeout(remaining, lift_all(connection, connections.held(), &[]))
@@ -125,7 +137,11 @@ pub(crate) async fn release_on_viewer_end(connection: &Connection) {
                 }
             }
         }
-        Err(_) => connections.require_reset(space),
+        Err(_) => {
+            if hub.human_owns(space) {
+                connections.require_reset(space);
+            }
+        }
     }
 }
 

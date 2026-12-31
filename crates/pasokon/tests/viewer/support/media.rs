@@ -9,18 +9,7 @@ use tokio::net::TcpStream;
 use tokio::sync::{mpsc, watch};
 use tokio_tungstenite::tungstenite::Message;
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum WsReceived {
-    Text(String),
-    Binary(Vec<u8>),
-    Pong(Vec<u8>),
-    Close,
-}
-
-pub enum WsStep {
-    Message(Message),
-    Close,
-}
+use super::front::{WsReceived, WsStep};
 
 enum WsCommand {
     Send(Message),
@@ -36,6 +25,8 @@ struct Connection {
 struct MediaInner {
     connections: Vec<Connection>,
     scripts: VecDeque<Vec<WsStep>>,
+    silent_handshakes: usize,
+    silent_seen: usize,
 }
 
 pub struct MediaHub {
@@ -50,6 +41,8 @@ impl MediaHub {
             inner: Mutex::new(MediaInner {
                 connections: Vec::new(),
                 scripts: VecDeque::new(),
+                silent_handshakes: 0,
+                silent_seen: 0,
             }),
             changed,
         }
@@ -75,6 +68,15 @@ impl MediaHub {
 
     pub fn push_script(&self, steps: Vec<WsStep>) {
         self.inner.lock().unwrap().scripts.push_back(steps);
+    }
+
+    pub fn silence_next_handshakes(&self, count: usize) {
+        self.inner.lock().unwrap().silent_handshakes = count;
+    }
+
+    pub async fn wait_silent(&self, count: usize) {
+        self.wait(|hub| (hub.inner.lock().unwrap().silent_seen >= count).then_some(()))
+            .await;
     }
 
     pub fn connection_count(&self) -> usize {
@@ -143,6 +145,20 @@ impl MediaHub {
     }
 
     pub(crate) async fn serve(self: &Arc<Self>, stream: TcpStream) {
+        let silent = {
+            let mut inner = self.inner.lock().unwrap();
+            if inner.silent_handshakes > 0 {
+                inner.silent_handshakes -= 1;
+                inner.silent_seen += 1;
+                true
+            } else {
+                false
+            }
+        };
+        if silent {
+            self.bump();
+            std::future::pending::<()>().await;
+        }
         let Ok(mut socket) = tokio_tungstenite::accept_async(stream).await else {
             return;
         };

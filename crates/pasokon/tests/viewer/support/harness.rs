@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use cua_spacesd_client::SpacesdClient;
 use pasokon::backend::SpaceBackend;
@@ -48,6 +49,14 @@ pub struct Harness {
 }
 
 pub async fn start() -> Harness {
+    start_inner(None).await
+}
+
+pub async fn start_with_request_timeout(request: Duration) -> Harness {
+    start_inner(Some(request)).await
+}
+
+async fn start_inner(request: Option<Duration>) -> Harness {
     let fake = FakeBackend::new(65_536, 0);
     let dir = TempDir::new().expect("temp dir");
     let clock = Arc::new(ManualClock::new(1_000_000));
@@ -62,9 +71,19 @@ pub async fn start() -> Harness {
     )
     .await
     .expect("open hub");
-    let server = RunningServer::start(Arc::clone(&hub))
+    let server = match request {
+        Some(request) => RunningServer::start_with_timeouts(
+            Arc::clone(&hub),
+            request,
+            Duration::from_secs(1),
+            Duration::from_millis(200),
+        )
         .await
-        .expect("start server");
+        .expect("start server"),
+        None => RunningServer::start(Arc::clone(&hub))
+            .await
+            .expect("start server"),
+    };
     let front = Front::start().await;
     let client = super::grpc_web::client(&front.url()).await;
     Harness {
@@ -127,6 +146,32 @@ impl Harness {
             body.to_string().as_bytes(),
         )
         .await
+    }
+
+    pub fn spawn_tool(
+        &self,
+        name: &'static str,
+        id: SpaceId,
+        args: Value,
+    ) -> tokio::task::JoinHandle<http::Response> {
+        let port = self.port();
+        let headers = self.agent_headers();
+        let body = json!({
+            "space": {"id": id.to_string()},
+            "agent": {"id": "agent-a", "label": "Agent A"},
+            "args": args,
+        })
+        .to_string();
+        tokio::spawn(async move {
+            http::request(
+                port,
+                "POST",
+                &format!("/v1/agent/tools/{name}"),
+                &headers,
+                body.as_bytes(),
+            )
+            .await
+        })
     }
 
     pub async fn take(&self, id: SpaceId) -> u64 {

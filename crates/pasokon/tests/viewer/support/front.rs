@@ -6,13 +6,26 @@ use std::sync::Arc;
 
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinHandle;
+use tokio_tungstenite::tungstenite::Message;
 
 use super::grpc::handle;
 use super::media::MediaHub;
 use super::state::State;
 use crate::support::grpc_web::GrpcWebServer;
 
-pub use super::media::{WsReceived, WsStep};
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WsReceived {
+    Text(String),
+    Binary(Vec<u8>),
+    Pong(Vec<u8>),
+    Close,
+}
+
+pub enum WsStep {
+    Message(Message),
+    Close,
+}
+
 pub use super::state::{OpenMode, ShotReply};
 
 const MEDIA_PREFIX: &str = "GET /media";

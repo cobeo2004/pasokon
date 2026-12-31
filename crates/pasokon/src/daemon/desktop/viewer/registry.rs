@@ -24,7 +24,6 @@ const OPEN_SECONDS: u64 = 8;
 pub(crate) enum Command {
     Profile(Profile),
     Key,
-    Stop(EndWhy),
 }
 
 /// The registered viewer and the channel that reaches its task.
@@ -32,19 +31,26 @@ pub(crate) struct LiveViewer {
     id: String,
     space: SpaceId,
     commands: UnboundedSender<Command>,
+    replaced: CancellationToken,
 }
 
 impl LiveViewer {
-    pub(crate) fn new(id: String, space: SpaceId, commands: UnboundedSender<Command>) -> Self {
+    pub(crate) fn new(
+        id: String,
+        space: SpaceId,
+        commands: UnboundedSender<Command>,
+        replaced: CancellationToken,
+    ) -> Self {
         Self {
             id,
             space,
             commands,
+            replaced,
         }
     }
 
-    pub(crate) fn stop(self, why: EndWhy) {
-        let _ = self.commands.send(Command::Stop(why));
+    pub(crate) fn replace(self) {
+        self.replaced.cancel();
     }
 }
 
@@ -171,6 +177,7 @@ pub(crate) struct Session {
     pub(crate) reason: Arc<StdMutex<Option<EndWhy>>>,
     pub(crate) caller_gone: CancellationToken,
     pub(crate) shutdown: CancellationToken,
+    pub(crate) replaced: CancellationToken,
 }
 
 impl Runner {
@@ -181,7 +188,7 @@ impl Runner {
         self.retry_at = None;
         self.next_still = None;
         self.pending_still = None;
-        crate::daemon::hub::person::release_on_viewer_end(&self.connection).await;
+        crate::daemon::hub::person::release_on_viewer_end(&self.hub, &self.connection).await;
         if let Ok(mut guard) = self.reason.lock() {
             *guard = Some(why);
         }

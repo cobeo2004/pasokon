@@ -90,10 +90,12 @@ impl Media {
         let url = connection.client().endpoint().ws_url(&response.ws_path);
         let mut config = WebSocketConfig::default();
         config.max_message_size = Some(MAX_MESSAGE_BYTES);
-        let (socket, _) =
-            tokio_tungstenite::connect_async_with_config(url.as_str(), Some(config), false)
-                .await
-                .map_err(|_| errors::desktop_failed())?;
+        let connect =
+            tokio_tungstenite::connect_async_with_config(url.as_str(), Some(config), false);
+        let (socket, _) = match tokio::time::timeout(limit, connect).await {
+            Ok(Ok(pair)) => pair,
+            _ => return Err(errors::desktop_failed()),
+        };
         Ok(Self { guard, socket })
     }
 
@@ -174,8 +176,8 @@ impl Runner {
                         self.gate.on_channel_full();
                         return self.ensure_key_request().await;
                     }
-                } else if outcome.request_key && self.ensure_key_request().await.is_some() {
-                    return Some(EndWhy::StreamFailed);
+                } else if outcome.request_key {
+                    return self.ensure_key_request().await;
                 }
                 None
             }

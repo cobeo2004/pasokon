@@ -127,7 +127,7 @@ impl Gate {
             return Outcome {
                 epoch: self.epoch,
                 send: false,
-                request_key: false,
+                request_key: true,
                 step_down: false,
             };
         }

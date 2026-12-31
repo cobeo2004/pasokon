@@ -28,9 +28,6 @@ pub(super) enum Active {
 }
 
 enum Trigger {
-    CallerGone,
-    Shutdown,
-    Changed(u64),
     Command(Option<Command>),
     Video(Option<Result<Message, tokio_tungstenite::tungstenite::Error>>),
     Timer,
@@ -49,6 +46,7 @@ pub(super) struct Runner {
     pub(super) reason: Arc<StdMutex<Option<EndWhy>>>,
     pub(super) caller_gone: CancellationToken,
     pub(super) shutdown: CancellationToken,
+    pub(super) replaced: CancellationToken,
     pub(super) active: Option<Active>,
     pub(super) gate: Gate,
     pub(super) key_wait: Option<Instant>,
@@ -58,7 +56,6 @@ pub(super) struct Runner {
     pub(super) last_still: Option<(Vec<u8>, Instant)>,
     pub(super) last_still_size: Option<(u32, u32)>,
     failures: Vec<Instant>,
-    watch_version: u64,
 }
 
 pub(crate) fn spawn(session: Session) {
@@ -80,7 +77,6 @@ impl Runner {
                 (Some(Active::Stills), Some(frame))
             }
         };
-        let watch_version = session.hub.version();
         Self {
             hub: session.hub,
             registry: session.registry,
@@ -94,6 +90,7 @@ impl Runner {
             reason: session.reason,
             caller_gone: session.caller_gone,
             shutdown: session.shutdown,
+            replaced: session.replaced,
             active,
             gate,
             key_wait: None,
@@ -103,63 +100,48 @@ impl Runner {
             last_still: None,
             last_still_size: None,
             failures: Vec::new(),
-            watch_version,
         }
     }
 
     async fn run(mut self) {
+        let hub = Arc::clone(&self.hub);
+        let space = self.space;
+        let caller_gone = self.caller_gone.clone();
+        let shutdown = self.shutdown.clone();
+        let replaced = self.replaced.clone();
+        let why = tokio::select! {
+            biased;
+            why = wait_for_end(hub, space, caller_gone, shutdown, replaced) => why,
+            why = self.work() => why,
+        };
+        self.finish(why).await;
+    }
+
+    async fn work(&mut self) -> EndWhy {
         loop {
             self.flush_pending().await;
             let video = matches!(self.active, Some(Active::Video(_)));
             let deadline = self.next_deadline();
-            let after = self.watch_version;
-            let hub = Arc::clone(&self.hub);
             let commands = &mut self.commands;
             let trigger = tokio::select! {
-                _ = self.caller_gone.cancelled() => Trigger::CallerGone,
-                _ = self.shutdown.cancelled() => Trigger::Shutdown,
-                version = hub.changed(after) => Trigger::Changed(version),
                 command = commands.recv() => Trigger::Command(command),
                 message = media::next_video(&mut self.active), if video => Trigger::Video(message),
                 _ = wait_deadline(deadline) => Trigger::Timer,
             };
             if let Some(why) = self.handle(trigger).await {
-                self.finish(why).await;
-                return;
+                return why;
             }
         }
     }
 
     async fn handle(&mut self, trigger: Trigger) -> Option<EndWhy> {
         match trigger {
-            Trigger::CallerGone | Trigger::Shutdown | Trigger::Command(None) => {
-                Some(EndWhy::Closing)
-            }
-            Trigger::Command(Some(Command::Stop(why))) => Some(why),
+            Trigger::Command(None) => Some(EndWhy::Closing),
             Trigger::Command(Some(Command::Profile(profile))) => self.change_profile(profile).await,
             Trigger::Command(Some(Command::Key)) => self.request_key().await,
-            Trigger::Changed(version) => {
-                self.watch_version = version;
-                match self.hub.viewer_space_status(self.space) {
-                    ViewerSpace::Running => None,
-                    ViewerSpace::Stopped => Some(EndWhy::SpaceStopped),
-                    ViewerSpace::Closing => Some(EndWhy::Closing),
-                }
-            }
             Trigger::Video(message) => self.video(message).await,
             Trigger::Timer => self.timer().await,
         }
-    }
-
-    fn next_deadline(&self) -> Option<Instant> {
-        [self.retry_at, self.key_wait, self.next_still]
-            .into_iter()
-            .flatten()
-            .min()
-    }
-
-    fn uses_video(&self) -> bool {
-        self.profile.uses_video(&self.codecs)
     }
 
     pub(super) async fn reopen(&mut self) -> Option<EndWhy> {
@@ -237,5 +219,29 @@ impl Runner {
             return self.reopen().await;
         }
         self.still_timer(now).await
+    }
+}
+
+async fn wait_for_end(
+    hub: Arc<Hub>,
+    space: SpaceId,
+    caller_gone: CancellationToken,
+    shutdown: CancellationToken,
+    replaced: CancellationToken,
+) -> EndWhy {
+    let mut version = hub.version();
+    loop {
+        match hub.viewer_space_status(space) {
+            ViewerSpace::Running => {}
+            ViewerSpace::Stopped => return EndWhy::SpaceStopped,
+            ViewerSpace::Closing => return EndWhy::Closing,
+        }
+        tokio::select! {
+            biased;
+            _ = caller_gone.cancelled() => return EndWhy::Closing,
+            _ = shutdown.cancelled() => return EndWhy::Closing,
+            _ = replaced.cancelled() => return EndWhy::Replaced,
+            changed = hub.changed(version) => version = changed,
+        }
     }
 }
