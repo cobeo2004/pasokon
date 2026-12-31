@@ -35,6 +35,7 @@ mod privacy;
 mod release;
 mod request;
 mod results;
+mod stale;
 mod support;
 mod takeover;
 mod tools;

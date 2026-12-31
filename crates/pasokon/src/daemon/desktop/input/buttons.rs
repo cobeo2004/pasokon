@@ -2,15 +2,27 @@
 
 use cua_spacesd_client::pb;
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::de::Error as _;
+use serde::{Deserialize, Deserializer};
 
-#[derive(Clone, Copy, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-#[schemars(inline)]
+#[derive(Clone, Copy, JsonSchema)]
+#[schemars(rename_all = "lowercase", inline)]
 pub(crate) enum Button {
     Left,
     Middle,
     Right,
+}
+
+impl<'de> Deserialize<'de> for Button {
+    /// Reads only a plain string: a derived enum also accepts an object such as {"left": null}.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match String::deserialize(deserializer)?.as_str() {
+            "left" => Ok(Self::Left),
+            "middle" => Ok(Self::Middle),
+            "right" => Ok(Self::Right),
+            _ => Err(D::Error::custom("unknown name")),
+        }
+    }
 }
 
 impl Button {
@@ -31,14 +43,26 @@ impl Button {
     }
 }
 
-#[derive(Clone, Copy, Deserialize, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-#[schemars(inline)]
+#[derive(Clone, Copy, JsonSchema)]
+#[schemars(rename_all = "lowercase", inline)]
 pub(crate) enum Modifier {
     Ctrl,
     Alt,
     Shift,
     Meta,
+}
+
+impl<'de> Deserialize<'de> for Modifier {
+    /// Reads only a plain string: a derived enum also accepts an object such as {"ctrl": null}.
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        match String::deserialize(deserializer)?.as_str() {
+            "ctrl" => Ok(Self::Ctrl),
+            "alt" => Ok(Self::Alt),
+            "shift" => Ok(Self::Shift),
+            "meta" => Ok(Self::Meta),
+            _ => Err(D::Error::custom("unknown name")),
+        }
+    }
 }
 
 impl Modifier {
