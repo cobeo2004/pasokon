@@ -1,7 +1,7 @@
 ---
 summary: The pasokon CLI and shared daemon client: token, Space, retries, exit codes and takeover waiting
 paths: crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**
-updated: 678d589
+updated: e46a88b
 ---
 
 # CLI and client
@@ -12,7 +12,7 @@ shared client used by the CLI and later the MCP server: it never prints, chooses
 else goes to `cli::run`, which parses with clap, prepares one request, and runs a current-thread runtime
 (`crates/pasokon/src/main.rs:5-22`, `crates/pasokon/src/cli/run.rs:16-47`). Command names are tool names with
 underscores changed to dashes; the CLI test reads `dispatch.rs` with `include_str!` and fails when a dispatched tool
-has no command (`crates/pasokon/tests/cli/help.rs`, `crates/pasokon/src/cli/args/command.rs:34-110`).
+has no command (`crates/pasokon/tests/cli/help.rs`, `crates/pasokon/src/cli/args/command.rs:34-128`).
 
 ## Which token and which Space
 
@@ -59,7 +59,7 @@ The exec time limit is its own timeout (60 s when absent) plus 120 s; every othe
 
 ## Stdin and output
 
-Text from `-` and `fs-write` stdin are read before anything is sent: at most 256 KiB for text and 1 MiB for
+Text and browser scripts from `-`, and `fs-write` stdin, are read before anything is sent: at most 256 KiB for text and 1 MiB for
 `fs-write`, else `file_too_large` "The input is too large."; text must be UTF-8 else `invalid_input`; bytes are kept
 exactly including the last newline; `fs-write` sends UTF-8 as text and anything else as base64; a terminal stdin
 when content is needed is usage exit 2 (`crates/pasokon/src/cli/input.rs:9-82`).
@@ -69,12 +69,24 @@ With `--json`, stdout holds exactly one compact line: the result, or `{"error":{
 bytes, `exec` sends its two streams to ours, `screenshot` writes a temporary 0600 file beside the target and renames
 it (printing path and size; with both `--json` and `--output` the JSON has `path`, `mimeType`, `width`, `height`
 instead of `image`), and `{}` prints nothing; errors print `pasokon: <message> (<code>)` on stderr
-(`crates/pasokon/src/cli/run.rs:116-167`, `crates/pasokon/src/cli/output/file.rs:36-90`). A closed stdout ends
+(`crates/pasokon/src/cli/run.rs:71-124`, `crates/pasokon/src/cli/output/file.rs:36-90`). A closed stdout ends
 quietly with 1. Commands exit 0 on success, 1 on error, and 2 on bad usage with clap's text on stderr even with
 `--json`; `--help` and `help` print help on stdout with 0 and no command prints help on stderr with 2
 (`crates/pasokon/src/cli/run.rs:49-69`). Without `--json`, `exec` exits like the command, 128 plus the signal, or
 124 on time-out, and prints stderr notices for left-out bytes and a time-out; with `--json` it exits 0 whenever the
-call worked (`crates/pasokon/src/cli/output/exec.rs:23-71`, `crates/pasokon/src/cli/run.rs:137-148`).
+call worked (`crates/pasokon/src/cli/output/exec.rs:23-71`, `crates/pasokon/src/cli/run.rs:148-159`).
+
+## Browser commands
+
+`browser-open <url> [--new-tab]`, `browser-state [--tab ID]`, `browser-click [<x> <y>] [--selector CSS] [--tab ID]
+[--button B] [--count N]`, `browser-type <text|-> [--selector CSS] [--tab ID] [--clear] [--submit]` and
+`browser-eval <script|-> [--tab ID]` map to their tools with a 180 s limit; options left out stay out of the JSON
+(`crates/pasokon/src/cli/args/browser.rs:1-75`, `crates/pasokon/src/cli/request/browser.rs:1-82`). `browser-click`
+needs `--selector` or both `x` and `y`; anything else is usage exit 2 "browser-click needs --selector or x and y", and
+coordinates may be negative or fractional (`request/browser.rs:31-56`). `browser-type` and `browser-eval` read `-`
+through `read_text` and take values that start with a hyphen (`request/browser.rs:58-82`). A thrown script answers
+`{"error": "<text>"}`; `browser-eval` prints it like any result and exits 1 with or without `--json`, while a value
+exits 0 (`crates/pasokon/src/cli/run.rs:99-109`).
 
 ## Waiting for a person
 
@@ -84,7 +96,8 @@ call worked (`crates/pasokon/src/cli/output/exec.rs:23-71`, `crates/pasokon/src/
 first answer; a killed CLI leaves the request, and `takeover-status` picks it up, as both the help and tests say.
 A cut or timed-out **status** call may be asked again up to 3 times in a row, 1 s apart: asking is harmless because
 it only reads state, but a note is handed out once, so if the answer carrying a note was the one cut off that note
-is lost (`takeover.rs:44-67`). The help text of `type-text`, `exec`, `fs-write` and `request-human-takeover` says other programs of this user can
-see arguments, so secrets go through stdin (`crates/pasokon/src/cli/args/command.rs:41`, `command.rs:86`,
-`command.rs:92`, `command.rs:101`). The help of `type-text` and `press-key` says: put `--` before text that
-looks like an option, such as `-h` (`command.rs:86`, `command.rs:89`).
+is lost (`takeover.rs:44-67`). The help text of `type-text`, `exec`, `fs-write`, `request-human-takeover`,
+`browser-type` and `browser-eval` says other programs of this user can see arguments, so secrets go through stdin;
+`browser-open` says other programs can see arguments (`crates/pasokon/src/cli/args/command.rs:44`, `command.rs:89`,
+`command.rs:95`, `command.rs:98`, `command.rs:107`, `command.rs:110`, `command.rs:119`). The help of `type-text` and
+`press-key` says: put `--` before text that looks like an option, such as `-h` (`command.rs:89`, `command.rs:92`).

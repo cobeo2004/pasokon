@@ -1,14 +1,15 @@
 ---
 summary: The agent browser: our own Chromium in the desktop, the embedded Python CDP helper, five tools, privacy and survival
 paths: crates/pasokon/src/daemon/desktop/browser/**, crates/pasokon/src/daemon/desktop/command/runner.rs, crates/pasokon/tests/agent/browser/**, crates/pasokon/tests/live_docker/browser/**
-updated: 69c0b4f
+updated: e46a88b
 ---
 
 # Agent browser
 
 pasokon drives its own Chromium inside the desktop through a small Python CDP helper. The probe report beside the 5c brief
 (`probe-browser.md`) holds the measurements below; the Rust tools are in
-`crates/pasokon/src/daemon/desktop/browser/` and the tools link from [agent-tools](agent-tools.md).
+`crates/pasokon/src/daemon/desktop/browser/` and the tools link from [agent-tools](agent-tools.md). The `pasokon` CLI has
+a command for each tool: `browser-open`, `browser-state`, `browser-click`, `browser-type` and `browser-eval`; see [cli-and-client](cli-and-client.md).
 
 ## Why not Cua's browser tools
 

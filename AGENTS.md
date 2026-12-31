@@ -14,7 +14,7 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
   - `tests/{shared,lease,limits,registry}/` tests grouped by the same topics
 - `crates/pasokon/` the `pasokon` binary:
   - `src/main.rs` picks the command
-  - `src/cli/` the `pasokon` CLI: clap arguments (`args/`), command-to-tool requests (`request/`), stdin input, output and exit codes (`output/`), and waiting for a person
+  - `src/cli/` the `pasokon` CLI: clap arguments (`args/`), command-to-tool requests (`request/`, including the five browser commands), stdin input, output and exit codes (`output/`), and waiting for a person
   - `src/client/` the shared daemon client: `daemon.json`, caller identity, one-request HTTP, tool calls, retries and errors; no printing, exit codes or clap
   - `src/backend/{cua,fake}/` the Docker Space backend through Cua, behind one trait, plus its in-memory fake for tests
   - `src/daemon/` the local service:
