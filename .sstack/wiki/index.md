@@ -4,19 +4,19 @@
 
 - [agent-browser](agent-browser.md) — The agent browser: our own Chromium in the desktop, the embedded Python CDP helper, five tools, privacy and survival
 - [agent-tools](agent-tools.md) — The one tool table and catalog, tool route, cached connection, input turn, time limits, commands and files
-- [architecture](architecture.md) — Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change [stale]
-- [cli-and-client](cli-and-client.md) — The pasokon CLI and shared daemon client: token, Space, retries, limits, exit codes, takeover waiting and run [stale]
+- [architecture](architecture.md) — Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
+- [cli-and-client](cli-and-client.md) — The pasokon CLI and shared daemon client: token, Space, retries, limits, exit codes, takeover waiting and run
 - [codemode](codemode.md) — Code Mode scripts in QuickJS: what JS sees, limits, stopping, control number, report, pasokon run and MCP
 - [control-and-limits](control-and-limits.md) — Core rules: takeover lease, limits and start gate, Space lookup, saved state and the idle pause
 - [cua-gotchas](cua-gotchas.md) — What real Docker desktops taught us: stop, firewall helper, ownership, held input, screenless start, memory, pins
 - [daemon-hub](daemon-hub.md) — The hub: one operation per Space, state and reconciliation, pause ownership, call gate and close
 - [daemon-server-and-tools](daemon-server-and-tools.md) — The daemon process, its two HTTP doors, request checks and safe errors
-- [daemon-viewer-and-input](daemon-viewer-and-input.md) — The daemon's live picture, agent pointer, person input and clipboard: routes, one viewer, gate, stills and release [stale]
-- [focus](focus.md) — Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms [stale]
-- [input-and-takeover-ui](input-and-takeover-ui.md) — Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold [stale]
+- [daemon-viewer-and-input](daemon-viewer-and-input.md) — The daemon's live picture, agent pointer, person input and clipboard: routes, one viewer, gate, stills and release
+- [focus](focus.md) — Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms
+- [input-and-takeover-ui](input-and-takeover-ui.md) — Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
 - [mcp](mcp.md) — The pasokon mcp stdio server: mcp.json and --mode, code and direct tools, child scripts, limits, stopping and privacy
-- [orca-worker](orca-worker.md) — The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention [stale]
-- [plugin-testing](plugin-testing.md) — UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each [stale]
-- [sidebar-and-tab](sidebar-and-tab.md) — Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer [stale]
-- [ui-architecture](ui-architecture.md) — UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change [stale]
-- [viewer-and-video](viewer-and-video.md) — The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time [stale]
+- [orca-worker](orca-worker.md) — The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention
+- [plugin-testing](plugin-testing.md) — UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
+- [sidebar-and-tab](sidebar-and-tab.md) — Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
+- [ui-architecture](ui-architecture.md) — UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
+- [viewer-and-video](viewer-and-video.md) — The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time
