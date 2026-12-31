@@ -27,7 +27,7 @@ async function open(before: Lease, after: Lease, answer: { opened: boolean; reas
     request: () => Promise.resolve(done({ url: 'http://127.0.0.1:9/x/', expiresAt: Date.now() + 60_000 })),
     openExternal: () => new Promise((resolve) => waiting.push(resolve))
   }
-  const made = createSpaceMenu(surface as unknown as Surface, { remove: false })
+  const made = createSpaceMenu(surface as unknown as Surface, { remove: false, rest: () => {} })
   const menu = made.menu as unknown as FakeElement
   fake.document.body.append(menu)
   made.update(space('app', { lease: before }))

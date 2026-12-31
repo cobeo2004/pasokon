@@ -20,7 +20,7 @@ function setUp() {
       return new Promise(() => {})
     }
   }
-  const made = createSpaceMenu(surface as unknown as Surface, { remove: true })
+  const made = createSpaceMenu(surface as unknown as Surface, { remove: true, rest: () => {} })
   const [button, list] = (made.menu as unknown as FakeElement).children as [FakeElement, FakeElement]
   const question = made.question as unknown as FakeElement
   fake.document.body.append(made.menu as unknown as FakeElement, question)

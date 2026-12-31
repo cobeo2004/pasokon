@@ -181,11 +181,11 @@ test('Re-attach withdraws the question about deleting the same one', () => {
   assert.deepEqual(r.calls, [['orphan.run', { runtimeId: 'r1', op: 'reattach' }]])
 })
 
-test('a withdrawn question gives the focus back to its button', () => {
+test('a withdrawn question leaves the focus on the part’s heading', () => {
   const r = setUp()
   press(r.button('Delete…'))
   r.lose()
-  assert.equal(fake.document.activeElement, r.button('Delete…'))
+  assert.ok(fake.document.activeElement === r.element.all((node) => node.className === 'pk-part-heading')[0])
 })
 
 test('it tells who listens when the last one goes while it has the focus, and not otherwise', () => {

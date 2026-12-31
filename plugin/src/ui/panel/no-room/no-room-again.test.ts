@@ -224,3 +224,22 @@ test('without contact every button is off and does nothing', () => {
   }
   assert.deepEqual([r.calls.length, seen(r.element)], [0, true])
 })
+
+test('a Stop question whose button turns into Suspend leaves the focus on the heading, not on Suspend', () => {
+  const stuck = { ...web, can: { ...web.can, suspend: false } }
+  const r = setUp([app, stuck, bot])
+  r.made.offer({ kind: 'run', spaceId: 'app', op: 'start' }, full)
+  press(buttons(r.element, 'Stop…')[0]!)
+  r.next([app, web, bot])
+  assert.equal(r.question(), null)
+  assert.ok(fake.document.activeElement === r.heading())
+  assert.equal(buttons(r.element, 'Stop…').length, 0)
+})
+
+test('the Reset question, withdrawn, leaves the focus on the heading', () => {
+  const r = setUp()
+  r.made.offer({ kind: 'run', spaceId: 'web', op: 'reset' }, short)
+  press(r.button('Reset web…'))
+  r.next([app, { ...web, status: { kind: 'busy', op: 'stopping' } }, bot])
+  assert.ok(fake.document.activeElement === r.heading())
+})

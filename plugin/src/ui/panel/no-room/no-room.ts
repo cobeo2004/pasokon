@@ -31,6 +31,8 @@ export function createNoRoom(
   const close = pressButton('Close', { target: () => 'close', run: () => shut(true) })
   const againRefused = el('p', { class: 'pk-error pk-refused' })
   const confirm = createConfirm()
+  /** Where a question withdrawn by itself leaves the focus: its button may act differently by now. */
+  const rest = () => heading.focus()
   /** Where the question about trying again sits. */
   const asked = el('div')
   const element = el(
@@ -112,14 +114,17 @@ export function createNoRoom(
     if (button.textContent !== 'Stop…') return void act(spaceId, 'suspend')
     // The question sits under the row it is about.
     rows.get(spaceId)!.element.append(confirm.element)
-    confirm.ask({
-      ...confirmText('stop', space),
-      opener: button,
-      onAnswer: (yes) => {
-        asking = null
-        if (yes) void act(spaceId, 'stop')
-      }
-    })
+    confirm.ask(
+      {
+        ...confirmText('stop', space),
+        opener: button,
+        onAnswer: (yes) => {
+          asking = null
+          if (yes) void act(spaceId, 'stop')
+        }
+      },
+      rest
+    )
     // Set afterwards: asking first answers any question still open, which clears this.
     asking = spaceId
   }
@@ -130,14 +135,17 @@ export function createNoRoom(
     const space = computer(refusal.spaceId)
     if (!space) return
     asked.append(confirm.element)
-    confirm.ask({
-      ...confirmText('reset', space),
-      opener: again,
-      onAnswer: (yes) => {
-        askingAgain = false
-        if (yes) void repeat()
-      }
-    })
+    confirm.ask(
+      {
+        ...confirmText('reset', space),
+        opener: again,
+        onAnswer: (yes) => {
+          askingAgain = false
+          if (yes) void repeat()
+        }
+      },
+      rest
+    )
     // Set afterwards: asking first answers any question still open, which clears this.
     askingAgain = true
   }

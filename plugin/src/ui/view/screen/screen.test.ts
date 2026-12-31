@@ -11,14 +11,16 @@ let fake: ReturnType<typeof useFakeDocument>
 beforeEach(() => void (fake = useFakeDocument()))
 afterEach(() => fake.restore())
 
-/** A screen over a paused Space, whose one button is Resume; a test answers its requests by hand. */
-function setUp(options?: Parameters<typeof createScreen>[1]) {
+/** A screen over a paused Space, with Resume and Stop…; a test answers its requests by hand. */
+function setUp(options: Partial<Parameters<typeof createScreen>[1]> = {}) {
+  let changed = () => {}
+  const quiet = fake.document.createElement('h2')
   const waiting: ((answer: Result<unknown> | Promise<never>) => void)[] = []
   const surface = {
     document: fake.document,
     kind: 'panel',
     canvas: fake.document.createElement('canvas'),
-    store: { lost: false },
+    store: { lost: false, snapshot: { health: { state: 'ok' } } },
     space: space('app', { status: { kind: 'suspended', why: 'person' } }),
     viewer: { kind: 'closed' },
     busy: null,
@@ -26,13 +28,20 @@ function setUp(options?: Parameters<typeof createScreen>[1]) {
     inputError: null,
     idleMinutes: 30,
     request: () => new Promise((resolve) => waiting.push(resolve)),
-    onChange: () => () => {}
+    onChange: (run: () => void) => ((changed = run), () => {})
   }
-  const screen = createScreen(surface as unknown as Surface, options)
+  const screen = createScreen(surface as unknown as Surface, { rest: () => quiet.focus(), ...options })
   const element = screen.element as unknown as FakeElement
-  fake.document.body.append(element)
+  fake.document.body.append(element, quiet)
+  const buttonNamed = (label: string) => element.all((node) => node.textContent === label && node.tagName === 'button')[0]!
   const said = () => element.all((node) => node.getAttribute('role') === 'alert' && node.className === 'pk-error')[0]!
   return {
+    quiet,
+    button: buttonNamed,
+    show(next: Parameters<typeof space>[1]) {
+      surface.space = space('app', next)
+      changed()
+    },
     said: () => (said().hidden ? '' : said().textContent),
     async resume(answer: Result<unknown> | Promise<never>) {
       const [button] = element.all((node) => node.textContent === 'Resume' && node.tagName === 'button')
@@ -65,4 +74,12 @@ test('without the option every refusal is said, a request that never got there i
   assert.equal(plain.said(), 'Full.')
   await plain.resume(Promise.reject(new Error('gone')))
   assert.equal(plain.said(), 'Something went wrong with this computer.')
+})
+
+test('the Stop question, withdrawn as the computer changes status, leaves the focus where the page rests it', () => {
+  const screen = setUp()
+  screen.button('Stop').dispatch('click', { detail: 0 })
+  assert.ok(fake.document.activeElement?.textContent === 'Cancel')
+  screen.show({ status: { kind: 'stopped' } })
+  assert.ok(fake.document.activeElement === screen.quiet)
 })

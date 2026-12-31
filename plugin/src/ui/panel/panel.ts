@@ -81,7 +81,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     if (needsYou.element.hidden) shown.focus()
   })
   const computers = createComputers(show)
-  const removed = createRemovedQuestions(surface, { rowOf: computers.rowOf, say: news.say })
+  const removed = createRemovedQuestions(surface, { rowOf: computers.rowOf, say: news.say, rest: toList })
   const leftOver = createLeftOver(surface, { onAttach: wish.ask, onGone: toList, say: news.say })
 
   function render(): void {

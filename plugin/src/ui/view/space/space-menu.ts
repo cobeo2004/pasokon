@@ -19,7 +19,18 @@ const WAY = { agent: 0, agent_requested_human: 1, human: 2 } as const
 
 export function createSpaceMenu(
   surface: Surface,
-  { remove, onRefused, onLogs }: { remove: boolean; onRefused?: Refused; onLogs?: (spaceId: string) => void }
+  {
+    remove,
+    rest,
+    onRefused,
+    onLogs
+  }: {
+    remove: boolean
+    /** Puts the focus on the name of the computer on show, as a question withdrawn by itself does. */
+    rest: () => void
+    onRefused?: Refused
+    onLogs?: (spaceId: string) => void
+  }
 ) {
   const view = surface.document.defaultView!
   const menu = createMenu({ label: 'More' })
@@ -97,14 +108,17 @@ export function createSpaceMenu(
     if (id === 'logs') return onLogs?.(on.id)
     const go = () => void press(on.id, surface.request('space.run', { spaceId: on.id, op: id }), id)
     if (id !== 'stop' && id !== 'reset' && id !== 'delete') return go()
-    confirm.ask({
-      ...confirmText(id, on),
-      opener: menu.button,
-      onAnswer: (yes) => {
-        asking = null
-        if (yes) go()
-      }
-    })
+    confirm.ask(
+      {
+        ...confirmText(id, on),
+        opener: menu.button,
+        onAnswer: (yes) => {
+          asking = null
+          if (yes) go()
+        }
+      },
+      rest
+    )
     // Set afterwards: asking first answers any question still open, which clears this.
     asking = { spaceId: on.id, id }
   }
