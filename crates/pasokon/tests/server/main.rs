@@ -13,3 +13,4 @@ mod routes_control;
 mod snapshot;
 mod snapshot_fixture;
 mod support;
+mod workspace_sync;

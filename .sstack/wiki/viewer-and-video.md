@@ -1,7 +1,7 @@
 ---
 summary: The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time
 paths: plugin/src/ui/core/viewer/**, plugin/src/ui/view/screen/player.ts, plugin/src/ui/view/screen/player.test.ts, plugin/src/ui/view/screen/player.fallback.test.ts, plugin/src/ui/view/screen/screen.ts, plugin/src/ui/view/screen/screen-model.ts, plugin/src/ui/view/screen/screen.css
-updated: 799c5eb
+updated: e4e8988
 ---
 
 # Viewer and video
@@ -26,8 +26,8 @@ Limits of Orca 1.4.327: the first is from its plugin guide, the rest were measur
 An H.264 delta frame builds on the one before it, so one dropped post stops the picture until
 the next key frame. A stream must therefore never be thinned on the way. The rate is set where it is
 encoded, by the viewer's profile (`plugin/src/protocol.ts:30`): at most 15 per second, which
-leaves 50 posts in 10 s for state (`plugin/src/protocol.ts:15`). The worker that must keep to
-this is not built.
+leaves 50 posts in 10 s for state (`plugin/src/protocol.ts:15`). The worker's viewer requests are
+not built yet: they answer `not_supported` (`plugin/src/worker/requests/later.ts:1`).
 
 ## From `viewer.open` to a drawn picture
 
@@ -127,7 +127,8 @@ and watching does not count
 ([backend plan](../runs/cua-orca-plugin-20261230-1622/backend-plan.md), line 98). It rules out the
 stream's own refresh frames too. The UI sends heartbeats every 2 s for as long as the page lives,
 viewer or not (`plugin/src/ui/core/viewer/heartbeat.ts:51-56`), so a backend that counted them as
-use would never pause anything. The daemon takes no heartbeat or viewer input yet; its idle clock
-and what moves it are in [control-and-limits](control-and-limits.md). An agent's request for a
-person and its time-out don't restart it. A person's input has to: whoever adds `viewer.input` to
-the daemon restarts the clock there.
+use would never pause anything. The daemon takes no heartbeat route yet; a person's `viewer.input`
+does now move its idle clock through `Hub::person_input`, while watching does not
+([daemon-viewer-and-input](daemon-viewer-and-input.md), [control-and-limits](control-and-limits.md)).
+An agent's request for a person and its time-out don't restart it. Closing or replacing a viewer releases
+a person's held input only while the person owns the lease; a watching close leaves an agent's held input alone.

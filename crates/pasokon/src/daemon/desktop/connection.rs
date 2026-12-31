@@ -41,6 +41,12 @@ impl Connection {
     pub(crate) fn client(&self) -> &SpacesdClient {
         &self.client
     }
+    pub(crate) fn space_id(&self) -> SpaceId {
+        self.id
+    }
+    pub(crate) fn connections(&self) -> &Arc<Connections> {
+        &self.connections
+    }
 
     pub(crate) fn timeouts(&self) -> Timeouts {
         self.timeouts
@@ -96,6 +102,24 @@ impl Connection {
     {
         self.request_with(limit, call, errors::file_from_client)
             .await
+    }
+
+    /// Sends one request and returns the raw client error for inspection.
+    pub(crate) async fn request_client<T, F, Fut, E>(
+        &self,
+        limit: Duration,
+        call: F,
+    ) -> Result<T, ClientError>
+    where
+        F: FnOnce() -> Fut,
+        Fut: Future<Output = Result<T, E>>,
+        E: Into<ClientError>,
+    {
+        match tokio::time::timeout(limit, call()).await {
+            Ok(Ok(value)) => Ok(value),
+            Ok(Err(error)) => Err(error.into()),
+            Err(_) => Err(ClientError::Timeout(limit)),
+        }
     }
 
     async fn request_with<T, F, Fut, E>(

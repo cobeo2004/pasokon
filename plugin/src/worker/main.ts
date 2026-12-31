@@ -1,0 +1,240 @@
+// activate/deactivate: builds the parts and wires them together, nothing else.
+
+import type { OrcaWorkerApi } from 'orca/worker'
+import type { HealthCheck, Snapshot } from '../protocol.ts'
+import { createAttention } from './attention.ts'
+import { createClient, TIMEOUTS, type Client } from './daemon/client.ts'
+import { startWatch, type Watcher } from './daemon/watch.ts'
+import { realDeps, type Deps } from './deps.ts'
+import { registerLaunchHook } from './launch-hook.ts'
+import { createRecheck, type Recheck } from './recheck.ts'
+import { registerRequests } from './requests/register.ts'
+import { readIdleMinutes, watchIdleSetting, type IdleSetting } from './settings.ts'
+import { checkPathCommand } from './sidecar/find.ts'
+import { createSupervisor, type Connection, type Supervisor } from './sidecar/supervisor.ts'
+import {
+  applyHealth,
+  healthDeadline,
+  healthOf,
+  initialHealth,
+  type HealthRecord,
+  type SidecarState
+} from './state/health.ts'
+import { mapSnapshot, type DaemonSnapshot } from './state/map.ts'
+import { createPublisher } from './state/publisher.ts'
+import { followWorkspaces, type Follow } from './workspaces/follow.ts'
+import { createWorkspaces, type Workspaces } from './workspaces/list.ts'
+
+type App = { start(): Promise<void>; deactivate(): Promise<void> }
+
+function createApp(orca: OrcaWorkerApi, deps: Deps): App {
+  const log = (line: string): void => orca.log(line)
+  const attention = createAttention(orca)
+  let stopped = false
+  let health: HealthRecord = initialHealth(deps.clock.now())
+  let spaces: Snapshot['spaces'] = []
+  let orphans: Snapshot['orphans'] = []
+  let running: Snapshot['running'] = { count: 0, max: 0 }
+  let watcher: Watcher | null = null
+  let supervisor!: Supervisor
+  let client!: Client
+  let follow!: Follow
+  let recheck: Recheck | null = null
+  let idle: IdleSetting | null = null
+  let initialIdle = 30
+  let healthTimer: (() => void) | null = null
+  let pathGen = 0
+  let pendingIdle: number | null = null
+
+  const publisher = createPublisher({
+    deps,
+    post: (snapshot) => orca.panels.post('state.changed', snapshot),
+    initial: {
+      health: healthOf(health),
+      spaces: [],
+      orphans: [],
+      focused: null,
+      running: { count: 0, max: 0 }
+    }
+  })
+  const workspaces: Workspaces = createWorkspaces(orca, { onChange: () => render() })
+
+  function scheduleHealthTimer(deadline: number | null): void {
+    healthTimer?.()
+    healthTimer = null
+    if (stopped || deadline === null) return
+    const wait = Math.max(0, deadline - deps.clock.now())
+    healthTimer = deps.clock.setTimer(() => {
+      healthTimer = null
+      if (stopped) return
+      health = applyHealth(health, { type: 'tick' }, deps.clock.now())
+      render()
+    }, wait)
+  }
+
+  function render(): void {
+    if (stopped) return
+    let deadline = healthDeadline(health)
+    if (deadline !== null && deadline <= deps.clock.now()) {
+      health = applyHealth(health, { type: 'tick' }, deps.clock.now())
+      deadline = healthDeadline(health)
+    }
+    publisher.apply({
+      health: healthOf(health),
+      spaces,
+      orphans,
+      focused: workspaces.focused(),
+      running
+    })
+    scheduleHealthTimer(deadline)
+  }
+
+  function stopWatch(): void {
+    watcher?.stop()
+    watcher = null
+  }
+
+  function onSnapshot(_version: number, wire: DaemonSnapshot): void {
+    if (stopped) return
+    let mapped
+    try {
+      mapped = mapSnapshot(wire, spaces)
+    } catch {
+      return
+    }
+    spaces = mapped.spaces
+    orphans = mapped.orphans
+    running = mapped.running
+    health = applyHealth(health, { type: 'snapshot', backendError: mapped.backendError }, deps.clock.now())
+    attention.update(spaces)
+    render()
+  }
+
+  function startWatchNow(): void {
+    stopWatch()
+    watcher = startWatch({ client, deps, onSnapshot })
+  }
+
+  function runPathCheck(): number {
+    const gen = ++pathGen
+    void checkPathCommand(deps).then((ok) => {
+      if (stopped || gen !== pathGen) return
+      health = applyHealth(health, { type: 'path', path: ok ? 'ok' : 'failed' }, deps.clock.now())
+      render()
+      recheck?.pathChecked(gen)
+    })
+    return gen
+  }
+
+  function onSidecar(state: SidecarState): void {
+    if (stopped) return
+    health = applyHealth(health, { type: 'sidecar', sidecar: state }, deps.clock.now())
+    render()
+  }
+
+  function onReady(connection: Connection): void {
+    if (stopped) return
+    health = applyHealth(health, { type: 'daemonReady', run: connection.run }, deps.clock.now())
+    render()
+    startWatchNow()
+    follow.syncLast()
+    if (pendingIdle !== null) {
+      const minutes = pendingIdle
+      pendingIdle = null
+      void client.put('/settings', { idleSuspendMinutes: minutes }, TIMEOUTS.change)
+    }
+  }
+
+  function onLost(): void {
+    if (stopped) return
+    stopWatch()
+    health = applyHealth(health, { type: 'daemonLost' }, deps.clock.now())
+    render()
+  }
+
+  supervisor = createSupervisor({
+    deps,
+    getIdleMinutes: () => idle?.minutes() ?? initialIdle,
+    log,
+    onSidecar,
+    onReady,
+    onLost
+  })
+  client = createClient({ deps, connection: () => supervisor.connection() })
+  follow = followWorkspaces({ orca, deps, client, workspaces, onChange: () => render() })
+  recheck = createRecheck({
+    client,
+    supervisor,
+    callbacks: {
+      startPathCheck: runPathCheck,
+      recheckStarted: () => {
+        health = applyHealth(health, { type: 'recheckStart' }, deps.clock.now())
+        render()
+      },
+      recheckEnded: () => {
+        health = applyHealth(health, { type: 'recheckEnd' }, deps.clock.now())
+        render()
+      },
+      refreshAndSync: () => void follow.refreshAndSync(),
+      currentWatcher: () => watcher,
+      startWatch: startWatchNow
+    }
+  })
+
+  return {
+    async start() {
+      registerRequests({
+        orca,
+        client,
+        workspaces,
+        publisher,
+        files: deps.files,
+        clipboard: deps.clipboard,
+        recheckSetup: () => recheck?.start(),
+        healthChecks: (): readonly HealthCheck[] => health.checks,
+        log
+      })
+      registerLaunchHook(orca, { workspaces, spaces: () => spaces })
+      initialIdle = await readIdleMinutes(orca)
+      idle = watchIdleSetting(orca, initialIdle, (minutes) => {
+        if (stopped) return
+        if (!client.ready()) {
+          pendingIdle = minutes
+          return
+        }
+        void client.put('/settings', { idleSuspendMinutes: minutes }, TIMEOUTS.change)
+      })
+      runPathCheck()
+      await follow.refreshAndSync()
+      follow.startTimer()
+      supervisor.start()
+    },
+    async deactivate() {
+      if (stopped) return
+      stopped = true
+      stopWatch()
+      recheck?.stop()
+      healthTimer?.()
+      healthTimer = null
+      follow.stop()
+      idle?.stop()
+      attention.stop()
+      publisher.stop()
+      await supervisor.stop()
+    }
+  }
+}
+
+let active: App | null = null
+
+export default async function activate(orca: OrcaWorkerApi, deps: Deps = realDeps()): Promise<void> {
+  const app = createApp(orca, deps)
+  active = app
+  await app.start()
+}
+
+export async function deactivate(): Promise<void> {
+  const app = active
+  active = null
+  if (app) await app.deactivate()
+}

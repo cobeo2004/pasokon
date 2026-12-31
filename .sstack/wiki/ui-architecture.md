@@ -1,14 +1,16 @@
 ---
 summary: UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
-paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/shown-space.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css
-updated: 799c5eb
+paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/shown-space.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css, plugin/src/worker/main.ts
+updated: cafa06c
 ---
 
 # UI architecture
 
-The UI is two Orca frames, a sidebar panel and a full editor tab, that talk to one worker. So far
-it has run only against the stand-in worker (`plugin/test-fixture/worker.ts:1`), never inside
-Orca or with a real desktop (PR #14). `plugin/` holds no real worker or manifest yet.
+The UI is two Orca frames, a sidebar panel and a full editor tab, that talk to one worker. The real
+worker is `plugin/src/worker/` and the real pages are `plugin/src/ui/panel/index.html` and
+`plugin/src/ui/tab/index.html` (see [orca-worker](orca-worker.md)); the stand-in worker
+(`plugin/test-fixture/worker.ts:1`) still drives the headless page checks. This slice does not load
+the plugin into Orca or draw a real desktop.
 
 Read next: [viewer-and-video](viewer-and-video.md) for the picture,
 [input-and-takeover-ui](input-and-takeover-ui.md) for control,
@@ -123,7 +125,7 @@ A page links `base.css`, `screen/screen.css`, `lease/lease.css`, `elements/menu.
 
 | Task | Open |
 |---|---|
-| Add a request | `protocol.ts` (agree it first), its time limit in `view/surface/bridge.ts`, the stand-in in `test-fixture/worker/`, the fake in `ui/testing/fake-host.ts` |
+| Add a request | `protocol.ts` (agree it first), its time limit in `view/surface/bridge.ts`, the real worker in `src/worker/requests/` and its tests, the stand-in in `test-fixture/worker/`, the fake in `ui/testing/fake-host.ts` |
 | Add a status or operation | `protocol.ts`, `view/words.ts`, `view/space/status-words.ts`, `view/screen/screen-model.ts`, `view/space/more-model.ts`, `panel/no-room/no-room-model.ts`, the stand-in's `test-fixture/worker/spaces.ts`, a scenario |
 | Change words | `view/words.ts` for sentences both pages share, else the part's model file |
 | Add a sidebar part | `panel/panel.ts`, plus its stylesheet link in `test-fixture/pages/panel.html` |

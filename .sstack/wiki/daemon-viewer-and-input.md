@@ -1,0 +1,98 @@
+---
+summary: The daemon's live picture and a person's input: routes, one viewer, gate, stills, held input and release
+paths: crates/pasokon/src/daemon/desktop/viewer/**, crates/pasokon/src/daemon/desktop/person/**, crates/pasokon/src/daemon/desktop/input/held.rs, crates/pasokon/src/daemon/hub/person.rs, crates/pasokon/src/daemon/server/operator/viewer.rs, crates/pasokon/src/daemon/server/operator/input.rs, crates/pasokon/src/daemon/server/wire/viewer.rs, crates/pasokon/tests/viewer/**, crates/pasokon/tests/live_docker/viewer*.rs
+updated: dbb2af6
+---
+
+# Daemon viewer and person input
+
+This is the daemon side of the live picture and a person's mouse and keyboard: four operator routes, one viewer in the
+whole daemon, a bounded record stream, H.264 with a size gate, JPEG stills, and input admitted under a per-Space person
+lock. A viewer client and the worker are described in [viewer-and-video](viewer-and-video.md); agent tools and their held input are
+in [agent-tools](agent-tools.md); core rules are in [control-and-limits](control-and-limits.md).
+
+## Routes and the open handshake
+
+| Route | Body | Answer |
+|---|---|---|
+| `POST /v1/operator/spaces/{id}/viewer` | `{profile, codecs}` | 200 `application/octet-stream`, records; only after the picture is open |
+| `POST /v1/operator/viewers/{viewerId}/profile` | `{profile}` | `{}` |
+| `POST /v1/operator/viewers/{viewerId}/key` | `{}` | `{}` |
+| `POST /v1/operator/viewers/{viewerId}/input` | `{epoch, events}` | `{}` |
+
+The viewer routes sit behind the operator guard (`crates/pasokon/src/daemon/server/operator/viewer.rs`). Opening needs
+the Space `running` with no operation, else `space_not_running`; it never starts or resumes one. Open accepts 1 or 2
+distinct codecs and gives up after 8 s with `backend_failed`. The open lock in `ViewerRegistry` serialises openings so
+there is one live viewer: when a new one is open, the old one is told `replaced`. A failed open leaves the old viewer
+alive. An unknown or ended viewer id answers 404 `viewer_gone` "The picture was closed."
+(`crates/pasokon/src/daemon/server/error.rs`).
+
+A record is `u32` BE header length, `u32` BE payload length, header JSON, payload (`viewer/record.rs`). The first
+record is `{"type":"opened","viewerId":"<32 hex>"}`; frames carry `epoch`, `codec`, `key`, `width`, `height`,
+`timestampUs`; the last is `ended` with `space_stopped`, `stream_failed`, `replaced` or `closing`. The HTTP response
+body is built by `RecordStream`: opened first, then frames from a bounded channel of 4, then `ended` after the sender
+drops. The task stores the end reason beside the channel before dropping its sender, so a caller that stays connected
+always gets `ended`; a caller that closes the connection cancels the viewer task and still closes its media session.
+
+## Video, gate and stills
+
+Profiles live in `viewer/profile.rs`: panel 960/12 fps/2000 kbps, tab 1600/15/4000, idle 960 one still every 2 s.
+H.264 is used when `h264` is offered and the profile is not `idle`; otherwise stills. `viewer/media.rs` builds
+`OpenMediaRequest` itself (primary display, H.264, `ViewOnly`, 30 s ticket, no audio) because the client helper sends
+bitrate 0 and no policy. The media socket is `client.endpoint().ws_url(&response.ws_path)` with an 8 MiB message cap;
+URLs and tickets never appear in errors or `Debug`. `CloseGuard` in `media.rs` spawns `CloseMedia` (2 s limit) whenever
+a session is dropped, including failed connects and the caller going away, and only then drops the socket.
+
+`viewer/packet.rs` parses binary packets and skips anything that is not `<h264` video. `viewer/gate.rs` is the pure
+decision: epoch starts at 1 and rises on a new session, a `codec_epoch` change or a size change; after a rise nothing
+passes until a key frame. A payload over 184,320 bytes is dropped, then everything until the next key frame, with one
+key request; two size drops in a row step down through 1600, 1280, 960, 720, 540 and halve the bitrate (floor 500), and
+a profile change resets to that profile's own size. At 540 it just drops. A full output channel drops until the next key
+frame with one request and never steps down. A key request (ours or the route's) that brings no key frame in 2 s
+reopens; requests while one is waiting coalesce. The socket or a screenshot failing reopens at once, after 500 ms, then
+after 1 s; a fourth failure within 10 s ends `stream_failed`.
+
+Stills (`viewer/stills.rs`) call `ComputerService.Screenshot` on the primary display with the cursor, at qualities 70,
+50, then 35 over the size limit, then the next smaller dimension. One request is in flight at a time; the profile rate
+sets the next tick. Identical bytes to the last sent still are held back until 2 s have passed; `key` is always true and
+`timestampUs` is the daemon clock in microseconds. Watching never touches `last_active_at`.
+
+## A person's input
+
+`server/operator/input.rs` checks the whole batch first (`person/events.rs`, at most 64 events, coordinates 0 to 1,
+scroll up to 100,000 pixels, key/code up to 64 characters, known mods, no unknown fields) and then `hub/person.rs`
+runs the events in order. `Hub::person_input` checks owner `human`, the same epoch (`stale_lease`) and a running Space
+with no operation, then moves `last_active_at` and marks state dirty without bumping the change counter, so input does
+not wake long polls. The viewer is still the open one and `Hub::person_input` is checked under the per-Space person
+lock (`Connections::person`) before every event, and again after each wait inside an event; a refusal there answers
+`viewer_gone` or the core error without sending anything.
+
+`Connections` keeps `PersonHands` per Space beside the input turns and one `HeldRecord` per Space that outlives dropped
+connections (`desktop/input/held.rs`). Both agent `Hands` and `PersonHands` add a press to the record before sending it
+and remove a release only after it succeeds. `lift_all` sends Up for the record newest first, then Left/Middle/Right
+and Shift/Control/Alt/Meta, skipping `except` and anything already lifted; `Hands::reset` uses it too. A key the desktop
+refuses to lift is skipped while the record is lifted and dropped from the record once the fixed buttons and modifiers
+are lifted too. The first input
+of a new epoch lifts everything and tries the agent turn without waiting: if the turn is busy it sets `owed`, and a
+later input lifts again except what the person holds once the turn frees. On a hand back the person lock is taken (at
+most 1 s), the lease is checked, everything is lifted, and `hub.hand_back` runs while still holding the lock; if the
+lock or release fails, hand back still runs and the connection is marked for reset. A viewer ending releases the same
+way only while the lease owner is Human; a watching viewer that closes or is replaced sends nothing and leaves the
+agent's held input and reset mark alone. An event whose viewer ended lifts everything before it gives up the person
+lock and answers `viewer_gone`, so a press that outlasts the viewer's own 1 s release is still lifted.
+
+`person/keys.rs` maps modifier codes to plain/right keys and `AltGraph` to `KEY_ALT_RIGHT`, named keys, one space,
+F1-F21 and one Unicode character; `Dead`, `Process`, `Unidentified` and media keys are ignored. Key Up uses the stored
+`KeyInput` for that code. A repeat that is already held sends nothing. A character Down refused as `DeliveryFailed` is
+sent once as `KeyboardType` and nothing is held. `person/scroll.rs` turns pixels into whole 40-pixel lines, keeps the
+remainder and clears it on a new epoch or a direction change. Neighbouring moves in a batch become the last one unless a
+button is held (`events.rs`). Positions are normalised to the primary display, capped at width - 1/height - 1, and the
+screen size is re-read after 5 s.
+
+## What live desktops taught
+
+On the real desktop, holding a key down autorepeats by itself: 1.5 s on `a` typed 21 `a`s, so repeat events send
+nothing. Cua's character input did not lift the person's Shift: Shift down, `A`, `B`, ArrowLeft, Shift up left "AB"
+with B selected, and Backspace left "A". Panel streamed 960x600 at about 11.8 fps and tab 1280x800 at about 14.6 fps in
+the live test. `tests/viewer/` uses a fake front that peeks at new connections: `GET /media` is a WebSocket player,
+everything else goes to `GrpcWebServer`; `tests/live_docker/viewer.rs` covers the same paths on Docker.
