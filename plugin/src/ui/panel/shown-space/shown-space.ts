@@ -2,6 +2,7 @@
 
 import type { Space } from '../../../protocol.ts'
 import { el, setText } from '../../view/elements/el.ts'
+import { onShow } from '../../view/elements/on-show.ts'
 import { createLeaseStrip } from '../../view/lease/lease-strip.ts'
 import { createScreen, type Refused } from '../../view/screen/screen.ts'
 import type { Surface } from '../../view/surface/surface.ts'
@@ -42,6 +43,10 @@ export function createShownSpace(
     part: section,
     quiet: [heading, strip.words] as HTMLElement[],
     focus: focusName,
+    /** Whether that name is on show: not so while there is none, or while Setup stands alone. */
+    get named(): boolean {
+      return onShow(heading)
+    },
     update(model: ShownModel, space: Space | null): void {
       const whole = model.kind === 'space'
       const name = whole ? model.name : ((model.kind === 'setup' && model.holding) || '')

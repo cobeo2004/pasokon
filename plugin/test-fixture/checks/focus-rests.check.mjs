@@ -4,7 +4,20 @@
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { check, LIVE, reads, shown } from './harness.mjs'
-import { active, click, refuse, scenario } from './sidebar-steps.mjs'
+import { act, active, asked, click, refuse, scenario } from './sidebar-steps.mjs'
+
+const fixture = (name, input) => ({ fixture: { name, input } })
+const notReady = act({ do: 'health', like: 'not-ready' })
+const onSetup = (page) => page.evaluate(`document.activeElement.matches('.pk-setup .pk-part-heading')`)
+
+/** A space and Enter, which must send nothing. */
+async function doNothing(page) {
+  await page.clearCalls()
+  await page.act({ type: ' ' })
+  await page.act({ key: 'Enter' })
+  await sleep(600)
+  assert.deepEqual(await asked(page), [])
+}
 
 /** The New computer form filled in, and Create pressed. */
 async function create(page) {
@@ -25,4 +38,18 @@ check('Close in the No room list goes back into the refused New computer form, o
   assert.equal(await shown(page, '.pk-room'), false)
   assert.equal(await active(page), 'Create')
   assert.equal(await page.evaluate(`document.activeElement.closest('.pk-new') !== null`), true)
+})
+
+check('a No room list closing by itself while pasokon is not ready leaves the focus on Setup’s heading', {}, async (page) => {
+  await page.waitFor(LIVE)
+  await page.act(refuse('not_enough_memory', 'Short of memory.'))
+  await click(page, '.pk-actions-box', 'More')
+  await click(page, '.pk-menu-list', 'Restart')
+  await page.waitFor(`document.activeElement.closest('.pk-room') !== null`, { what: 'the list to open' })
+  await page.act(notReady)
+  await page.act(fixture('space.run', { spaceId: 'app', op: 'delete' }))
+  await page.waitFor(`document.querySelector('.pk-room').hidden`, { what: 'the list to close' })
+  await sleep(600)
+  assert.equal(await onSetup(page), true)
+  await doNothing(page)
 })

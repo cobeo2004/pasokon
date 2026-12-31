@@ -213,3 +213,27 @@ test('Close in the No room list goes back into the refused New computer form, on
   press(page.button('Close', page.part('pk-room')))
   assert.ok(fake.document.activeElement === create)
 })
+
+const setupHeading = (page: Page) => withClass(page.part('pk-setup'), 'pk-part-heading')[0]!
+
+test('a No room list closing by itself while pasokon is not ready rests the focus on Setup, not on a hidden name', async () => {
+  const page = await panelPage(fake.document, snapshot(1, { spaces: [space('web'), space('bot')] }))
+  press(page.button('More'))
+  press(page.button('Restart', page.part('pk-shown')))
+  // The picture's own request is the oldest, and stays unanswered.
+  await page.answer(fail('not_enough_memory', 'Short.'), 1)
+  assert.ok(page.part('pk-room').contains(fake.document.activeElement))
+  await page.next({ health: { ...blocked, checks: [] } })
+  await page.next({ spaces: [space('bot')] })
+  assert.equal(roomIsHidden(page), true)
+  assert.ok(fake.document.activeElement === setupHeading(page))
+})
+
+test('another computer on show while pasokon is not ready, and its name hidden, rests the focus on Setup', async () => {
+  const app = space('app', { workspace: { id: 'ws-app', name: 'app' } })
+  const docs = space('docs', { workspace: { id: 'ws-docs', name: 'docs' } })
+  const page = await panelPage(fake.document, snapshot(1, { spaces: [app, docs], focused: { id: 'ws-app', name: 'app', local: true } }))
+  page.button('Take Control').focus()
+  await page.next({ health: { ...blocked, checks: [] }, focused: { id: 'ws-docs', name: 'docs', local: true } })
+  assert.ok(fake.document.activeElement === setupHeading(page))
+})
