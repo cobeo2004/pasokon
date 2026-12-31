@@ -1,7 +1,7 @@
 ---
 summary: The pasokon CLI and shared daemon client: token, Space, retries, exit codes, takeover waiting and pasokon run
 paths: crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**
-updated: 1eba4c5
+updated: 9e7594f
 ---
 
 # CLI and client
@@ -10,7 +10,7 @@ updated: 1eba4c5
 shared client used by the CLI and later the MCP server: it never prints, chooses exit codes or uses clap
 (`crates/pasokon/src/client/mod.rs:1-13`). `src/main.rs` keeps `--version` and `daemon` before clap; everything
 else goes to `cli::run`, which parses with clap, prepares one request, and runs a current-thread runtime
-(`crates/pasokon/src/main.rs:5-22`, `crates/pasokon/src/cli/run.rs:18-52`). `pasokon run` is picked there too and has
+(`crates/pasokon/src/main.rs:5-22`, `crates/pasokon/src/cli/run.rs:17-51`). `pasokon run` is picked there too and has
 its own runner in `src/cli/script.rs`; its engine is in [codemode](codemode.md). Command names are tool names with
 underscores changed to dashes; `Command` flattens `ToolCommand` beside `Tools` and `prepare` takes the tool command in a full
 match (`crates/pasokon/src/cli/args/command.rs:38-50`, `crates/pasokon/src/cli/request/prepare.rs:60`). The CLI help test reads
@@ -32,7 +32,7 @@ closed stdout exits 1 without panicking.
 ## Which token and which Space
 
 The agent token comes from `PASOKON_TOKEN` when it is a usable header value, else from the 0600 `daemon.json` in the
-data folder (`crates/pasokon/src/client/call.rs:142-147`). The file is opened with `NOFOLLOW` and must be a regular
+data folder (`crates/pasokon/src/client/call.rs:183-188`). The file is opened with `NOFOLLOW` and must be a regular
 file owned by us, with no group or other rights, at most 16 KiB (`crates/pasokon/src/client/info.rs:51-82`). Its
 `protocol` is checked before the other fields, so a newer daemon says `version_mismatch`; unknown fields are ignored
 (`info.rs:84-102`). A missing file or a dead `pid` (`test_kill_process`; "not permitted" counts as not alive) is
@@ -60,14 +60,14 @@ command (`http.rs:82-109`).
 
 `DaemonClient::call_at` runs one tool and returns `Answer { result, note_waiting }`; `call` is it with no epoch, and `tool`
 and `tool_at` return only `result`. `for_space` makes a client with the same agent, lookup and data folder but exactly one
-Space id and no env or cwd, which is how a script stays on one Space (`crates/pasokon/src/client/call.rs:68-159`). Both apply the retry rules:
+Space id and no env or cwd, which is how a script stays on one Space (`crates/pasokon/src/client/call.rs:68-174`). Both apply the retry rules:
 
 | Outcome | What happens and why |
 |---|---|
-| 401 | Read `daemon.json` again and retry once with its token; a 401 did nothing, so this is safe for every tool. A second 401 is `backend_failed` "The service refused this command. Try again." (`call.rs:97-107`) |
-| `NotConnected` | Read `daemon.json` again; retry once only when `port` or `pid` changed (a restarted daemon), else `daemon_not_running`. At most one more try for both 401 and `NotConnected` together (`call.rs:114-123`) |
-| `Lost` / `TimedOut` | Never retried: the click may have happened. `backend_failed` says the action may have happened (`call.rs:124-129`, `crates/pasokon/src/client/error.rs:5-8`) |
-| 200 / other | 200 returns `result` and optional boolean `noteWaiting` (missing is false, any other type is `bad_answer`); otherwise `error.code` and `error.message` arrive unchanged. Any other shape or a too-large answer is `backend_failed` "The service gave an answer pasokon does not understand." (`call.rs:108-113`, `call.rs:154-181`) |
+| 401 | Read `daemon.json` again and retry once with its token; a 401 did nothing, so this is safe for every tool. A second 401 is `backend_failed` "The service refused this command. Try again." (`call.rs:124-133`) |
+| `NotConnected` | Read `daemon.json` again; retry once only when `port` or `pid` changed (a restarted daemon), else `daemon_not_running`. At most one more try for both 401 and `NotConnected` together (`call.rs:141-149`) |
+| `Lost` / `TimedOut` | Never retried: the click may have happened. `backend_failed` says the action may have happened (`call.rs:151-156`, `crates/pasokon/src/client/error.rs:5-8`) |
+| 200 / other | 200 returns `result` and optional boolean `noteWaiting` (missing is false, any other type is `bad_answer`); otherwise `error.code` and `error.message` arrive unchanged. Any other shape or a too-large answer is `backend_failed` "The service gave an answer pasokon does not understand." (`call.rs:135-140`, `call.rs:195-208`) |
 
 The exec time limit is its own timeout (60 s when absent) plus 120 s; every other tool gets 180 s
 (`crates/pasokon/src/cli/request/control.rs:12-24`). Bodies, tokens and answers stay out of `Debug` and errors:
@@ -88,9 +88,9 @@ it (printing path and size; with both `--json` and `--output` the JSON has `path
 instead of `image`), and `{}` prints nothing; errors print `pasokon: <message> (<code>)` on stderr
 (`crates/pasokon/src/cli/run.rs:76-146`, `crates/pasokon/src/cli/output/file.rs:36-90`). A successful Simple, FsRead, Exec, Eval or
 Screenshot call that reported `noteWaiting` adds one stderr line after all other output, with the same exit code and unchanged stdout, also with
-`--json`: `pasokon: a person handed control back with a note. Run "pasokon takeover-status" to read it.` (`run.rs:148-153`,
+`--json`: `pasokon: a person handed control back with a note. Run "pasokon takeover-status" to read it.` (`crates/pasokon/src/cli/run.rs:149-158`,
 `crates/pasokon/tests/cli/note_waiting.rs:30-73`). A text error with code `human_in_control` adds
-`Run "pasokon takeover-status" to wait until they hand back.`, but `--json` keeps one error line (`crates/pasokon/src/cli/output/print.rs:59-65`,
+`Run "pasokon takeover-status" to wait until they hand back.`, but `--json` keeps one error line (`crates/pasokon/src/cli/output/print.rs:60-65`,
 `note_waiting.rs:75-110`). A closed stdout ends
 quietly with 1. Commands exit 0 on success, 1 on error, and 2 on bad usage with clap's text on stderr even with
 `--json`; `--help` and `help` print help on stdout with 0 and no command prints help on stderr with 2
@@ -113,15 +113,31 @@ exits 0 (`crates/pasokon/src/cli/run.rs:116-127`).
 ## Waiting for a person
 
 The waiting logic lives in `client/takeover.rs` and prints nothing; the CLI prints "Waiting for a person." on stderr
-itself before calling it (`crates/pasokon/src/cli/run.rs:117-122`, `src/codemode/engine.rs:35` carries the CLI
-callback for scripts). `request_human` sends the request once; while the answer is `waiting` or `human_in_control` it
+itself before calling it (`crates/pasokon/src/cli/run.rs:136-137`, `crates/pasokon/src/cli/script.rs:161` carries
+the CLI callback for scripts). `request_human` sends the request once; while the answer is `waiting` or `human_in_control` it
 calls `takeover_status` with 45 s until `agent_in_control` or an error, pausing 1 s when an answer came back in under
 1 s (`crates/pasokon/src/client/takeover.rs:15-41`). `--once` stops after the first answer; a killed CLI leaves the
 request, and `takeover-status` picks it up, as both the help and tests say. A cut or timed-out **status** call may be
 asked again up to 3 times in a row, 1 s apart: asking is harmless because it only reads state, but a note is handed
-out once, so if the answer carrying a note was the one cut off that note is lost (`takeover.rs:44-67`). The help text
+out once, so if the answer carrying a note was the one cut off that note is lost (`crates/pasokon/src/client/takeover.rs:47-65`). The help text
 of `type-text`, `exec`, `fs-write`, `request-human-takeover`,
 `browser-type` and `browser-eval` says other programs of this user can see arguments, so secrets go through stdin;
 `browser-open` says other programs can see arguments (`crates/pasokon/src/cli/args/command.rs:44`, `command.rs:89`,
 `command.rs:95`, `command.rs:98`, `command.rs:107`, `command.rs:110`, `command.rs:119`). The help of `type-text` and
 `press-key` says: put `--` before text that looks like an option, such as `-h` (`command.rs:89`, `command.rs:92`).
+
+## `pasokon run`
+
+`pasokon run <file>`, `pasokon run -` and `pasokon run -e '<script>'` take exactly one script source (else usage exit
+2); `--timeout` is 1 to 300 seconds and `--out-dir` must exist and be a folder, checked before the run
+(`crates/pasokon/src/cli/args/run.rs`, `src/cli/script.rs:27`). The script is read before anything is sent: over
+64 KiB is `file_too_large`, not UTF-8 is `invalid_input`. stdout is only the report (pretty, or one line with
+`--json`), exit 0 when `ok` else 1; pre-run failures are report errors too. With `--out-dir` pictures become
+`pasokon-<n>.jpg`, mode 0600, through a temporary file and rename, taking the next free number and never overwriting;
+each written picture gets `path` in the report, and a write failure still prints the report, one stderr line and exit
+1 (`crates/pasokon/src/cli/output/file.rs:118`). SIGINT and SIGTERM cancel the run, print the report with `cancelled`
+and exit 130 or 143; a second signal exits at once (`script.rs:129-166`). When the report has `noteWaiting`,
+`pasokon run` prints `pasokon: a person handed control back with a note. Run "pasokon takeover-status" to read it.`
+on stderr after the report, using the same `note_line` helper in `crates/pasokon/src/cli/run.rs:149-158`; stdout and
+exit codes do not change. The script engine, limits and report are in [codemode](codemode.md). The help says other
+programs of this user can see arguments, so put secrets in a file or stdin, and shows one example.
