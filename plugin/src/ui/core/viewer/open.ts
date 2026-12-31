@@ -26,6 +26,7 @@ export function createOpenTry({
   rerun,
   retryIn,
   again,
+  quiet,
   watch,
   sync
 }: {
@@ -54,12 +55,14 @@ export function createOpenTry({
   retryIn: (run: () => void, ms: number) => void
   /** Opens again after a rate limit. */
   again: (takeOver: boolean, stalled: boolean) => void
+  /** For a try that shows nothing: it got a viewer, or it made nothing. */
+  quiet: { came: () => void; none: () => void }
   /** Starts the silence watch. */
   watch: () => void
   /** Asks for the wanted profile if it is another. */
   sync: () => void
 }) {
-  return async function tryOpen(mine: Viewer, takeOver: boolean, stalled: boolean): Promise<void> {
+  return async function tryOpen(mine: Viewer, takeOver: boolean, stalled: boolean, quietly = false): Promise<void> {
     try {
       const offered = await codecs()
       if (current() !== mine) return
@@ -71,6 +74,7 @@ export function createOpenTry({
       // Closed or replaced while it was opening.
       if (current() !== mine) return answer.ok ? close(answer.value.viewerId) : undefined
       if (!answer.ok) {
+        if (quietly) return quiet.none()
         if (answer.error.code === 'viewer_elsewhere') {
           // Not a failure: a person put the picture elsewhere, and only a person brings it here.
           drop(false)
@@ -88,12 +92,15 @@ export function createOpenTry({
       mine.id = viewerId
       mine.gate = createFrameGate({ viewerId, now })
       mine.heardAt = now()
+      if (quietly) quiet.came()
       const over = mine.early.find((event) => event.viewerId === viewerId)
       if (over) return ended(over)
       watch()
       sync()
     } catch (error) {
       if (current() !== mine) return
+      // With no id nothing came of it: nothing is counted and nothing is said.
+      if (quietly && mine.id === null) return quiet.none()
       const { code, retryAfterMs } = error as { code?: string; retryAfterMs?: number }
       if (code !== 'rate_limited') return failure(null, takeOver && mine.id === null)
       retryIn(() => again(takeOver, stalled), retryAfterMs ?? RETRY_MS)

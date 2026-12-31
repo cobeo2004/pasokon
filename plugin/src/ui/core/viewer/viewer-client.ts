@@ -2,6 +2,7 @@
 // The surface feeds in what the worker posts and what the person does.
 
 import type { Frame, FrameCodec, Snapshot, ViewerEnd } from '../../../protocol.ts'
+import { createElsewhere } from './elsewhere.ts'
 import { createEnds } from './ends.ts'
 import { createFailures } from './failures.ts'
 import { createHeartbeat } from './heartbeat.ts'
@@ -77,6 +78,12 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
     cancelRetry: () => cancelRetry?.()
   })
   const ends = createEnds({ current, drop, spaceId: () => spaceId, setState, failure, reopen })
+  const elsewhere = createElsewhere({
+    now, setTimer, hidden,
+    up: () => snapshot?.health.state === 'ok' && viewed()?.status.kind === 'running',
+    // A try for a picture that is elsewhere takes nothing over, and shows nothing until it has a viewer.
+    ask: () => void tryOpen((viewer = newViewer(surface)), false, false, true)
+  })
   const tryOpen = createOpenTry({
     request, now, codecs, current, drop, setState, failure, ended: ends.ended, retryIn,
     spaceId: () => spaceId,
@@ -86,12 +93,17 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
     refused: reopen.refused,
     rerun: reopen.rerun,
     again: (takeOver, stalled) => void connect(stillAsked(takeOver), stalled),
+    quiet: {
+      came: () => (failures.forget(), setState({ kind: 'connecting', spaceId, stalled: false })),
+      none: () => (drop(false), elsewhere.answered())
+    },
     watch: silence.watch,
     sync: profile.sync
   })
 
   function setState(next: ViewerState): void {
     state = next
+    elsewhere.follow(next)
     onState(next)
   }
 
@@ -183,6 +195,7 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
     ended: ends.ended,
     onSnapshot(next: Snapshot): void {
       snapshot = next
+      elsewhere.seen()
       const key = leaseKey()
       if (key !== lease) {
         lease = key
@@ -205,6 +218,7 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
       profile.sync()
       silence.watch()
       reopen.visible()
+      elsewhere.visible()
     },
     /** A pointer or key event on this surface. */
     activity(): void {

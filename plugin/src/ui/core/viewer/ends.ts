@@ -32,7 +32,7 @@ export function createEnds({
       setState({ kind: 'ended', spaceId: spaceId(), why: event.why, message: event.message })
       if (event.why === 'timed_out') reopen.timedOut()
       if (event.why === 'space_stopped' || event.why === 'sidecar_lost') reopen.untilNews()
-      // `displaced` waits for the person.
+      // `displaced` is asked for again by elsewhere.ts, taking nothing over.
     },
 
     /** The worker no longer knows the viewer and never said why: it may have restarted. */
