@@ -212,3 +212,55 @@ async fn failed_copy_out_leaves_nothing_behind() {
         .unwrap_or_default();
     assert!(leftovers.is_empty(), "{leftovers:?}");
 }
+
+#[tokio::test]
+async fn copy_out_existing_target_downloads_nothing() {
+    let harness = super::support::start().await;
+    let ws = workspace(&harness, "ws");
+    let id = harness.create_bound("Desk", &ws).await;
+    harness
+        .mock
+        .state
+        .put_file("/home/cua/source.bin", b"from desktop".to_vec());
+    std::fs::write(ws.join("exists.bin"), b"old").expect("existing");
+    let response = harness
+        .tool_id(
+            "fs_copy_out",
+            id,
+            json!({"from": "/home/cua/source.bin", "to": "exists.bin"}),
+        )
+        .await;
+    assert_json(&response, 400, &error_body("invalid_input", ALREADY));
+    assert!(
+        harness
+            .mock
+            .state
+            .observed
+            .run_as_of("ReadFile", "/home/cua/source.bin")
+            .is_empty(),
+        "no download for an existing file"
+    );
+    assert_eq!(
+        std::fs::read(ws.join("exists.bin")).expect("old stays"),
+        b"old"
+    );
+
+    std::fs::create_dir_all(ws.join("folder")).expect("folder");
+    let response = harness
+        .tool_id(
+            "fs_copy_out",
+            id,
+            json!({"from": "/home/cua/source.bin", "to": "folder"}),
+        )
+        .await;
+    assert_json(&response, 400, &error_body("invalid_input", INVALID));
+    assert!(
+        harness
+            .mock
+            .state
+            .observed
+            .run_as_of("ReadFile", "/home/cua/source.bin")
+            .is_empty(),
+        "no download for an existing folder"
+    );
+}

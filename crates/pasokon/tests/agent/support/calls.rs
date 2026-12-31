@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use cua_spacesd_client::pb;
 use pasokon::backend::fake::Op;
-use pasokon_core::{Limits, SpaceId};
+use pasokon_core::SpaceId;
 use serde_json::{Value, json};
 
 use super::super::http;
@@ -137,16 +137,6 @@ pub fn workspace(harness: &Harness, name: &str) -> std::path::PathBuf {
     let path = harness.dir.path().join(name);
     std::fs::create_dir_all(&path).expect("workspace dir");
     std::fs::canonicalize(&path).expect("canonical workspace")
-}
-
-pub fn set_limit(harness: &Harness, bytes: u64) {
-    harness
-        .hub
-        .set_limits(Limits {
-            max_file_bytes: bytes,
-            ..Limits::default()
-        })
-        .expect("set limits");
 }
 
 pub fn tree(root: &std::path::Path) -> Vec<String> {

@@ -32,6 +32,7 @@ pub(crate) async fn fs_copy_in(
     let hub = Arc::clone(&call.hub);
     let path = args.to;
     let from = args.from;
+    let caller_gone = call.caller_gone.clone();
     call.change(id, Turn::Skip, move |connection| async move {
         let limits = hub.lock().limits;
         let workspace = hub.workspace_path(id);
@@ -42,6 +43,9 @@ pub(crate) async fn fs_copy_in(
         })
         .await
         .map_err(|_| errors::desktop_failed())??;
+        if caller_gone.is_cancelled() {
+            return Err(errors::caller_gone_error());
+        }
         let size = transfer::upload(&connection, &path, bytes).await?;
         Ok(json!({"size": size}))
     })

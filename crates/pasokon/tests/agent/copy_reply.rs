@@ -1,14 +1,15 @@
+use std::time::Duration;
+
 use cua_spacesd_client::SpacesdClient;
 use serde_json::json;
 
-use super::support::calls::workspace;
+use super::support::calls::{body, spawn_tool, workspace};
 use super::support::proxy::ReplyProxy;
-use super::support::{assert_json, error_body};
+use super::support::{assert_json, error_body, wait_until};
 
 const FAILED: &str = "The desktop could not do that.";
 
-fn report_count(harness: &super::support::Harness, path: &str) -> (u64, u64) {
-    let _ = path;
+fn report_count(harness: &super::support::Harness) -> (u64, u64) {
     let observed = &harness.mock.state.observed;
     (
         observed
@@ -33,20 +34,38 @@ async fn fs_write_lost_reply_is_backend_failed_and_uploaded_once() {
         .await
         .expect("proxy client");
     harness.fake.set_client(id, client);
-    proxy.drop_next_reply();
-    let response = harness
-        .tool_id(
-            "fs_write",
-            id,
+    proxy.hold_after_request(b"/home/cua/file.txt");
+    let task = spawn_tool(
+        harness.port(),
+        harness.agent_headers(),
+        "fs_write",
+        body(
+            &id.to_string(),
+            "agent-a",
             json!({"path": "/home/cua/file.txt", "content": "new"}),
-        )
-        .await;
+        ),
+    );
+    wait_until(
+        || async {
+            (harness.mock.state.file("/home/cua/file.txt") == Some(b"new".to_vec())).then_some(())
+        },
+        Duration::from_secs(3),
+    )
+    .await;
+    assert!(!task.is_finished(), "the upload reply is held");
+    harness
+        .mock
+        .state
+        .put_file("/home/cua/file.txt", b"edited on the desktop".to_vec());
+    proxy.drop_next_reply();
+    proxy.hold_replies(false);
+    let response = task.await.expect("task");
     assert_json(&response, 500, &error_body("backend_failed", FAILED));
     assert_eq!(
         harness.mock.state.file("/home/cua/file.txt"),
-        Some(b"new".to_vec())
+        Some(b"edited on the desktop".to_vec())
     );
-    assert_eq!(report_count(&harness, "/home/cua/file.txt"), (1, 0));
+    assert_eq!(report_count(&harness), (1, 0));
 }
 
 #[tokio::test]
@@ -60,18 +79,36 @@ async fn fs_copy_in_lost_reply_is_backend_failed_and_uploaded_once() {
         .await
         .expect("proxy client");
     harness.fake.set_client(id, client);
-    proxy.drop_next_reply();
-    let response = harness
-        .tool_id(
-            "fs_copy_in",
-            id,
+    proxy.hold_after_request(b"/home/cua/copied.txt");
+    let task = spawn_tool(
+        harness.port(),
+        harness.agent_headers(),
+        "fs_copy_in",
+        body(
+            &id.to_string(),
+            "agent-a",
             json!({"from": "in.txt", "to": "/home/cua/copied.txt"}),
-        )
-        .await;
+        ),
+    );
+    wait_until(
+        || async {
+            (harness.mock.state.file("/home/cua/copied.txt") == Some(b"new".to_vec())).then_some(())
+        },
+        Duration::from_secs(3),
+    )
+    .await;
+    assert!(!task.is_finished(), "the upload reply is held");
+    harness
+        .mock
+        .state
+        .put_file("/home/cua/copied.txt", b"edited on the desktop".to_vec());
+    proxy.drop_next_reply();
+    proxy.hold_replies(false);
+    let response = task.await.expect("task");
     assert_json(&response, 500, &error_body("backend_failed", FAILED));
     assert_eq!(
         harness.mock.state.file("/home/cua/copied.txt"),
-        Some(b"new".to_vec())
+        Some(b"edited on the desktop".to_vec())
     );
-    assert_eq!(report_count(&harness, "/home/cua/copied.txt"), (1, 0));
+    assert_eq!(report_count(&harness), (1, 0));
 }
