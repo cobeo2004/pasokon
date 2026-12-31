@@ -21,7 +21,7 @@ export function startTab({ orca, document }: { orca: OrcaFrameApi; document: Doc
     orca,
     document,
     // The file alone says which Space.
-    choose: (_snapshot, _selection, file) => ({ shownId: spaceIn(file), picked: null })
+    choose: (snapshot, _selection, file) => ({ shownId: spaceIn(file), focusedId: snapshot.focused?.id ?? null, picked: false })
   })
   // Typing never goes on to another computer. As the focus leaves the picture, its held keys go too.
   // Before any part is made, so that it hears of a change before anything is redrawn.
