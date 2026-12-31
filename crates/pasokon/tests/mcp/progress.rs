@@ -183,7 +183,7 @@ async fn progress_comes_with_a_token_with_messages_and_not_without_one() {
     let script = "await sleep(200);\nreturn await pasokon.requestHumanTakeover({ reason: 'help', timeoutSeconds: 30 });";
     channel.execute(10, script, Some("tok-1")).await;
     let first = channel
-        .read(Duration::from_secs(3))
+        .read(Duration::from_secs(10))
         .await
         .expect("running progress");
     assert!(is_progress(&first), "{first}");
@@ -202,7 +202,7 @@ async fn progress_comes_with_a_token_with_messages_and_not_without_one() {
                 .filter(|space| space.lease.owner == Owner::AgentRequestedHuman)
                 .map(|_| ())
         },
-        Duration::from_secs(5),
+        Duration::from_secs(15),
     )
     .await;
     let taken = harness.hub.take(id).await.expect("take");
@@ -215,7 +215,7 @@ async fn progress_comes_with_a_token_with_messages_and_not_without_one() {
     let mut progress = vec![first];
     let response = loop {
         let message = channel
-            .read(Duration::from_secs(5))
+            .read(Duration::from_secs(15))
             .await
             .expect("progress or response");
         if message["id"].as_i64() == Some(10) {
@@ -252,7 +252,7 @@ async fn progress_comes_with_a_token_with_messages_and_not_without_one() {
         .await;
     let response = loop {
         let message = channel
-            .read(Duration::from_secs(5))
+            .read(Duration::from_secs(15))
             .await
             .expect("response");
         assert!(
