@@ -4,6 +4,7 @@ mod active;
 mod bridge;
 mod calls;
 mod clock;
+mod ending;
 mod engine;
 mod images;
 mod issued;
@@ -12,7 +13,9 @@ pub mod limits;
 mod report;
 mod session;
 mod stop;
+mod takeover;
 mod text;
+mod thread;
 mod watch;
 
 pub use engine::{run, run_with};
