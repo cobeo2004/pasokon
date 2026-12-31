@@ -27,7 +27,7 @@ export function createNewComputer(
     onAsk?: () => (spaceId: string) => void
     /** The form was cancelled. */
     onLeft?: () => void
-    /** It was cancelled, and the button that opens it is not there to take the focus back. */
+    /** It closed, and the button that opens it is not there to take the focus back. */
     onClosed?: () => void
     /** True when the refusal is also listed somewhere that is heard by itself. */
     onRefused: (error: Failure) => boolean
@@ -71,12 +71,16 @@ export function createNewComputer(
     update()
   }
 
+  /** Puts the focus the closed form had on the button that opens it, hidden while nothing can be made. */
+  function giveBack(): void {
+    if (onShow(open)) open.focus()
+    else onClosed?.()
+  }
+
   function leave(): void {
     if (surface.store.lost) return
     close()
-    // Hidden while nothing can be made.
-    if (onShow(open)) open.focus()
-    else onClosed?.()
+    giveBack()
     onLeft?.()
   }
 
@@ -106,7 +110,7 @@ export function createNewComputer(
       const active = surface.document.activeElement
       const here = active === surface.document.body || element.contains(active)
       close()
-      if (here) open.focus()
+      if (here) giveBack()
       onStarted(result.value.spaceId)
       return came?.(result.value.spaceId)
     }

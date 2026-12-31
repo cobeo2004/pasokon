@@ -204,3 +204,18 @@ test('an item that leaves from above the focused one leaves the focus where it w
   assert.equal(menu.labels().includes('Resume'), false)
   assert.equal(fake.document.activeElement, stop)
 })
+
+test('a question withdrawn by itself leaves the focus where the page rests it, not on More', () => {
+  const menu = setUp()
+  menu.choose('Reset…')
+  menu.made.update(space('app', { status: { kind: 'busy', op: 'stopping' } }))
+  assert.equal(menu.asked(), null)
+  assert.ok(fake.document.activeElement === menu.quiet)
+})
+
+test('a question the person answers gives the focus back to More', () => {
+  const menu = setUp()
+  menu.choose('Reset…')
+  menu.say(false)
+  assert.ok(fake.document.activeElement === menu.button)
+})

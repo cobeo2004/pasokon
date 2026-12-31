@@ -45,3 +45,12 @@ test('only when the person closed it, and on the computer it was opened on', () 
     assert.ok(fake.document.activeElement === null)
   }
 })
+
+test('an opener that belongs to no computer gets the focus back whichever is on show, on Close only', () => {
+  const opener = added('button')
+  const from = { opener: opener as unknown as HTMLElement, shown: 'app', ofNoComputer: true }
+  const body = fake.document.body as unknown as Element
+  assert.equal(focusBack(from, { pressed: false, shown: 'web', body }), false)
+  assert.equal(focusBack(from, { pressed: true, shown: 'web', body }), true)
+  assert.ok(fake.document.activeElement === opener)
+})

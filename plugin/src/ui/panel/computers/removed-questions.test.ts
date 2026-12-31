@@ -23,15 +23,19 @@ function setUp(spaces: Space[] = [gone, space('app')]) {
     })
   )
   const said: string[] = []
+  const quiet = fake.document.createElement('h2')
+  fake.document.body.append(quiet)
   const questions = createRemovedQuestions(host.surface, {
     rowOf: (id) => (rows.get(id) as unknown as HTMLElement) ?? null,
-    say: (text) => void said.push(text)
+    say: (text) => void said.push(text),
+    rest: () => quiet.focus()
   })
   questions.update()
   const row = rows.get('old')!
   return {
     ...host,
     said,
+    quiet,
     row,
     button: (label: string) => buttons(row, label)[0]!,
     shown: () => read(row, 'pk-removed-text'),
@@ -142,3 +146,16 @@ test('the question about deleting goes with its computer’s row, and its yes th
   press(yes)
   assert.deepEqual([r.question(), r.calls], [null, []])
 })
+
+for (const [how, withdraw] of [
+  ['while contact is lost', (r: ReturnType<typeof setUp>) => r.lose()],
+  ['as its workspace is back', (r: ReturnType<typeof setUp>) => r.next([{ ...gone, removedWorkspace: null }])]
+] as const) {
+  test(`a question about deleting, withdrawn ${how}, leaves the focus where the page rests it`, () => {
+    const r = setUp()
+    press(r.button('Delete…'))
+    withdraw(r)
+    assert.equal(r.question(), null)
+    assert.ok(fake.document.activeElement === r.quiet)
+  })
+}

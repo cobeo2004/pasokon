@@ -21,7 +21,16 @@ let pasteSaid = false
 
 export function createScreen(
   surface: Surface,
-  { onLogs, onRefused }: { onLogs?: (spaceId: string) => void; onRefused?: Refused } = {}
+  {
+    rest,
+    onLogs,
+    onRefused
+  }: {
+    /** Puts the focus on the name of the computer on show, as a question withdrawn by itself does. */
+    rest: () => void
+    onLogs?: (spaceId: string) => void
+    onRefused?: Refused
+  }
 ) {
   const canvas = surface.canvas
   const text = el('p', { class: 'pk-overlay-text' })
@@ -74,15 +83,18 @@ export function createScreen(
     if (id === 'logs') return onLogs?.(space.id)
     if (id !== 'stop') return void run(space.id, id)
     confirming = { spaceId: space.id, status: space.status.kind }
-    confirm.ask({
-      ...confirmText('stop', space),
-      opener: button,
-      onAnswer: (yes) => {
-        confirming = null
-        if (yes) void run(space.id, 'stop')
-        else render()
-      }
-    })
+    confirm.ask(
+      {
+        ...confirmText('stop', space),
+        opener: button,
+        onAnswer: (yes) => {
+          confirming = null
+          if (yes) void run(space.id, 'stop')
+          else render()
+        }
+      },
+      rest
+    )
     render()
   }
 

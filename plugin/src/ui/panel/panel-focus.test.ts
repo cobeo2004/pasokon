@@ -110,3 +110,24 @@ test('another Snapshot of the same computer moves nothing', async () => {
   await page.next({ spaces: [{ ...app, lease: agentLease(2) }, docs] })
   assert.ok(focus() === take)
 })
+
+for (const [what, ask, change] of [
+  ['More’s Reset question', (page: Page) => (press(page.button('More')), press(page.button('Reset…'))), { can: { ...app.can, reset: false } }],
+  ['the picture’s Stop question', (page: Page) => press(page.button('Stop', page.part('pk-screen'))), { status: { kind: 'running' } as const }]
+] as const) {
+  test(`${what}, withdrawn by itself, leaves the focus on the computer’s name`, async () => {
+    const paused = { ...app, status: { kind: 'suspended', why: 'person' } as const }
+    const page = await on([paused, docs])
+    ask(page)
+    await page.next({ spaces: [{ ...paused, ...change }, docs] })
+    assert.ok(focus() === heading(page))
+  })
+}
+
+test('the question about a removed workspace’s computer, withdrawn, leaves the focus on the list’s heading', async () => {
+  const gone = space('old', { name: 'old-feature', workspace: null, removedWorkspace: 'old-feature' })
+  const page = await on([app, gone])
+  press(page.button('Delete…', page.part('pk-removed')))
+  await page.next({ spaces: [app, { ...gone, removedWorkspace: null }] })
+  assert.ok(focus() === withClass(page.part('pk-computers'), 'pk-part-heading')[0])
+})

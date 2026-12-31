@@ -1,6 +1,7 @@
 // A computer just made or re-attached is shown as soon as a Snapshot holds it, unless the person has
 // picked another since asking for it, or too long has passed. Of several asked for, the newest wins.
-// While they control the one on show it is only said: the panel never leaves that by itself.
+// While they control the one on show it is only said: the panel never leaves that by itself. One
+// asked for earlier and ready later is then said too, but never shown.
 
 import type { Surface } from '../../view/surface/surface.ts'
 
@@ -8,39 +9,48 @@ const HOLDS_MS = 10_000
 
 export function createShowWish(surface: Surface, { say }: { say: (text: string) => void }) {
   const view = surface.document.defaultView!
+  /** What is waited for, each with the timer that ends its wait. */
+  const waiting = new Map<string, number>()
+  /** The one of them to show. The others are only said. */
   let wanted: string | null = null
-  let timer = 0
   /** Counts what the person picked, so one picked while an answer is awaited counts too. */
   let picks = 0
   /** Numbers the asks, and keeps the newest of them that has been answered with a computer. */
   let asks = 0
   let answered = 0
 
-  function drop(): void {
-    wanted = null
-    view.clearTimeout(timer)
+  function end(id: string): void {
+    view.clearTimeout(waiting.get(id))
+    waiting.delete(id)
   }
 
-  /** Shows it if it is here now, or says that it is, and says whether it showed it. */
+  function waitFor(id: string): void {
+    end(id)
+    waiting.set(id, view.setTimeout(() => end(id), HOLDS_MS))
+  }
+
+  /** Shows the wanted one if it is here now, says what else is ready, and says whether it showed one. */
   function check(): boolean {
-    const id = wanted
-    const found = id === null ? undefined : surface.store.snapshot?.spaces.find((space) => space.id === id)
     // A Take Control on its way has not said yet whose the one on show is.
-    if (!found || surface.busy === 'taking') return false
-    drop()
-    const on = surface.space
-    if (on && on.id !== found.id && on.lease.owner === 'human') {
-      say(`${found.name} is ready to show.`)
-      return false
+    if (surface.busy === 'taking') return false
+    // The wanted one last, so that its words are the ones heard.
+    for (const id of [...waiting.keys()].sort((a, b) => Number(a === wanted) - Number(b === wanted))) {
+      const found = surface.store.snapshot?.spaces.find((space) => space.id === id)
+      if (!found) continue
+      end(id)
+      const on = surface.space
+      if (on && on.id !== id && on.lease.owner === 'human') say(`${found.name} is ready to show.`)
+      else if (id === wanted) {
+        surface.show(id)
+        return true
+      }
     }
-    surface.show(found.id)
-    return true
+    return false
   }
 
   function want(spaceId: string): void {
-    drop()
     wanted = spaceId
-    timer = view.setTimeout(drop, HOLDS_MS)
+    waitFor(spaceId)
     check()
   }
 
@@ -55,7 +65,11 @@ export function createShowWish(surface: Surface, { say }: { say: (text: string) 
       const at = picks
       const number = ++asks
       return (spaceId) => {
-        if (at !== picks || number < answered) return
+        if (at !== picks) return
+        if (number < answered) {
+          waitFor(spaceId)
+          return void check()
+        }
         answered = number
         want(spaceId)
       }
@@ -63,7 +77,7 @@ export function createShowWish(surface: Surface, { say }: { say: (text: string) 
     /** The person has picked a computer. */
     drop(): void {
       picks++
-      drop()
+      for (const id of [...waiting.keys()]) end(id)
     }
   }
 }

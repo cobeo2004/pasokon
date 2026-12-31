@@ -199,3 +199,51 @@ for (const [first, last] of [['Create', 'Start one'], ['Start one', 'Create']] a
     assert.equal(page.shown(), last === 'Create' ? 'Scratch' : 'Own')
   })
 }
+
+test('Close in the No room list goes back into the refused New computer form, on another computer too', async () => {
+  const running = { count: 2, max: 2 }
+  const page = await panelPage(fake.document, snapshot(1, { spaces: [space('web'), space('bot')], running }))
+  press(page.button('New computer'))
+  page.field('pk-new-name').value = 'Scratch'
+  const create = page.button('Create')
+  press(create)
+  await page.answer(fail('space_limit_reached', 'Two are running.'))
+  page.pick('bot')
+  await page.next({})
+  press(page.button('Close', page.part('pk-room')))
+  assert.ok(fake.document.activeElement === create)
+})
+
+const setupHeading = (page: Page) => withClass(page.part('pk-setup'), 'pk-part-heading')[0]!
+
+test('a No room list closing by itself while pasokon is not ready rests the focus on Setup, not on a hidden name', async () => {
+  const page = await panelPage(fake.document, snapshot(1, { spaces: [space('web'), space('bot')] }))
+  press(page.button('More'))
+  press(page.button('Restart', page.part('pk-shown')))
+  // The picture's own request is the oldest, and stays unanswered.
+  await page.answer(fail('not_enough_memory', 'Short.'), 1)
+  assert.ok(page.part('pk-room').contains(fake.document.activeElement))
+  await page.next({ health: { ...blocked, checks: [] } })
+  await page.next({ spaces: [space('bot')] })
+  assert.equal(roomIsHidden(page), true)
+  assert.ok(fake.document.activeElement === setupHeading(page))
+})
+
+test('another computer on show while pasokon is not ready, and its name hidden, rests the focus on Setup', async () => {
+  const app = space('app', { workspace: { id: 'ws-app', name: 'app' } })
+  const docs = space('docs', { workspace: { id: 'ws-docs', name: 'docs' } })
+  const page = await panelPage(fake.document, snapshot(1, { spaces: [app, docs], focused: { id: 'ws-app', name: 'app', local: true } }))
+  page.button('Take Control').focus()
+  await page.next({ health: { ...blocked, checks: [] }, focused: { id: 'ws-docs', name: 'docs', local: true } })
+  assert.ok(fake.document.activeElement === setupHeading(page))
+})
+
+test('Create answered after pasokon stopped being ready sends the focus to Setup', async () => {
+  const page = await panelPage(fake.document, snapshot(1, { spaces: [space('web')] }))
+  press(page.button('New computer'))
+  page.field('pk-new-name').value = 'Scratch'
+  press(page.button('Create'))
+  await page.next({ health: { ...blocked, checks: [] } })
+  await page.answer(done({ spaceId: 'new' }))
+  assert.ok(fake.document.activeElement === setupHeading(page))
+})

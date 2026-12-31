@@ -157,3 +157,19 @@ test('Escape while text is being composed leaves the form as it is', () => {
   r.key('Escape', r.name())
   assert.equal(seen(r.form()), false)
 })
+
+test('made while pasokon is not ready: New computer is hidden, so the focus is handed on as by Cancel', async () => {
+  for (const elsewhere of [false, true]) {
+    const r = setUp()
+    r.open()
+    r.fill('Bot')
+    press(r.button('Create'))
+    r.next({ health: { state: 'blocked', checks: [] } })
+    const other = fake.document.createElement('button')
+    fake.document.body.append(other)
+    if (elsewhere) other.focus()
+    await r.answer(done({ spaceId: 's1' }))
+    assert.equal(seen(r.form()), false)
+    assert.equal(r.closed(), elsewhere ? 0 : 1, `focus elsewhere: ${elsewhere}`)
+  }
+})

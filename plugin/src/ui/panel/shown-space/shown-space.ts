@@ -2,6 +2,7 @@
 
 import type { Space } from '../../../protocol.ts'
 import { el, setText } from '../../view/elements/el.ts'
+import { onShow } from '../../view/elements/on-show.ts'
 import { createLeaseStrip } from '../../view/lease/lease-strip.ts'
 import { createScreen, type Refused } from '../../view/screen/screen.ts'
 import type { Surface } from '../../view/surface/surface.ts'
@@ -14,9 +15,11 @@ export function createShownSpace(
 ) {
   const heading = el('h2', { class: 'pk-heading pk-cut', tabIndex: -1 })
   const meta = el('p', { class: 'pk-meta' })
+  /** Puts the focus on the shown Space's name, where a key does nothing. */
+  const focusName = () => heading.focus({ preventScroll: true })
   const strip = createLeaseStrip(surface)
-  const screen = createScreen(surface, { onRefused, onLogs })
-  const actions = createActions(surface, { onRefused, onLogs })
+  const screen = createScreen(surface, { rest: focusName, onRefused, onLogs })
+  const actions = createActions(surface, { rest: focusName, onRefused, onLogs })
   const section = el(
     'section',
     { class: 'pk-shown', hidden: true },
@@ -39,9 +42,10 @@ export function createShownSpace(
     /** What belongs to the computer on show, and where in it a key does nothing. */
     part: section,
     quiet: [heading, strip.words] as HTMLElement[],
-    /** Puts the focus on the shown Space's name. */
-    focus(): void {
-      heading.focus({ preventScroll: true })
+    focus: focusName,
+    /** Whether that name is on show: not so while there is none, or while Setup stands alone. */
+    get named(): boolean {
+      return onShow(heading)
     },
     update(model: ShownModel, space: Space | null): void {
       const whole = model.kind === 'space'
@@ -60,7 +64,7 @@ export function createShownSpace(
       setText(heading, name)
       heading.title = name
       setText(meta, whole ? model.meta : '')
-      if (asked) heading.focus({ preventScroll: true })
+      if (asked) focusName()
       setText(text, model.kind === 'text' ? model.text : '')
       actions.update(whole ? space : null)
     }

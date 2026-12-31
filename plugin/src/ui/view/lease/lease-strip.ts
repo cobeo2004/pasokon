@@ -159,7 +159,8 @@ export function createLeaseStrip(surface: Surface) {
     render()
     note.focus()
     // Focusing leaves a box that is partly out of view where it is, here behind the note's buttons.
-    note.scrollIntoView({ block: 'nearest' })
+    // Once the other lines are drawn, as they can move it.
+    queueMicrotask(() => note.scrollIntoView({ block: 'nearest' }))
   })
   cancel.addEventListener('click', () => {
     handBack.focus() // the person's own press, so on to Hand Back: out of the note before it closes

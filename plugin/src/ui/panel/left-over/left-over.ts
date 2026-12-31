@@ -57,14 +57,17 @@ export function createLeftOver(
     if (!orphan) return
     // The question sits under the row it is about.
     rows.get(id)!.element.append(confirm.element)
-    confirm.ask({
-      ...(op === 'stop' ? confirmText('stop', { name: orphan.label, backend: orphan.backend }) : confirmText('deleteOrphan')),
-      opener,
-      onAnswer: (yes) => {
-        asking = null
-        if (yes) void send(id, op)
-      }
-    })
+    confirm.ask(
+      {
+        ...(op === 'stop' ? confirmText('stop', { name: orphan.label, backend: orphan.backend }) : confirmText('deleteOrphan')),
+        opener,
+        onAnswer: (yes) => {
+          asking = null
+          if (yes) void send(id, op)
+        }
+      },
+      () => heading.focus()
+    )
     // Set afterwards: asking first answers any question still open, which clears this.
     asking = { id, op }
   }
