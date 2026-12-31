@@ -1,7 +1,7 @@
 ---
 summary: Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
 paths: plugin/src/ui/core/input/**, plugin/src/ui/core/pacing.ts, plugin/src/ui/core/pacing.test.ts, plugin/src/ui/view/lease/**, plugin/src/ui/view/surface/input.ts, plugin/src/ui/view/surface/control.ts, plugin/src/ui/view/surface/focus-kept.ts, plugin/src/ui/view/screen/screen-input.ts
-updated: 20c6083
+updated: c8621a8
 ---
 
 # Input and takeover
@@ -128,11 +128,12 @@ count (`plugin/src/ui/view/surface/input.ts:93`). A new lease removes the messag
   - The answer to Take Control gives the picture the focus only while the document has it, and
     only if the focus is where it was at the press, is on the picture already, or is on the body
     with nothing else focused since and the press not from the picture
-    (`plugin/src/ui/view/surface/focus-kept.ts:19-23`). The last is the button hidden by a
+    (`plugin/src/ui/view/surface/focus-kept.ts:19-25`). The last is the button hidden by a
     Snapshot that came first. `focusin` tells that from a field visited and left, and someone who
     left the picture with Control+Option stays out. Otherwise they have control and a click on the
-    picture gives it the keys. Without the document's focus they are taken to be typing elsewhere
-    in Orca, which `focus()` in a frame would interrupt
+    picture gives it the keys. A text field never counts as where it was: a screen reader presses
+    the button without leaving it. Without the document's focus they are taken to be typing
+    elsewhere in Orca, which `focus()` in a frame would interrupt
     (`plugin/src/ui/view/surface/focus-kept.ts:17`); that is not yet tried in Orca.
   - A hand-back note that closes while it holds the focus, other than by Cancel, sends it to the
     strip's words, where a space presses nothing

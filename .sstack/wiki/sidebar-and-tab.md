@@ -1,7 +1,7 @@
 ---
 summary: Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
 paths: plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**
-updated: 20c6083
+updated: c8621a8
 ---
 
 # Sidebar and full tab
@@ -47,11 +47,12 @@ In both pages, no focus stays on a control of the old one's. The same button, in
 now acts on the new computer: a space there could take its control, hand it back or open a menu
 that erases it, and what was typed next could reach it. A focus in the old one's part (in the
 full tab the toolbar, strip and picture) goes to the new one's name, where a key does nothing, or
-stays on the strip's words (`plugin/src/ui/view/elements/computer-change.ts:9`).
+stays on the strip's words while they are on show
+(`plugin/src/ui/view/elements/computer-change.ts:11`).
 
 - That function must listen before any part of the page, to note where the focus is before the
   strip or a menu redraws. It moves it once all have
-  (`plugin/src/ui/view/elements/computer-change.ts:40`).
+  (`plugin/src/ui/view/elements/computer-change.ts:43`).
 - A menu closed by the change does not focus its button
   (`plugin/src/ui/view/space/space-menu.ts:149`, `plugin/src/ui/tab/toolbar/toolbar.ts:29`).
 - With no computer to show, the sidebar goes to the logs or the list
@@ -60,7 +61,7 @@ stays on the strip's words (`plugin/src/ui/view/elements/computer-change.ts:9`).
 - Known: with Suspend focused in More, a suspend from elsewhere puts Resume in its place, and a
   space resumes.
 - Known: when lost contact cancels a Delete question, the focus returns to Delete…, and a space
-  asks again.
+  asks again once contact is back.
 
 ## No room
 
@@ -79,19 +80,21 @@ A start refused for `space_limit_reached` or `not_enough_memory`
 - The list closes itself when what was refused no longer needs room
   (`plugin/src/ui/panel/no-room/no-room-model.ts:69`).
 - A late failure never reopens a closed list. It only goes to the screen-reader live region
-  (`plugin/src/ui/panel/no-room/no-room.ts:155`,
+  (`plugin/src/ui/panel/no-room/no-room.ts:156`,
   `plugin/src/ui/panel/controls/announcer.ts:7`).
 - A refusal does not take the focus while the person types. Typing in the New computer form
   that was refused does not count, since its answer is what they await
-  (`plugin/src/ui/panel/no-room/no-room.ts:229`, commit 614aa5b).
+  (`plugin/src/ui/panel/no-room/no-room.ts:230`, commit 614aa5b).
 
 A refusal of the start that comes with Take Control opens the list without taking focus: the
 picture may have it, or the person may be typing elsewhere (`plugin/src/ui/panel/panel.ts:36`).
 
-Neither this list nor the logs gives the focus back to the picture
-(`plugin/src/ui/panel/controls/focus.ts:24`). Opened from there and closed with the focus inside,
-it goes to a heading. Back on the picture, keys meant for a button in the list or the logs would
-go to the computer.
+## When a list closes
+
+The No room list and the logs give the focus back to what opened them only when the person pressed
+Close, on the computer they were opened on. Otherwise, as when one closes by itself, it goes to a
+heading (`plugin/src/ui/panel/controls/focus.ts:24`): a key meant for the list would press
+whatever got the focus. Never to the picture, where what is typed next goes to the computer.
 
 ## Setup
 
@@ -124,9 +127,6 @@ The content is `{"version":1,"spaceId":"app"}`, only ever read
 is name a computer that already exists: the id must match a strict pattern
 (`plugin/src/ui/tab/space-file.ts:6`), and opening it starts nothing and changes no control
 (PR #9). At most it brings that computer's live picture to the tab.
-
-A file that moves to another computer takes
-[the focus off the old one](#when-the-computer-on-show-changes).
 
 ## Small tabs
 
