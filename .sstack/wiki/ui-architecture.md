@@ -1,7 +1,7 @@
 ---
 summary: UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
 paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/shown-space.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css
-updated: d911d98
+updated: 6e8bb7c
 ---
 
 # UI architecture
@@ -13,6 +13,7 @@ Orca or with a real desktop (PR #14). `plugin/` holds no real worker or manifest
 Read next: [viewer-and-video](viewer-and-video.md) for the picture,
 [input-and-takeover-ui](input-and-takeover-ui.md) for control,
 [sidebar-and-tab](sidebar-and-tab.md) for the two pages, [plugin-testing](plugin-testing.md).
+The backend entry page is [architecture](architecture.md).
 
 ## Layers
 

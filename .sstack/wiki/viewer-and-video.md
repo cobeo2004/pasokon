@@ -1,7 +1,7 @@
 ---
 summary: The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time
 paths: plugin/src/ui/core/viewer/**, plugin/src/ui/view/screen/player.ts, plugin/src/ui/view/screen/player.test.ts, plugin/src/ui/view/screen/player.fallback.test.ts, plugin/src/ui/view/screen/screen.ts, plugin/src/ui/view/screen/screen-model.ts, plugin/src/ui/view/screen/screen.css
-updated: d911d98
+updated: 6e8bb7c
 ---
 
 # Viewer and video
@@ -123,8 +123,6 @@ take the picture when it comes up (`plugin/src/ui/view/surface/surface.ts:105`).
 Watching must not keep a computer from pausing. The plan rules out the stream's own refresh
 frames ([backend plan](../runs/cua-orca-plugin-20261230-1622/backend-plan.md)). The UI sends
 heartbeats every 2 s for as long as the page lives, viewer or not
-(`plugin/src/ui/core/viewer/heartbeat.ts:51`), so a backend that counted them as use would never
-pause anything. In the daemon, which takes no heartbeat or viewer input yet, the idle clock starts
-again on agent calls (`crates/pasokon/src/daemon/gate/running.rs:59`), lease changes
-(`crates/pasokon/src/daemon/hub/control.rs:52`) and Space operations
-(`crates/pasokon/src/daemon/hub/finish.rs:88`).
+(`plugin/src/ui/core/viewer/heartbeat.ts:51-56`), so a backend that counted them as use would never
+pause anything. The daemon takes no heartbeat or viewer input yet; its idle clock and what moves it
+are in [control-and-limits](control-and-limits.md).
