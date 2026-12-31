@@ -37,12 +37,10 @@ async fn run_async(mode: Mode, space_id: Option<&str>) -> ExitCode {
     };
     let shutdown = CancellationToken::new();
     let service_cancel = CancellationToken::new();
-    let signal_hit = CancellationToken::new();
     let signal_number = Arc::new(AtomicU32::new(0));
     tokio::spawn(watch_signals(
         shutdown.clone(),
         service_cancel.clone(),
-        signal_hit.clone(),
         Arc::clone(&signal_number),
     ));
     let agent = client::agent_with_fallback(env_lookup, format!("mcp-{}", std::process::id()));
@@ -63,28 +61,19 @@ async fn run_async(mode: Mode, space_id: Option<&str>) -> ExitCode {
     };
     let wait = running.waiting();
     tokio::pin!(wait);
-    let mut finished = None;
-    if signal_hit.is_cancelled() {
-        let _ = tokio::time::timeout(SHUTDOWN_WAIT, &mut wait).await;
-    } else {
-        tokio::select! {
-            biased;
-            _ = signal_hit.cancelled() => {
-                let _ = tokio::time::timeout(SHUTDOWN_WAIT, &mut wait).await;
-            }
-            value = &mut wait => {
-                finished = Some(value);
-            }
-        }
-    }
+    // The end of stdin or a signal. A client that no longer reads stdout must not hold the process.
+    let finished = tokio::select! {
+        biased;
+        _ = shutdown.cancelled() => tokio::time::timeout(SHUTDOWN_WAIT, &mut wait).await.ok(),
+        value = &mut wait => Some(value),
+    };
     let signal = signal_number.load(Ordering::SeqCst);
     if signal != 0 {
         return ExitCode::from(signal_exit(signal));
     }
     match finished {
-        Some(Ok(_)) => ExitCode::SUCCESS,
+        Some(Ok(_)) | None => ExitCode::SUCCESS,
         Some(Err(_)) => ExitCode::from(1),
-        None => ExitCode::from(1),
     }
 }
 
@@ -100,7 +89,6 @@ fn signal_exit(signal: u32) -> u8 {
 async fn watch_signals(
     shutdown: CancellationToken,
     service: CancellationToken,
-    hit: CancellationToken,
     number: Arc<AtomicU32>,
 ) {
     let (mut interrupt, mut terminate) = match (
@@ -117,7 +105,6 @@ async fn watch_signals(
     number.store(first, Ordering::SeqCst);
     shutdown.cancel();
     service.cancel();
-    hit.cancel();
     let second = tokio::select! {
         _ = interrupt.recv() => 2u32,
         _ = terminate.recv() => 15u32,

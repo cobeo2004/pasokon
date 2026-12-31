@@ -15,7 +15,8 @@ fn slots() -> &'static Arc<Semaphore> {
 }
 
 pub struct Wire {
-    _slot: OwnedSemaphorePermit,
+    /// Given back once the server has ended, so a test can start another without holding two.
+    slot: Option<OwnedSemaphorePermit>,
     pub child: Child,
     stdin: Arc<Mutex<Option<ChildStdin>>>,
     lines: mpsc::UnboundedReceiver<String>,
@@ -72,7 +73,7 @@ impl Wire {
             }
         });
         Self {
-            _slot: slot,
+            slot: Some(slot),
             child,
             stdin,
             lines: receiver,
@@ -199,6 +200,7 @@ impl Wire {
         let deadline = tokio::time::Instant::now() + timeout;
         loop {
             if let Ok(Some(status)) = self.child.try_wait() {
+                self.slot = None;
                 return Some(status);
             }
             if tokio::time::Instant::now() >= deadline {

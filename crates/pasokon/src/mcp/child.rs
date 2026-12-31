@@ -14,6 +14,8 @@ use super::wire::{ChildLine, FinalLine, ScriptLine, WaitingLine, WireImage};
 use crate::client::DaemonClient;
 use crate::codemode::{self, Report};
 
+const CANCEL_WAIT: Duration = Duration::from_secs(2);
+
 /// Runs one script child until its script ends or stdin ends.
 pub fn run() -> ExitCode {
     let runtime = match tokio::runtime::Builder::new_current_thread()
@@ -58,9 +60,26 @@ async fn run_async() -> ExitCode {
         write_line(&ChildLine::Waiting(WaitingLine { waiting: true }));
     });
     let timeout = Duration::from_secs(line.timeout_seconds);
-    let report = codemode::run_with(&client, line.script, timeout, cancel, Some(on_takeover)).await;
+    let run = codemode::run_with(
+        &client,
+        line.script,
+        timeout,
+        cancel.clone(),
+        Some(on_takeover),
+    );
+    let report = tokio::select! {
+        biased;
+        report = run => report,
+        () = left_behind(&cancel) => return ExitCode::SUCCESS,
+    };
     write_line(&ChildLine::Final(final_line(&report)));
     ExitCode::SUCCESS
+}
+
+/// Returns 2 s after the end of stdin: nobody reads the answer, and the daemon may be slow.
+async fn left_behind(cancel: &CancellationToken) {
+    cancel.cancelled().await;
+    tokio::time::sleep(CANCEL_WAIT).await;
 }
 
 fn final_line(report: &Report) -> FinalLine {

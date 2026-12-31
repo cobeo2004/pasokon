@@ -218,3 +218,67 @@ async fn a_looping_script_stops_when_a_person_takes_control() {
     wire.close_stdin().await;
     let _ = wire.wait_exit(Duration::from_secs(3)).await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn end_of_stdin_ends_script_and_server_though_the_client_no_longer_reads() {
+    // The second time a malformed message is there too, and rmcp waits to answer it.
+    for malformed in [false, true] {
+        let (harness, id, env) = desk().await;
+        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_pasokon"))
+            .env_clear()
+            .env("HOME", &env.home)
+            .current_dir(&env.cwd)
+            .args(["--space", &id.to_string(), "mcp"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("spawn");
+        let mut stdin = child.stdin.take().expect("stdin");
+        let mut send = |value: Value| {
+            use std::io::Write as _;
+            writeln!(stdin, "{value}").expect("write");
+        };
+        send(
+            json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
+            "protocolVersion": "2025-11-25", "capabilities": {},
+            "clientInfo": {"name": "mcp-test", "version": "0.1.0"}}}),
+        );
+        send(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
+        send(
+            json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+            "name": "execute", "arguments": {"script": LONG_EXEC, "timeoutSeconds": 300}}}),
+        );
+        let pid = wait_command_started(&harness).await;
+        for id in 2..60 {
+            send(
+                json!({"jsonrpc": "2.0", "id": id, "method": "tools/call", "params": {
+                "name": "search", "arguments": {"query": "a", "includeSchema": true}}}),
+            );
+        }
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        if malformed {
+            send(json!({"jsonrpc": "2.0", "id": 99, "method": 5}));
+            tokio::time::sleep(Duration::from_millis(200)).await;
+        }
+        drop(stdin);
+        wait_killed(&harness, pid).await;
+        let deadline = Instant::now() + Duration::from_secs(4);
+        let status = loop {
+            if let Some(status) = child.try_wait().expect("try_wait") {
+                break Some(status);
+            }
+            if Instant::now() > deadline {
+                break None;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
+        let _ = child.kill();
+        let _ = child.wait();
+        assert_eq!(
+            status.and_then(|s| s.code()),
+            Some(0),
+            "malformed: {malformed}"
+        );
+    }
+}
