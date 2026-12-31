@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
 paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**
-updated: 0fc3b03
+updated: 4eb0192
 ---
 
 # Architecture
@@ -42,7 +42,7 @@ flowchart LR
   and limits, and serves both keys. Its HTTP surface is `/v1/operator` and `/v1/agent`
   (`crates/pasokon/src/daemon/server/router.rs:209-240`). `--version` and `pasokon daemon --stdio-parent` are handled
   before clap; every other command goes to the CLI (`crates/pasokon/src/main.rs:5-22`,
-  `crates/pasokon/src/cli/mod.rs:20-51`).
+  `crates/pasokon/src/cli/run.rs:16-47`).
 - **`pasokon-core`** holds pure rules with no Cua, network or file system: the lease, limits, start
   gate, Space ids and lookup, saved state and reconciliation. The daemon applies them; see
   [control-and-limits](control-and-limits.md).
