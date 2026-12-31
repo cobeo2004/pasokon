@@ -1,6 +1,6 @@
 // A surface on a fake browser and a worker that does what a test tells it, for `view/surface/`'s tests.
 
-import type { Snapshot, Space } from '../../protocol.ts'
+import type { AgentAction, Snapshot, Space } from '../../protocol.ts'
 import { done } from '../core/result.ts'
 import { selectSpace } from '../core/state/store.ts'
 import { createSurface, type Choose } from '../view/surface/surface.ts'
@@ -137,6 +137,10 @@ export function rig({ kind = 'panel' as 'panel' | 'tab', choose = selectSpace as
     change,
     post,
     listeners,
+    /** The worker posts what the agent does, for that viewer. */
+    agent: (viewerId: string, actions: AgentAction[]) => posted['viewer.agent']?.({ viewerId, actions }),
+    /** True while the surface listens for that post. */
+    posted: (event: string) => event in posted,
     changes: () => changes,
     focused: () => focused,
     worker(next: typeof worker) {
