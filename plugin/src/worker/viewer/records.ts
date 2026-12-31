@@ -1,6 +1,6 @@
 // Bytes of the daemon's viewer stream -> records. Pure: no timers, no network.
 
-import type { FrameCodec } from '../../protocol.ts'
+import { LIMITS, type AgentAction, type AgentActionKind, type FrameCodec } from '../../protocol.ts'
 
 export const MAX_HEADER_BYTES = 4 * 1024
 export const MAX_PAYLOAD_BYTES = 184_320
@@ -20,6 +20,7 @@ export type FrameRecord = {
 
 export type ViewerRecord =
   | { type: 'opened'; viewerId: string }
+  | { type: 'agent'; actions: AgentAction[] }
   | FrameRecord
   | { type: 'ended'; why: DaemonEndWhy }
 
@@ -32,6 +33,7 @@ export type RecordReader = {
 
 type HeaderRecord =
   | { type: 'opened'; viewerId: string }
+  | { type: 'agent'; actions: AgentAction[] }
   | {
       type: 'frame'
       epoch: number
@@ -44,10 +46,36 @@ type HeaderRecord =
   | { type: 'ended'; why: DaemonEndWhy }
 
 const END_WHYS = new Set(['space_stopped', 'stream_failed', 'replaced', 'closing'])
+const AGENT_KINDS = new Set<AgentActionKind>([
+  'move', 'click', 'double_click', 'right_click', 'drag', 'scroll', 'type', 'key'
+])
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 const isWhole = (value: unknown): value is number =>
   typeof value === 'number' && Number.isInteger(value) && value >= 0
+const isUnit = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
+
+function decodeAction(value: unknown): AgentAction | null {
+  if (!isObject(value)) return null
+  const { seq, at, kind, x, y, toX, toY } = value
+  if (!isWhole(seq) || !isWhole(at)) return null
+  if (typeof kind !== 'string' || !AGENT_KINDS.has(kind as AgentActionKind)) return null
+  const place = x === null && y === null
+    ? { x: null, y: null }
+    : isUnit(x) && isUnit(y) ? { x, y } : null
+  if (!place) return null
+  const base = { seq, at, kind: kind as AgentActionKind, x: place.x, y: place.y }
+  if (toX === undefined && toY === undefined) return base
+  if (kind !== 'drag' || !isUnit(toX) || !isUnit(toY)) return null
+  return { ...base, toX, toY }
+}
+
+function decodeActions(value: unknown): AgentAction[] | null {
+  if (!Array.isArray(value) || value.length > LIMITS.maxAgentActions) return null
+  const actions = value.map(decodeAction)
+  return actions.includes(null) ? null : (actions as AgentAction[])
+}
 
 function decodeHeader(bytes: Uint8Array): HeaderRecord | null {
   let parsed: unknown
@@ -72,6 +100,11 @@ function decodeHeader(bytes: Uint8Array): HeaderRecord | null {
   if (parsed.type === 'ended') {
     if (typeof parsed.why !== 'string' || !END_WHYS.has(parsed.why)) return null
     return { type: 'ended', why: parsed.why as DaemonEndWhy }
+  }
+  if (parsed.type === 'agent') {
+    const actions = decodeActions(parsed.actions)
+    if (!actions) return null
+    return { type: 'agent', actions }
   }
   return null
 }
@@ -198,6 +231,14 @@ export function createRecordReader(): RecordReader {
           sawEnded = true
           records.push(header)
           break
+        }
+        if (header.type === 'agent') {
+          if (payloadLen !== 0) {
+            broken = true
+            break
+          }
+          records.push(header)
+          continue
         }
         records.push({ ...header, payload })
       }

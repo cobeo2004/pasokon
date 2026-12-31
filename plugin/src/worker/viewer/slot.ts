@@ -1,11 +1,12 @@
 // The one viewer: opening, replacing, ending, heartbeat, silence and key requests.
 
-import { LIMITS, type ErrorCode, type Failure, type FrameCodec, type Profile, type Result, type Space, type ViewerEnd } from '../../protocol.ts'
+import { LIMITS, type AgentAction, type ErrorCode, type Failure, type FrameCodec, type Profile, type Result, type Space, type ViewerEnd } from '../../protocol.ts'
 import { done, errorText } from '../../ui/core/result.ts'
 import { TIMEOUTS, type Client } from '../daemon/client.ts'
 import type { Deps } from '../deps.ts'
 import type { Posts } from '../posts.ts'
 import type { Connection } from '../sidecar/supervisor.ts'
+import { createAgentSender, type AgentSender } from './agent.ts'
 import { createFrameSender, type FrameSender } from './frames.ts'
 import type { DaemonEndWhy, FrameRecord } from './records.ts'
 import { openViewerStream, type ViewerStream } from './stream.ts'
@@ -24,6 +25,7 @@ type Viewer = { panel: string; spaceId: string; profile: Profile; codecs: FrameC
 type Pending = { viewer: Viewer; resolve: (answer: OpenAnswer) => void; cancelTimeout: () => void; removeSignal: () => void }
 type DrainItem =
   | { kind: 'frame'; record: FrameRecord }
+  | { kind: 'agent'; actions: AgentAction[] }
   | { kind: 'ended'; why: DaemonEndWhy }
   | { kind: 'broken' }
   | { kind: 'closed'; hadConnection: boolean }
@@ -49,6 +51,7 @@ export function createViewerSlot(options: Options): ViewerSlot {
   let drainTimer: (() => void) | null = null
   let queue: DrainItem[] = []
   let frames: FrameSender | null = null
+  let agent: AgentSender | null = null
   let keyState: { viewer: Viewer; lastAt: number; inFlight: boolean } | null = null
 
   function drop(viewer: Viewer): Pending | null {
@@ -57,6 +60,7 @@ export function createViewerSlot(options: Options): ViewerSlot {
     drainTimer?.(); drainTimer = null
     queue = []
     frames = null
+    agent?.stop(); agent = null
     if (keyState?.viewer === viewer) keyState = null
     const pending = pendingOpen?.viewer === viewer ? pendingOpen : null
     if (pending) {
@@ -120,6 +124,9 @@ export function createViewerSlot(options: Options): ViewerSlot {
         if (viewer.id === null || frames === null) return
         frames.send(item.record)
         viewer.seq = frames.seq()
+      } else if (item.kind === 'agent') {
+        if (viewer.id === null || agent === null) return
+        agent.push(item.actions)
       } else if (item.kind === 'ended') return endViewer(viewer, mapEnded(item.why))
       else if (item.kind === 'broken') return endViewer(viewer, 'stream_failed')
       else return endViewer(viewer, item.hadConnection ? 'stream_failed' : 'sidecar_lost')
@@ -139,6 +146,7 @@ export function createViewerSlot(options: Options): ViewerSlot {
     frames = createFrameSender({
       viewerId, panel: viewer.panel, startSeq: viewer.seq, posts, askKey: () => requestKey(viewer)
     })
+    agent = createAgentSender({ viewerId, panel: viewer.panel, posts, clock })
     scheduleSilence(viewer)
   }
 
@@ -194,6 +202,7 @@ export function createViewerSlot(options: Options): ViewerSlot {
           },
           onOpened: (viewerId) => { if (slot === viewer) opened(viewer, viewerId) },
           onFrame: (record) => { if (slot === viewer) enqueue(viewer, { kind: 'frame', record }) },
+          onAgent: (actions) => { if (slot === viewer) enqueue(viewer, { kind: 'agent', actions }) },
           onEnded: (why) => { if (slot === viewer && viewer.id !== null) enqueue(viewer, { kind: 'ended', why }) },
           onBroken: () => {
             if (slot !== viewer) return

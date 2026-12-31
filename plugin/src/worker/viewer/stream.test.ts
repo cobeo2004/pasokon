@@ -38,6 +38,7 @@ test('the stream posts the viewer path and JSON body, and keeps bytes with no en
           seen.push(`frame:${frame.codec}:${frame.width}`)
           assert.deepEqual(Array.from(frame.payload), Array.from(payload))
         },
+        onAgent: () => assert.fail('unexpected agent action'),
         onEnded: () => assert.fail('unexpected ending'),
         onBroken: () => assert.fail('broken'),
         onClosed: () => {
