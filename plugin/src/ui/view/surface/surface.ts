@@ -4,13 +4,12 @@
 import type { OrcaFrameApi } from 'orca/frame'
 import type { Failure, Snapshot } from '../../../protocol.ts'
 import { createStore, type Selection } from '../../core/state/store.ts'
-import { createViewerClient } from '../../core/viewer/viewer-client.ts'
 import { stopHeldKeys } from '../elements/held-keys.ts'
-import { createPlayer } from '../screen/player.ts'
 import { createBridge } from './bridge.ts'
 import { createControl } from './control.ts'
 import { createIdleSetting } from './idle-setting.ts'
 import { createInput } from './input.ts'
+import { createPicture } from './picture.ts'
 import { createShownSpace } from './shown-space.ts'
 
 /** Which Space to show. `file` is the full tab's document: undefined until it arrives. */
@@ -118,26 +117,11 @@ export function createSurface({
   const store = createStore({ request, now, setTimer, onChange: update })
   const shown = createShownSpace({ store, request, update, isDisposed })
 
-  const player = createPlayer({
-    canvas,
-    VideoDecoder: view.VideoDecoder,
-    EncodedVideoChunk: view.EncodedVideoChunk,
-    createImageBitmap: (blob) => view.createImageBitmap(blob),
-    requestAnimationFrame: (run) => view.requestAnimationFrame(run),
-    now,
-    onNeedKey: () => client.needKey(),
-    onJpegOnly: () => {
-      if (followed) client.open(followed, false)
-    }
-  })
-
-  const client = createViewerClient({
-    request, now, setTimer,
+  const { client, player } = createPicture({
+    view, canvas, request, now, setTimer,
     surface: kind,
-    codecs: () => player.codecs(),
-    onFrame: (frame) => player.push(frame),
-    onState: (state) => {
-      if (state.kind !== 'live') player.stop() // the canvas keeps its last picture
+    followed: () => followed,
+    onState: () => {
       bind()
       changed()
     },
