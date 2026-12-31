@@ -27,6 +27,11 @@
 .pk-strip-words p {
   margin: 0;
 }
+/* A note that closes by itself leaves the focus here. It shows as it does on the panel's headings. */
+.pk-strip-text:focus-visible {
+  outline: 2px solid var(--orca-ring);
+  outline-offset: 1px;
+}
 .pk-strip .pk-actions {
   margin-left: auto;
 }
