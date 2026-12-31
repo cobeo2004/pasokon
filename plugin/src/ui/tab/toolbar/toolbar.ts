@@ -25,8 +25,8 @@ export function createToolbar({ clipboard, sendKeys, more }: { clipboard: Menu; 
     if (menu.button.getAttribute('aria-expanded') === 'true' && (!items.length || !sameSpace)) {
       const had = menu.element.contains(element.ownerDocument.activeElement)
       menu.close()
-      // For another computer the page places the focus, and never on a button.
-      if (had && sameSpace) (more.children[0] as HTMLElement).focus()
+      // Never on to another menu's button. For another computer the page places it.
+      if (had && sameSpace) name.focus()
     }
     menu.element.hidden = !items.length
     menu.update(items)

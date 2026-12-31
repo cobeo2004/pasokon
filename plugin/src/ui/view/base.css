@@ -67,6 +67,7 @@ body {
 }
 .pk-button:focus-visible,
 .pk-menu-item:focus-visible,
+.pk-menu-list:focus-visible,
 .pk-canvas:focus-visible,
 .pk-note textarea:focus-visible {
   outline: 2px solid var(--orca-ring);

@@ -34,11 +34,12 @@ export function menuPage(
       return Promise.resolve({ opened: true })
     }
   }
-  const made = createSpaceMenu(surface as unknown as Surface, { remove, ...options })
+  const quiet = document.createElement('h2')
+  const made = createSpaceMenu(surface as unknown as Surface, { remove, rest: () => quiet.focus(), ...options })
   const menu = made.menu as unknown as FakeElement
   const question = made.question as unknown as FakeElement
   const failure = made.failure as unknown as FakeElement
-  document.body.append(menu, question, failure)
+  document.body.append(menu, question, failure, quiet)
   made.update(on)
 
   const [button, list] = menu.children as [FakeElement, FakeElement]
@@ -58,6 +59,7 @@ export function menuPage(
     menu,
     question,
     failure,
+    quiet,
     button,
     list,
     items,

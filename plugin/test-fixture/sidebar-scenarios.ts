@@ -100,6 +100,11 @@ export const SIDEBAR_SCENARIOS = {
     at('far', 'Build box', running, { backend: 'remote' }),
     at('bot', 'Research bot', paused)
   ]),
+  /** `limit-reached`, but `docs` cannot be suspended, so the No room list offers to stop it. */
+  'limit-no-suspend': (({ spaces, ...rest }) => ({
+    ...rest,
+    spaces: spaces.map((s) => (s.id === 'docs' ? { ...s, can: { ...s.can, suspend: false } } : s))
+  }))(SCENARIOS['limit-reached']),
   /** `app` is paused and asked for, with every place taken. */
   'paused-while-full': snapshot([
     space({ status: paused, lease: asks }),

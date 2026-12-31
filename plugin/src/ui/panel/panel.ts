@@ -5,6 +5,7 @@ import type { OrcaFrameApi } from 'orca/frame'
 import { selectSpace } from '../core/state/store.ts'
 import { moveFocusOnChange } from '../view/elements/computer-change.ts'
 import { el } from '../view/elements/el.ts'
+import { onShow } from '../view/elements/on-show.ts'
 import type { Refused } from '../view/screen/screen.ts'
 import { createSurface } from '../view/surface/surface.ts'
 import { computersModel } from './computers/computers-model.ts'
@@ -39,7 +40,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
   moveFocusOnChange(surface, {
     parts: () => [shown.part],
     stays: () => shown.quiet,
-    move: () => (surface.space ? shown.focus() : toList())
+    move: () => rest()
   })
   const news = createAnnouncer()
   const wish = createShowWish(surface, { say: news.say })
@@ -48,12 +49,11 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     wish.drop()
     surface.show(spaceId)
   }
-  const noRoom = createNoRoom(surface, {
-    say: news.say,
-    onClosed: () => (surface.space ? shown.focus() : toList())
-  })
+  const noRoom = createNoRoom(surface, { say: news.say, onClosed: () => rest() })
   /** Logs stand where the computers do while they are open. */
   const toList = () => (logs.showing ? logs.focus() : computers.focus())
+  /** Where the focus rests when what had it goes by itself: the shown name, else Setup, else the list. */
+  const rest = () => (shown.named ? shown.focus() : onShow(setup.element) ? setup.focus() : toList())
   /** Some of what a computer is asked can be refused for room. */
   const onRefused: Refused = (spaceId, op, error) => isRoomOp(op) && noRoom.offer({ kind: 'run', spaceId, op }, error)
   const startOne = createStartOne(surface, {
@@ -71,17 +71,17 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     onRefused: (error) => noRoom.offer({ kind: 'form' }, error, { form: newComputer.element }),
     say: news.say
   })
-  const setup = createSetup(surface, { say: news.say, onGone: () => (surface.space ? shown.focus() : toList()) })
+  const setup = createSetup(surface, { say: news.say, onGone: rest })
   const fixes = createFixes(surface, { say: news.say, onGone: toList })
   const logs = createLogs(surface, { say: news.say, onToggle: () => render(), onClosed: () => computers.focus() })
   const shown = createShownSpace(surface, { under: startOne.element, onRefused, onLogs: logs.open })
   const needsYou = createNeedsYou((spaceId) => {
     show(spaceId)
     // The row has gone, and its button with it: the focus goes to what was asked for.
-    if (needsYou.element.hidden) shown.focus()
+    if (needsYou.element.hidden) rest()
   })
   const computers = createComputers(show)
-  const removed = createRemovedQuestions(surface, { rowOf: computers.rowOf, say: news.say })
+  const removed = createRemovedQuestions(surface, { rowOf: computers.rowOf, say: news.say, rest: toList })
   const leftOver = createLeftOver(surface, { onAttach: wish.ask, onGone: toList, say: news.say })
 
   function render(): void {
