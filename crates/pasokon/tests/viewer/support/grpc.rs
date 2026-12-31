@@ -1,0 +1,137 @@
+//! The fake spacesd gRPC-Web handler.
+#![allow(dead_code)]
+
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
+
+use super::decode;
+use super::input_decode;
+use super::state::{OpenMode, ShotReply, State};
+use crate::support::grpc_web::{Reply, field_bytes, field_varint};
+
+pub(crate) fn handle(path: &str, payload: &[u8], state: &State) -> Reply {
+    if path.ends_with("/OpenMedia") {
+        let request = decode::decode_open(payload);
+        state.opens.lock().unwrap().push(request.clone());
+        state.bump();
+        return match *state.open_mode.lock().unwrap() {
+            OpenMode::Ok => {
+                let session = state.next_session.fetch_add(1, Ordering::SeqCst);
+                let session_id = format!("media-{session}");
+                let marker = state.ticket_marker.lock().unwrap().clone();
+                let ticket = format!("{marker}-{session}");
+                let ws_path = format!("/media?ticket={ticket}");
+                let response =
+                    decode::encode_open_response(&session_id, &ticket, &ws_path, request.max_fps);
+                Reply::ok(vec![response])
+            }
+            OpenMode::Hold => Reply::hold(Vec::new()),
+            OpenMode::Error(code) => Reply::error(code),
+        };
+    }
+    if path.ends_with("/RequestKeyframe") {
+        let session = decode::decode_session_request(payload);
+        state.keyframes.lock().unwrap().push(session);
+        state.bump();
+        return Reply::ok(vec![Vec::new()]);
+    }
+    if path.ends_with("/CloseMedia") {
+        let session = decode::decode_session_request(payload);
+        state.closes.lock().unwrap().push(session);
+        state.bump();
+        return Reply::ok(vec![Vec::new()]);
+    }
+    if path.ends_with("/Screenshot") {
+        let request = decode::decode_shot(payload);
+        state.screenshots.lock().unwrap().push(request.clone());
+        state.bump();
+        let handler = Arc::clone(&state.shot.lock().unwrap());
+        return match handler(&request) {
+            ShotReply::Ok {
+                bytes,
+                width,
+                height,
+            } => Reply::ok(vec![decode::encode_shot_response(&bytes, width, height)]),
+            ShotReply::Error(code) => Reply::error(code),
+            ShotReply::Hold => Reply::hold(Vec::new()),
+        };
+    }
+    if path.ends_with("/ListDisplays") {
+        *state.display_reads.lock().unwrap() += 1;
+        let (width, height) = *state.display_size.lock().unwrap();
+        state.bump();
+        return Reply::ok(vec![decode::encode_displays(width, height)]);
+    }
+    if path.ends_with("/Pointer") {
+        let call = input_decode::decode_pointer(payload);
+        let count = {
+            let mut pointers = state.pointers.lock().unwrap();
+            pointers.push(call);
+            pointers.len()
+        };
+        state.bump();
+        if *state.hold_pointer_at.lock().unwrap() == Some(count) {
+            return Reply::hold(Vec::new());
+        }
+        let delayed = {
+            let mut delay = state.delay_pointer.lock().unwrap();
+            if delay.as_ref().is_some_and(|(at, _)| *at == count) {
+                delay.take().map(|(_, gate)| gate)
+            } else {
+                None
+            }
+        };
+        if let Some(gate) = delayed {
+            return Reply::delayed(gate, vec![Vec::new()]);
+        }
+        if let Some(code) = state.pointer_fail.lock().unwrap().take() {
+            return Reply::error(code);
+        }
+        return Reply::ok(vec![Vec::new()]);
+    }
+    if path.ends_with("/Keyboard") {
+        let call = input_decode::decode_keyboard(payload);
+        let count = {
+            let mut keyboards = state.keyboards.lock().unwrap();
+            keyboards.push(call);
+            keyboards.len()
+        };
+        state.bump();
+        if std::mem::take(&mut *state.fail_keyboard_delivery.lock().unwrap()) {
+            return Reply::with_details(9, delivery_failed_status());
+        }
+        if *state.hold_keyboard_at.lock().unwrap() == Some(count) {
+            return Reply::hold(Vec::new());
+        }
+        let fail_at = {
+            let mut fail = state.fail_keyboard_at.lock().unwrap();
+            if fail.is_some_and(|(at, _)| at == count) {
+                fail.take().map(|(_, code)| code)
+            } else {
+                None
+            }
+        };
+        if let Some(code) = fail_at {
+            return Reply::error(code);
+        }
+        if let Some(code) = state.keyboard_fail.lock().unwrap().take() {
+            return Reply::error(code);
+        }
+        return Reply::ok(vec![Vec::new()]);
+    }
+    Reply::error(12)
+}
+
+fn delivery_failed_status() -> Vec<u8> {
+    let mut error_info = Vec::new();
+    field_varint(&mut error_info, 1, 9);
+    field_bytes(&mut error_info, 2, b"no key for that character");
+    let mut any = Vec::new();
+    field_bytes(&mut any, 1, b"type.googleapis.com/cua.env.v1.ErrorInfo");
+    field_bytes(&mut any, 2, &error_info);
+    let mut status = Vec::new();
+    field_varint(&mut status, 1, 9);
+    field_bytes(&mut status, 2, b"no key for that character");
+    field_bytes(&mut status, 3, &any);
+    status
+}
