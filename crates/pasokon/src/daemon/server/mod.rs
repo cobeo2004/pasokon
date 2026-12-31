@@ -7,6 +7,7 @@ mod guard;
 mod operator;
 pub(crate) mod paths;
 mod router;
+mod start;
 pub(crate) mod wire;
 
-pub use router::RunningServer;
+pub use start::RunningServer;
