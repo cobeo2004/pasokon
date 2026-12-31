@@ -95,12 +95,25 @@ fn discard(actions: &mut mpsc::Receiver<Shown>) {
     while actions.try_recv().is_ok() {}
 }
 
-async fn send_empty(records: &mpsc::Sender<Vec<u8>>) -> bool {
-    let Ok(permit) = records.reserve().await else {
-        return false;
-    };
-    permit.send(record::agent(&[]));
-    true
+async fn send_empty(records: &mpsc::Sender<Vec<u8>>, actions: &mut mpsc::Receiver<Shown>) -> bool {
+    let record = record::agent(&[]);
+    loop {
+        tokio::select! {
+            biased;
+            permit = records.reserve() => match permit {
+                Ok(permit) => {
+                    permit.send(record);
+                    return true;
+                }
+                Err(_) => return false,
+            },
+            action = actions.recv() => {
+                if action.is_none() {
+                    return false;
+                }
+            }
+        }
+    }
 }
 
 pub(crate) fn spawn(
@@ -148,7 +161,7 @@ async fn run(
             human = true;
             last = None;
             discard(&mut actions);
-            if !send_empty(&records).await {
+            if !send_empty(&records, &mut actions).await {
                 return;
             }
             continue;
