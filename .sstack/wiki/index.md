@@ -10,6 +10,7 @@
 - [cua-gotchas](cua-gotchas.md) — What real Docker desktops taught us: stop, firewall helper, ownership, held input, screenless start, memory, pins
 - [daemon-hub](daemon-hub.md) — The hub: one operation per Space, state and reconciliation, pause ownership, call gate and close
 - [daemon-server-and-tools](daemon-server-and-tools.md) — The daemon process, its two HTTP doors, request checks and safe errors
+- [daemon-viewer-and-input](daemon-viewer-and-input.md) — The daemon's live picture and a person's input: routes, one viewer, gate, stills, held input and release
 - [focus](focus.md) — Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms
 - [input-and-takeover-ui](input-and-takeover-ui.md) — Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
 - [orca-worker](orca-worker.md) — The Orca plugin worker: daemon child, state, workspaces, requests, hook, attention and the decisions behind them

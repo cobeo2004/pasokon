@@ -13,6 +13,8 @@ pub struct Reply {
     pub message: String,
     pub hold: bool,
     keep_open: bool,
+    details: Option<Vec<u8>>,
+    wait: Option<Arc<tokio::sync::Notify>>,
 }
 
 impl Reply {
@@ -23,6 +25,8 @@ impl Reply {
             message: String::new(),
             hold: false,
             keep_open: false,
+            details: None,
+            wait: None,
         }
     }
 
@@ -33,6 +37,34 @@ impl Reply {
             message: String::new(),
             hold: false,
             keep_open: false,
+            details: None,
+            wait: None,
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn with_details(status: i32, details: Vec<u8>) -> Self {
+        Self {
+            messages: Vec::new(),
+            status,
+            message: String::new(),
+            hold: false,
+            keep_open: false,
+            details: Some(details),
+            wait: None,
+        }
+    }
+
+    #[allow(dead_code)]
+    pub fn delayed(wait: Arc<tokio::sync::Notify>, messages: Vec<Vec<u8>>) -> Self {
+        Self {
+            messages,
+            status: 0,
+            message: String::new(),
+            hold: false,
+            keep_open: false,
+            details: None,
+            wait: Some(wait),
         }
     }
 
@@ -145,6 +177,9 @@ async fn serve(stream: tokio::net::TcpStream, handler: Handler) {
     }
     let payload = unframe(&body);
     let reply = handler(&path, payload);
+    if let Some(wait) = reply.wait.clone() {
+        wait.notified().await;
+    }
     if reply.hold {
         let head = "HTTP/1.1 200 OK\r\ncontent-type: application/grpc-web+proto\r\ntransfer-encoding: chunked\r\nconnection: keep-alive\r\n\r\n";
         let _ = write.write_all(head.as_bytes()).await;
@@ -168,10 +203,12 @@ async fn serve(stream: tokio::net::TcpStream, handler: Handler) {
     if reply.keep_open {
         let head = "HTTP/1.1 200 OK\r\ncontent-type: application/grpc-web+proto\r\ntransfer-encoding: chunked\r\nconnection: close\r\n\r\n";
         let _ = write.write_all(head.as_bytes()).await;
-        let chunk = format!("{:x}\r\n", frames.len());
-        let _ = write.write_all(chunk.as_bytes()).await;
-        let _ = write.write_all(&frames).await;
-        let _ = write.write_all(b"\r\n").await;
+        if !frames.is_empty() {
+            let chunk = format!("{:x}\r\n", frames.len());
+            let _ = write.write_all(chunk.as_bytes()).await;
+            let _ = write.write_all(&frames).await;
+            let _ = write.write_all(b"\r\n").await;
+        }
         let _ = write.flush().await;
         tokio::time::sleep(std::time::Duration::from_secs(60)).await;
         return;
@@ -179,6 +216,11 @@ async fn serve(stream: tokio::net::TcpStream, handler: Handler) {
     let mut trailers = format!("grpc-status: {}\r\n", reply.status);
     if !reply.message.is_empty() {
         trailers.push_str(&format!("grpc-message: {}\r\n", reply.message));
+    }
+    if let Some(details) = &reply.details {
+        use base64::Engine as _;
+        let encoded = base64::engine::general_purpose::STANDARD.encode(details);
+        trailers.push_str(&format!("grpc-status-details-bin: {encoded}\r\n"));
     }
     frame(&mut frames, 0x80, trailers.as_bytes());
     let head = format!(

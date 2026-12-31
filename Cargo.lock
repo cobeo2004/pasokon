@@ -3015,6 +3015,7 @@ dependencies = [
  "subtle",
  "tempfile",
  "tokio",
+ "tokio-tungstenite",
  "tokio-util",
 ]
 

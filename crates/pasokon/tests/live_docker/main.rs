@@ -15,3 +15,7 @@ mod process_support;
 mod screenless;
 mod setup;
 mod tools;
+mod viewer;
+#[path = "../viewer/support/stream.rs"]
+mod viewer_stream;
+mod viewer_support;

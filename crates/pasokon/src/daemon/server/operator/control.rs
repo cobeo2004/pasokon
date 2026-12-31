@@ -56,8 +56,11 @@ pub(crate) async fn hand_back_control(
         Some(Private::new(body.note))
     };
     let epoch = body.epoch;
+    let connections = Arc::clone(&state.connections);
     let result = spawn_work(async move {
-        let _returned = hub.hand_back(id, epoch, note)?;
+        let _returned =
+            crate::daemon::hub::person::release_and_hand_back(&hub, &connections, id, epoch, note)
+                .await?;
         let lease = lease_for(&hub, id)?;
         Ok(LeaseResponse { lease })
     })

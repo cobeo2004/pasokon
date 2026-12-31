@@ -1,7 +1,7 @@
 ---
 summary: Core rules: takeover lease, limits and start gate, Space lookup, saved state and the idle pause
 paths: crates/pasokon-core/src/**, crates/pasokon-core/tests/**
-updated: 0fc3b03
+updated: b245a44
 ---
 
 # Control and limits
@@ -105,8 +105,8 @@ operation or agent call running (`crates/pasokon/src/daemon/timers/tick.rs:14-24
 already running Space (`crates/pasokon/src/daemon/hub/start.rs:28-33`). A failed automatic pause keeps the last failure
 and moves `last_active_at` to now so it is tried again after another idle period
 (`crates/pasokon/src/daemon/hub/power.rs:178-187`, `crates/pasokon/tests/daemon/idle_failures.rs:22-72`). The daemon has
-no heartbeat or viewer route in main (`crates/pasokon/src/daemon/server/router.rs:209-240`); the UI's heartbeats are
-described in [viewer-and-video](viewer-and-video.md).
+no heartbeat route; its viewer input route moves `last_active_at` through `Hub::person_input` while watching does not
+([daemon-viewer-and-input](daemon-viewer-and-input.md), [viewer-and-video](viewer-and-video.md)).
 
 ## Saved Spaces and reconciliation
 
@@ -114,7 +114,9 @@ Saved state is version 1. `State::load` rejects bad JSON, another version, a key
 Spaces bound to one workspace; `add` trims and checks the name (1 to 80 characters), unique id and unique workspace
 binding (`crates/pasokon-core/src/registry/state.rs:8-52`, `crates/pasokon-core/src/registry/state.rs:65-97`). Removing
 or syncing workspaces drops the binding and keeps the last workspace name in `removed_workspace`; an incomplete
-workspace list never drops a binding (`crates/pasokon-core/src/registry/workspaces.rs:7-48`).
+workspace list never drops a binding (`crates/pasokon-core/src/registry/workspaces.rs:35-97`). A missing raw
+`<projectId>::<absolute path>` binding rebinds to the one `identity:` entry with exactly that path when no Space holds
+that id yet, even within the same pass, and never the other way round (`crates/pasokon-core/src/registry/workspaces.rs:7-33`).
 
 `reconcile` is pure and changes nothing. It matches each saved Docker Space by exact container name `pasokon-<id>`
 against the live runtimes: exactly one is attached, zero or several is missing, and every runtime not attached is an

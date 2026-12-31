@@ -3,3 +3,4 @@
 pub(crate) mod lease;
 pub(crate) mod requests;
 pub(crate) mod snapshot;
+pub(crate) mod viewer;
