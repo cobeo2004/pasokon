@@ -79,8 +79,8 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
   })
   const ends = createEnds({ current, drop, spaceId: () => spaceId, setState, failure, reopen })
   const elsewhere = createElsewhere({
-    now, setTimer, hidden,
-    up: () => snapshot?.health.state === 'ok' && viewed()?.status.kind === 'running',
+    now, setTimer, hidden, viewed,
+    latest: () => snapshot,
     // A try for a picture that is elsewhere takes nothing over, and shows nothing until it has a viewer.
     ask: () => void tryOpen((viewer = newViewer(surface)), false, false, true)
   })

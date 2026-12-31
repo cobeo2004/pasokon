@@ -1,7 +1,7 @@
 // A panel and a tab, each with its viewer client, on one stand-in worker: for what two views do to each
 // other, as there is one live picture for all computers.
 
-import type { Frame, Snapshot } from '../../src/protocol.ts'
+import type { Frame, Snapshot, SpaceStatus } from '../../src/protocol.ts'
 import type { Request } from '../../src/ui/core/state/store.ts'
 import { fail } from '../../src/ui/core/result.ts'
 import { createViewerClient } from '../../src/ui/core/viewer/viewer-client.ts'
@@ -18,25 +18,34 @@ export async function surfaces() {
   const toTab: { at: number; snapshot: Snapshot }[] = []
   /** The service has gone: as pasokon's worker does, and the stand-in does not, opens are refused. */
   let serviceGone = false
+  /** Hands on what the worker has posted. */
+  async function deliver() {
+    for (; delivered < f.w.posts.length; delivered++) {
+      const { event, payload, panel } = f.w.posts[delivered]!
+      if (event === 'state.changed') {
+        const snapshot = structuredClone(payload as Snapshot)
+        clients[0]!.onSnapshot(snapshot)
+        toTab.push({ at: f.clock.now() + tabLate, snapshot })
+        continue
+      }
+      // `viewer.frame` and `viewer.ended` go to one surface only.
+      const client = clients[panel === 'panel' ? 0 : 1]!
+      if (event === 'viewer.frame' && !muted) client.frame(payload as Frame)
+      if (event === 'viewer.ended') client.ended(payload as Parameters<typeof client.ended>[0])
+    }
+    while (toTab[0] && toTab[0].at <= f.clock.now()) clients[1]!.onSnapshot(toTab.shift()!.snapshot)
+    await settle()
+  }
   async function run(ms: number) {
     for (let t = 0; t < ms; t += 100) {
       await f.clock.advance(100)
-      for (; delivered < f.w.posts.length; delivered++) {
-        const { event, payload, panel } = f.w.posts[delivered]!
-        if (event === 'state.changed') {
-          const snapshot = structuredClone(payload as Snapshot)
-          clients[0]!.onSnapshot(snapshot)
-          toTab.push({ at: f.clock.now() + tabLate, snapshot })
-          continue
-        }
-        // `viewer.frame` and `viewer.ended` go to one surface only.
-        const client = clients[panel === 'panel' ? 0 : 1]!
-        if (event === 'viewer.frame' && !muted) client.frame(payload as Frame)
-        if (event === 'viewer.ended') client.ended(payload as Parameters<typeof client.ended>[0])
-      }
-      while (toTab[0] && toTab[0].at <= f.clock.now()) clients[1]!.onSnapshot(toTab.shift()!.snapshot)
-      await settle()
+      await deliver()
     }
+  }
+  /** That computer becomes this, and the views hear of it at once, the tab as late as `see` said. */
+  async function becomes(spaceId: string, status: SpaceStatus) {
+    await f.w.request('fixture.act', { do: 'status', spaceId, status })
+    await deliver()
   }
   /** Both surfaces get the Snapshot, as they do when they open. */
   async function see(late = 0) {
@@ -87,7 +96,7 @@ export async function surfaces() {
     }
   }
   const service = (on: boolean) => (serviceGone = !on)
-  return { f, run, see, service, mute: (on: boolean) => (muted = on), panel: surface('panel'), tab: surface('tab') }
+  return { f, run, see, becomes, service, mute: (on: boolean) => (muted = on), panel: surface('panel'), tab: surface('tab') }
 }
 
 export type Surfaces = Awaited<ReturnType<typeof surfaces>>

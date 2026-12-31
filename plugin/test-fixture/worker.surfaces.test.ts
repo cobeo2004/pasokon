@@ -141,3 +141,104 @@ for (const [what, restart] of Object.entries(RESTARTS)) {
     }
   })
 }
+
+// The two views on different computers. There is one live picture for them all.
+
+/** `live` has the picture of `docs`; the other view lost it, and waits on `app`. */
+async function apart(live: 'panel' | 'tab', late = 0) {
+  const both = await surfaces()
+  const held = both[live]
+  const waiting = both[live === 'panel' ? 'tab' : 'panel']
+  await both.see(late)
+  waiting.client.open('app', true)
+  await both.run(500)
+  held.client.open('docs', true)
+  await both.run(500)
+  return { ...both, held, waiting }
+}
+
+/** Runs `scene` with the other view at each half second of its 5 s. */
+async function atEveryMoment(live: 'panel' | 'tab', late: number, scene: (both: Awaited<ReturnType<typeof apart>>, into: number) => Promise<void>) {
+  for (let into = 0; into < 5000; into += 500) {
+    const both = await apart(live, late)
+    await both.run(10_000 + into)
+    await scene(both, into)
+    both.panel.client.dispose()
+    both.tab.client.dispose()
+    await stopWorker()
+  }
+}
+
+// The view that has the picture hears late, as the tab does above. A waiting view that hears late
+// could take the picture before it knows of a restart.
+for (const [live, late] of [['panel', 0], ['tab', 1500]] as const) {
+  test(`the ${live} has its computer again after a restart of it, whatever moment of its 5 s the other view is in`, async () => {
+    // The last has no busy Snapshot: only the change in which computers run tells of it.
+    for (const [down, meanwhile] of [
+      [2000, { kind: 'busy', op: 'restarting' }],
+      [8000, { kind: 'busy', op: 'restarting' }],
+      [2000, { kind: 'stopped' }]
+    ] as const) {
+      await atEveryMoment(live, late, async ({ run, becomes, held, waiting }, into) => {
+        await becomes('docs', meanwhile)
+        await run(down)
+        await becomes('docs', { kind: 'running' })
+        await run(12_000)
+        assert.deepEqual([held.shows(), waiting.shows()], ['live', 'displaced'], `${meanwhile.kind} ${down} ms, ${into} ms in`)
+      })
+    }
+  })
+}
+
+test('the sidebar closes while its computer runs: the tab has the picture within 5 s and the open', async () => {
+  await atEveryMoment('panel', 0, async ({ run, held, waiting }, into) => {
+    held.client.dispose()
+    await run(5500)
+    assert.equal(waiting.shows(), 'live', `${into} ms in`)
+    assert.ok(waiting.asked.slice(1).every((takeOver) => !takeOver))
+  })
+})
+
+test('a third computer being created does not hold that up', async () => {
+  const { f, run, becomes, held, waiting } = await apart('panel')
+  await becomes('bot', { kind: 'stopped' }) // which makes room for one more
+  assert.ok((await f.w.request('space.create', { name: 'new', workspaceId: null, source: { kind: 'docker' } })).ok)
+  await run(20_000)
+  held.client.dispose()
+  await run(5500)
+  assert.equal(waiting.shows(), 'live')
+})
+
+test('a third computer restarting does hold it up, for 5 s after it is back at least, and 10 at most', async () => {
+  await atEveryMoment('panel', 0, async ({ run, becomes, held, waiting }, into) => {
+    await becomes('bot', { kind: 'busy', op: 'restarting' })
+    held.client.dispose()
+    await run(20_000)
+    assert.equal(waiting.shows(), 'displaced', `while it restarts, ${into} ms in`)
+    await becomes('bot', { kind: 'running' })
+    await run(4900)
+    assert.equal(waiting.shows(), 'displaced', `just under 5 s after, ${into} ms in`)
+    await run(5600)
+    assert.equal(waiting.shows(), 'live', `10 s after and the open, ${into} ms in`)
+  })
+})
+
+test('the sidebar’s computer paused for over 5 s: the tab has the picture, and after Resume the sidebar waits for Show here', async () => {
+  await atEveryMoment('panel', 0, async ({ run, becomes, held, waiting }, into) => {
+    await becomes('docs', { kind: 'busy', op: 'suspending' })
+    await run(1000)
+    await becomes('docs', { kind: 'suspended', why: 'person' })
+    await run(4900)
+    assert.equal(waiting.shows(), 'displaced', `just under 5 s paused, ${into} ms in`)
+    await run(5600)
+    assert.equal(waiting.shows(), 'live', `10 s paused and the open, ${into} ms in`)
+    await becomes('docs', { kind: 'busy', op: 'resuming' })
+    await run(1000)
+    await becomes('docs', { kind: 'running' })
+    await run(20_000)
+    assert.deepEqual([held.shows(), waiting.shows()], ['displaced', 'live'])
+    held.client.open('docs', true) // Show here
+    await run(500)
+    assert.deepEqual([held.shows(), waiting.shows()], ['live', 'displaced'])
+  })
+})

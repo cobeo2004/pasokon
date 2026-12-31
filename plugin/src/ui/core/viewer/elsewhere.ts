@@ -2,34 +2,53 @@
 // comes back once that view has gone. A try takes nothing over, and shows nothing unless it gets a
 // viewer.
 
+import type { Snapshot, Space } from '../../../protocol.ts'
 import type { ViewerState } from './viewer-client.ts'
 
-/** Between tries, and how long a computer has to be up before one. */
+/** Between tries, and how long things have to have held still before one: so 5 to 10 s after a change. */
 const AGAIN_MS = 5_000
 
 export function createElsewhere({
   now,
   setTimer,
   hidden,
-  up,
+  latest,
+  viewed,
   ask
 }: {
   now: () => number
   setTimer: (run: () => void, ms: number) => () => void
   hidden: () => boolean
-  /** Health is ok and the computer watched is running. */
-  up: () => boolean
+  latest: () => Snapshot | null
+  /** The computer watched here. */
+  viewed: () => Space | undefined
   /** One try. `answered` says that it made nothing; otherwise the next state says how it ended. */
   ask: () => void
 }) {
   let waiting = false
   let asking = false
-  /** Since when `up` has held without a break; null while it does not. */
-  let upSince: number | null = null
+  /** Since when a try has been in order without a break; null while it is not. */
+  let since: number | null = null
+  /** Which computers ran, at the last look. */
+  let ran = ''
   let cancel: (() => void) | undefined
 
+  /**
+   * There is one picture for all computers, and the other view may be on any of them. So a change in
+   * which of them run starts the time again, and none passes while one is busy. `creating` is left
+   * out: nobody can have been watching it, and a first one takes minutes.
+   */
   function seen(): void {
-    upSince = up() ? (upSince ?? now()) : null
+    const snapshot = latest()
+    const spaces = snapshot?.spaces ?? []
+    const runs = spaces.filter((s) => s.status.kind === 'running').map((s) => s.id).sort().join()
+    if (runs !== ran) since = null
+    ran = runs
+    const inOrder =
+      snapshot?.health.state === 'ok' &&
+      viewed()?.status.kind === 'running' &&
+      !spaces.some((s) => s.status.kind === 'busy' && s.status.op !== 'creating')
+    since = inOrder ? (since ?? now()) : null
   }
 
   /**
@@ -38,7 +57,7 @@ export function createElsewhere({
    */
   function mayAsk(): boolean {
     seen()
-    return !hidden() && upSince !== null && now() - upSince >= AGAIN_MS
+    return !hidden() && since !== null && now() - since >= AGAIN_MS
   }
 
   function later(): void {
