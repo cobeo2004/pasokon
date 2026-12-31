@@ -1,22 +1,25 @@
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
+import type { Space } from '../../../protocol.ts'
 import type { Surface } from '../../view/surface/surface.ts'
 import { useFakeDocument } from '../../testing/fake-dom.ts'
 import { fakeSurface } from '../../testing/fake-surface.ts'
-import { snapshot, space } from '../../testing/snapshots.ts'
+import { humanLease, snapshot, space } from '../../testing/snapshots.ts'
 import { createShowWish } from './show-wish.ts'
 
 let fake: ReturnType<typeof useFakeDocument>
 beforeEach(() => void (fake = useFakeDocument()))
 afterEach(() => fake.restore())
 
-function setUp(spaces = [space('app')]) {
+function setUp(spaces = [space('app')], on: Space | null = null) {
   const host = fakeSurface(fake.document, snapshot(1, { spaces }))
   const shown: string[] = []
-  const surface = Object.assign(host.surface as object, { show: (id: string) => void shown.push(id) }) as unknown as Surface
-  const wish = createShowWish(surface, { say: () => {} })
+  const said: string[] = []
+  const surface = Object.assign(host.surface as object, { space: on, show: (id: string) => void shown.push(id) }) as unknown as Surface
+  const wish = createShowWish(surface, { say: (text) => void said.push(text) })
   return {
     ...host,
     shown,
+    said,
     wish,
     arrive(...ids: string[]) {
       host.store.snapshot = snapshot(2, { spaces: ids.map((id) => space(id)) })
@@ -116,4 +119,64 @@ test('a newer ask that is refused, and so never answered with a computer, change
   older('one')
   r.arrive('one')
   assert.deepEqual(r.shown, ['one'])
+})
+
+const held = () => setUp([space('app')], space('app', { lease: humanLease(2) }))
+const ready = (name: string) => `${name} is ready to show.`
+
+test('while the person has control, an older computer that is ready last is announced too', () => {
+  const r = held()
+  const older = r.wish.ask()
+  const newer = r.wish.ask()
+  newer('two')
+  r.arrive('app', 'two')
+  older('one')
+  r.arrive('app', 'two', 'one')
+  r.arrive('app', 'two', 'one')
+  assert.deepEqual([r.said, r.shown], [[ready('two'), ready('one')], []])
+})
+
+test('so is one answered first and in a Snapshot after the newer, or along with it, whose words come last', () => {
+  for (const together of [false, true]) {
+    const r = held()
+    const older = r.wish.ask()
+    const newer = r.wish.ask()
+    older('one')
+    newer('two')
+    if (!together) r.arrive('app', 'two')
+    r.arrive('app', 'two', 'one')
+    assert.deepEqual(r.said, together ? [ready('one'), ready('two')] : [ready('two'), ready('one')])
+    assert.deepEqual(r.shown, [])
+  }
+})
+
+test('with no computer under the person’s control, the older one is neither announced nor shown', () => {
+  for (const first of [false, true]) {
+    const r = setUp()
+    const older = r.wish.ask()
+    const newer = r.wish.ask()
+    if (first) older('one')
+    newer('two')
+    if (!first) older('one')
+    r.arrive('two')
+    r.arrive('two', 'one')
+    assert.deepEqual([r.said, r.shown], [[], ['two']], `the older answered first: ${first}`)
+  }
+})
+
+test('a pick cancels the older one too, and its wait lapses after 10 s like any other', async () => {
+  const picked = held()
+  const older = picked.wish.ask()
+  picked.wish.ask()('two')
+  older('one')
+  picked.wish.drop()
+  picked.arrive('app', 'two', 'one')
+  assert.deepEqual(picked.said, [])
+  const late = held()
+  const slow = late.wish.ask()
+  late.wish.ask()('two')
+  slow('one')
+  await late.clock.advance(10_000)
+  late.arrive('app', 'two', 'one')
+  assert.deepEqual(late.said, [])
 })
