@@ -29,6 +29,11 @@ pub fn close() {
     write_line("close", None);
 }
 
+/// Writes a log line when the MCP mode file could not be written.
+pub fn mcp_file_failed() {
+    write_line("mcp_file_failed", None);
+}
+
 /// Writes a log line for a refused HTTP request with its status only.
 pub fn refused(status: u16) {
     let mut text = String::new();

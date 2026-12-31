@@ -10,6 +10,7 @@ mod orphans;
 pub(crate) mod person;
 mod power;
 mod reconcile;
+mod settings;
 mod start;
 mod state;
 mod takeover;

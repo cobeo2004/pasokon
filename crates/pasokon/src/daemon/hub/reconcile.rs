@@ -9,6 +9,7 @@ use tokio::sync::{Mutex as TokioMutex, watch};
 use crate::backend::{SpaceBackend, SpaceRuntime};
 use crate::daemon::clock::Clock;
 use crate::daemon::store::Store;
+use crate::mcp::Mode;
 
 use super::state::{Hub, Inner};
 
@@ -34,6 +35,7 @@ impl Hub {
             inner: Mutex::new(Inner {
                 state: loaded.state,
                 limits,
+                mcp_mode: Mode::CodeMode,
                 runtime: BTreeMap::new(),
                 orphans: Vec::new(),
                 orphan_ops: std::collections::BTreeSet::new(),

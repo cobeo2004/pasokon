@@ -1,5 +1,6 @@
 //! The pasokon hub: saved state, Space operations, control, HTTP server and process.
 
+mod atomic_file;
 mod auth;
 mod clock;
 mod desktop;

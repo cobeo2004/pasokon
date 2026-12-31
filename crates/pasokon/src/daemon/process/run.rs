@@ -10,11 +10,12 @@ use pasokon_core::{CoreError, ErrorCode, Limits};
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 
-use super::{args, environment, folder, lock, parent, shutdown};
+use super::{args, environment, folder, lock, mcp_file, parent, shutdown};
 use crate::backend::cua::{CuaHome, DockerBackend};
 use crate::daemon::clock::SystemClock;
 use crate::daemon::server::RunningServer;
 use crate::daemon::{Hub, Store, auth, log, run_timers};
+use crate::mcp::Mode;
 
 /// Runs `pasokon daemon` and returns the process exit code.
 pub fn run_daemon(args: Vec<OsString>) -> ExitCode {
@@ -45,7 +46,10 @@ fn start(parsed: args::DaemonArgs) -> Result<(), CoreError> {
     folder::ensure_dirs(&data_dir)?;
     let _lock = lock::acquire(&data_dir.join("daemon.lock"))?;
     auth::remove(&data_dir);
-    let limits = parent::read_startup()?;
+    let startup = parent::read_startup()?;
+    if mcp_file::write(&data_dir, startup.mcp_mode).is_err() {
+        log::mcp_file_failed();
+    }
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -53,7 +57,16 @@ fn start(parsed: args::DaemonArgs) -> Result<(), CoreError> {
     // Only now: until here SIGTERM keeps its default action and ends the waits above at once.
     let mut signals = runtime.block_on(async { shutdown::Signals::new() })?;
     signals.watch_stdin();
-    run_runtime(runtime, serve(data_dir, limits, cua_home, signals))
+    run_runtime(
+        runtime,
+        serve(
+            data_dir,
+            startup.limits,
+            startup.mcp_mode,
+            cua_home,
+            signals,
+        ),
+    )
 }
 
 fn run_runtime<F>(runtime: tokio::runtime::Runtime, future: F) -> F::Output
@@ -69,6 +82,7 @@ where
 async fn serve(
     data_dir: PathBuf,
     limits: Limits,
+    mcp_mode: Mode,
     cua_home: CuaHome,
     mut signals: shutdown::Signals,
 ) -> Result<(), CoreError> {
@@ -85,6 +99,7 @@ async fn serve(
         hub = opening => hub?,
         _ = signals.first_event() => return Ok(()),
     };
+    hub.set_mcp_mode(mcp_mode);
     let shutdown_token = CancellationToken::new();
     let _timers = tokio::spawn(run_timers(Arc::clone(&hub), shutdown_token.clone()));
     let server =

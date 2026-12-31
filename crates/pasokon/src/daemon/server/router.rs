@@ -1,5 +1,6 @@
 //! Building the local HTTP router.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Router;
@@ -25,6 +26,7 @@ pub(crate) struct AppState {
     pub(crate) viewers: Arc<ViewerRegistry>,
     pub(crate) clipboard: Arc<HostClipboard>,
     pub(crate) shutdown: CancellationToken,
+    pub(crate) data_dir: PathBuf,
 }
 
 pub(super) fn build_router(
@@ -76,12 +78,14 @@ pub(super) fn build_router(
         .fallback(not_found)
         .method_not_allowed_fallback(not_found)
         .route_layer(middleware::from_fn_with_state(agent_guard, guard::guard));
+    let data_dir = hub.data_dir().to_path_buf();
     let state = AppState {
         hub,
         connections,
         viewers,
         clipboard,
         shutdown,
+        data_dir,
     };
     Router::new()
         .nest("/v1/operator", operator_routes)

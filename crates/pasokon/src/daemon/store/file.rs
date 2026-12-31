@@ -39,6 +39,14 @@ impl Store {
         Self { path: path.into() }
     }
 
+    /// Returns the folder that holds the state file.
+    pub(crate) fn directory(&self) -> &Path {
+        match self.path.parent() {
+            Some(parent) if !parent.as_os_str().is_empty() => parent,
+            _ => Path::new("."),
+        }
+    }
+
     /// Loads the saved state, setting aside a file that core refuses.
     pub fn load(&self) -> Result<Loaded, CoreError> {
         let bytes = match std::fs::read(&self.path) {

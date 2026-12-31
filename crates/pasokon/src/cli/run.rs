@@ -25,7 +25,13 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
     let prepared = match &cli.command {
         Command::Tools(args) => return super::tools::run(args, cli.json),
         Command::Run(args) => return super::script::run(args, cli.space.as_deref(), cli.json),
-        Command::Mcp(args) => return crate::mcp::run(args.mode.into(), cli.space.as_deref()),
+        Command::Mcp(args) => {
+            let mode: crate::mcp::Mode = match args.mode {
+                Some(mode) => mode.into(),
+                None => client::read_mcp_mode(),
+            };
+            return crate::mcp::run(mode, cli.space.as_deref());
+        }
         Command::ScriptWorker => return crate::mcp::script_worker(),
         Command::Tool(tool) => match request::prepare(tool, cli.json) {
             Ok(prepared) => prepared,

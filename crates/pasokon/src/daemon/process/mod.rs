@@ -4,6 +4,7 @@ mod args;
 mod environment;
 mod folder;
 mod lock;
+pub(crate) mod mcp_file;
 mod parent;
 mod run;
 mod shutdown;
