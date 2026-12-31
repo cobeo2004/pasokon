@@ -60,7 +60,6 @@ pub async fn run(
     };
     match written {
         None => {
-            drop(stdin);
             kill_and_wait(&mut child).await;
             return Outcome::Cancelled;
         }
@@ -81,7 +80,6 @@ pub async fn run(
         tokio::select! {
             biased;
             _ = cancel.cancelled() => {
-                drop(stdin);
                 kill_and_wait(&mut child).await;
                 return Outcome::Cancelled;
             }
