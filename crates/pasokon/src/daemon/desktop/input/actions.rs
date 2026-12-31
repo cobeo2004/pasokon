@@ -11,7 +11,7 @@ pub(crate) enum Input {
 }
 
 #[derive(Clone, PartialEq, Eq)]
-pub(super) enum Held {
+pub(crate) enum Held {
     Button(i32),
     Key(pb::KeyInput),
 }
@@ -56,7 +56,7 @@ fn keys(codes: &[i32]) -> Vec<Held> {
     codes.iter().map(|key| Held::Key(named(*key))).collect()
 }
 
-pub(super) fn named(key: i32) -> pb::KeyInput {
+pub(crate) fn named(key: i32) -> pb::KeyInput {
     pb::KeyInput {
         key: Some(pb::key_input::Key::Named(key)),
     }

@@ -3,11 +3,46 @@
 use pasokon_core::{CoreError, Power, SpaceId};
 
 use super::state::Hub;
+use super::types::space_not_running_error;
 use super::types::{
     BindingView, HubSnapshot, LeaseView, SpaceStatus, SpaceView, missing_desktop_message,
 };
 
+/// Whether a Space can be watched or has ended.
+pub(crate) enum ViewerSpace {
+    Running,
+    Stopped,
+    Closing,
+}
+
 impl Hub {
+    /// Refuses a viewer unless the Space is running with no operation.
+    pub(crate) fn viewer_admit(&self, id: SpaceId) -> Result<(), CoreError> {
+        match self.viewer_space_status(id) {
+            ViewerSpace::Running => Ok(()),
+            ViewerSpace::Stopped | ViewerSpace::Closing => Err(space_not_running_error()),
+        }
+    }
+
+    /// Reports whether a Space is still running and the daemon still open.
+    pub(crate) fn viewer_space_status(&self, id: SpaceId) -> ViewerSpace {
+        let inner = self.lock();
+        if inner.closing {
+            return ViewerSpace::Closing;
+        }
+        let running = inner.state.spaces.contains_key(&id)
+            && !inner.ops.contains_key(&id)
+            && inner
+                .runtime
+                .get(&id)
+                .is_some_and(|runtime| runtime.runtime.power == Power::Running);
+        if running {
+            ViewerSpace::Running
+        } else {
+            ViewerSpace::Stopped
+        }
+    }
+
     /// Returns the bound workspace folder of a Space, if any.
     pub fn workspace_path(&self, id: SpaceId) -> Option<String> {
         let inner = self.lock();

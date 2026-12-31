@@ -1,7 +1,7 @@
 ---
 summary: Core rules: takeover lease, limits and start gate, Space lookup, saved state and the idle pause
 paths: crates/pasokon-core/src/**, crates/pasokon-core/tests/**
-updated: 71bd77a
+updated: e4e8988
 ---
 
 # Control and limits
@@ -105,8 +105,8 @@ operation or agent call running (`crates/pasokon/src/daemon/timers/tick.rs:14-24
 already running Space (`crates/pasokon/src/daemon/hub/start.rs:28-33`). A failed automatic pause keeps the last failure
 and moves `last_active_at` to now so it is tried again after another idle period
 (`crates/pasokon/src/daemon/hub/power.rs:178-187`, `crates/pasokon/tests/daemon/idle_failures.rs:22-72`). The daemon has
-no heartbeat or viewer route in main (`crates/pasokon/src/daemon/server/router.rs:209-240`); the UI's heartbeats are
-described in [viewer-and-video](viewer-and-video.md).
+no heartbeat route; its viewer input route moves `last_active_at` through `Hub::person_input` while watching does not
+([daemon-viewer-and-input](daemon-viewer-and-input.md), [viewer-and-video](viewer-and-video.md)).
 
 ## Saved Spaces and reconciliation
 
