@@ -1,7 +1,7 @@
 ---
 summary: The agent browser: our own Chromium in the desktop, the embedded Python CDP helper, five tools, privacy and survival
 paths: crates/pasokon/src/daemon/desktop/browser/**, crates/pasokon/src/daemon/desktop/command/runner.rs, crates/pasokon/tests/agent/browser/**, crates/pasokon/tests/live_docker/browser/**
-updated: e46a88b
+updated: 3a3d909
 ---
 
 # Agent browser
@@ -89,10 +89,10 @@ a command for each tool: `browser-open`, `browser-state`, `browser-click`, `brow
   characters, in state and tabs; cuts set `truncated`, and Rust rejects oversized answers
   (`main.py:4-7`, `main.py:27-30`, `state.py:5-88`, `helper/open.py:76-83`, `browser/state.rs:12-17`,
   `browser/state.rs:81-122`, `browser/open.rs:47-52`).
-- A password input, or any field whose `autocomplete` tokens include `current-password` or `new-password`, has
-  `role: "password"` and `value: null`; `textOf` returns nothing for a password field and, when a node holds one,
-  walks text nodes skipping password fields, for names, `aria-labelledby`, labels and page text (`state.js:22-33`,
-  `state.js:74-140`, `state.js:200`, `browser/state.rs:102-120`).
+- A password input, or a field (input, textarea, select or `contenteditable`) whose `autocomplete` tokens include
+  `current-password` or `new-password`, and anything inside it, has `role: "password"` and `value: null`; `textOf`
+  returns nothing for it or for an element inside it and, for names, `aria-labelledby`, labels and page text, walks
+  text nodes skipping password fields, `script`/`style` and, when rendered, hidden nodes (`state.js:22-105`, `state.js:201-202`, `browser/state.rs:102-120`).
 - Clicking a selector uses `scrollIntoView({behavior: 'instant'})`, waits two animation frames (at most 300 ms),
   measures again and tries the middle of each `getClientRects()` box before refusing as covered
   (`click.js:11-34`, `act.py:5-7`, `act.py:31-53`, `helper_click.rs:3-60`, `layout.rs:47-61`). `count` 2 or 3 is
