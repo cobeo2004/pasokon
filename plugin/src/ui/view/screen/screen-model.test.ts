@@ -31,7 +31,7 @@ test('each Space that is not running, with its buttons, whatever the viewer says
   const of = (status: SpaceStatus) => model({ viewer }, status)
   assert.match(of({ kind: 'suspended', why: 'idle' }).text!, /^Paused after 30 minutes without use\./)
   assert.deepEqual(of({ kind: 'suspended', why: 'idle' }).buttons, ['Resume', 'Stop'])
-  assert.match(of({ kind: 'suspended', why: 'person' }).text!, /^Suspended\./)
+  assert.match(of({ kind: 'suspended', why: 'person' }).text!, /^Paused\./)
   assert.deepEqual(of({ kind: 'suspended', why: 'person' }).buttons, ['Resume', 'Stop'])
   assert.equal(of({ kind: 'stopped' }).text, 'This computer is off. Its files are kept.')
   assert.deepEqual(of({ kind: 'stopped' }).buttons, ['Start'])

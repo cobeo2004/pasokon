@@ -29,7 +29,7 @@ test('the UI viewer client opens, draws frames and closes against the real worke
     setTimer: r.clock.setTimer,
     surface: 'panel',
     codecs: async () => ['h264', 'jpeg'],
-    onFrame: (frame) => drawn.push(frame),
+    onFrame: (frame) => (drawn.push(frame), client.painted()),
     onState: (state) => kinds.push(state.kind),
     onRev: () => {},
     onUnanswered: () => {}

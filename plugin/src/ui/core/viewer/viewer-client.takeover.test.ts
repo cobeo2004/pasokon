@@ -73,7 +73,7 @@ test('a rate limited retry asks as the open it retries asked', async () => {
   }
 })
 
-test('viewer_elsewhere is a displacement: no retry, and not a second failure', async () => {
+test('viewer_elsewhere is a displacement: no retry takes over, and it is not a second failure', async () => {
   const r = rig()
   await r.see(shown(1))
   await r.open()
@@ -85,7 +85,8 @@ test('viewer_elsewhere is a displacement: no retry, and not a second failure', a
   r.client.setVisible(true)
   await r.see(shown(2))
   await r.clock.advance(60_000)
-  assert.equal(r.opens(), 2)
+  assert.ok(tookOver(r).slice(1).every((takeOver) => !takeOver))
+  assert.equal(r.state().kind, 'ended', 'not failed')
 })
 
 test('a second open while the first hangs goes live at once, and a late answer to the first is closed and ignored', async () => {

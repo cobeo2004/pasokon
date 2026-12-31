@@ -100,7 +100,8 @@ test('typed text and screen content are never logged, stored or put in an error'
       requestAnimationFrame: web.requestAnimationFrame,
       now: clock.now,
       onNeedKey() {},
-      onJpegOnly() {}
+      onJpegOnly() {},
+      onPainted() {}
     })
     for (let seq = 1; seq <= 4; seq++) {
       player.push(frame(seq, { key: true, data: secret, epoch: seq }))

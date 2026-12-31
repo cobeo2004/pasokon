@@ -1,7 +1,7 @@
 ---
 summary: UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
-paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/shown-space.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css, plugin/src/worker/main.ts
-updated: 9cbe30f
+paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/picture.ts, plugin/src/ui/view/surface/settling.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/shown-space.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css, plugin/src/worker/main.ts
+updated: 8dd2bce
 ---
 
 # UI architecture
@@ -33,26 +33,34 @@ flowchart TD
 
 - `core/` has no DOM and imports nothing from `view/`. Time, timers and `request` are passed in,
   which is why tests can drive it with a fake clock (PR #1).
-- `createSurface` wires store, viewer client, player, input and control, and both pages build on
-  what it returns (`plugin/src/ui/view/surface/surface.ts:25`). Only the bridge calls `orca`
-  (`plugin/src/ui/view/surface/bridge.ts:1`), so a change in Orca's frame API lands in one file.
+- `createSurface` wires store, picture, input, control and the settling clock, and both pages build
+  on what it returns (`plugin/src/ui/view/surface/surface.ts:25`). The picture is the viewer client
+  and the player wired to each other (`plugin/src/ui/view/surface/picture.ts:8`). Only the bridge
+  calls `orca` (`plugin/src/ui/view/surface/bridge.ts:1`), so a change in Orca's frame API lands in
+  one file.
 - There is no framework and no bundler. A frame can import only the plugin's own files, so a
   bare package would not resolve (Orca 1.4.327), and the UI is small enough to do without.
 
 ## One Snapshot, from the worker to the screen
 
 1. The worker posts `state.changed` (`plugin/src/protocol.ts:270`). The surface also asks
-   `state.get` when it opens (`plugin/src/ui/view/surface/surface.ts:196`).
-2. The store keeps it unless its `rev` is older (`plugin/src/ui/core/state/store.ts:82`).
-3. `update` runs (`plugin/src/ui/view/surface/surface.ts:108`). `follow` picks the shown computer
-   with the page's own `choose` and feeds the viewer client. `bind` tells control and input that
+   `state.get` when it opens (`plugin/src/ui/view/surface/surface.ts:185`).
+2. The store keeps it unless its `rev` is older (`plugin/src/ui/core/state/store.ts:84`).
+3. `update` runs (`plugin/src/ui/view/surface/surface.ts:108`). The settling clock hears the health
+   first, so that no part takes away what is about to be kept
+   (`plugin/src/ui/view/surface/surface.ts:111`). `follow` picks the shown computer with the page's
+   own `choose` and feeds the viewer client. `bind` tells control and input that
    the lease, viewer, contact or health moved (`plugin/src/ui/view/surface/surface.ts:74`). Then
    each part renders itself.
 
 Video frames skip all of this: they go from the bridge to the viewer client and the player
-(`plugin/src/ui/view/surface/surface.ts:179`). A viewer's first frame past the gate is the
-exception: it turns the state `live`, so `bind` runs and the parts redraw
-(`plugin/src/ui/view/surface/surface.ts:139`).
+(`plugin/src/ui/view/surface/surface.ts:168`). The first paint is the exception: the player tells
+the client, the state turns `live`, so `bind` runs and the parts redraw
+(`plugin/src/ui/view/surface/picture.ts:27`, `plugin/src/ui/view/surface/surface.ts:128-131`).
+
+`ready` follows the live health. `settling` is for drawing only: true for up to 3 s after health
+leaves `ok`, then the parts draw what is true
+(`plugin/src/ui/view/surface/settling.ts:28`; see [sidebar-and-tab](sidebar-and-tab.md#setup)).
 
 ## One press, back to the worker
 
@@ -76,25 +84,25 @@ the 250-line guide, because it is one agreed contract (PR #14).
 
 The worker posts whole Snapshots because a post can be dropped
 (`plugin/src/protocol.ts:7`). Every heartbeat answers the current `rev`, and a higher one makes
-the UI refetch (`plugin/src/ui/core/state/store.ts:141`).
+the UI refetch (`plugin/src/ui/core/state/store.ts:143`).
 
 The UI counts on the worker's `rev` starting from its clock, so that it goes backwards only when
 that clock was set back. A heartbeat that was sent after the stored Snapshot arrived, and answers
-a lower `rev`, forces a refetch (`plugin/src/ui/core/state/store.ts:142`, commit 369195c). Its
+a lower `rev`, forces a refetch (`plugin/src/ui/core/state/store.ts:144`, commit 369195c). Its
 answer becomes the new baseline, or a newer Snapshot posted meanwhile does
-(`plugin/src/ui/core/state/store.ts:103`). Without that, later Snapshots would be ignored as old
+(`plugin/src/ui/core/state/store.ts:105`). Without that, later Snapshots would be ignored as old
 until the `rev` caught up.
 
 ## Lost, not ready and rate limited
 
 | | Means | Seen as | What the UI does |
 |---|---|---|---|
-| Lost contact | The worker did not answer | `state.get` failed for another reason than rate limit (`plugin/src/ui/core/state/store.ts:119`) | Says so, retries after 1, 2, 4, then every 8 s (`plugin/src/ui/core/state/store.ts:38`), stops input |
+| Lost contact | The worker did not answer | `state.get` failed for another reason than rate limit (`plugin/src/ui/core/state/store.ts:121`) | Says so, retries after 1, 2, 4, then every 8 s (`plugin/src/ui/core/state/store.ts:40`), stops input |
 | Not ready | The worker answers, but pasokon can't be trusted with input | `health.state` is not `ok` (`plugin/src/protocol.ts:141`) | Nothing new goes to a computer, releases still do, control can't be taken |
-| Rate limited | Orca refused the call | error code `rate_limited` | Waits `retryAfterMs`. Says nothing about the worker (`plugin/src/ui/core/state/store.ts:114`) |
+| Rate limited | Orca refused the call | error code `rate_limited` | Waits `retryAfterMs`. Says nothing about the worker (`plugin/src/ui/core/state/store.ts:116`) |
 
 Two unanswered heartbeats only trigger a `state.get`; only its failure says contact is lost
-(`plugin/src/ui/view/surface/surface.ts:145`).
+(`plugin/src/ui/view/surface/surface.ts:133`).
 
 ## Errors are values
 
@@ -131,7 +139,7 @@ A page links `base.css`, `screen/screen.css`, `lease/lease.css`, `elements/menu.
 | Add a sidebar part | `panel/panel.ts`, plus its stylesheet link in `test-fixture/pages/panel.html` |
 | Add a tab button | `tab/tab.ts` and `tab/toolbar/` |
 | Change input timing | `core/pacing.ts`, `core/input/input-queue.ts`, `core/input/held.ts` |
-| Change the picture | `core/viewer/viewer-client.ts`, `view/screen/player.ts`, the profiles in `protocol.ts` |
+| Change the picture | `core/viewer/` (the client; `elsewhere.ts`, `failures.ts`, `ends.ts`), `view/screen/player.ts`, `view/surface/picture.ts`, the profiles in `protocol.ts` |
 
 The type check names no file for a new `space.run` operation, so the list in that row is all there
 is to go by. A new status or busy `op` does fail it in `view/words.ts`, and a status in

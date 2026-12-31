@@ -1,7 +1,7 @@
 ---
 summary: The daemon process, its two HTTP doors, request checks and safe errors
 paths: crates/pasokon/src/daemon/auth/**, crates/pasokon/src/daemon/log.rs, crates/pasokon/src/daemon/process/**, crates/pasokon/src/daemon/server/*.rs, crates/pasokon/src/daemon/server/operator/**, crates/pasokon/src/daemon/server/wire/**, crates/pasokon/tests/process/**, crates/pasokon/tests/server/**
-updated: 5917b81
+updated: 8dd2bce
 ---
 
 # Daemon and server
@@ -79,7 +79,7 @@ the limit is 413 `file_too_large`; bad JSON is 400 `invalid_input` "The request 
 read (`crates/pasokon/src/daemon/server/router.rs:222-227`). Path Space ids must be 16 lowercase hex, `waitMs` at most
 30,000, and unknown or duplicate query keys are refused (`crates/pasokon/src/daemon/server/body.rs:59-91`,
 `crates/pasokon/src/daemon/server/operator/snapshot.rs:41-74`). Agent ids are 1 to 128 of letters, digits, `.`, `_`,
-`-`; labels 1 to 80 with no control characters (`crates/pasokon/src/daemon/server/agent/request.rs:112-127`). Every
+`-`; labels 1 to 80 with no control characters (`crates/pasokon/src/daemon/server/agent/request.rs:145-161`). Every
 response carries `Cache-Control: no-store` (`crates/pasokon/src/daemon/server/router.rs:238`,
 `router.rs:242-248`).
 

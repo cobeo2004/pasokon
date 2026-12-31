@@ -19,6 +19,8 @@ export type PlayerDeps = {
   onNeedKey: () => void
   /** H.264 cannot be used here: reopen the viewer with `codecs()`. */
   onJpegOnly: () => void
+  /** A picture has been put on the canvas. */
+  onPainted: () => void
 }
 
 const PROBE_CODEC = 'avc1.42E01F'
@@ -64,6 +66,7 @@ export function createPlayer(deps: PlayerDeps) {
     context?.drawImage(pending, 0, 0)
     pending.close()
     pending = null
+    if (context) deps.onPainted()
   }
 
   /** Keeps only the newest picture. Superseded ones are closed here, painted or not. */

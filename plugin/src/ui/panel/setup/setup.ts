@@ -121,6 +121,8 @@ export function createSetup(
   }
 
   function update(): void {
+    // Not yet: a page that was ready stays as it was for a moment.
+    if (surface.settling) return
     const shown = model(input())
     const had = !element.hidden && element.contains(surface.document.activeElement)
     keepingFocus(element, fallback ?? heading, () => {

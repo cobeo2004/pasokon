@@ -1,7 +1,7 @@
 ---
 summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
-updated: 799c5eb
+updated: b29bc87
 ---
 
 # Plugin testing
@@ -48,7 +48,12 @@ requests the UI made, the last 5,000 of them (`plugin/test-fixture/worker/reques
 - Compare fake elements with `assert.ok(a === b)`. A failed `assert.equal` on two of them takes
   minutes to print their trees.
 - A fake surface must have `ready`. Without it controls turn off and nothing fails the type
-  check (`plugin/src/ui/testing/fake-surface.ts:26`).
+  check (`plugin/src/ui/testing/fake-surface.ts:26`). It may leave `settling` out, which reads as
+  false.
+- A frame is not a picture: a viewer is `live` only once painted. `viewer-rig.ts` paints what it
+  sends, and `surface-rig.ts` runs animation frames at once unless a test holds them with
+  `holdPaint` and runs them with `paint` (`plugin/src/ui/testing/surface-rig.ts:149-150`). A bare
+  `createViewerClient` needs `painted()` from its `onFrame`.
 - `privacy.test.ts` holds the rule that typed text, tokens and log lines reach no log,
   storage or error (`plugin/src/ui/privacy.test.ts:52`).
 
@@ -105,6 +110,11 @@ requests in order found no drift in PR #14.
   (`plugin/test-fixture/checks/reason-in-view.check.mjs:19`).
 - A page check's `document.hasFocus()` is true: `preview/page.mjs` turns focus emulation on
   (`plugin/test-fixture/preview/page.mjs:89`). Only a unit test can say otherwise.
+- The stand-in answers `viewer.open` even while it says health is `blocked`, where pasokon answers
+  `not_ready`. A restart test refuses it in its own `request`
+  (`plugin/test-fixture/worker/surfaces.ts:67`, the two-view harness). Its `becomes` gives one
+  computer any status through `fixture.act`'s `status`, so a test can hold it `busy`, which the
+  stand-in's `space.run` never does (`plugin/test-fixture/worker/surfaces.ts:46`).
 - The page checks can hang. Seen once (31 Dec 2026, cause unknown): a full run, under three
   minutes alone, sat at no CPU for ten; node held no socket to Chrome, which still ran with one
   check's page open. Pending calls already fail when that socket closes and each is timed out

@@ -135,7 +135,7 @@ export function createNewComputer(
   function update(): void {
     const { snapshot, lost } = surface.store
     // A Snapshot never closes an open form, even while nothing can be made.
-    element.hidden = !showing && snapshot?.health.state !== 'ok'
+    element.hidden = !showing && snapshot?.health.state !== 'ok' && !surface.settling
     open.hidden = showing
     form.hidden = !showing
     turnOff(open, lost)

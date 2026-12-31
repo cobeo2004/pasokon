@@ -60,9 +60,10 @@ export function rig({
       client.open(spaceId, takeOver)
       await settle()
     },
-    /** A frame for whichever viewer is open now. */
+    /** A frame for whichever viewer is open now, and its picture painted. */
     async picture(seq: number, over: Parameters<typeof frame>[1] = {}) {
       client.frame(frame(seq, { viewerId: client.viewerId!, key: true, ...over }))
+      client.painted()
       await settle()
     },
     async ended(why: ViewerEnd, viewerId = client.viewerId!) {
@@ -77,6 +78,7 @@ export function rig({
     async stills(ms: number) {
       for (let passed = 0, seq = clock.now(); passed < ms; passed += 2000) {
         client.frame(frame(++seq, { viewerId: client.viewerId!, codec: 'jpeg', key: true }))
+        client.painted()
         await clock.advance(2000)
       }
     }

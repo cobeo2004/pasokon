@@ -185,3 +185,16 @@ check('Show still works while contact is lost', { scenario: 'another-asks' }, as
   await page.act({ click: '.pk-needs button' })
   await reads(page, '.pk-heading', 'docs')
 })
+
+check('pausing the computer on show keeps it there, with its words and Resume, though another is running', { scenario: 'none-here' }, async (page) => {
+  await page.waitFor(LIVE)
+  await reads(page, '.pk-heading', 'docs')
+  await choose(page, 'Suspend')
+  await reads(page, '.pk-meta', 'Docker · Paused')
+  assert.equal(await textOf(page, '.pk-heading'), 'docs')
+  assert.match(await textOf(page, '.pk-overlay-text'), /Apps stay open and it still uses memory\.$/)
+  await page.act({ click: '.pk-overlay .pk-button' })
+  await page.waitFor(LIVE, { what: 'the picture back' })
+  assert.equal(await textOf(page, '.pk-heading'), 'docs')
+  assert.deepEqual(ran(await page.calls()).at(-1), { spaceId: 'docs', op: 'resume' })
+})

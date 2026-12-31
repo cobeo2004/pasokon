@@ -1,7 +1,7 @@
 ---
 summary: Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
 paths: plugin/src/ui/core/input/**, plugin/src/ui/core/pacing.ts, plugin/src/ui/core/pacing.test.ts, plugin/src/ui/view/lease/**, plugin/src/ui/view/surface/input.ts, plugin/src/ui/view/surface/control.ts, plugin/src/ui/view/surface/focus-kept.ts, plugin/src/ui/view/screen/screen-input.ts
-updated: 799c5eb
+updated: 8dd2bce
 ---
 
 # Input and takeover
@@ -19,10 +19,10 @@ Both pages share this. [ui-architecture](ui-architecture.md) shows the path of a
 
 The strip is hidden when an agent owns a computer that is not running
 (`plugin/src/ui/view/lease/lease-model.ts:35`). New input is taken only while the person holds the
-lease, the viewer is live, health is `ok`, contact is up, the computer runs and no hand back is
-under way (`plugin/src/ui/view/surface/input.ts:112`). A hand back refuses new input, but what was
-already queued is still sent, for up to 2 s, before `lease.handBack` is asked for
-(`plugin/src/ui/view/surface/control.ts:83`).
+lease, the viewer is live (a picture is painted; a press before that is dropped, never sent later),
+health is `ok`, contact is up, the computer runs and no hand back is under way
+(`plugin/src/ui/view/surface/input.ts:112`). A hand back refuses new input, but what was already
+queued is still sent first, for up to 2 s (`plugin/src/ui/view/surface/control.ts:83`).
 
 - The UI lays no lease change over the Snapshot until the worker answers
   (`plugin/src/ui/view/surface/control.ts:61`). `lease.take` answers once the backend holds the lease
@@ -112,7 +112,8 @@ count (`plugin/src/ui/view/surface/input.ts:93`). A new lease removes the messag
   computer (`plugin/src/ui/view/screen/screen-input.ts:65`).
 - **While health is not `ok`, only releases go.** Anything but `ok` stops the person's input
   (`plugin/src/protocol.ts:143`), yet a key left down on the computer would outlive the fault,
-  so what is held is still let go (`plugin/src/ui/view/surface/input.ts:161`, PR #9).
+  so what is held is still let go at once, however the page is drawn
+  (`plugin/src/ui/view/surface/input.ts:161`, PR #9).
 - **Hand Back stays usable.** A person must not be stuck holding a computer the agents wait
   for. It works while pasokon is not ready, and goes even when the queue will not drain in
   2 s (`plugin/src/ui/view/surface/control.ts:83`, PR #9). It is disabled only while contact
