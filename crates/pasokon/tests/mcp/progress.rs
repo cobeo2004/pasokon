@@ -134,11 +134,8 @@ async fn start(
     let service_ct = CancellationToken::new();
     let cancel = service_ct.clone();
     let service = tokio::spawn(async move {
-        match serve_server_with_ct(server, server_io, cancel).await {
-            Ok(running) => {
-                let _ = running.waiting().await;
-            }
-            Err(_) => {}
+        if let Ok(running) = serve_server_with_ct(server, server_io, cancel).await {
+            let _ = running.waiting().await;
         }
     });
     let channel = Channel::new(client_io);
