@@ -1,7 +1,7 @@
 ---
 summary: What real Docker desktops taught us: stop, firewall helper, ownership, held input, screenless start, memory, pins
 paths: crates/pasokon/src/backend/cua/**, crates/pasokon/src/daemon/desktop/manage/launch.rs, crates/pasokon/tests/live_docker/**, crates/pasokon/tests/backend/create.rs, crates/pasokon/tests/backend/memory.rs, crates/pasokon/tests/backend/owned.rs, crates/pasokon/tests/backend/home/**
-updated: e39bd32
+updated: 6cd9949
 ---
 
 # Cua gotchas
@@ -22,6 +22,15 @@ the requested memory, a 600-second Cua timeout, `wait: true`, no reuse, and the 
 (`crates/pasokon/src/backend/cua/create.rs:19-36`). A unit test holds the exact image and the options above
 (`crates/pasokon/tests/backend/create.rs:13-41`). The digest was accepted on the real desktop
 (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:76-77`).
+
+## Container output is supervisord only
+
+Docker's log for a real `pasokon-<id>` container holds only supervisord lines, such as
+`2026-12-31 15:12:30,535 WARN exited: cua-spacesd (terminated by SIGKILL; not expected)`. The files inside the
+computer under `/var/log/supervisor` (`desktop.log` and `cua-spacesd.log`) may hold app output, page text and paths, so
+the logs feature never reads them and uses no exec, guest call or Cua call: it reads only the container's own console
+through Docker logs, with the newest 256 KiB, 200 lines, 2,000 characters per line and a 10-second timeout
+(`crates/pasokon/src/backend/cua/logs.rs:1-131`).
 
 ## Stop only pauses
 

@@ -7,7 +7,7 @@ use cua_spacesd_client::SpacesdClient;
 use pasokon_core::{CoreError, ErrorCode, Power, Runtime, SpaceId};
 
 use super::controls::{Call, Op};
-use crate::backend::types::SpaceRuntime;
+use crate::backend::types::{SpaceLogs, SpaceRuntime};
 
 #[derive(Default)]
 pub(super) struct State {
@@ -16,6 +16,7 @@ pub(super) struct State {
     pub(super) spaces: Vec<SpaceEntry>,
     pub(super) creating: BTreeMap<SpaceId, bool>,
     pub(super) clients: BTreeMap<SpaceId, SpacesdClient>,
+    pub(super) logs: BTreeMap<SpaceId, SpaceLogs>,
     pub(super) hold: Option<u64>,
     pub(super) next_hold: u64,
     pub(super) fail: BTreeMap<Op, VecDeque<CoreError>>,

@@ -12,7 +12,7 @@ use super::controls::Op;
 use super::state::{FakeCreateGuard, SpaceEntry, State, failed, space_not_running};
 use crate::backend::space_backend::SpaceBackend;
 use crate::backend::types::{
-    CreatePhase, CreateProgress, CreateRequest, ProgressSink, SpaceRuntime,
+    CreatePhase, CreateProgress, CreateRequest, ProgressSink, SpaceLogs, SpaceRuntime,
 };
 
 /// An in-memory Space backend with injected memory totals and failures.
@@ -162,6 +162,7 @@ impl SpaceBackend for FakeBackend {
         let index = state.position(&id.container_name())?;
         state.spaces.remove(index);
         state.clients.remove(&id);
+        state.logs.remove(&id);
         Ok(())
     }
 
@@ -177,6 +178,13 @@ impl SpaceBackend for FakeBackend {
             .get(&id)
             .cloned()
             .ok_or_else(|| failed("No client was set for this Space."))
+    }
+
+    async fn logs(&self, id: SpaceId) -> Result<SpaceLogs, CoreError> {
+        self.begin(Op::Logs, Some(id))?;
+        let state = self.lock();
+        state.entry(id)?;
+        Ok(state.logs.get(&id).cloned().unwrap_or_default())
     }
 }
 

@@ -22,11 +22,10 @@ test('every later request answers not_supported with its sentence, and no daemon
   const cases: [string, unknown][] = [
     ['teleport.apps', { spaceId: 'app' }],
     ['teleport.plan', { spaceId: 'app', appId: 'browser' }],
-    ['teleport.run', { spaceId: 'app', planId: 'plan-1', include: ['bookmarks'] }],
-    ['space.logs', { spaceId: 'app' }]
+    ['teleport.run', { spaceId: 'app', planId: 'plan-1', include: ['bookmarks'] }]
   ]
   for (const [name, input] of cases) {
-    const answer = await r.worker.request(name as 'space.logs', input as never)
+    const answer = await r.worker.request(name as 'teleport.apps', input as never)
     assert.deepEqual(answer, { ok: false, error: NOT_YET }, name)
   }
   assert.equal(r.requests().length, before)
@@ -37,11 +36,10 @@ test('the later requests still check their input at the edge', async () => {
   const bad: [string, unknown][] = [
     ['teleport.apps', {}],
     ['teleport.plan', { spaceId: 'app', appId: '' }],
-    ['teleport.run', { spaceId: 'app', planId: 'p', include: [1] }],
-    ['space.logs', { spaceId: '' }]
+    ['teleport.run', { spaceId: 'app', planId: 'p', include: [1] }]
   ]
   for (const [name, input] of bad) {
-    const answer = await r.worker.request(name as 'space.logs', input as never)
+    const answer = await r.worker.request(name as 'teleport.apps', input as never)
     assert.deepEqual(
       answer,
       { ok: false, error: { code: 'invalid_input', message: errorText('invalid_input') } },

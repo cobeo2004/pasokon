@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use cua_spacesd_client::SpacesdClient;
 use cua_spacesd_client::testing::{MockAuth, MockServer};
 use pasokon::backend::fake::FakeBackend;
-use pasokon::backend::{CreateRequest, ProgressSink, SpaceBackend, SpaceRuntime};
+use pasokon::backend::{CreateRequest, ProgressSink, SpaceBackend, SpaceLogs, SpaceRuntime};
 use pasokon::daemon::{Clock, Hub, RunningServer, Store};
 use pasokon_core::{Backend, CoreError, DockerMemory, Limits, SpaceId};
 use serde_json::{Value, json};
@@ -115,6 +115,10 @@ impl SpaceBackend for PauseHold {
 
     async fn connect(&self, id: SpaceId) -> Result<SpacesdClient, CoreError> {
         self.inner.connect(id).await
+    }
+
+    async fn logs(&self, id: SpaceId) -> Result<SpaceLogs, CoreError> {
+        self.inner.logs(id).await
     }
 }
 

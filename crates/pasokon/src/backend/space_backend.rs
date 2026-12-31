@@ -4,7 +4,7 @@ use async_trait::async_trait;
 use cua_spacesd_client::SpacesdClient;
 use pasokon_core::{Backend, CoreError, DockerMemory, SpaceId};
 
-use super::types::{CreateRequest, ProgressSink, SpaceRuntime};
+use super::types::{CreateRequest, ProgressSink, SpaceLogs, SpaceRuntime};
 
 /// One backend that can create, list and control Spaces.
 ///
@@ -64,4 +64,10 @@ pub trait SpaceBackend: Send + Sync {
     /// A paused or stopped Space is `space_not_running`; an unknown Space is
     /// `space_not_found`.
     async fn connect(&self, id: SpaceId) -> Result<SpacesdClient, CoreError>;
+
+    /// Returns the last lines of the Space's own console, in any power state.
+    ///
+    /// It may run beside another operation on the same Space. An unknown Space is
+    /// `space_not_found`.
+    async fn logs(&self, id: SpaceId) -> Result<SpaceLogs, CoreError>;
 }

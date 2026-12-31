@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use pasokon::backend::fake::FakeBackend;
-use pasokon::backend::{CreateRequest, ProgressSink, SpaceBackend, SpaceRuntime};
+use pasokon::backend::{CreateRequest, ProgressSink, SpaceBackend, SpaceLogs, SpaceRuntime};
 use pasokon_core::{Backend, CoreError, DockerMemory, SpaceId};
 
 /// A FakeBackend wrapper whose `list` yields once, exposing start-gate races.
@@ -60,5 +60,9 @@ impl SpaceBackend for YieldingListBackend {
 
     async fn connect(&self, id: SpaceId) -> Result<cua_spacesd_client::SpacesdClient, CoreError> {
         self.inner.connect(id).await
+    }
+
+    async fn logs(&self, id: SpaceId) -> Result<SpaceLogs, CoreError> {
+        self.inner.logs(id).await
     }
 }

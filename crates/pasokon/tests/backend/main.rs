@@ -6,5 +6,6 @@ mod errors;
 mod fake;
 mod fake_create;
 mod home;
+mod logs;
 mod memory;
 mod owned;

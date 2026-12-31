@@ -33,6 +33,7 @@ pub async fn check_all(backend: &dyn SpaceBackend) {
     backend.cancel_create(id).await.unwrap();
     assert_eq!(power_of(backend, id).await, Some(Power::Running));
     connect_ok(backend, id).await;
+    backend.logs(id).await.expect("logs running");
 
     // running: start ok unchanged, connect ok, duplicate create refused.
     backend.start(id).await.unwrap();
@@ -45,6 +46,7 @@ pub async fn check_all(backend: &dyn SpaceBackend) {
     // pause running -> paused; pause paused ok unchanged; connect refused.
     backend.pause(id).await.unwrap();
     assert_eq!(power_of(backend, id).await, Some(Power::Paused));
+    backend.logs(id).await.expect("logs paused");
     assert_code(
         backend.connect(id).await,
         ErrorCode::SpaceNotRunning,
@@ -63,6 +65,7 @@ pub async fn check_all(backend: &dyn SpaceBackend) {
     // stop running -> stopped; list says stopped; stop stopped ok unchanged.
     backend.stop(id).await.unwrap();
     assert_eq!(power_of(backend, id).await, Some(Power::Stopped));
+    backend.logs(id).await.expect("logs stopped");
     assert_code(
         backend.connect(id).await,
         ErrorCode::SpaceNotRunning,

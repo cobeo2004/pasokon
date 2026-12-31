@@ -1,7 +1,7 @@
 ---
 summary: The hub: one operation per Space, state and reconciliation, pause ownership, call gate and close
 paths: crates/pasokon/src/backend/mod.rs, crates/pasokon/src/backend/space_backend.rs, crates/pasokon/src/backend/types.rs, crates/pasokon/src/backend/fake/**, crates/pasokon/src/daemon/hub/**, crates/pasokon/src/daemon/gate/**, crates/pasokon/src/daemon/store/**, crates/pasokon/src/daemon/timers/**, crates/pasokon/src/daemon/clock.rs, crates/pasokon/tests/backend/fake*.rs, crates/pasokon/tests/support/contract/**, crates/pasokon/tests/daemon/**
-updated: 0869acc
+updated: 6cd9949
 ---
 
 # Daemon hub
@@ -14,9 +14,11 @@ in [daemon-server-and-tools](daemon-server-and-tools.md), and tools and held inp
 
 ## One backend trait and a fake
 
-`SpaceBackend` has `kind`, `list`, `memory`, `create`, `cancel_create`, `start`, `pause`, `stop`, `delete` and `connect`
-(`crates/pasokon/src/backend/space_backend.rs:9-67`). The caller runs one operation at a time per Space; the backend
-does not lock (`crates/pasokon/src/backend/space_backend.rs:11`). `create` leaves a running Space and refuses an
+`SpaceBackend` has `kind`, `list`, `memory`, `create`, `cancel_create`, `start`, `pause`, `stop`, `delete`, `connect`
+and `logs` (`crates/pasokon/src/backend/space_backend.rs:9-72`). The caller runs one operation at a time per Space; the
+backend does not lock (`crates/pasokon/src/backend/space_backend.rs:11`). `Hub::logs` checks under the lock that the
+hub is open and the record exists, releases the lock before awaiting the backend, answers an empty default when a
+saved Space's container is missing, and changes no hub state (`crates/pasokon/src/daemon/hub/logs.rs:10-27`). `create` leaves a running Space and refuses an
 existing id as `invalid_input` without touching it; `cancel_create` is safe when idle and never deletes a finished
 Space, and a cancelled create returns `backend_failed`, "The create was cancelled." (`crates/pasokon/src/backend/space_backend.rs:23-39`).
 If its cleanup fails, the hub tries the delete once more; if that fails too, the Space stays as failed with its container

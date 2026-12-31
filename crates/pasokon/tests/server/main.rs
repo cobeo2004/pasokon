@@ -6,6 +6,7 @@ mod gated;
 mod guard;
 #[path = "../support/http.rs"]
 mod http;
+mod logs;
 mod long_poll;
 mod routes;
 mod routes_admin;

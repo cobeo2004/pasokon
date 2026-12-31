@@ -8,5 +8,5 @@ pub mod types;
 
 pub use space_backend::SpaceBackend;
 pub use types::{
-    CreatePhase, CreateProgress, CreateRequest, ProgressSink, SpaceRuntime, live_spaces,
+    CreatePhase, CreateProgress, CreateRequest, ProgressSink, SpaceLogs, SpaceRuntime, live_spaces,
 };

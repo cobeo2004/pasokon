@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use pasokon::backend::fake::FakeBackend;
-use pasokon::backend::{CreateRequest, ProgressSink, SpaceBackend, SpaceRuntime};
+use pasokon::backend::{CreateRequest, ProgressSink, SpaceBackend, SpaceLogs, SpaceRuntime};
 use pasokon::daemon::Clock;
 use pasokon_core::{Backend, CoreError, DockerMemory, ErrorCode, Power, SpaceId};
 
@@ -177,5 +177,9 @@ impl SpaceBackend for Chaos {
 
     async fn connect(&self, id: SpaceId) -> Result<cua_spacesd_client::SpacesdClient> {
         self.inner.connect(id).await
+    }
+
+    async fn logs(&self, id: SpaceId) -> Result<SpaceLogs> {
+        self.inner.logs(id).await
     }
 }

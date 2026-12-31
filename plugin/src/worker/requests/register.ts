@@ -14,6 +14,7 @@ import { createClipboardRequests } from './clipboard.ts'
 import { createExternalRequests } from './external.ts'
 import { createLaterRequests } from './later.ts'
 import { createLeaseRequests } from './lease.ts'
+import { createLogsRequests } from './logs.ts'
 import { createSetupRequests } from './setup.ts'
 import { createSpaceRequests } from './spaces.ts'
 import { createTabRequests } from './tab.ts'
@@ -52,6 +53,7 @@ export function registerRequests(parts: RequestParts): void {
   })
   const tab = createTabRequests({ orca, client, workspaces, publisher, files })
   const later = createLaterRequests()
+  const logs = createLogsRequests({ client })
   const clipboard = createClipboardRequests({ client })
   const external = createExternalRequests({ client })
   const viewer = createViewerRequests({ slot: parts.viewerSlot, client, publisher })
@@ -63,7 +65,7 @@ export function registerRequests(parts: RequestParts): void {
     'setup.copyCommand': (input) => setup.copyCommand(input),
     'space.create': (input) => spaces.create(input),
     'space.run': (input) => spaces.run(input),
-    'space.logs': (input) => later.spaceLogs(input),
+    'space.logs': (input) => logs.logs(input),
     'orphan.run': (input) => spaces.orphanRun(input),
     'lease.take': (input) => lease.take(input),
     'lease.handBack': (input) => lease.handBack(input),
