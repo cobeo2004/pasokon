@@ -1,7 +1,7 @@
 ---
 summary: Remote computers: addresses, tokens, saved secrets, checks, refusals and the plugin
 paths: crates/pasokon/src/remote/**, crates/pasokon/src/daemon/hub/remote.rs, crates/pasokon/src/daemon/hub/remote_checks.rs, crates/pasokon/src/daemon/timers/remote.rs, crates/pasokon/src/daemon/server/operator/spaces.rs, crates/pasokon/src/daemon/server/operator/external.rs, crates/pasokon/src/daemon/process/environment.rs, crates/pasokon/src/daemon/desktop/viewer/media.rs, crates/pasokon-core/src/registry/record.rs, crates/pasokon-core/src/registry/state.rs, crates/pasokon/tests/remote/**, crates/pasokon-core/tests/registry/remote.rs, crates/pasokon/tests/live_docker/remote.rs, plugin/src/worker/remote/**, plugin/src/worker/requests/spaces.ts, plugin/orca-plugin.json
-updated: 60a6d89
+updated: 18619b7
 ---
 
 # Remote computers
@@ -94,25 +94,21 @@ and leaves it alone on failure.
 
 ## The plugin part
 
-`plugin/orca-plugin.json` asks for `secrets:own` as well as its four older capabilities, so the worker can use
-Orca's encrypted secrets. `space.create` with `source: { kind: 'remote', url, token }` trims both and refuses
-either empty. It needs a ready service and local workspace, then checks `secrets.protection` is `os-keyring`
-before anything is added; else it answers "Orca cannot keep the token safe on this Mac, so nothing was added."
-It POSTs `/v1/operator/spaces` with `{ name, workspace, remote: { url, token } }` within 45 s (the service
-40 s); the page must wait 60 s, which the page branch sets (Orca's default is 30 s). It passes the service's
-refusal through, then saves the token in `remoteTokens` and answers `{ spaceId }`. If the save fails it POSTs
-`/spaces/{id}/run` `{ op: 'delete' }` in 2 s and answers "Orca could not save the token, so the computer was
-not added. Try again."; if that delete is refused too, it answers "Orca could not save the token. If the
-computer is in the list, remove it, then try again." Docker creation and its body are unchanged.
-After each service start the worker sends every remote Space's saved token once (or null when none is saved,
-not during a create); failed answers retry at the next snapshot. A created id counts as sent and fresh, so
-cleanup does not drop its token before a snapshot shows it; a new service run forgets the fresh ids, so a
-computer deleted before any snapshot showed it loses its token then. Cleanup removes tokens of remote ids no
-longer in the snapshot, starts only when the wanted ids changed since the last cleanup (and again after each
-service run or create), and deletes the secret when empty; it is skipped while a create is in progress, and
-`stateSetAside` protects the tokens only in the run that set the file aside.
-A token is never in an answer, a log line, a post, a snapshot or an error. In mapped Spaces `can.clipboard` is
-true while teleport, external viewer, reset and suspend are false; see [orca-worker](orca-worker.md).
+`plugin/orca-plugin.json` adds `secrets:own` to its four older capabilities so the worker can use Orca's secrets. `space.create` with `source:`
+`{ kind: 'remote', url, token }` trims both, refuses either empty, needs a ready service and local workspace, and checks
+`secrets.protection` is `os-keyring`; else it answers "Orca cannot keep the token safe on this Mac, so nothing was added." It
+POSTs `/v1/operator/spaces` with `{ name, workspace, remote: { url, token } }` within 45 s (the service 40 s); the page must
+wait 60 s, which the page branch sets (Orca's default is 30 s). It passes the service's refusal through, saves the token
+in `remoteTokens` and answers `{ spaceId }`. If the save fails it POSTs `/spaces/{id}/run` `{ op: 'delete' }` in 2 s and
+answers "Orca could not save the token, so the computer was not added. Try again."; if that delete is refused too, it
+answers "Orca could not save the token. If the computer is in the list, remove it, then try again." Docker creation and
+its body are unchanged. After each service start the worker sends every remote Space's saved token once (or null when
+none is saved, not during a create); failed answers retry at the next snapshot. A created id counts as sent and fresh, so
+cleanup does not drop it until a snapshot shows it; a new service run forgets fresh ids, so a computer deleted before any
+snapshot showed it loses its token then. Cleanup removes remote ids no longer in the snapshot, starts only when the
+wanted ids changed (and again after each service run or create), and deletes the secret when empty; it is skipped during a
+create, and `stateSetAside` protects the tokens only in the run that set the file aside. A token is never in an answer, a
+log line, a post, a snapshot or an error. In mapped Spaces `can.clipboard` is true while teleport, external viewer, reset and suspend are false; see [orca-worker](orca-worker.md).
 
 ## Checks
 
