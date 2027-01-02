@@ -21,7 +21,12 @@ const INPUTS: Record<KeyedRequest, object> = {
   'space.create': { name: 'n', workspaceId: null, source: { kind: 'docker' } },
   'space.logs': { spaceId: 'app' },
   'project.run': { spaceId: 'app', op: 'stop', workspaceId: null },
-  'project.port': { spaceId: 'app', port: null }
+  'project.port': { spaceId: 'app', port: null },
+  'credential.list': {},
+  'credential.save': { id: null, draft: {}, secretsId: null },
+  'credential.delete': { id: 'c1' },
+  'credential.answer': { approvalId: 'a1', answer: 'deny' },
+  'credential.leftOver': { workspaceId: 'ws', op: 'keep' }
 }
 const names = Object.keys(INPUTS) as KeyedRequest[]
 const codeOf = (answer: Result<unknown>) => (answer.ok ? 'ok' : answer.error.code)
@@ -80,7 +85,7 @@ test('page_key gives a new key, as a restart does: the old one is refused', asyn
   assert.equal(codeOf(await f.ask('lease.take', f.key())), 'ok')
 })
 
-test('no_secrets is a Mac that cannot encrypt: no key to read, none asked for, the strict two say why', async () => {
+test('no_secrets is a Mac that cannot encrypt: no key to read, none asked for, the strict ones say why', async () => {
   const f = await bare()
   assert.ok((await f.w.request('fixture.act', { do: 'no_secrets' })).ok)
   assert.ok(f.key() === undefined, 'there is no key to read')

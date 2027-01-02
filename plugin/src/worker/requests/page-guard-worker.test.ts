@@ -23,7 +23,12 @@ const INPUTS: Record<GuardedName, Record<string, unknown>> = {
   'space.create': { name: 'New', workspaceId: null, source: { kind: 'docker' } },
   'space.logs': { spaceId: 'app' },
   'project.run': { spaceId: 'app', op: 'stop', workspaceId: null },
-  'project.port': { spaceId: 'app', port: null }
+  'project.port': { spaceId: 'app', port: null },
+  'credential.list': {},
+  'credential.save': { id: null, draft: {}, secretsId: null },
+  'credential.delete': { id: 'c1' },
+  'credential.answer': { approvalId: 'a1', answer: 'deny' },
+  'credential.leftOver': { workspaceId: 'ws', op: 'keep' }
 }
 
 const NO_KEYS = [['none', {}], ['null', { pageKey: null }], ['empty', { pageKey: '' }], ['wrong', { pageKey: 'wrong-key' }]] as const

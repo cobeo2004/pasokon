@@ -11,6 +11,8 @@
 //    A page whose save is refused or not answered deletes its own draft.
 // 4. Nothing here is logged.
 
+import type { Result } from './protocol.ts'
+
 // ---------------------------------------------------------------- what the store keys are
 
 export const CREDENTIAL_SECRET_PREFIX = 'credential:'
@@ -214,3 +216,29 @@ export type DraftFields =
  * it, and empties all eight when it starts.
  */
 export type StoredDraft = { v: 1; id: string; at: number; fields: DraftFields }
+
+// ---------------------------------------------------------------- requests
+
+declare module 'orca' {
+  /**
+   * `credential.list` is soft at the page key, as `lease.take`. `save`, `delete`, `answer` and
+   * `leftOver` are strict, as `project.run`: `not_from_page` without the key, `not_supported` where
+   * Orca cannot encrypt. `revoke` takes no key: it only takes access away. A refusal names the
+   * field and never echoes what was sent.
+   */
+  interface PluginRequests {
+    /** Ordered by name. */
+    'credential.list': { input: { pageKey: string | null }; output: Result<{ credentials: Credential[] }> }
+    /** `id` is null for a new one. `secretsId` is the draft's `id`, or null when no secret changed. */
+    'credential.save': {
+      input: { id: string | null; draft: CredentialDraft; secretsId: string | null; pageKey: string }
+      output: Result<{ id: string }>
+    }
+    'credential.delete': { input: { id: string; pageKey: string }; output: Result }
+    'credential.answer': { input: { approvalId: string; answer: 'once' | 'session' | 'deny'; pageKey: string }; output: Result }
+    /** Ends every session approval. */
+    'credential.revoke': { output: Result }
+    /** For the credentials of one removed workspace. */
+    'credential.leftOver': { input: { workspaceId: string; op: 'keep' | 'delete'; pageKey: string }; output: Result }
+  }
+}

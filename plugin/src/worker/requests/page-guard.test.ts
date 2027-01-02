@@ -67,7 +67,12 @@ test('the guarded list names every guarded request and whether it is soft or str
     'space.create': 'soft',
     'space.logs': 'soft',
     'project.run': 'strict',
-    'project.port': 'strict'
+    'project.port': 'strict',
+    'credential.list': 'soft',
+    'credential.save': 'strict',
+    'credential.delete': 'strict',
+    'credential.answer': 'strict',
+    'credential.leftOver': 'strict'
   })
   assert.equal(NOT_FROM_PAGE_MESSAGE, 'Press it again in Pasokon.')
 })
@@ -143,6 +148,7 @@ test('every guarded request is wrapped at registration and no unlisted name is c
   }
   assert.equal(isGuarded('state.get'), false)
   assert.equal(isGuarded('project.output'), false)
+  assert.equal(isGuarded('credential.revoke'), false)
 })
 
 test('a store that stopped working never refuses the person, and a strict request says why it cannot run', async () => {

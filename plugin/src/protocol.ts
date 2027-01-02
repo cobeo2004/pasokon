@@ -22,9 +22,10 @@ export const PROTOCOL_VERSION = 1
  * `orca plugin dev request`. A missing, empty or wrong `pageKey` is `not_from_page`, and the page
  * then reads the secret once more and repeats the request once. Where Orca cannot encrypt its
  * store, `lease.take`, `lease.handBack`, `viewer.open`, `external.prepare`, `clipboard.send`,
- * `clipboard.fetch`, `space.run`, `orphan.run`, `space.create` and `space.logs` go on without a
- * key, because a person must always be able to use them, and `project.run` and `project.port`
- * answer `not_supported`.
+ * `clipboard.fetch`, `space.run`, `orphan.run`, `space.create`, `space.logs` and
+ * `credential.list` go on without a key, because a person must always be able to use them, and
+ * `project.run`, `project.port`, `credential.save`, `credential.delete`, `credential.answer` and
+ * `credential.leftOver` answer `not_supported`.
  */
 export const PAGE_KEY_SECRET = 'pageKey'
 
@@ -316,8 +317,8 @@ declare module 'orca' {
     /**
      * Answers once the backend holds the lease for the person. Safe to call twice.
      * `pageKey` on `lease.take`, `lease.handBack`, `viewer.open`, `external.prepare`,
-     * `clipboard.send`, `clipboard.fetch`, `space.run`, `orphan.run`, `space.create` and
-     * `space.logs` is the key the page read, or null where it has none.
+     * `clipboard.send`, `clipboard.fetch`, `space.run`, `orphan.run`, `space.create`,
+     * `space.logs` and `credential.list` is the key the page read, or null where it has none.
      */
     'lease.take': {
       input: { spaceId: string; pageKey: string | null }

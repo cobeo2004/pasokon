@@ -19,6 +19,11 @@ export type GuardedName =
   | 'space.logs'
   | 'project.run'
   | 'project.port'
+  | 'credential.list'
+  | 'credential.save'
+  | 'credential.delete'
+  | 'credential.answer'
+  | 'credential.leftOver'
 
 export const GUARDED_REQUESTS: Readonly<Record<GuardedName, GuardKind>> = {
   'lease.take': 'soft',
@@ -32,7 +37,12 @@ export const GUARDED_REQUESTS: Readonly<Record<GuardedName, GuardKind>> = {
   'space.create': 'soft',
   'space.logs': 'soft',
   'project.run': 'strict',
-  'project.port': 'strict'
+  'project.port': 'strict',
+  'credential.list': 'soft',
+  'credential.save': 'strict',
+  'credential.delete': 'strict',
+  'credential.answer': 'strict',
+  'credential.leftOver': 'strict'
 }
 
 export const NOT_FROM_PAGE_MESSAGE = 'Press it again in Pasokon.'

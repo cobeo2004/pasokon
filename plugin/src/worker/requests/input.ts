@@ -19,3 +19,6 @@ export const isCheckId = (value: unknown): value is CheckId =>
 export const invalid = <T = never>(): Result<T> => ({ ok: false, error: invalidInput() })
 
 export const failed = <T = never>(error: Failure): Result<T> => ({ ok: false, error })
+
+/** What a request of the contract answers while nothing is behind it. */
+export const notYet = <T = never>(): Result<T> => failed({ code: 'not_supported', message: "This isn't here yet." })
