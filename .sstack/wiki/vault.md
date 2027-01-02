@@ -1,21 +1,23 @@
 ---
-summary: Saved logins and keys: where metadata and secrets live, the draft's way to the worker, soft and strict
-paths: plugin/src/vault-protocol.ts, plugin/src/worker/requests/vault.ts, plugin/test-fixture/worker/vault.ts
-updated: 0758228
+summary: Saved logins and keys: the index, secret steps and recovery, drafts, room, the worker and what is still missing
+paths: plugin/src/vault-protocol.ts, plugin/src/worker/vault/**, plugin/src/worker/requests/vault.ts, plugin/test-fixture/worker/vault.ts
+updated: e4d4c40
 ---
 
 # Vault (saved logins and keys)
 
-Only the contract is built. `plugin/src/vault-protocol.ts` holds its types and constants, and
-`protocol.ts` re-exports it, so both sides import from `protocol.ts`. The rules the worker has to
-check are the comments there; the numbers are `VAULT_LIMITS`.
+`plugin/src/vault-protocol.ts` holds the contract's types and constants, and `protocol.ts` re-exports it,
+so both sides import from `protocol.ts`. The rules the worker checks are the comments there; the
+numbers are `VAULT_LIMITS`. The worker's half is `plugin/src/worker/vault/`, called from the thin
+`requests/vault.ts`; the stand-in is still `plugin/test-fixture/worker/vault.ts` with `vault: null`.
 
 ## What is where
 
 | What | Where | Who reads it |
 |---|---|---|
-| State, pending approvals, grant count, removed workspaces | `Snapshot.vault` | every page |
-| Names, notes, addresses, policy, last use | `credential.list` | the page, when `vault.rev` moves |
+| State, rev, leftOver, empty approvals/grants | `Snapshot.vault` | every page |
+| Names, notes, addresses, policy, last use, Totp flag | `credential.list` | the page, when `vault.rev` moves |
+| The index `credentials` | `orca.secrets` | the worker |
 | Saved secrets | `orca.secrets`, `credential:<id>` | the worker writes; the page reads one for Show |
 | Changed secrets on their way | `orca.secrets`, `draft:0` to `draft:7` | the page writes; the worker deletes |
 
@@ -24,46 +26,84 @@ A secret is in no request, answer, Snapshot, post, log or error. The reason is t
 call a development plugin's worker, while it cannot read `orca.secrets`. So there is no request
 that reveals a secret.
 
-## The draft's way from page to worker
+## What is stored
 
-1. The page takes a draft key that is empty or stale, writes a `StoredDraft` and reads it back: two
-   windows can pick the same key.
-2. It sends `credential.save` with the draft's `id` as `secretsId`, or null if no secret changed.
-3. The worker finds that id among the eight keys, checks the draft, merges it into
-   `credential:<id>` and deletes the draft.
-4. No key holds that id (two windows wrote to one key, or the worker started again): the save is
-   `draft_gone`, and the page writes a new draft and repeats it once by itself.
-5. A refused or unanswered save makes the page delete its draft, only if the stored `id` is still
-   its own. The worker empties all eight keys when it starts.
+`credentials` is one JSON text: `{ v: 1, rows: IndexRow[] }`. A row is either
+`{ state: 'saved', id, bytes, name, notes, policy, workspace, what, lastUsed, kept, pending }` or
+`{ state: 'deleting', id }`. `bytes` is the UTF-8 length of the JSON text of that row's
+`credential:<id>` StoredSecret; `pending` is the changed `SecretFields` on its way in; `kept` marks a
+remove-workspace credential the person chose to keep. Reading checks every field of every row
+strictly. No value is an empty index; anything else that is not a complete v1 index makes the vault
+`unavailable` for good, and nothing is ever written over it. Setting names may be `__proto__` or
+`constructor`, so records are built with `Object.fromEntries` and looked up with `Object.hasOwn`.
 
-The keys are eight fixed names because Orca's secret store cannot list what it holds.
+## Steps and why
 
-## Room
+Orca's store cannot list its keys and cannot change two keys at once, so the index write is the one
+moment a change counts ("commit"):
 
-Orca keeps 5 MiB of secrets for each plugin, shared with the page key, the remote tokens and the
-drafts. It counts them encrypted and in base64, a third more than the text. So all
-`credential:<id>` values together stop at `VAULT_LIMITS.storeBytes` (3 MiB of text): a save past that is `too_large` with `NO_ROOM_MESSAGE` and changes nothing.
+- **Save.** (1) Write the index with the new row and the changed secret in `pending`; (2) write
+  `credential:<id>`; (3) write the index with `pending: null`. When (1) worked the answer is ok, also
+  when (2) or (3) fails; when (1) fails nothing was saved. Without a changed secret only (1) runs,
+  with `pending: null`.
+- **Delete.** (1) Write the index with the row as `deleting`; (2) delete `credential:<id>`; (3)
+  write the index without the row. The same ok rule holds. A `leftOver` delete marks all its rows in
+  one write (one commit) and removes them together.
+- **Recovery.** Unfinished rows (`pending` set, or `deleting`) are finished at start, before any
+  request, and after a failure again after 1 s, 5 s, then every 30 s. So a stop between two steps
+  never leaves an old password beside new addresses, or a secret under an id nobody knows. Draft
+  keys that could not be emptied at start, or a draft key the save could not delete, are retried
+  with those rows.
+- **Unknown index.** After an index write that failed or ran out of time nobody knows what is
+  stored: the next change or list reads the index again first; if that read fails too, it answers as
+  in the store rules below.
 
-## Soft and strict
+## Drafts
 
-`credential.list` is soft at the page key: where Orca cannot encrypt it still goes on, so the page
-can ask. `save`, `delete`, `answer` and `leftOver` are strict: there, and where the store stopped
-working after the start, they answer `not_supported`.
-`revoke` needs no key, because it only takes access away.
+The eight fixed keys are emptied at start. A save with `secretsId` reads all eight at once
+(`Promise.all`) and finds that id; a draft that does not parse is never a match, and none is
+`draft_gone`. The draft's `fields.kind` must equal `what.kind`; absent fields keep the saved secret,
+`totpSecret: null` takes it away, settings merge over saved values and keep only `what.keys`. A
+saved secret that is missing or unreadable counts as nothing saved, so the person can type
+everything again. After a good save the matched key is deleted only if it still holds that id, and
+other drafts older than `DRAFT_STALE_MS` are deleted; another page's draft is never deleted. A
+refused save leaves the draft for the page to delete.
 
-## What "session" means
+## Room and limits
 
-An approval "for this session" covers one credential, on one computer, for exactly one target
-(address, host or command), until the service or the plugin restarts or the person presses Revoke.
-Saving or deleting the credential ends it, and ends its waiting question.
+One credential's `SecretFields` JSON text stops at `VAULT_LIMITS.secretBytes` (32 KiB). In the store,
+the index text plus all rows' `bytes` stop at `VAULT_LIMITS.storeBytes` (3 MiB), counted with a
+pending secret both inside the index and as its saved `bytes`; that refusal and the 200-credential
+cap are `too_large` with `NO_ROOM_MESSAGE`. Nothing is written before all checks pass.
+
+## Snapshot and requests
+
+`Snapshot.vault` is `{ state, rev, approvals: [], grants: 0, leftOver }`. `rev` begins at the
+worker's clock and rises by one at each change of the list or `leftOver`; the publisher posts it at
+its usual 500 ms gap. `leftOver` groups saved rows with `kept: false` of workspaces Orca's complete,
+non-empty, non-truncated list no longer has, ordered by name; before `ok` it is `[]`. When the list
+changes, rows of a listed workspace get its new name in one write only if something differs.
+
+`credential.list` is soft at the page key and reads the index fresh; `save`, `delete` and `leftOver`
+are strict. While starting, those answer `not_ready`; while unavailable, or when the store fails
+during the request, they answer `not_supported` with `NEEDS_SECRETS_MESSAGE`. Inputs take exact keys,
+credential/draft/approval ids are 32 lower-case hex characters, and every refusal names its field
+without repeating what was sent. `credential.answer` checks its input and answers `approval_ended`;
+`credential.revoke` answers ok.
+
+## Tests
+
+Beside the code: origin/host/header and draft rules, secret merge, index parse, save/delete/list,
+limits at the edge, drafts, workspace rename and `leftOver`, start retries, a loop stopping after
+every store step, a store rig failing or hanging at each step, requests, `vault.rev` posts and the
+credential privacy markers. `vault/store-rig.ts` is the memory-backed store rig.
 
 ## Not built yet
 
-- The worker answers all six requests with `not_supported` and "This isn't here yet.", checks
-  nothing of their input, and sends `vault: null` (`plugin/src/worker/requests/vault.ts`). The
-  stand-in does the same (`plugin/test-fixture/worker/vault.ts`).
-- No page draws anything of it: with `vault: null` a page shows nothing.
-- No store, no approvals, no agent tool, and no working stand-in.
+- No agent can use a credential yet: there is no service call, no approval, no Rust change, and
+  `approvals` is always `[]` with `grants: 0`; `credential.answer` always says `approval_ended`.
+- The pages and the stand-in were not changed in this slice (UI Engineering Lead has the pages
+  branch); the stand-in still sends `vault: null` and says "This isn't here yet.".
 
 ## Known and accepted
 
@@ -74,4 +114,4 @@ screen can see it.
 ## See next
 
 [ui-architecture](ui-architecture.md) for how a request and the key travel,
-[orca-worker](orca-worker.md) for the guard.
+[orca-worker](orca-worker.md) for the guard and the worker table.
