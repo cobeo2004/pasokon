@@ -3,11 +3,13 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { Result, SpaceStatus, ViewerEnd } from '../../src/protocol.ts'
 import { done, fail } from '../../src/ui/core/result.ts'
+import { APPROVAL_SAVED, APPROVAL_SCENARIOS } from '../approval-scenarios.ts'
 import { PROJECT_SCENARIOS } from '../project-scenarios.ts'
 import { SCENARIOS, type ScenarioName } from '../scenarios.ts'
 import type { ScriptedAct } from '../scripted.ts'
 import { SIDEBAR_SCENARIOS } from '../sidebar-scenarios.ts'
 import { VAULT_SAVED, VAULT_SCENARIOS } from '../vault-scenarios.ts'
+import type { ApprovalAct, Approvals } from './approvals.ts'
 import { projectAct, projectReset, type ProjectAct } from './project.ts'
 import type { Call, Requests } from './requests.ts'
 import { gone, unknown, type State } from './state.ts'
@@ -15,7 +17,8 @@ import type { Streams, Told } from './stream.ts'
 import { loadVault, vaultAct, type VaultAct } from './vault.ts'
 import type { registerViewer } from './viewer.ts'
 
-const ALL = { ...SCENARIOS, ...SIDEBAR_SCENARIOS, ...PROJECT_SCENARIOS, ...VAULT_SCENARIOS }
+const ALL = { ...SCENARIOS, ...SIDEBAR_SCENARIOS, ...PROJECT_SCENARIOS, ...VAULT_SCENARIOS, ...APPROVAL_SCENARIOS }
+const SAVED = { ...VAULT_SAVED, ...APPROVAL_SAVED }
 
 /** What `fixture.act` can be told to do, so a test or a shot can reach a state on purpose. */
 export type Act =
@@ -36,6 +39,7 @@ export type Act =
   | ScriptedAct
   | ProjectAct
   | VaultAct
+  | ApprovalAct
   /** pasokon's health becomes that scenario's, and nothing else changes. */
   | { do: 'health'; like: ScenarioName }
   /** One computer's status becomes this, as while pasokon works on it. A viewer of it may end. */
@@ -56,12 +60,14 @@ export function registerActs(
   state: State,
   streams: Streams,
   viewers: ReturnType<typeof registerViewer>,
-  requests: Requests
+  requests: Requests,
+  approvals: Approvals
 ): void {
   orca.panels.handle('fixture.set', async ({ name }) => {
     if (!Object.hasOwn(ALL, name)) return fail('invalid_input', `There is no scenario ${name}.`)
-    await loadVault(state, VAULT_SAVED[name as keyof typeof VAULT_SAVED] ?? [])
+    await loadVault(state, SAVED[name as keyof typeof SAVED] ?? [])
     projectReset(state)
+    approvals.stop()
     state.load(ALL[name as keyof typeof ALL])
     viewers.clearRateLimit()
     streams.unstall()
@@ -83,8 +89,10 @@ export function registerActs(
       requests.pageKey.cannotKeep()
     } else if (act.do === 'project' || act.do === 'job') {
       return projectAct(state, act)
-    } else if (act.do === 'vault' || act.do === 'credential_used' || act.do === 'credential_gone') {
-      return vaultAct(state, act)
+    } else if (act.do === 'vault' || act.do === 'credential_used' || act.do === 'credential_gone' || act.do === 'left_over') {
+      return vaultAct(state, approvals, act)
+    } else if (act.do === 'approval' || act.do === 'approval_end') {
+      return approvals.act(act)
     } else if (act.do === 'stall' || act.do === 'resume') {
       streams.stall(act.do === 'stall')
     } else if (act.do === 'offline' || act.do === 'online') {
