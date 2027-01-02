@@ -1,0 +1,53 @@
+// The one page-key wrapper and the list of requests it guards at registration.
+
+import type { Result } from '../../protocol.ts'
+import { PAGE_KEY_REQUIRED, type PageKey } from '../page-key.ts'
+import { isRecord } from './input.ts'
+
+export type GuardKind = 'soft' | 'strict'
+
+export type GuardedName =
+  | 'lease.take'
+  | 'lease.handBack'
+  | 'viewer.open'
+  | 'external.prepare'
+  | 'clipboard.send'
+  | 'clipboard.fetch'
+  | 'project.run'
+  | 'project.port'
+
+export const GUARDED_REQUESTS: Readonly<Record<GuardedName, GuardKind>> = {
+  'lease.take': 'soft',
+  'lease.handBack': 'soft',
+  'viewer.open': 'soft',
+  'external.prepare': 'soft',
+  'clipboard.send': 'soft',
+  'clipboard.fetch': 'soft',
+  'project.run': 'strict',
+  'project.port': 'strict'
+}
+
+export const NOT_FROM_PAGE_MESSAGE = 'Press it again in Pasokon.'
+
+export const notFromPage = (): Result<never> => ({
+  ok: false,
+  error: { code: 'not_from_page', message: NOT_FROM_PAGE_MESSAGE }
+})
+
+export const isGuarded = (name: string): name is GuardedName =>
+  Object.hasOwn(GUARDED_REQUESTS, name)
+
+const keyOf = (raw: unknown): unknown => (isRecord(raw) ? raw.pageKey : undefined)
+
+export function createPageKeyGuard(pageKey: PageKey, required: boolean = PAGE_KEY_REQUIRED) {
+  return async (name: GuardedName, raw: unknown): Promise<Result<never> | null> => {
+    const kind = GUARDED_REQUESTS[name]
+    await pageKey.wait()
+    const state = pageKey.check(keyOf(raw))
+    if (state === 'ok') return null
+    if (kind === 'strict') return notFromPage()
+    if (state === 'unavailable') return null
+    if (state === 'missing' && !required) return null
+    return notFromPage()
+  }
+}
