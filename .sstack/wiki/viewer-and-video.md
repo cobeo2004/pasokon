@@ -1,7 +1,7 @@
 ---
 summary: The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time
 paths: plugin/src/ui/core/viewer/**, plugin/src/ui/view/surface/follow.ts, plugin/src/ui/view/screen/player.ts, plugin/src/ui/view/screen/player.test.ts, plugin/src/ui/view/screen/player.fallback.test.ts, plugin/src/ui/view/screen/screen.ts, plugin/src/ui/view/screen/screen-model.ts, plugin/src/ui/view/screen/screen.css, plugin/src/ui/view/surface/picture.ts, plugin/src/ui/view/surface/agent-posts.ts, plugin/src/ui/core/agent/**, plugin/src/ui/view/screen/agent-pointer.ts, plugin/src/worker/viewer/**, plugin/src/worker/requests/viewer.ts, plugin/src/worker/posts.ts
-updated: 352cf6e
+updated: 46607be
 ---
 
 # Viewer and video
@@ -15,14 +15,14 @@ one page. The player (`plugin/src/ui/view/screen/player.ts:47`) decodes it. Wiri
 Limits of Orca 1.4.327: the first is from its plugin guide, the uncited rest measured 30 Dec 2026.
 
 - A frame has no network, so video arrives as posts from the worker.
-- A post holds at most 256 KiB of JSON, so bytes travel as base64 (`plugin/src/protocol.ts:18`).
-- All frames of the plugin share 200 posts per 10 s (`plugin/src/protocol.ts:14`).
+- A post holds at most 256 KiB of JSON, so bytes travel as base64 (`plugin/src/protocol.ts:26`).
+- All frames of the plugin share 200 posts per 10 s (`plugin/src/protocol.ts:22`).
 - A post over either limit is dropped: no error to the sender, only a line in the plugin's log.
 
 An H.264 delta frame builds on the one before it, so one dropped post stops the picture until
 the next key frame. A stream must therefore never be thinned on the way. The rate is set where it is
-encoded, by the viewer's profile (`plugin/src/protocol.ts:32`): at most 15 per second, which
-leaves 50 posts in 10 s for state (`plugin/src/protocol.ts:16`) and the agent's actions. The worker
+encoded, by the viewer's profile (`plugin/src/protocol.ts:40`): at most 15 per second, which
+leaves 50 posts in 10 s for state (`plugin/src/protocol.ts:24`) and the agent's actions. The worker
 answers the viewer requests in `plugin/src/worker/requests/viewer.ts`; the one viewer slot is
 `plugin/src/worker/viewer/slot.ts`, the stream `plugin/src/worker/viewer/stream.ts`, the post budget
 `plugin/src/worker/posts.ts`. Agent pointer lists (`viewer/agent.ts`) go at most every 500 ms, take at most 20 of their own in the window and only while fewer than 190 posts lie in it; `viewer/hold.ts` holds a failed viewer's place for 3 s.
@@ -70,7 +70,7 @@ picture (`plugin/src/ui/view/surface/picture.ts:32`).
 ## The agent's actions
 
 `viewer.agent` tells the viewer's page what the agent just did with mouse and keyboard, never the
-text or key: at most 16 actions a post (`plugin/src/protocol.ts:357`, `plugin/src/protocol.ts:26`),
+text or key: at most 16 actions a post (`plugin/src/protocol.ts:379`, `plugin/src/protocol.ts:34`),
 and of a longer one the page uses the last 16 (`plugin/src/ui/view/surface/agent-posts.ts:22`).
 It is drawn while the viewer is live, contact is up, health `ok`, the computer running, no take under
 way and the lease owner `agent`, so not `agent_requested_human`
@@ -127,7 +127,7 @@ A still desktop is not a failure because the stream still sends a key frame abou
 
 ## One live viewer at a time
 
-Only one viewer streams in the whole plugin (`plugin/src/protocol.ts:297`). `takeOver` is true
+Only one viewer streams in the whole plugin (`plugin/src/protocol.ts:310`). `takeOver` is true
 only when a person asked: opening the page, picking a computer, Show here, Try again
 (`plugin/src/ui/view/surface/follow.ts:78`), or a computer just made or re-attached being put on
 show (`plugin/src/ui/panel/shown-space/show-wish.ts:46`). Without it `viewer_elsewhere` shows as

@@ -1,7 +1,7 @@
 ---
 summary: The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention
 paths: plugin/orca-plugin.json, plugin/src/worker/**, plugin/src/ui/panel/index.html, plugin/src/ui/tab/index.html
-updated: 352cf6e
+updated: 46607be
 ---
 
 # Orca worker
@@ -62,8 +62,8 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
 - **Rechecking.** `setup.recheck` asks for a fresh sidecar attempt, a workspace list, a PATH check and a forced snapshot; its request answers at once and `health.state` stays `checking` until they return.
 - **`.pasokon` files.** `tab.open` checks `.pasokon` and both files with `lstat` before writing anything: a symlink, directory or other file answers `backend_failed`; equal content is not rewritten.
 - **Requests never wait.** While the daemon is not ready, daemon requests answer `not_ready` at once instead of queueing. Every handler goes through one wrapper that turns any throw into `backend_failed` and logs only the request's name.
-- **The project requests.** `project.run`, `project.output` and `project.port` check their input strictly and
-  answer `not_supported` with "This isn't here yet."; every mapped Space has `project: null` until the service side fills it.
+- **The project requests.** `project.run`, `project.output` and `project.port` check their input strictly (including `pageKey` and `project.run`'s `workspaceId` per op) and
+  answer `not_supported` with "This isn't here yet."; `project: null` on every mapped Space, `PAGE_KEY_SECRET` names the page key secret, and `not_from_page` is the wrong-key refusal.
 - **Agents and people.** `agent.launch.before` reads only cached workspaces and spaces: a local
   workspace with a bound Space gets `PASOKON_SPACE_ID` and a cleaned `PASOKON_AGENT_LABEL` (at most 80
   characters, no control characters), and the command is never changed. One `notifications.show` per
