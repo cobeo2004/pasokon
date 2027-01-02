@@ -18,6 +18,9 @@ use crate::setup;
 use crate::tools::{op, start_daemon, wait_space};
 use crate::viewer_support::{form_log, form_window, wait_entry};
 
+#[path = "external_reconnect.rs"]
+mod external_reconnect;
+
 const HASHES: [(&str, &str); 4] = [
     (
         "index.css",
@@ -492,7 +495,16 @@ async fn live_external_viewer_works() {
         );
         let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests/live_docker/external_chrome.mjs");
-        run_chrome(deploy.port, &deploy.operator, id, epoch, &url, &script).await;
+        external_reconnect::run_chrome(
+            deploy.port,
+            &deploy.operator,
+            id,
+            epoch,
+            &url,
+            &script,
+            &raw,
+        )
+        .await;
         run_failed_fetch_chrome(&script).await;
     })
     .await;
@@ -513,6 +525,7 @@ async fn start_chrome(
         .arg(script)
         .arg(url)
         .arg(mode)
+        .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
@@ -576,30 +589,6 @@ async fn assert_chrome_ok(mut run: ChromeRun, mut rest: String, label: &str) {
         "{label} Chrome page check failed: status {:?} stdout {rest:?} stderr {stderr:?}",
         output.code()
     );
-}
-
-async fn run_chrome(
-    port: u16,
-    operator: &str,
-    id: SpaceId,
-    epoch: u64,
-    url: &str,
-    script: &std::path::Path,
-) {
-    let Some((run, first)) = start_chrome(script, url, "hand-back").await else {
-        return;
-    };
-    assert_eq!(first, "STREAMING", "Chrome script said: {first}");
-    let hand_back = op(
-        port,
-        operator,
-        "POST",
-        &format!("/v1/operator/spaces/{id}/hand-back"),
-        json!({"epoch": epoch, "note": ""}),
-    )
-    .await;
-    assert_eq!(hand_back.status, 200, "hand back: {}", hand_back.text());
-    assert_chrome_ok(run, String::new(), "hand back").await;
 }
 
 async fn run_failed_fetch_chrome(script: &std::path::Path) {
