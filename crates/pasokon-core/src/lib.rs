@@ -5,6 +5,7 @@ pub mod limits;
 pub mod project;
 pub mod registry;
 pub mod shared;
+pub mod vault;
 
 pub use lease::{
     Actor, AgentRef, CallKind, Lease, MAX_NOTE_CHARS, MAX_REASON_CHARS, MAX_TAKEOVER_MS,
@@ -22,3 +23,4 @@ pub use registry::{
     Synced, reconcile,
 };
 pub use shared::{CoreError, ErrorCode, Private};
+pub use vault::{code, seconds_left};

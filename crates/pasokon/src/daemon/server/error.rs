@@ -168,6 +168,7 @@ fn status_for(code: ErrorCode) -> StatusCode {
     match code {
         ErrorCode::InvalidInput => StatusCode::BAD_REQUEST,
         ErrorCode::PathNotAllowed => StatusCode::FORBIDDEN,
+        ErrorCode::OriginMismatch => StatusCode::FORBIDDEN,
         ErrorCode::PortBlocked => StatusCode::CONFLICT,
         ErrorCode::SpaceNotFound => StatusCode::NOT_FOUND,
         ErrorCode::FileTooLarge => StatusCode::PAYLOAD_TOO_LARGE,

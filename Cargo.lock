@@ -3080,8 +3080,11 @@ dependencies = [
 name = "pasokon-core"
 version = "0.1.0"
 dependencies = [
+ "data-encoding",
+ "hmac",
  "serde",
  "serde_json",
+ "sha1",
 ]
 
 [[package]]
