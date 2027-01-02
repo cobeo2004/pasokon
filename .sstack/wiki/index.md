@@ -13,7 +13,7 @@
 - [daemon-server-and-tools](daemon-server-and-tools.md) — The daemon process, its two HTTP doors, the /x viewer surface, request checks and safe errors
 - [daemon-viewer-and-input](daemon-viewer-and-input.md) — The daemon's live picture, agent pointer, person input and clipboard: routes, one viewer, gate, stills and release
 - [external-viewer](external-viewer.md) — The external viewer: /x routes, page sessions, whose key is whose, closing order, pinned files and limits
-- [focus](focus.md) — Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms
+- [focus](focus.md) — Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms [stale]
 - [input-and-takeover-ui](input-and-takeover-ui.md) — Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
 - [mcp](mcp.md) — The pasokon mcp stdio server: mcp.json and --mode, code and direct tools, child scripts, limits, stopping and privacy
 - [orca-worker](orca-worker.md) — The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention
@@ -22,4 +22,4 @@
 - [setup-and-doctor](setup-and-doctor.md) — What pasokon needs on this Mac, the doctor command, and the panel's update, restart and doctor rows
 - [sidebar-and-tab](sidebar-and-tab.md) — Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
 - [ui-architecture](ui-architecture.md) — UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
-- [viewer-and-video](viewer-and-video.md) — The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time
+- [viewer-and-video](viewer-and-video.md) — The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time [stale]
