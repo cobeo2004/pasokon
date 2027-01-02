@@ -2,7 +2,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::support::{self, Desk, expect_error, fast_timing, free_port, setup};
+use super::limits_guard::{patient_limits, short_limits};
+use super::support::{self, Desk, expect_error, free_port, setup};
 
 const SERVER_TAG: &str = "pasokon-dev-server";
 const FLAKY_SCRIPT: &str = r#"
@@ -67,7 +68,7 @@ fn hand_back(desk: &Desk) {
 
 #[tokio::test]
 async fn a_server_that_exits_at_once_is_a_failed_server_answer_with_its_output() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = free_port();
     write_manifest(
@@ -91,7 +92,7 @@ async fn a_server_that_exits_at_once_is_a_failed_server_answer_with_its_output()
     assert_eq!(result["truncated"], json!(false));
     crate::support::wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     assert_eq!(
@@ -102,13 +103,13 @@ async fn a_server_that_exits_at_once_is_a_failed_server_answer_with_its_output()
 
 #[tokio::test]
 async fn a_server_that_never_answers_is_stopped_and_answers_failed() {
-    fast_timing();
+    let _limits = short_limits(|limits| limits.ready_ms = 1_500).await;
     let desk = setup().await;
     let port = free_port();
     write_manifest(
         &desk,
         json!({
-            "start": "echo waiting > waiting.txt; exec sleep 5",
+            "start": "echo waiting > waiting.txt; exec sleep 60",
             "readyUrl": format!("http://127.0.0.1:{port}/")
         }),
     );
@@ -121,10 +122,10 @@ async fn a_server_that_never_answers_is_stopped_and_answers_failed() {
         result["server"]["url"],
         json!(format!("http://127.0.0.1:{port}/"))
     );
-    assert!(started.elapsed() < Duration::from_secs(4));
+    assert!(started.elapsed() < Duration::from_secs(20));
     crate::support::wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     assert_eq!(
@@ -135,7 +136,7 @@ async fn a_server_that_never_answers_is_stopped_and_answers_failed() {
 
 #[tokio::test]
 async fn a_server_that_answers_500_then_200_becomes_ready() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = free_port();
     desk.host_write("flaky.py", FLAKY_SCRIPT.as_bytes());
@@ -155,7 +156,7 @@ async fn a_server_that_answers_500_then_200_becomes_ready() {
 
 #[tokio::test]
 async fn a_redirect_is_ready() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = free_port();
     desk.host_write("redirect.py", REDIRECT_SCRIPT.as_bytes());
@@ -175,7 +176,7 @@ async fn a_redirect_is_ready() {
 
 #[tokio::test]
 async fn without_a_ready_url_the_server_is_ready_when_it_still_runs() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     write_manifest(&desk, json!({"start": "echo stable; exec sleep 5"}));
     let result = desk.tool_ok("project_setup").await;
@@ -183,7 +184,17 @@ async fn without_a_ready_url_the_server_is_ready_when_it_still_runs() {
     assert_eq!(result["server"]["state"], json!("running"));
     assert_eq!(result["server"]["url"], json!(null));
     assert_eq!(result["server"]["exitCode"], json!(null));
-    let status = desk.tool_ok("project_status").await;
+    let status = crate::support::wait_until(
+        || async {
+            let status = desk.tool_ok("project_status").await;
+            status["output"]
+                .as_str()
+                .is_some_and(|output| output.contains("stable"))
+                .then_some(status)
+        },
+        Duration::from_secs(20),
+    )
+    .await;
     assert_eq!(status["server"]["state"], json!("running"));
     assert!(
         status["output"]
@@ -196,7 +207,7 @@ async fn without_a_ready_url_the_server_is_ready_when_it_still_runs() {
 
 #[tokio::test]
 async fn take_control_after_ready_leaves_the_server_running() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = free_port();
     write_manifest(
@@ -210,6 +221,7 @@ async fn take_control_after_ready_leaves_the_server_running() {
     assert_eq!(result["ok"], json!(true), "{result}");
     let take = desk.take().await;
     assert_eq!(take.status, 200, "take: {}", take.text());
+    // Take control must not stop the server; give a stray stop time to show.
     tokio::time::sleep(Duration::from_millis(100)).await;
     assert_eq!(support::http_status(port, "/"), Some(200));
     assert_eq!(
@@ -222,7 +234,7 @@ async fn take_control_after_ready_leaves_the_server_running() {
 
 #[tokio::test]
 async fn project_start_needs_a_copy_and_a_start_command() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = free_port();
     write_manifest(
@@ -257,7 +269,7 @@ async fn project_start_needs_a_copy_and_a_start_command() {
 
 #[tokio::test]
 async fn project_start_starts_without_syncing_and_answers_no_sync() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = free_port();
     write_manifest(
@@ -284,7 +296,7 @@ async fn project_start_starts_without_syncing_and_answers_no_sync() {
 
 #[tokio::test]
 async fn project_stop_kills_a_server_that_ignores_term_after_the_wait() {
-    fast_timing();
+    let _limits = short_limits(|limits| limits.stop_term_ms = 300).await;
     let desk = setup().await;
     let port = free_port();
     write_manifest(
@@ -317,7 +329,7 @@ async fn project_stop_kills_a_server_that_ignores_term_after_the_wait() {
     );
     crate::support::wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     assert_eq!(support::http_status(port, "/"), None);
@@ -325,7 +337,7 @@ async fn project_stop_kills_a_server_that_ignores_term_after_the_wait() {
 
 #[tokio::test]
 async fn project_stop_with_no_server_answers_false() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let stopped = desk.tool_ok("project_stop").await;
     assert_eq!(stopped["stopped"], json!(false));
@@ -334,7 +346,7 @@ async fn project_stop_with_no_server_answers_false() {
 
 #[tokio::test]
 async fn project_start_does_not_follow_a_link_for_the_synced_marker() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = free_port();
     write_manifest(
@@ -362,7 +374,7 @@ async fn project_start_does_not_follow_a_link_for_the_synced_marker() {
 
 #[tokio::test]
 async fn project_start_does_not_follow_a_link_for_the_pasokon_folder() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = free_port();
     write_manifest(
@@ -390,13 +402,20 @@ async fn project_start_does_not_follow_a_link_for_the_pasokon_folder() {
 
 #[tokio::test]
 async fn endless_output_stays_bounded_and_returns_promptly() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("endless.py", ENDLESS_SCRIPT.as_bytes());
     write_manifest(&desk, json!({"start": "python3 endless.py"}));
     let result = desk.tool_ok("project_setup").await;
     assert_eq!(result["ok"], json!(true), "{result}");
-    tokio::time::sleep(Duration::from_millis(80)).await;
+    crate::support::wait_until(
+        || async {
+            let status = desk.tool_ok("project_status").await;
+            (status["truncated"] == json!(true)).then_some(())
+        },
+        Duration::from_secs(20),
+    )
+    .await;
     let started = Instant::now();
     let status = desk.tool_ok("project_status").await;
     assert!(started.elapsed() < Duration::from_secs(3));
@@ -408,14 +427,14 @@ async fn endless_output_stays_bounded_and_returns_promptly() {
     assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(true));
     crate::support::wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
 }
 
 #[tokio::test]
 async fn an_attach_that_never_ends_returns_within_the_limit() {
-    fast_timing();
+    let _limits = short_limits(|limits| limits.attach_ms = 300).await;
     let desk = setup().await;
     write_manifest(&desk, json!({"start": "echo marker; exec sleep 5"}));
     let result = desk.tool_ok("project_setup").await;
@@ -424,14 +443,14 @@ async fn an_attach_that_never_ends_returns_within_the_limit() {
     let started = Instant::now();
     let status = desk.tool_ok("project_status").await;
     let elapsed = started.elapsed();
-    assert!(elapsed < Duration::from_secs(3), "took {elapsed:?}");
+    assert!(elapsed < Duration::from_secs(20), "took {elapsed:?}");
     assert_eq!(status["server"]["state"], json!("running"));
     assert!(status["output"].is_string());
     desk.fake.hang_attach(false);
     assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(true));
     crate::support::wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
 }

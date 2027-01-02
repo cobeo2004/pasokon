@@ -2,7 +2,8 @@ use std::process::Command;
 
 use serde_json::json;
 
-use super::support::{fast_timing, free_port, setup};
+use super::limits_guard::patient_limits;
+use super::support::{free_port, setup};
 
 const SECRET: &str = "s3cr3t-sync-marker";
 const COMMAND: &str = "PRIVATE_COMMAND_MARKER_73a1";
@@ -24,24 +25,25 @@ fn markers() -> [&'static str; 7] {
     ]
 }
 
-#[test]
-fn service_log_has_no_paths_names_or_contents() {
+#[tokio::test]
+async fn service_log_has_no_paths_names_or_contents() {
     if std::env::var_os("PASOKON_PROJECT_PRIVACY_CHILD").is_some() {
-        let runtime = tokio::runtime::Builder::new_current_thread()
-            .enable_all()
-            .build()
-            .expect("runtime");
-        runtime.block_on(child_body());
+        child_body().await;
         return;
     }
+    let _limits = patient_limits().await;
     let executable = std::env::current_exe().expect("current exe");
-    let output = Command::new(executable)
-        .arg("--exact")
-        .arg("project::privacy::service_log_has_no_paths_names_or_contents")
-        .arg("--nocapture")
-        .env("PASOKON_PROJECT_PRIVACY_CHILD", "1")
-        .output()
-        .expect("child");
+    let output = tokio::task::spawn_blocking(move || {
+        Command::new(executable)
+            .arg("--exact")
+            .arg("project::privacy::service_log_has_no_paths_names_or_contents")
+            .arg("--nocapture")
+            .env("PASOKON_PROJECT_PRIVACY_CHILD", "1")
+            .output()
+            .expect("child")
+    })
+    .await
+    .expect("child task");
     assert!(
         output.status.success(),
         "child failed: stdout={} stderr={}",
@@ -55,7 +57,7 @@ fn service_log_has_no_paths_names_or_contents() {
 }
 
 async fn child_body() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write(&format!("{SECRET}-dir/{SECRET}.txt"), SECRET.as_bytes());
     desk.host_write(&format!("{SECRET}.pem"), SECRET.as_bytes());

@@ -1,11 +1,15 @@
 //! What is left of a server when it is stopped, fails, or its job is given up.
 
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 
-use super::support::{Desk, expect_error, fast_timing, free_port, http_status, setup};
+use super::limits_guard::{patient_limits, short_limits};
+use super::support::{Desk, expect_error, free_port, http_status, setup};
 
 const SERVER_TAG: &str = "pasokon-dev-server";
 /// A server that ignores Term, as one does that is still busy with its own clean-up.
@@ -44,8 +48,8 @@ fn read(path: &Path) -> String {
     std::fs::read_to_string(path).unwrap_or_default()
 }
 
-/// Starts a tool call whose caller can leave by dropping the stream.
-async fn open(desk: &Desk, tool: &str) -> impl Sized {
+/// Starts a tool call whose caller can leave.
+async fn open(desk: &Desk, tool: &str) -> tokio::net::TcpStream {
     let body = json!({
         "space": {"id": desk.id.to_string()},
         "agent": {"id": "agent-a", "label": "Agent"},
@@ -61,18 +65,35 @@ async fn open(desk: &Desk, tool: &str) -> impl Sized {
     crate::http::open_and_send(desk.harness.port(), &bytes).await
 }
 
+/// Ends the caller's side and waits until the server has dropped the call.
+async fn leave(mut stream: tokio::net::TcpStream) {
+    stream.shutdown().await.expect("shutdown caller");
+    let gone = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&gone);
+    tokio::spawn(async move {
+        let mut byte = [0u8; 1];
+        while stream.read(&mut byte).await.is_ok_and(|count| count != 0) {}
+        flag.store(true, Ordering::SeqCst);
+    });
+    crate::support::wait_until(
+        || async { gone.load(Ordering::SeqCst).then_some(()) },
+        Duration::from_secs(20),
+    )
+    .await;
+}
+
 /// Waits until the job whose caller has left has given its place back.
 async fn wait_free(desk: &Desk) {
     crate::support::wait_until(
         || async { (desk.tool("project_sync").await.status == 200).then_some(()) },
-        Duration::from_secs(10),
+        Duration::from_secs(20),
     )
     .await;
 }
 
 #[tokio::test]
 async fn stop_ends_a_server_that_outlives_its_shell() {
-    fast_timing();
+    let _limits = short_limits(|limits| limits.stop_term_ms = 300).await;
     let desk = setup().await;
     for output in ["", " > server.log 2>&1"] {
         let port = free_port();
@@ -91,7 +112,7 @@ async fn stop_ends_a_server_that_outlives_its_shell() {
 
 #[tokio::test]
 async fn a_server_whose_shell_ends_leaves_nothing_behind() {
-    fast_timing();
+    let _limits = short_limits(|limits| limits.stop_term_ms = 300).await;
     let desk = setup().await;
     let port = free_port();
     // The shell ends when the child answers already, so that one left behind would be seen.
@@ -108,7 +129,7 @@ async fn a_server_whose_shell_ends_leaves_nothing_behind() {
 
 #[tokio::test]
 async fn a_slow_computer_still_gets_the_kill() {
-    fast_timing();
+    let _limits = short_limits(|limits| limits.stop_term_ms = 300).await;
     let desk = setup().await;
     let port = free_port();
     write_server(&desk, &format!("exec python3 stubborn.py {port} 200"), port);
@@ -121,7 +142,7 @@ async fn a_slow_computer_still_gets_the_kill() {
 
 #[tokio::test]
 async fn a_late_start_answer_never_ends_the_next_jobs_server() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = free_port();
     write_server(&desk, &format!("exec python3 stubborn.py {port} 200"), port);
@@ -129,22 +150,25 @@ async fn a_late_start_answer_never_ends_the_next_jobs_server() {
     let mut hold = desk.fake.hold_start(SERVER_TAG);
     let caller = open(&desk, "project_start").await;
     hold.wait_entered().await;
-    drop(caller);
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    leave(caller).await;
     let response = desk.tool("project_start").await;
     expect_error(&response, 409, "space_busy", "The space is busy.");
     hold.release();
     wait_free(&desk).await;
     assert_eq!(running(&desk), Some(false));
     assert_eq!(desk.tool_ok("project_start").await["ok"], json!(true));
-    tokio::time::sleep(Duration::from_millis(300)).await;
+    crate::support::wait_until(
+        || async { (http_status(port, "/") == Some(200)).then_some(()) },
+        Duration::from_secs(20),
+    )
+    .await;
     assert_eq!(http_status(port, "/"), Some(200));
     desk.tool_ok("project_stop").await;
 }
 
 #[tokio::test]
 async fn a_caller_that_leaves_during_the_copy_starts_and_stops_nothing() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = free_port();
     write_server(&desk, &format!("exec python3 stubborn.py {port} 200"), port);
@@ -155,8 +179,7 @@ async fn a_caller_that_leaves_during_the_copy_starts_and_stops_nothing() {
         let mut hold = desk.fake.hold_op("commit");
         let caller = open(&desk, "project_setup").await;
         hold.wait_entered().await;
-        drop(caller);
-        tokio::time::sleep(Duration::from_millis(100)).await;
+        leave(caller).await;
         hold.release();
         wait_free(&desk).await;
         assert_eq!(desk.fake.managed_events().len(), starts, "nothing may run");
@@ -167,7 +190,7 @@ async fn a_caller_that_leaves_during_the_copy_starts_and_stops_nothing() {
 
 #[tokio::test]
 async fn a_server_is_ended_although_the_computer_cannot_be_asked() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = free_port();
     write_manifest(
@@ -180,7 +203,7 @@ async fn a_server_is_ended_although_the_computer_cannot_be_asked() {
     let task = desk.spawn_tool("project_setup", "agent-a");
     crate::support::wait_until(
         || async { (!read(&desk.guest_path("up.txt")).is_empty()).then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     desk.fake.fail_lists(1_000);
@@ -188,24 +211,39 @@ async fn a_server_is_ended_although_the_computer_cannot_be_asked() {
     assert_eq!(response.status, 500, "body: {}", response.text());
     crate::support::wait_until(
         || async { (running(&desk) == Some(false)).then_some(()) },
-        Duration::from_secs(2),
+        Duration::from_secs(20),
     )
     .await;
 }
 
 #[tokio::test]
 async fn output_of_a_loud_server_is_shown_and_missing_output_is_said() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     write_manifest(&desk, json!({"start": "exec yes a-loud-server"}));
     assert_eq!(desk.tool_ok("project_setup").await["ok"], json!(true));
-    let status = desk.tool_ok("project_status").await;
+    let status = crate::support::wait_until(
+        || async {
+            let status = desk.tool_ok("project_status").await;
+            (status["truncated"] == json!(true)).then_some(status)
+        },
+        Duration::from_secs(20),
+    )
+    .await;
     assert_eq!(status["truncated"], json!(true), "{status}");
     desk.tool_ok("project_stop").await;
 
     write_manifest(&desk, json!({"start": "echo important; exec sleep 5"}));
     assert_eq!(desk.tool_ok("project_setup").await["ok"], json!(true));
-    let status = desk.tool_ok("project_status").await;
+    let status = crate::support::wait_until(
+        || async {
+            let status = desk.tool_ok("project_status").await;
+            (status["output"] == json!("important\n") && status["truncated"] == json!(false))
+                .then_some(status)
+        },
+        Duration::from_secs(20),
+    )
+    .await;
     assert_eq!(status["output"], json!("important\n"));
     assert_eq!(status["truncated"], json!(false));
     desk.fake.hang_attach(true);

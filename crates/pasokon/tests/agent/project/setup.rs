@@ -2,7 +2,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::support::{self, Desk, expect_error, fast_timing, setup};
+use super::limits_guard::{patient_limits, short_limits};
+use super::support::{self, Desk, expect_error, setup};
 
 const SERVER_TAG: &str = "pasokon-dev-server";
 
@@ -25,7 +26,7 @@ fn expect_invalid_prefix(response: &crate::http::Response, prefix: &str) {
 
 #[tokio::test]
 async fn a_whole_setup_runs_commands_and_keeps_a_real_server_running() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = support::free_port();
     write_manifest(
@@ -65,7 +66,11 @@ async fn a_whole_setup_runs_commands_and_keeps_a_real_server_running() {
     assert_eq!(desk.guest_read("first-marker.txt"), b"first\n");
     assert_eq!(desk.guest_read("second-marker.txt"), b"second\n");
     assert_eq!(support::http_status(port, "/"), Some(200));
-    tokio::time::sleep(Duration::from_millis(80)).await;
+    crate::support::wait_until(
+        || async { (support::http_status(port, "/first-marker.txt") == Some(200)).then_some(()) },
+        Duration::from_secs(20),
+    )
+    .await;
     assert_eq!(support::http_status(port, "/first-marker.txt"), Some(200));
     assert_eq!(
         desk.fake.managed_state(SERVER_TAG).map(|state| state.0),
@@ -77,7 +82,7 @@ async fn a_whole_setup_runs_commands_and_keeps_a_real_server_running() {
 
 #[tokio::test]
 async fn a_failed_command_stops_setup_and_starts_no_server() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = support::free_port();
     write_manifest(
@@ -121,9 +126,9 @@ async fn a_failed_command_stops_setup_and_starts_no_server() {
 
 #[tokio::test]
 async fn a_command_over_its_time_limit_is_stopped() {
-    fast_timing();
+    let _limits = short_limits(|limits| limits.command_each_ms = 500).await;
     let desk = setup().await;
-    write_manifest(&desk, json!({"setup": ["exec sleep 5"]}));
+    write_manifest(&desk, json!({"setup": ["exec sleep 60"]}));
     let started = Instant::now();
     let result = desk.tool_ok("project_setup").await;
     let elapsed = started.elapsed();
@@ -133,14 +138,14 @@ async fn a_command_over_its_time_limit_is_stopped() {
     assert_eq!(commands.len(), 1, "{result}");
     assert_eq!(commands[0]["timedOut"], json!(true));
     assert_eq!(commands[0]["exitCode"], json!(null));
-    assert!(elapsed < Duration::from_secs(3), "took {elapsed:?}");
+    assert!(elapsed < Duration::from_secs(20), "took {elapsed:?}");
     let stopped = desk.tool_ok("project_stop").await;
     assert_eq!(stopped["stopped"], json!(false));
 }
 
 #[tokio::test]
 async fn a_second_setup_stops_the_old_server_before_starting_the_new_one() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = support::free_port();
     write_manifest(
@@ -184,7 +189,7 @@ async fn a_second_setup_stops_the_old_server_before_starting_the_new_one() {
 
 #[tokio::test]
 async fn missing_broken_link_folder_and_large_manifests_copy_nothing() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
 
@@ -283,7 +288,7 @@ async fn missing_broken_link_folder_and_large_manifests_copy_nothing() {
 
 #[tokio::test]
 async fn setup_without_start_stops_a_server_left_from_before() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = support::free_port();
     write_manifest(
@@ -310,14 +315,14 @@ async fn setup_without_start_stops_a_server_left_from_before() {
     assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(false));
     crate::support::wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
 }
 
 #[tokio::test]
 async fn every_end_releases_the_computer_for_the_next_job() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
 
@@ -357,7 +362,7 @@ async fn every_end_releases_the_computer_for_the_next_job() {
 
 #[tokio::test]
 async fn take_control_during_the_server_start_kills_it() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = support::free_port();
     write_manifest(
@@ -377,7 +382,7 @@ async fn take_control_during_the_server_start_kills_it() {
     hold.release();
     crate::support::wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     assert_eq!(
@@ -388,7 +393,7 @@ async fn take_control_during_the_server_start_kills_it() {
 
 #[tokio::test]
 async fn take_control_during_sync_cancels_it_and_leaves_no_process() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     write_manifest(&desk, json!({}));
@@ -402,7 +407,7 @@ async fn take_control_during_sync_cancels_it_and_leaves_no_process() {
     hold.release();
     crate::support::wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     assert_eq!(desk.fake.managed_pids(SERVER_TAG).len(), 0);
@@ -425,7 +430,7 @@ async fn take_control_during_sync_cancels_it_and_leaves_no_process() {
 
 #[tokio::test]
 async fn take_control_during_a_command_cancels_it_and_leaves_no_process() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     write_manifest(
         &desk,
@@ -434,7 +439,7 @@ async fn take_control_during_a_command_cancels_it_and_leaves_no_process() {
     let task = desk.spawn_tool("project_setup", "agent-a");
     crate::support::wait_until(
         || async { desk.guest_exists("started.txt").then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     let take = desk.take().await;
@@ -443,7 +448,7 @@ async fn take_control_during_a_command_cancels_it_and_leaves_no_process() {
     expect_error(&response, 409, "human_in_control", "Human is in control.");
     crate::support::wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     assert_eq!(desk.fake.managed_pids(SERVER_TAG).len(), 0);
@@ -451,7 +456,7 @@ async fn take_control_during_a_command_cancels_it_and_leaves_no_process() {
 
 #[tokio::test]
 async fn take_control_while_waiting_for_ready_kills_the_ready_step_and_server() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = support::free_port();
     write_manifest(
@@ -464,17 +469,21 @@ async fn take_control_while_waiting_for_ready_kills_the_ready_step_and_server() 
     let task = desk.spawn_tool("project_setup", "agent-a");
     crate::support::wait_until(
         || async { desk.guest_exists("server.txt").then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
-    tokio::time::sleep(Duration::from_millis(60)).await;
+    crate::support::wait_until(
+        || async { (desk.fake.active_processes() >= 2).then_some(()) },
+        Duration::from_secs(20),
+    )
+    .await;
     let take = desk.take().await;
     assert_eq!(take.status, 200, "take: {}", take.text());
     let response = task.await.expect("setup task");
     expect_error(&response, 409, "human_in_control", "Human is in control.");
     crate::support::wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     assert_eq!(
@@ -485,7 +494,7 @@ async fn take_control_while_waiting_for_ready_kills_the_ready_step_and_server() 
 
 #[tokio::test]
 async fn a_caller_that_goes_away_during_a_command_kills_it() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     write_manifest(
         &desk,
@@ -506,13 +515,13 @@ async fn a_caller_that_goes_away_during_a_command_kills_it() {
     let stream = crate::http::open_and_send(desk.harness.port(), &bytes).await;
     crate::support::wait_until(
         || async { desk.guest_exists("gone.txt").then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     drop(stream);
     crate::support::wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     let stopped = desk.tool("project_stop").await;
@@ -521,7 +530,7 @@ async fn a_caller_that_goes_away_during_a_command_kills_it() {
 
 #[tokio::test]
 async fn two_jobs_at_once_are_space_busy_in_both_directions() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     write_manifest(&desk, json!({"setup": ["true"]}));

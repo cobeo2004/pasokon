@@ -2,10 +2,12 @@ use std::time::Duration;
 
 use serde_json::json;
 
+use super::limits_guard::patient_limits;
 use super::support::{expect_error, expect_sync_failed, setup};
 
 #[tokio::test]
 async fn a_space_without_a_workspace_has_no_project_to_copy() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let bare = desk.harness.create_space("Bare").await;
     let response = desk.harness.tool_id("project_sync", bare, json!({})).await;
@@ -20,6 +22,7 @@ async fn a_space_without_a_workspace_has_no_project_to_copy() {
 
 #[tokio::test]
 async fn foreign_content_in_workspace_is_refused_and_untouched() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     std::fs::write(desk.guest_path("foreign.txt"), b"mine").expect("foreign");
@@ -31,6 +34,7 @@ async fn foreign_content_in_workspace_is_refused_and_untouched() {
         &response,
         "/workspace on this computer holds files that did not come from a sync. Move them away first.",
     );
+    // The refused sync must not write to the workspace; give a stray write time to show.
     tokio::time::sleep(Duration::from_millis(80)).await;
     assert_eq!(desk.snapshot(), before);
     assert!(!desk.guest_exists(".pasokon"));
@@ -38,6 +42,7 @@ async fn foreign_content_in_workspace_is_refused_and_untouched() {
 
 #[tokio::test]
 async fn a_workspace_that_is_a_link_or_a_file_is_no_folder() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let guest = desk.guest.clone();
     std::fs::remove_dir_all(&guest).expect("remove root");
@@ -69,6 +74,7 @@ async fn a_workspace_that_is_a_link_or_a_file_is_no_folder() {
 
 #[tokio::test]
 async fn missing_workspace_is_made() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     std::fs::remove_dir_all(&desk.guest).expect("remove root");
     desk.host_write("a.txt", b"a");
@@ -79,6 +85,7 @@ async fn missing_workspace_is_made() {
 
 #[tokio::test]
 async fn guest_error_codes_become_fixed_messages() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     let cases = [

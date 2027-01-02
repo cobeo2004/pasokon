@@ -8,6 +8,7 @@ use tempfile::TempDir;
 use super::guest_support::{
     begin_stage, compress, err, file_entry, ok, stage_dir, write_list, write_parts,
 };
+use super::limits_guard::patient_limits;
 use super::support::sha256_hex;
 
 const STAGE: &str = "0123456789abcdef";
@@ -20,8 +21,9 @@ fn mode(path: &Path) -> u32 {
         & 0o777
 }
 
-#[test]
-fn begin_makes_workspace_and_stage_and_cleans_old_stages() {
+#[tokio::test]
+async fn begin_makes_workspace_and_stage_and_cleans_old_stages() {
+    let _limits = patient_limits().await;
     let temp = TempDir::new().expect("temp");
     let root = temp.path().join("workspace");
     let result = ok(
@@ -58,8 +60,9 @@ fn begin_makes_workspace_and_stage_and_cleans_old_stages() {
     assert!(stage_dir(&root, "cccccccccccccccc").is_dir());
 }
 
-#[test]
-fn begin_refuses_a_link_file_or_foreign_workspace() {
+#[tokio::test]
+async fn begin_refuses_a_link_file_or_foreign_workspace() {
+    let _limits = patient_limits().await;
     let temp = TempDir::new().expect("temp");
     let target = temp.path().join("target");
     std::fs::create_dir_all(&target).expect("target");
@@ -146,8 +149,9 @@ fn compare_fixture() -> (TempDir, std::path::PathBuf) {
     (temp, root)
 }
 
-#[test]
-fn compare_checks_type_size_hash_exec_and_links_on_the_path() {
+#[tokio::test]
+async fn compare_checks_type_size_hash_exec_and_links_on_the_path() {
+    let _limits = patient_limits().await;
     let (_temp, root) = compare_fixture();
     let result = ok(&root, json!({"op": "compare", "stage": STAGE}));
     assert_eq!(result, json!({"need": [1, 2, 3, 4, 5, 6]}));
@@ -161,8 +165,9 @@ fn compare_checks_type_size_hash_exec_and_links_on_the_path() {
     assert_eq!(result, json!({"need": [0, 1, 2, 3, 4, 5, 6]}));
 }
 
-#[test]
-fn unpack_restores_needed_files_from_a_stream_across_parts() {
+#[tokio::test]
+async fn unpack_restores_needed_files_from_a_stream_across_parts() {
+    let _limits = patient_limits().await;
     let temp = TempDir::new().expect("temp");
     let root = temp.path().join("workspace");
     std::fs::create_dir_all(&root).expect("root");
@@ -188,8 +193,9 @@ fn unpack_restores_needed_files_from_a_stream_across_parts() {
     assert_eq!(mode(&stage.join("files/1")), 0o600);
 }
 
-#[test]
-fn unpack_refuses_damaged_cut_or_mismatched_streams() {
+#[tokio::test]
+async fn unpack_refuses_damaged_cut_or_mismatched_streams() {
+    let _limits = patient_limits().await;
     let temp = TempDir::new().expect("temp");
     let root = temp.path().join("workspace");
     std::fs::create_dir_all(&root).expect("root");
