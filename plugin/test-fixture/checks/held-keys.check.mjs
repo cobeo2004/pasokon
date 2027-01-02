@@ -2,10 +2,8 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, LIVE, reads, shown, textOf } from './harness.mjs'
+import { check, LIVE, reads, shown, textOf, one, overPicture } from './harness.mjs'
 
-const one = (selector) => `document.querySelector('${selector}')`
-const overPicture = (label) => `[...document.querySelectorAll('.pk-overlay button')].find((b) => b.textContent === '${label}')`
 const item = (label) => `[...document.querySelectorAll('.pk-menu-item')].find((n) => n.firstElementChild.textContent === '${label}')`
 const MORE = one('.pk-menu > button')
 

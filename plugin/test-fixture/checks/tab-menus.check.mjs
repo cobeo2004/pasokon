@@ -2,8 +2,8 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, control, count, focused, focusIsCanvas, LIVE, reads, sent, shown, textOf, until } from './harness.mjs'
-import { button, choose, CHORDS, COPY, EXTERNAL, GROUPS, labels, line, listed, LOST, open, openList, press, questionShown, row, SEND, WIDTHS } from './tab-page.mjs'
+import { check, control, count, focused, focusIsCanvas, LIVE, reads, sent, shown, textOf, until, LOST } from './harness.mjs'
+import { button, choose, CHORDS, COPY, EXTERNAL, GROUPS, labels, line, listed, open, openList, press, questionShown, row, SEND, WIDTHS } from './tab-page.mjs'
 
 const SENT = "Sent. It stays on that computer's clipboard after you hand back."
 

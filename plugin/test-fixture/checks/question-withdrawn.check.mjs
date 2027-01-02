@@ -3,8 +3,8 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, LIVE, reads } from './harness.mjs'
-import { active, asked, click, scenario } from './sidebar-steps.mjs'
+import { check, LIVE, reads, scenario } from './harness.mjs'
+import { active, asked, click } from './sidebar-steps.mjs'
 
 const run = (op) => ({ fixture: { name: 'space.run', input: { spaceId: 'app', op } } })
 

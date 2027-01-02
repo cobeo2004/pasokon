@@ -2,8 +2,8 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { reads } from './harness.mjs'
-import { active, asked, both, click, isOff, onShow, scenario } from './sidebar-steps.mjs'
+import { reads, scenario } from './harness.mjs'
+import { active, asked, both, click, isOff, onShow } from './sidebar-steps.mjs'
 
 const ROW = '.pk-fixes > button'
 const titles = (page) => onShow(page, '.pk-fixes .pk-check-title')

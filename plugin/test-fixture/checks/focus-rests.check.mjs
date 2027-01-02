@@ -3,10 +3,9 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, LIVE, reads, shown } from './harness.mjs'
-import { act, active, asked, click, refuse, scenario } from './sidebar-steps.mjs'
+import { check, LIVE, reads, shown, scenario, fixture } from './harness.mjs'
+import { act, active, asked, click, refuse } from './sidebar-steps.mjs'
 
-const fixture = (name, input) => ({ fixture: { name, input } })
 const notReady = act({ do: 'health', like: 'not-ready' })
 const onSetup = (page) => page.evaluate(`document.activeElement.matches('.pk-setup .pk-part-heading')`)
 

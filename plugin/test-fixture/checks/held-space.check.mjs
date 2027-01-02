@@ -2,13 +2,12 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, LIVE, reads, textOf } from './harness.mjs'
+import { check, LIVE, reads, textOf, one } from './harness.mjs'
 
 const set = (name) => ({ fixture: { name: 'fixture.set', input: { name } } })
 const NOTE = '.pk-note textarea'
 const note = (page) => page.evaluate(`document.querySelector('${NOTE}').value`)
 const focus = (page, find) => page.evaluate(`(${find}).focus()`)
-const one = (selector) => `document.querySelector('${selector}')`
 
 const asked = async (page) =>
   (await page.calls())

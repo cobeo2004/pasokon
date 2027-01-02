@@ -13,7 +13,6 @@ const STREAM = new Set(['state.get', 'viewer.open', 'viewer.heartbeat', 'viewer.
 export const asked = async (page) =>
   (await page.calls()).filter((call) => !STREAM.has(call.name)).map((call) => [call.name, call.input])
 
-export const scenario = (name) => ({ fixture: { name: 'fixture.set', input: { name } } })
 export const act = (input) => ({ fixture: { name: 'fixture.act', input } })
 export const refuse = (code, message = 'No.') => act({ do: 'refuse', code, message })
 
