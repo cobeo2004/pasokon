@@ -1,7 +1,7 @@
 ---
 summary: UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
 paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/picture.ts, plugin/src/ui/view/surface/settling.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/agent-posts.ts, plugin/src/ui/view/surface/selected-space.ts, plugin/src/ui/view/surface/follow.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css, plugin/src/worker/main.ts
-updated: 16bbf04
+updated: c927c32
 ---
 
 # UI architecture
@@ -42,7 +42,7 @@ flowchart TD
 
 ## One Snapshot, from the worker to the screen
 
-1. The worker posts `state.changed` (`plugin/src/protocol.ts:287`). The surface also asks
+1. The worker posts `state.changed` (`plugin/src/protocol.ts:374`). The surface also asks
    `state.get` when it opens (`plugin/src/ui/view/surface/surface.ts:164`).
 2. The store keeps it unless its `rev` is older (`plugin/src/ui/core/state/store.ts:53`).
 3. `update` runs (`plugin/src/ui/view/surface/surface.ts:78`). The settling clock hears the health
@@ -78,13 +78,13 @@ leaves `ok`, then the parts draw what is true
 
 `plugin/src/protocol.ts` is the one file both sides share. It is frozen, and a change needs the
 UI and backend leads to agree (`plugin/src/protocol.ts:1`). It holds types and constants only,
-including the limits and video profiles (`plugin/src/protocol.ts:14`). It stays one file, over
+including the limits and video profiles (`plugin/src/protocol.ts:23`). It stays one file, over
 the 250-line guide, because it is one agreed contract (PR #14).
 
 ## `rev`
 
 The worker posts whole Snapshots because a post can be dropped
-(`plugin/src/protocol.ts:7`). Every heartbeat answers the current `rev`, and a higher one makes
+(`plugin/src/protocol.ts:8`). Every heartbeat answers the current `rev`, and a higher one makes
 the UI refetch (`plugin/src/ui/core/state/store.ts:112`).
 
 The UI counts on the worker's `rev` starting from its clock, so that it goes backwards only when
@@ -99,7 +99,7 @@ until the `rev` caught up.
 | | Means | Seen as | What the UI does |
 |---|---|---|---|
 | Lost contact | The worker did not answer | `state.get` failed for another reason than rate limit (`plugin/src/ui/core/state/store.ts:90`) | Says so, retries after 1, 2, 4, then every 8 s (`plugin/src/ui/core/state/store.ts:9`), stops input |
-| Not ready | The worker answers, but pasokon can't be trusted with input | `health.state` is not `ok` (`plugin/src/protocol.ts:142`) | Nothing new goes to a computer, releases still do, control can't be taken |
+| Not ready | The worker answers, but pasokon can't be trusted with input | `health.state` is not `ok` (`plugin/src/protocol.ts:197`) | Nothing new goes to a computer, releases still do, control can't be taken |
 | Rate limited | Orca refused the call | error code `rate_limited` | Waits `retryAfterMs`. Says nothing about the worker (`plugin/src/ui/core/state/store.ts:85`) |
 
 Two unanswered heartbeats only trigger a `state.get`; only its failure says contact is lost
@@ -109,9 +109,9 @@ Two unanswered heartbeats only trigger a `state.get`; only its failure says cont
 
 A handler answers `{ ok: false, error }` and never throws a pasokon code, because Orca passes
 only its own codes through and turns any other into `action_failed`
-(`plugin/src/protocol.ts:5`). What the UI does catch is Orca's side: rate limit, time limit, a
+(`plugin/src/protocol.ts:6`). What the UI does catch is Orca's side: rate limit, time limit, a
 dead worker. A caller that wants a result turns that into `backend_failed`, as `answered` does
-(`plugin/src/ui/core/result.ts:35`).
+(`plugin/src/ui/core/result.ts:43`).
 Input, opens, heartbeats and `state.get` have short time limits, the last two so a worker that
 stopped answering is noticed (`plugin/src/ui/view/surface/bridge.ts:16`). A new `ErrorCode`
 without a sentence fails the type check (`plugin/src/ui/core/result.ts:13`).

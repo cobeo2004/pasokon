@@ -1,7 +1,7 @@
 ---
 summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
-updated: 2fa38e7
+updated: efa8aae
 ---
 
 # Plugin testing
@@ -121,7 +121,7 @@ requests in order found no drift in PR #14.
   previews read the sources, not the copy.
 - `fixture.act` with `stale_lease` makes the next `viewer.input` or `lease.handBack`, whichever
   comes first, answer that (`plugin/test-fixture/worker/viewer.ts:55`,
-  `plugin/test-fixture/worker/spaces.ts:150`); `times` can cover both. A rate limit or a gone
+  `plugin/test-fixture/worker/spaces.ts:151`); `times` can cover both. A rate limit or a gone
   viewer set in the fixture is answered before `stale_lease`
   (`plugin/test-fixture/worker/viewer.ts:49-55`), so then the next `viewer.input` is not the one
   that answers it. The fixture cannot refuse a lease request with another error, such as
