@@ -11,6 +11,8 @@ mod orphans;
 pub(crate) mod person;
 mod power;
 mod reconcile;
+mod remote;
+mod remote_checks;
 mod settings;
 mod start;
 mod state;
@@ -26,6 +28,7 @@ pub use types::{
 };
 pub(crate) use view::ViewerSpace;
 
+pub(crate) use remote::is_remote;
 pub(crate) use state::{Inner, RunningCall};
 pub(crate) use types::{
     daemon_not_running_error, human_in_control_error, person_paused_error, space_busy_error,

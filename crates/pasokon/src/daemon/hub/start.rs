@@ -6,6 +6,7 @@ use std::time::Duration;
 use pasokon_core::{CoreError, Power, SpaceId};
 use tokio::sync::oneshot;
 
+use super::remote::{is_remote, refuse_remote_control};
 use super::state::{GateEntry, Hub, OpEnd, ensure_open, touch_op_version};
 use super::types::{
     Operation, OperationHandle, operation_panicked, space_busy_error, space_not_found_error,
@@ -14,7 +15,7 @@ use super::types::{
 
 impl Hub {
     pub async fn start(self: &Arc<Self>, id: SpaceId) -> Result<OperationHandle, CoreError> {
-        let serial = {
+        let (serial, remote) = {
             let mut inner = self.lock();
             ensure_open(&inner)?;
             if !inner.state.spaces.contains_key(&id) {
@@ -23,6 +24,7 @@ impl Hub {
             if inner.ops.contains_key(&id) {
                 return Err(space_busy_error());
             }
+            let remote = inner.state.spaces.get(&id).is_some_and(is_remote);
             let power = inner.runtime.get(&id).map(|runtime| runtime.runtime.power);
             if power == Some(Power::Running) {
                 let now = self.now();
@@ -41,9 +43,15 @@ impl Hub {
             touch_op_version(&mut inner, id);
             drop(inner);
             self.bump();
-            serial
+            (serial, remote)
         };
         let (handle, sender) = self.op_channel(id);
+        if remote {
+            self.spawn_watched(id, serial, sender, move |hub| async move {
+                hub.remote_start_body(id, serial).await
+            });
+            return Ok(handle);
+        }
         let (verdict_sender, verdict_receiver) = oneshot::channel();
         self.spawn_watched(id, serial, sender, move |hub| async move {
             hub.start_body(id, serial, verdict_sender).await
@@ -65,6 +73,7 @@ impl Hub {
             if !inner.state.spaces.contains_key(&id) {
                 return Err(space_not_found_error());
             }
+            refuse_remote_control(&inner, id)?;
             if inner.ops.contains_key(&id) {
                 return Err(space_busy_error());
             }

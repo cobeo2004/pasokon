@@ -8,6 +8,7 @@ use tokio::sync::oneshot;
 
 use crate::backend::{CreateProgress, CreateRequest, ProgressSink};
 
+use super::remote::{is_remote, refuse_remote_control};
 use super::state::{GateEntry, Hub, OpEnd, ensure_open, touch_op_version};
 use super::types::{
     Operation, OperationHandle, operation_panicked, space_busy_error, space_not_found_error,
@@ -67,6 +68,7 @@ impl Hub {
             if !inner.state.spaces.contains_key(&id) {
                 return Err(space_not_found_error());
             }
+            refuse_remote_control(&inner, id)?;
             if inner.ops.contains_key(&id) {
                 return Err(space_busy_error());
             }
@@ -91,17 +93,29 @@ impl Hub {
     async fn execute_delete(&self, id: SpaceId) -> Result<(), CoreError> {
         self.cancel_and_wait(id, space_not_running_error(), Duration::from_millis(500))
             .await;
-        match self.backend.delete(id).await {
-            Ok(()) => {}
-            Err(error) if error.code == ErrorCode::SpaceNotFound => {}
-            Err(error) => return Err(error),
+        let remote = {
+            let inner = self.lock();
+            inner.state.spaces.get(&id).is_some_and(is_remote)
+        };
+        if !remote {
+            match self.backend.delete(id).await {
+                Ok(()) => {}
+                Err(error) if error.code == ErrorCode::SpaceNotFound => {}
+                Err(error) => return Err(error),
+            }
         }
         let mut inner = self.lock();
         let previous = inner.state.clone();
         if inner.state.remove(id).is_err() {
+            if remote {
+                self.remotes.remove(id);
+            }
             return Ok(());
         }
         self.commit(&mut inner, previous)?;
+        if remote {
+            self.remotes.remove(id);
+        }
         inner.runtime.remove(&id);
         inner.failures.remove(&id);
         inner.cancel_errors.remove(&id);

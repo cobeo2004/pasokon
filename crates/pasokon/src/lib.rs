@@ -7,3 +7,4 @@ pub mod client;
 pub mod codemode;
 pub mod daemon;
 pub mod mcp;
+pub mod remote;

@@ -2,6 +2,7 @@
 
 use pasokon_core::{CoreError, Power, SpaceId};
 
+use super::remote::is_remote;
 use super::state::Hub;
 use super::types::space_not_running_error;
 use super::types::{
@@ -71,10 +72,12 @@ impl Hub {
         let mut spaces = Vec::new();
         let mut running = 0u32;
         for (id, record) in &inner.state.spaces {
-            if inner
-                .runtime
-                .get(id)
-                .is_some_and(|runtime| runtime.runtime.power == Power::Running)
+            let remote = is_remote(record);
+            if !remote
+                && inner
+                    .runtime
+                    .get(id)
+                    .is_some_and(|runtime| runtime.runtime.power == Power::Running)
             {
                 running = running.saturating_add(1);
             }
@@ -82,6 +85,15 @@ impl Hub {
                 SpaceStatus::Busy {
                     op: op.kind,
                     detail: op.detail,
+                }
+            } else if remote {
+                match inner.runtime.get(id) {
+                    Some(runtime) if runtime.runtime.power == Power::Running => {
+                        SpaceStatus::Running
+                    }
+                    _ => SpaceStatus::Failed {
+                        message: self.remotes.trouble_text(*id).to_string(),
+                    },
                 }
             } else if let Some(message) = inner.failures.get(id) {
                 SpaceStatus::Failed {
@@ -117,10 +129,14 @@ impl Hub {
                 last_agent: record.lease.last_agent().cloned(),
                 pen_holder: record.lease.pen_holder(now).map(str::to_string),
             };
-            let memory_mb = inner
-                .runtime
-                .get(id)
-                .map_or(inner.limits.memory_mb, |runtime| runtime.memory_mb);
+            let memory_mb = if remote {
+                0
+            } else {
+                inner
+                    .runtime
+                    .get(id)
+                    .map_or(inner.limits.memory_mb, |runtime| runtime.memory_mb)
+            };
             spaces.push(SpaceView {
                 id: *id,
                 name: record.name.clone(),

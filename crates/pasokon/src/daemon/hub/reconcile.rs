@@ -10,6 +10,7 @@ use crate::backend::{SpaceBackend, SpaceRuntime};
 use crate::daemon::clock::Clock;
 use crate::daemon::store::Store;
 use crate::mcp::Mode;
+use crate::remote::Remotes;
 
 use super::state::{Hub, Inner};
 
@@ -26,6 +27,7 @@ impl Hub {
     ) -> Result<Arc<Self>, CoreError> {
         limits.validate()?;
         let loaded = store.load()?;
+        let remotes = Remotes::from_state(&loaded.state);
         let now = clock.now();
         let (changes, _receiver) = watch::channel(0u64);
         let hub = Arc::new(Self {
@@ -53,11 +55,14 @@ impl Hub {
                 last_save_at: now,
                 last_refresh_at: None,
                 refresh_running: false,
+                last_remote_check_at: None,
+                remote_round_running: false,
                 listed_once: false,
                 closing: false,
             }),
             start_gate: TokioMutex::new(StartGate::new()),
             changes,
+            remotes,
         });
         hub.lock().refresh_running = true;
         let runner = Arc::clone(&hub);
@@ -104,7 +109,12 @@ impl Hub {
                 }
                 let mut runtime_map = BTreeMap::new();
                 for id in inner.state.spaces.keys().copied() {
-                    if version_changed(&before_versions, &inner, id) {
+                    let remote = inner
+                        .state
+                        .spaces
+                        .get(&id)
+                        .is_some_and(|record| record.backend == pasokon_core::Backend::Remote);
+                    if remote || version_changed(&before_versions, &inner, id) {
                         if let Some(existing) = inner.runtime.get(&id) {
                             runtime_map.insert(id, existing.clone());
                         }
