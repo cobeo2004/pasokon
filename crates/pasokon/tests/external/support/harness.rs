@@ -207,6 +207,18 @@ impl Harness {
         .await
     }
 
+    pub async fn watch(&self, sid: &str) -> http::Response {
+        let target = format!("/x/{sid}/watch");
+        http::request(
+            self.port(),
+            "GET",
+            &target,
+            &[("Host".to_string(), self.host())],
+            b"",
+        )
+        .await
+    }
+
     pub async fn call(
         &self,
         page: &Page,
@@ -299,7 +311,7 @@ pub fn page_from_location(location: &str) -> Page {
         match name {
             "ticket" => key = value.to_string(),
             "view_only" => view_only = value == "1",
-            "clipboard" => clipboard_off = value == "off",
+            "clipboard" => clipboard_off = value == "0",
             _ => {}
         }
     }

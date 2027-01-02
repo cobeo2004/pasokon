@@ -106,6 +106,7 @@ async fn child_body() {
         )
         .await,
         h.open_link(&format!("/x/{}", "b".repeat(64))).await,
+        h.open_link(&format!("/x/{}/watch", "b".repeat(64))).await,
         h.page_get(&page, "missing.txt").await,
     ];
     for response in responses {
@@ -142,6 +143,16 @@ async fn child_body() {
     .await;
     assert_eq!(wrong_origin.status, 403);
     assert!(wrong_origin.body.is_empty());
+
+    let open_watch = h.watch(&page.sid).await;
+    assert_eq!(open_watch.status, 204);
+    assert!(open_watch.body.is_empty());
+    let epoch = h.take(h.id).await;
+    let hand = h.hand_back(h.id, epoch).await;
+    assert_eq!(hand.status, 200, "{}", hand.text());
+    let closed_watch = h.watch(&page.sid).await;
+    assert_eq!(closed_watch.status, 401);
+    assert!(closed_watch.body.is_empty());
 
     let file = std::env::var("PASOKON_EXTERNAL_SECRETS_FILE").expect("secrets path");
     std::fs::write(file, secrets.join("\n")).expect("write secrets");

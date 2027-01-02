@@ -10,7 +10,10 @@ async fn a_view_only_page_while_an_agent_owns_and_full_access_for_a_person() {
     assert!(agent_page.clipboard_off);
     assert_eq!(
         agent_page.fragment,
-        format!("ticket={}&view_only=1&clipboard=off", agent_page.key)
+        format!(
+            "ticket={}&view_only=1&clipboard=0&audio=off",
+            agent_page.key
+        )
     );
     let tickets = h.state().viewer_ticket_requests();
     assert_eq!(tickets.len(), 1);
@@ -29,7 +32,7 @@ async fn a_view_only_page_while_an_agent_owns_and_full_access_for_a_person() {
     assert!(person_page.clipboard_off);
     assert_eq!(
         person_page.fragment,
-        format!("ticket={}&clipboard=off", person_page.key)
+        format!("ticket={}&clipboard=0&audio=off", person_page.key)
     );
     let tickets = h.state().viewer_ticket_requests();
     assert_eq!(tickets.len(), 2);

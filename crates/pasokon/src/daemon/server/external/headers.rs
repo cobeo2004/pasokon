@@ -88,13 +88,24 @@ pub(crate) fn call_answer(status: StatusCode, source: &HeaderMap, body: Vec<u8>)
             headers.append(name, value.clone());
         }
     }
+    call_security_headers(headers);
+    response
+}
+
+pub(crate) fn empty_answer(status: StatusCode) -> Response {
+    let mut response = Response::new(Body::empty());
+    *response.status_mut() = status;
+    call_security_headers(response.headers_mut());
+    response
+}
+
+fn call_security_headers(headers: &mut HeaderMap) {
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
     headers.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
     headers.insert(
         "content-security-policy",
         HeaderValue::from_static(CSP_CALL),
     );
-    response
 }
 
 pub(crate) fn upgrade_response(status: StatusCode, source: &HeaderMap) -> Response {
