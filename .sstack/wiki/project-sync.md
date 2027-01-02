@@ -1,7 +1,7 @@
 ---
 summary: Copying the workspace project into /workspace: what is left out, steps, limits, errors and tests
 paths: crates/pasokon-core/src/project/**, crates/pasokon-core/tests/project/**, crates/pasokon-core/src/limits/settings.rs, crates/pasokon-core/src/shared/error.rs, crates/pasokon/src/daemon/desktop/project/**, crates/pasokon/src/daemon/desktop/files/host_dir.rs, crates/pasokon/src/daemon/server/agent/tools/project.rs, crates/pasokon/src/catalog/tool.rs, crates/pasokon/src/cli/args/project.rs, crates/pasokon/src/cli/request/project.rs, crates/pasokon/src/client/limit.rs, crates/pasokon/tests/agent/project/**, crates/pasokon/tests/live_docker/project.rs
-updated: b5201fc
+updated: caf0cac
 ---
 
 # Project sync
@@ -33,9 +33,11 @@ entry the `.gitignore` and `info/exclude` of its folder and of each folder above
 repository do not count, as in Git. A `.gitignore` that is a link or another type has no rules; one that cannot be read
 or is over 1 MiB stops the sync with `sync_failed`. An exclude file named in the repository's own `.git/config`, or
 through `include.path` in `~/.gitconfig`, is not read. The scan keeps only regular files and links, sorted by relative
-path; secret-like names become `skippedSecrets` (even when a `.gitignore` negation names them), and other types are left
-out. It stops at 200,000 entries with `more` true; a name that vanished during the walk is a change (see Retry), another
-error below the root is `local_io`, never a half list, and a workspace path that is not a folder is `path_not_allowed`.
+path; a name on the fixed secret list is named in `skippedSecrets` before ignore rules are asked, so even an ignored
+`.env` is named and not copied, an ignored folder is not entered so nothing inside it is named, a secret folder such as
+`.ssh` is named once and not entered, and other types are left out. It stops at 200,000 entries with `more` true; a name
+that vanished during the walk is a change (see Retry), another error below the root is `local_io`, never a half list,
+and a workspace path that is not a folder is `path_not_allowed`.
 Link targets are read through `host_dir::read_link`, which follows no other link. Links are kept only when their target
 is relative and resolves inside the project by parts; others count in `skippedLinks`.
 
