@@ -4,7 +4,8 @@ import { frame } from './frames.ts'
 import { agentLease, snapshot, space } from './snapshots.ts'
 import { done } from '../core/result.ts'
 import type { Request } from '../core/state/store.ts'
-import { createViewerClient, type ViewerState } from '../core/viewer/viewer-client.ts'
+import type { ViewerState } from '../core/viewer/viewer.ts'
+import { createViewerClient } from '../core/viewer/viewer-client.ts'
 
 export type Beat = { viewerId: string | null; lastSeq: number; needKey: boolean }
 

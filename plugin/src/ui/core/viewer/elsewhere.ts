@@ -3,7 +3,7 @@
 // viewer.
 
 import type { Snapshot, Space } from '../../../protocol.ts'
-import type { ViewerState } from './viewer-client.ts'
+import type { ViewerState } from './viewer.ts'
 
 /** Between tries, and how long things have to have held still before one: so 5 to 10 s after a change. */
 const AGAIN_MS = 5_000

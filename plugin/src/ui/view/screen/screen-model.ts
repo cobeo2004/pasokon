@@ -1,7 +1,7 @@
 // What lies over the picture, and when a press takes control. Pure.
 
 import type { Snapshot, Space, SpaceStatus } from '../../../protocol.ts'
-import type { ViewerState } from '../../core/viewer/viewer-client.ts'
+import type { ViewerState } from '../../core/viewer/viewer.ts'
 import {
   busyText,
   CHECKING,

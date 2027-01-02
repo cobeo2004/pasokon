@@ -2,7 +2,7 @@
 
 import type { Lease, Space, SpaceOp, SpaceStatus } from '../../protocol.ts'
 import type { WordKey } from '../core/agent/agent-model.ts'
-import type { ViewerState } from '../core/viewer/viewer-client.ts'
+import type { ViewerState } from '../core/viewer/viewer.ts'
 
 type Surface = 'panel' | 'tab'
 
