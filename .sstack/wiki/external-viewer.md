@@ -1,7 +1,7 @@
 ---
 summary: The external viewer: /x routes, page sessions, whose key is whose, closing order, pinned files and limits
-paths: crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/src/daemon/server/operator/external.rs, crates/pasokon/src/daemon/hub/person.rs, crates/pasokon/src/daemon/desktop/connections.rs, crates/pasokon/tests/external/**, crates/pasokon/tests/live_docker/external.rs, crates/pasokon/tests/live_docker/external_chrome.mjs, plugin/src/worker/requests/external.ts
-updated: a70601d
+paths: crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/src/daemon/server/operator/external.rs, crates/pasokon/src/daemon/hub/person.rs, crates/pasokon/src/daemon/desktop/connections.rs, crates/pasokon/tests/external/**, crates/pasokon/tests/live_docker/external.rs, crates/pasokon/tests/live_docker/external_chrome.mjs, crates/pasokon/tests/live_docker/external_reconnect.rs, crates/pasokon/tests/live_docker/external_reconnect.mjs, plugin/src/worker/requests/external.ts
+updated: 841054a
 ---
 
 # External viewer
@@ -22,12 +22,10 @@ closes it before the lease moves. The internal Orca viewer is separate; see
 | `POST /x/{sid}/{service}/{method}` | Exactly six paths: `SystemService/GetCapabilities` and `StreamService/{ListTargets,OpenMedia,CloseMedia,SetPreferences,RequestKeyframe}`; anything else is 404 and never sent on |
 | `GET /x/{sid}/media?ticket=<media ticket>` | WebSocket upgrade; query holds only `ticket`; the ticket must be one OpenMedia gave this session |
 
-Each `/x` route gets its own guard middleware (`crates/pasokon/src/daemon/server/external/guard.rs:19`):
-exactly one `Host: 127.0.0.1:<port>`, `Origin` absent or exactly `http://127.0.0.1:<port>` (required
-on POST and WebSocket), and `Sec-Fetch-Site` absent, `none` or `same-origin`. Operator and agent
-tokens are never accepted there, and the page key never opens `/v1` (the existing guards are
-unchanged). `/x` logs only the refused status (`log::refused`); no nonce, sid, key, ticket, Origin or
-Space error text is logged.
+Each `/x` route gets its own guard middleware (`crates/pasokon/src/daemon/server/external/guard.rs:19`): exactly one `Host: 127.0.0.1:<port>`,
+`Origin` absent or exactly `http://127.0.0.1:<port>` (required on POST and WebSocket), and `Sec-Fetch-Site` absent, `none` or `same-origin`. Operator
+and agent tokens are never accepted there, and the page key never opens `/v1` (the existing guards are unchanged). `/x` logs only the refused status
+(`log::refused`); no nonce, sid, key, ticket, Origin or Space error text is logged.
 
 Page files carry their content type plus `Cache-Control: no-store`,
 `Referrer-Policy: no-referrer`, `X-Content-Type-Options: nosniff`,
@@ -42,19 +40,26 @@ Proxied calls keep only status, `content-type`, `grpc-status` and `grpc-message`
 `default-src 'none'; style-src 'unsafe-inline'` and no script; a wrong page hash answers 502 with
 its own fixed page.
 
-The index is ours because reloading it is what stops Cua's script: it loads Cua's `index.css` and
-`viewer.js` plus `pasokon.js`, which asks `GET /x/{sid}/watch` once a second. The picture hides with
-opacity, not visibility, because Chrome takes the focus away from a hidden field when a stream's
-socket closes; it returns with the next 204 watch answer, and a watch answer asked for before the
-socket closed is ignored. When the session has ended the watch answers 401, `pasokon.js` calls
-`location.replace(location.pathname)` and the daemon serves the fixed closed page (`This viewer is
-closed. Open it again from Orca.`, with no picture and no fragment to keep the key in the address). If
-two asks in a row fail, as when the service has stopped, it replaces the body with one paragraph
-holding that same sentence and takes the fragment out of the address; it does not navigate, because
-the browser would show its own error page. The watch must never be a waiting request: a browser keeps
-six HTTP connections to the daemon for all viewer tabs together, so six waiting watches would stop a
-seventh page and every call of the others. The route uses no call slot, touches no lease, activity or
-Space, and logs no 204.
+The index is ours because reloading it is what stops Cua's script: it loads Cua's `index.css` and `viewer.js` plus `pasokon.js`, which asks `GET
+/x/{sid}/watch` once a second. The picture hides with opacity, not visibility, because Chrome takes the focus away from a hidden field when a stream's
+socket closes; it returns with the next 204 watch answer, and a watch answer asked for before the socket closed is ignored. When the session has ended
+the watch answers 401, `pasokon.js` calls `location.replace(location.pathname)` and the daemon serves the fixed closed page (`This viewer is closed.
+Open it again from Orca.`, with no picture and no fragment to keep the key in the address). If two asks in a row fail, as when the service has
+stopped, it replaces the body with one paragraph holding that same sentence and takes the fragment out of the address; it does not navigate, because
+the browser would show its own error page. The watch must never be a waiting request: a browser keeps six HTTP connections to the daemon for all
+viewer tabs together, so six waiting watches would stop a seventh page and every call of the others. The route uses no call slot, touches no lease,
+activity or Space, and logs no 204.
+
+When the page's media socket drops while its session lives, Cua's page reconnects with the same media ticket for ordinary close codes (1006, 1005 and
+others). Cua closed that media session's input when the socket went (`release_all` closes the native input session) and kept the closed one, so every
+key and click is refused (`window_unavailable`, "interactive input session is closed") until a reload (live run 17, finding 1). `pasokon.js`'s
+WebSocket class adds an `onclose` accessor pair: the setter wraps a function handler, calls it with `this` and `{ code }`, keeps 1000, 4400, 4401,
+4404, 4410, 4429 and 4500 (Cua decides well on those) and turns every other code into 4401; a non-function handler goes to `super.onclose` as it is,
+the getter returns `super.onclose`, and the constructor's `close` listener (count, hide, ask) still runs first. Cua closes a session's input with its
+socket, so a page attaching to that session again can only watch; 4401 makes it call OpenMedia and open a new media session. Reloading the page was
+rejected (it loses what the person set in the page and can loop), as was refusing a second socket in the proxy (the browser only sees 1006 and would
+retry the same ticket until it expires). Decided, no change: while the session lives and the page connects again, the old picture shows dimmed under
+Cua's "Reconnecting…"; it is hidden only until the service says the session lives.
 
 ## Whose key is whose
 
@@ -87,15 +92,12 @@ the next open retries), mints the Cua ticket, and installs the session under the
 Install refuses when the Space is barred, when `lease_now` differs from the step-1 snapshot, or
 when the Space is no longer running; nothing is left installed.
 
-Limits: sessions last 12 h; at most 8 page sessions (a ninth closes the oldest); at most 16 media
-sessions per page (the oldest is closed with CloseMedia); at most 4 sockets per page session; call
-bodies 64 KiB, answers 1 MiB, 15 s; WebSocket handshake 10 s and a stalled write 30 s ends both
-sockets. OpenMedia answers are read as a 5-byte gRPC-Web frame header and the first data frame
-decoded with prost (`crates/pasokon/src/daemon/external/open_media.rs:19`); the media id and ticket
-are noted before the page gets the answer, and a cut during OpenMedia sends CloseMedia and answers
-401. CloseMedia, SetPreferences and RequestKeyframe are only allowed for a media id of this
-session. A paste into a controlled page is typed into the computer, and Cua's page logs one
-harmless refused `PresenceService/Join`.
+Limits: sessions last 12 h; at most 8 page sessions (a ninth closes the oldest); at most 16 media sessions per page (the oldest is closed with
+CloseMedia); at most 4 sockets per page session; call bodies 64 KiB, answers 1 MiB, 15 s; WebSocket handshake 10 s and a stalled write 30 s ends both
+sockets. OpenMedia answers are read as a 5-byte gRPC-Web frame header and the first data frame decoded with prost
+(`crates/pasokon/src/daemon/external/open_media.rs:19`); the media id and ticket are noted before the page gets the answer, and a cut during OpenMedia
+sends CloseMedia and answers 401. CloseMedia, SetPreferences and RequestKeyframe are only allowed for a media id of this session. A paste into a
+controlled page is typed into the computer, and Cua's page logs one harmless refused `PresenceService/Join`.
 
 Closing order (`crates/pasokon/src/daemon/external/close.rs:32`): under the registry lock bar the
 Space, take its nonces and sessions out and fire every cut token; wait up to 1 s for sockets and
