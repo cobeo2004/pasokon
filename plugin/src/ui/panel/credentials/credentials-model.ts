@@ -43,6 +43,10 @@ export type CredentialsModel = {
 
 const UNAVAILABLE = "Orca can't store secrets safely on this Mac, so credentials are off."
 
+/** What is said in a state of the store in which nothing can be read or saved, and null once it can. */
+export const stateNote = (state: Vault['state']): string | null =>
+  state === 'unavailable' ? UNAVAILABLE : state === 'starting' ? LOADING : null
+
 function where(what: Credential['what']): string {
   if (what.kind === 'env_bundle') return `${what.keys.length} ${what.keys.length === 1 ? 'setting' : 'settings'}`
   const [first, ...more] = what.kind === 'login' ? what.allowedOrigins : what.allowedHosts

@@ -91,6 +91,7 @@ test('through show, hide, save, refusal and no answer a secret is only where it 
     await click('Show password')
     clean('a typed one shown')
     await button('Save')
+    await on.answer(listOf(login))
     assert.equal(drafts(), 1)
     clean('on its way')
     await on.answer(refusal('Made-up refusal.'))
@@ -98,12 +99,14 @@ test('through show, hide, save, refusal and no answer a secret is only where it 
     clean('refused')
 
     await button('Save')
+    await on.answer(listOf(login))
     await on.answer(Promise.reject(new Error(TYPED.password)))
     await on.answer(listOf(login))
     assert.equal(drafts(), 0)
     clean('not answered')
 
     await button('Save')
+    await on.answer(listOf(login))
     for (const key of DRAFT_SECRETS) on.secrets.delete(key) // as the worker does
     await on.answer({ ok: true, value: { id: 'c1' } })
     await on.answer(listOf(login))

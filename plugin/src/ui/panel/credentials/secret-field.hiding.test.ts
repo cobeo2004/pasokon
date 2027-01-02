@@ -18,8 +18,9 @@ const ways: Record<string, (on: SecretOnPage) => unknown> = {
   'the page being hidden': () => ((page.document.visibilityState = 'hidden'), page.document.fire('visibilitychange')),
   'pagehide': () => page.document.defaultView.fire('pagehide'),
   'the window losing focus': () => page.document.defaultView.fire('blur'),
-  'lost contact': ({ field }) => field.off(true, false),
-  saving: ({ field }) => field.off(false, true)
+  'lost contact': ({ field }) => field.off(true, false, false),
+  saving: ({ field }) => field.off(false, true, false),
+  'the store not ready': ({ field }) => field.off(false, false, true)
 }
 
 const kinds = {

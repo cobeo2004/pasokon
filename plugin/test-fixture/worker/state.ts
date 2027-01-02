@@ -90,7 +90,10 @@ export function createState(orca: OrcaWorkerApi, time: Time) {
     },
     /** Another scenario takes this one's place, with nothing refused. The rev carries on. */
     load(next: Snapshot): void {
+      const seen = state.vault?.rev ?? 0
       state = { ...structuredClone<Snapshot>(next), rev: state.rev }
+      // An open view asks for its list again.
+      if (state.vault) state.vault.rev = Math.max(seen, state.vault.rev) + 1
       script.reset()
       staleLeases = 0
       offline = false

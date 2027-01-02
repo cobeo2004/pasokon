@@ -14,6 +14,8 @@ export type Drawn = {
   removing: boolean
   lost: boolean
   busy: boolean
+  /** The store gives no saved value for now. */
+  shut: boolean
   /** What is wrong with it, under the field. */
   problem: string
 }
@@ -73,13 +75,15 @@ export function createSecretParts(document: Document, { id, label, hint, removab
       input.replaceWith(next)
       input = next
     },
-    draw({ name, status, saved, removing, lost, busy, problem }: Drawn): void {
+    draw({ name, status, saved, removing, lost, busy, shut, problem }: Drawn): void {
       const [text, spoken] =
         status === 'shown' ? ['Hide', `Hide ${name}`] : status === 'showing' ? ['Showing…', `Showing ${name}…`] : ['Show', `Show ${name}`]
       setText(eye, text!)
       eye.setAttribute('aria-label', spoken!)
       const something = input.value !== '' || (saved && !removing)
-      turnOff(eye, status === 'showing' || (status === 'hidden' && (lost || busy || !something)))
+      // What was typed can still be looked at where the store gives nothing.
+      const unread = shut && input.value === ''
+      turnOff(eye, status === 'showing' || (status === 'hidden' && (lost || busy || !something || unread)))
       input.type = status === 'shown' ? 'text' : 'password'
       input.placeholder = saved && !removing ? 'Saved' : ''
       input.readOnly = busy || removing

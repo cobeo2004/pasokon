@@ -3,6 +3,7 @@
 
 import type { PluginRequestInput, PluginRequests } from 'orca'
 import type { Result } from '../../../protocol.ts'
+import { errorText, fail } from '../../core/result.ts'
 import type { Request } from '../../core/state/store.ts'
 import type { Bridge } from './bridge.ts'
 
@@ -64,16 +65,20 @@ export function createPageKeyRequest({ request, readPageKey }: Pick<Bridge, 'req
 
   const send = request as unknown as (name: string, input: unknown) => Promise<unknown>
 
-  async function keyed(name: KeyedRequest, input: unknown): Promise<unknown> {
+  async function keyed(name: KeyedRequest, input: unknown, still = () => true): Promise<unknown> {
     const once = () => send(name, { ...(input as object), pageKey: key ?? WITHOUT_KEY[name] })
-    if (reading) await reading
+    if (reading) {
+      await reading
+      if (!still()) return fail('viewer_gone', errorText('viewer_gone'))
+    }
     const answer = await once()
     if (!notFromPage(answer)) return answer
     // The worker has a new key since the read. Once more, and that answer stands.
     await read()
-    return once()
+    return still() ? once() : answer
   }
 
   // Every other request is passed straight on, so that input keeps its order and waits for nothing.
-  return ((name: string, input?: unknown) => (isKeyed(name) ? keyed(name, input) : send(name, input))) as Request
+  return ((name: string, input?: unknown, options?: { still: () => boolean }) =>
+    isKeyed(name) ? keyed(name, input, options?.still) : send(name, input)) as Request
 }

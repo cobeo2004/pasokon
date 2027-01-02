@@ -26,6 +26,7 @@ export function createOpenTry({
   rerun,
   retryIn,
   again,
+  stillAsked,
   quiet,
   watch,
   sync
@@ -45,7 +46,7 @@ export function createOpenTry({
   setState: (
     state:
       | { kind: 'ended'; spaceId: string; why: 'displaced'; message: string }
-      | { kind: 'failed'; spaceId: string; message: string }
+      | { kind: 'failed'; spaceId: string; message: string; stays?: true }
   ) => void
   failure: (message: string | null, takeOver: boolean) => void
   ended: (event: Ended) => void
@@ -55,6 +56,8 @@ export function createOpenTry({
   retryIn: (run: () => void, ms: number) => void
   /** Opens again after a rate limit. */
   again: (takeOver: boolean, stalled: boolean) => void
+  /** True while a person's press still holds the take-over it asked for. */
+  stillAsked: (takeOver: boolean) => boolean
   /** For a try that shows nothing: it got a viewer, or it made nothing. */
   quiet: { came: () => void; none: () => void }
   /** Starts the silence watch. */
@@ -70,10 +73,18 @@ export function createOpenTry({
       mine.profile = mine.accepted = wanted()
       // A Snapshot that lands while this is in flight is news about a refusal.
       const sentRev = rev()
-      const answer = await request('viewer.open', { spaceId: spaceId(), profile: mine.profile, codecs: offered, takeOver })
+      const input = { spaceId: spaceId(), profile: mine.profile, codecs: offered, takeOver }
+      // The page key may be waited for: by then this try may be replaced, or its press too old.
+      const still = () => current() === mine && (!takeOver || stillAsked(takeOver))
+      const answer = await request('viewer.open', input, { still })
       // Closed or replaced while it was opening.
       if (current() !== mine) return answer.ok ? close(answer.value.viewerId) : undefined
       if (!answer.ok) {
+        // The page has tried twice already. No try of ours follows: a person presses again.
+        if (answer.error.code === 'not_from_page') {
+          drop(false)
+          return setState({ kind: 'failed', spaceId: spaceId(), message: answer.error.message, stays: true })
+        }
         if (quietly) return quiet.none()
         if (answer.error.code === 'viewer_elsewhere') {
           // Not a failure: another view has the picture. Only a person takes it from there; elsewhere.ts

@@ -5,7 +5,7 @@ import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import { useFakeDocument, type FakeElement } from '../../testing/fake-dom.ts'
 import { buttons, off, press, seen } from '../../testing/fake-surface.ts'
 import { APP, bot, job, projectPage, ran, synced } from '../../testing/project-page.ts'
-import { SETTLE_MS } from './new-buttons.ts'
+import { SETTLE_MS } from './project.ts'
 
 let fake: ReturnType<typeof useFakeDocument>
 beforeEach(() => void (fake = useFakeDocument()))

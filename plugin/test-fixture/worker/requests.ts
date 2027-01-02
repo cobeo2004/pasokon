@@ -3,6 +3,7 @@
 import type { PluginRequestInput, PluginRequestOutput, PluginRequests } from 'orca'
 import type { OrcaWorkerApi, PanelRequestContext } from 'orca/worker'
 import { done } from '../../src/ui/core/result.ts'
+import type { Approvals } from './approvals.ts'
 import type { PageKey } from './page-key.ts'
 import { registerProject } from './project.ts'
 import { stale, type State, type Time } from './state.ts'
@@ -44,7 +45,7 @@ export type Requests = ReturnType<typeof createRequests>
 export type Answer = Requests['answer']
 
 /** `state.get`, and setup, tab, external viewer, clipboard, teleport, project and credentials. */
-export function registerRest(answer: Answer, state: State, time: Time): void {
+export function registerRest(answer: Answer, state: State, time: Time, approvals: Approvals): void {
   answer('state.get', () => state.snapshot)
   answer('setup.recheck', () => done(null))
   answer('setup.run', () => done(null))
@@ -71,5 +72,5 @@ export function registerRest(answer: Answer, state: State, time: Time): void {
   answer('teleport.run', () => done(null))
 
   registerProject(answer, state, time)
-  registerVault(answer, state)
+  registerVault(answer, state, approvals)
 }

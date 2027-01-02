@@ -48,7 +48,7 @@ async function vault(scenario: string | null = 'vault-some') {
     f.w.request('credential.save', { id, draft, secretsId })
   const remove = (id: string) => f.w.request('credential.delete', { id })
   const rev = async () => (await f.state()).vault!.rev
-  return { ...f, secrets, list, find, fieldsOf, put, save, remove, rev }
+  return { ...f, store, secrets, list, find, fieldsOf, put, save, remove, rev }
 }
 
 const login = (over: Partial<CredentialDraft> = {}): CredentialDraft => ({
@@ -64,20 +64,21 @@ const apiKey = (over: Partial<CredentialDraft> = {}): CredentialDraft =>
 const bundle = (keys: string[], over: Partial<CredentialDraft> = {}): CredentialDraft =>
   login({ name: 'New settings', what: { kind: 'env_bundle', keys }, ...over })
 
-test('with no vault nothing is here yet; with one, approval, revoke and left over still are not', async () => {
-  for (const [scenario, names] of [
-    [null, ['list', 'save', 'delete', 'answer', 'revoke', 'leftOver']],
-    ['vault-some', ['answer', 'revoke', 'leftOver']]
-  ] as const) {
-    const f = await vault(scenario)
-    for (const name of names) {
-      const input = name === 'revoke' ? undefined : {}
-      assert.deepEqual(await f.w.request(`credential.${name}` as 'credential.revoke', input as never), NOT_YET, name)
-    }
-    assert.equal((await f.state()).vault === null, scenario === null)
-    await mounted!.deactivate()
-    mounted = undefined
+test('with no vault nothing is here yet, approval, revoke and left over included', async () => {
+  const f = await vault(null)
+  for (const name of ['list', 'save', 'delete', 'answer', 'revoke', 'leftOver']) {
+    const input = name === 'revoke' ? undefined : {}
+    assert.deepEqual(await f.w.request(`credential.${name}` as 'credential.revoke', input as never), NOT_YET, name)
   }
+  assert.equal((await f.state()).vault, null)
+})
+
+test('a draft that is not JSON is as none, and no answer quotes it', async () => {
+  const f = await vault()
+  await f.store.set('draft:0', 'made-up-not-json')
+  const answer = await f.save(null, login(), '0'.repeat(32))
+  assert.equal(codeOf(answer), 'draft_gone')
+  assert.equal(JSON.stringify(answer).includes('made-up'), false)
 })
 
 test('a list is ordered by name, and what its secrets hold is made up', async () => {

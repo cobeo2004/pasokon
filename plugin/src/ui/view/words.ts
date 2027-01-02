@@ -43,6 +43,8 @@ export const RESET = 'Reset'
 export const LOADING = 'Loading…'
 /** As why an item cannot run: the short form of `LOST`. */
 export const LOST_CONTACT = 'Lost contact'
+/** What was asked of pasokon got no answer. */
+export const UNANSWERED = "pasokon didn't answer. Try again."
 
 /** The word beside the agent's pointer. It never says what was typed. */
 export const AGENT_WORDS: Record<WordKey, string> = {

@@ -4,6 +4,7 @@
 import type { Space } from '../../../protocol.ts'
 import { createConfirm } from '../../view/elements/confirm.ts'
 import { el, setChildren, setText } from '../../view/elements/el.ts'
+import { guardNewButtons } from '../../view/elements/new-buttons.ts'
 import { timerOn } from '../../view/elements/timer.ts'
 import { projectModel, type ProjectButton, type ProjectModel, type ProjectOp } from '../../view/project/project-model.ts'
 import { createProjectRequests } from '../../view/project/project-requests.ts'
@@ -11,9 +12,11 @@ import type { Surface } from '../../view/surface/surface.ts'
 import { keepingFocus } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { createFailure } from './failure.ts'
-import { guardNewButtons } from './new-buttons.ts'
 import { portModel } from './port-model.ts'
 import { createPort } from './port.ts'
+
+/** How long a button just come into the section takes no press. */
+export const SETTLE_MS = 500
 
 export function createProject(
   surface: Surface,
@@ -95,7 +98,7 @@ export function createProject(
     about,
     port.element
   )
-  const look = guardNewButtons(element, timerOn(surface.document.defaultView!))
+  const look = guardNewButtons(element, timerOn(surface.document.defaultView!), SETTLE_MS)
 
   function press(op: ProjectOp, opener: HTMLButtonElement): void {
     const found = model?.buttons.find((button) => button.op === op)

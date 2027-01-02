@@ -10,7 +10,8 @@ export type ViewerState =
   | { kind: 'connecting'; spaceId: string; stalled: boolean }
   | { kind: 'live'; spaceId: string }
   | { kind: 'ended'; spaceId: string; why: ViewerEnd; message: string }
-  | { kind: 'failed'; spaceId: string; message: string | null }
+  /** `stays`: only a person opens it again. */
+  | { kind: 'failed'; spaceId: string; message: string | null; stays?: true }
 
 export type Viewer = {
   /** Null until `viewer.open` answers. */
