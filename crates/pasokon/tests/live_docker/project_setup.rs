@@ -1,9 +1,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use pasokon::backend::SpaceBackend;
-use pasokon::daemon::{Hub, RunningServer, Store, SystemClock};
-use pasokon_core::{Binding, Limits, SpaceId};
+use pasokon_core::{Limits, SpaceId};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -133,16 +131,6 @@ async fn live_project_setup_starts_a_python_server_and_stops_it() {
             !answers(&deploy, id, &format!("http://127.0.0.1:{port}/")).await,
             "the server still answers after project_stop"
         );
-
-        let _ = Hub::open;
-        let _ = Store::new;
-        let _ = RunningServer::start;
-        let _ = SystemClock::new;
-        let _ = Binding {
-            workspace_id: String::new(),
-            name: String::new(),
-            path: String::new(),
-        };
 
         server.stop();
         server.wait().await;

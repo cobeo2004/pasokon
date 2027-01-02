@@ -130,7 +130,7 @@ def unpack(request):
             path = os.path.join(files_dir, str(index))
             try:
                 fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | NOFOLLOW, 0o600)
-            except OSError:
+            except FileExistsError:
                 raise Damaged()
             digest = hashlib.sha256()
             remaining = item["size"]

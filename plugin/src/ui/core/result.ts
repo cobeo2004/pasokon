@@ -24,7 +24,15 @@ const TEXT: Record<ErrorCode, string> = {
   not_supported: "This computer can't do that.",
   invalid_input: "pasokon couldn't understand that request.",
   too_large: 'That is too large to send.',
-  backend_failed: 'Something went wrong with this computer.'
+  backend_failed: 'Something went wrong with this computer.',
+  sync_too_large: 'The project is too large to sync.',
+  sync_failed: "The project couldn't be synced.",
+  setup_failed: 'The project setup failed.',
+  server_failed: "The project's server didn't start.",
+  manifest_invalid: 'The project manifest is not valid.',
+  human_in_control: "You're in control: hand back first.",
+  port_blocked: 'That port is in use or not allowed.',
+  not_from_page: 'That request did not come from this page.'
 }
 
 export function errorText(code: ErrorCode): string {

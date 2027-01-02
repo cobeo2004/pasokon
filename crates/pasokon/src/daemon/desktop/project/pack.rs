@@ -22,6 +22,7 @@ struct PackFile {
     path: String,
     size: u64,
     sha256: String,
+    exec: bool,
 }
 
 struct Current {
@@ -57,6 +58,7 @@ impl Packer {
                 path: file.path.clone(),
                 size: file.size,
                 sha256: file.sha256.clone(),
+                exec: file.exec,
             });
         }
         Ok(Self {
@@ -100,7 +102,7 @@ impl Packer {
             return Err(StepError::Failed(errors::local_io()));
         };
         let parts = path_parts(&pack.path).map_err(StepError::Failed)?;
-        let (file, size, _exec) = match host_dir::open_file(&self.root, &parts) {
+        let (file, size, exec) = match host_dir::open_file(&self.root, &parts) {
             Ok(value) => value,
             Err(error)
                     if matches!(error.code, ErrorCode::PathNotAllowed | ErrorCode::InvalidInput) =>
@@ -109,7 +111,7 @@ impl Packer {
             }
             Err(error) => return Err(StepError::Failed(error)),
         };
-        if size != pack.size {
+        if size != pack.size || exec != pack.exec {
             return Err(StepError::Changed);
         }
         self.current = Some(Current {

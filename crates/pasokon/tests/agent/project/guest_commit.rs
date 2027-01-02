@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::guest_support::{
-    file_entry, link_entry, ok, run, stage_dir, write_list, write_stage_file,
+    file_entry, link_entry, ok, run, stage_dir, synced, write_list, write_stage_file,
 };
 
 fn mode(path: &Path) -> u32 {
@@ -151,6 +151,7 @@ fn commit_never_follows_a_link_when_making_or_removing_folders() {
     std::fs::create_dir_all(&outside).expect("outside");
     std::fs::write(outside.join("keep.txt"), b"keep").expect("keep");
     std::os::unix::fs::symlink(&outside, root.join("sub")).expect("sub link");
+    synced(&root, "s1", "done", &[]);
     let stage = "dddddddddddddddd";
     let files = vec![file_entry("sub/x.txt", b"x", false)];
     let links = vec![link_entry("sub/y", "x.txt")];
@@ -194,6 +195,7 @@ fn commit_clears_files_folders_and_links_in_its_way() {
     std::fs::write(root.join("dirfile/child"), b"child").expect("child");
     std::fs::create_dir_all(root.join("existingdir")).expect("existingdir");
     std::fs::write(root.join("existingdir/child"), b"child").expect("child2");
+    synced(&root, "s1", "done", &[]);
     let stage = "eeeeeeeeeeeeeeee";
     let files = vec![
         file_entry("block/inner.txt", b"inner", false),
@@ -257,6 +259,12 @@ fn commit_waits_for_no_lock_and_answers_busy() {
     assert_eq!(answer, json!({"ok": false, "error": "busy"}));
     let _ = holder.kill();
     let _ = holder.wait();
+    assert!(!stage_dir(&root, stage).exists(), "the stage must go too");
+    write_list(
+        &root,
+        stage,
+        &json!({"source": "s1", "files": [], "links": []}),
+    );
     let waited = ok(
         &root,
         json!({"op": "commit", "stage": stage, "source": "s1", "need": []}),

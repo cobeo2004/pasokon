@@ -87,6 +87,7 @@ export function contractSpace(id: string, over: Partial<Space> = {}): Space {
     lease: { owner: 'agent', epoch: 1, agent: null },
     lastActiveAt: NOW,
     can: { teleport: false, clipboard: false, externalViewer: true, reset: true, suspend: true },
+    project: null,
     ...over
   }
 }

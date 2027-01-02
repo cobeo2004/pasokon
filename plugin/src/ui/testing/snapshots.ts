@@ -12,6 +12,7 @@ export function space(id: string, over: Partial<Space> = {}): Space {
     lease: agentLease(),
     lastActiveAt: 0,
     can: { teleport: false, clipboard: true, externalViewer: true, reset: true, suspend: true },
+    project: null,
     ...over
   }
 }

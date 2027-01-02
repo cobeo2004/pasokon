@@ -47,6 +47,20 @@ def lstat(path):
         raise
 
 
+def inside_path(parts):
+    """The path and lstat below ROOT, or None when a parent is not a real folder."""
+    current = ROOT
+    for part in [None] + parts[:-1]:
+        if part is not None:
+            current = os.path.join(current, part)
+        st = lstat(current)
+        if st is None or not stat.S_ISDIR(st.st_mode):
+            return None
+    final = os.path.join(current, parts[-1])
+    st = lstat(final)
+    return None if st is None else (final, st)
+
+
 def stage_dir(stage):
     if not isinstance(stage, str) or len(stage) != 16:
         fail("backend")

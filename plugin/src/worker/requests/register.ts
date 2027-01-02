@@ -17,6 +17,7 @@ import { createExternalRequests } from './external.ts'
 import { createLaterRequests } from './later.ts'
 import { createLeaseRequests } from './lease.ts'
 import { createLogsRequests } from './logs.ts'
+import { createProjectRequests } from './project.ts'
 import { createSetupRequests } from './setup.ts'
 import { createSpaceRequests } from './spaces.ts'
 import { createTabRequests } from './tab.ts'
@@ -67,6 +68,7 @@ export function registerRequests(parts: RequestParts): void {
   const later = createLaterRequests()
   const logs = createLogsRequests({ client })
   const clipboard = createClipboardRequests({ client })
+  const project = createProjectRequests()
   const external = createExternalRequests({ client })
   const viewer = createViewerRequests({ slot: parts.viewerSlot, client, publisher })
 
@@ -92,7 +94,10 @@ export function registerRequests(parts: RequestParts): void {
     'clipboard.fetch': (input) => clipboard.fetch(input),
     'teleport.apps': (input) => later.teleportApps(input),
     'teleport.plan': (input) => later.teleportPlan(input),
-    'teleport.run': (input) => later.teleportRun(input)
+    'teleport.run': (input) => later.teleportRun(input),
+    'project.run': (input) => project.run(input),
+    'project.output': (input) => project.output(input),
+    'project.port': (input) => project.port(input)
   }
 
   const register = orca.panels.handle as unknown as (

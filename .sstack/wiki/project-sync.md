@@ -1,7 +1,7 @@
 ---
 summary: Copying the workspace project into /workspace: what is left out, steps, limits, errors and tests
 paths: crates/pasokon-core/src/project/**, crates/pasokon-core/tests/project/**, crates/pasokon-core/src/limits/settings.rs, crates/pasokon-core/src/shared/error.rs, crates/pasokon/src/daemon/desktop/project/**, crates/pasokon/src/daemon/desktop/files/host_dir.rs, crates/pasokon/src/daemon/server/agent/tools/project.rs, crates/pasokon/src/catalog/tool.rs, crates/pasokon/src/cli/args/project.rs, crates/pasokon/src/cli/request/project.rs, crates/pasokon/src/client/limit.rs, crates/pasokon/tests/agent/project/**, crates/pasokon/tests/live_docker/project.rs
-updated: 960c5ce
+updated: e113d7b
 ---
 
 # Project sync
@@ -22,21 +22,28 @@ SHA-256 of the workspace id, never a path.
 
 `crates/pasokon-core/src/project/exclude.rs` compares names in lower case, as files or folders: hidden are `.git` and
 `.pasokon` (either), `node_modules` and `target` (folders only); secret are `.env`, `.env.*`, `*.pem`, `*.key`, `*.p12`,
-`*.pfx`, names starting `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`, `.netrc`, and folders `.ssh`, `.gnupg`, `.aws`.
+`*.pfx`, names starting `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`, `.netrc`, `.envrc`, and folders `.ssh`, `.gnupg`, `.aws`.
 A name that is not UTF-8 is left out as hidden.
 
-`scan.rs` uses `ignore` 0.4.35's `WalkBuilder` with `standard_filters(false)`, `hidden(false)`, git ignore/exclude/global
-and parents on, `require_git(false)`, `ignore(false)`, `follow_links(false)`, one thread and `filter_entry` with
-`left_out`. It keeps only regular files and links, sorted by relative path; secret-like names become `skippedSecrets`
-(even when a `.gitignore` negation names them), and other types are left out. It stops at 200,000 entries with `more`
-true, and an error below the root is `local_io`, never a half list. Links are kept only when their target is relative and
-resolves inside the project by parts; others count in `skippedLinks`.
+`scan.rs` walks with `ignore` 0.4.35's `WalkBuilder`, all its own filters off, links not followed, one thread, and asks
+`rules.rs` and then `left_out` in `filter_entry`. `rules.rs` reads the rules itself, because Git on a Mac matches names in
+any letter case and a decomposed name (e + accent) as its composed form, and the crate's walker does neither: for each
+entry the `.gitignore` and `info/exclude` of its folder and of each folder above it up to the repository's own folder
+(the first with a `.git`, a file or a folder; without one, the workspace), then the global exclude file. Rules above the
+repository do not count, as in Git. A `.gitignore` that is a link or another type has no rules; one that cannot be read
+or is over 1 MiB stops the sync with `sync_failed`. An exclude file named in the repository's own `.git/config`, or
+through `include.path` in `~/.gitconfig`, is not read. The scan keeps only regular files and links, sorted by relative
+path; secret-like names become `skippedSecrets` (even when a `.gitignore` negation names them), and other types are left
+out. It stops at 200,000 entries with `more` true; a name that vanished during the walk is a change (see Retry), another
+error below the root is `local_io`, never a half list, and a workspace path that is not a folder is `path_not_allowed`.
+Link targets are read through `host_dir::read_link`, which follows no other link. Links are kept only when their target
+is relative and resolves inside the project by parts; others count in `skippedLinks`.
 
 `listing.rs` hashes each file as `{path,size,sha256,exec}` (`exec` is the owner's x bit) and lists links as
 `{path,target}`, reading 64 KiB at a time through `host_dir::open_file` (split from `read_file`; it follows no link).
 A vanished file is a change (see Retry), and the running byte total is checked against the limit again while reading.
 `pack.rs` compresses needed files in list order with `flate2` 1.2.0 at zlib level 1, cuts 8 MiB parts and yields one part
-at a time to upload; it hashes every file again and treats another size or hash as a change. The whole project is never
+at a time to upload; it hashes every file again and treats another size, hash or x bit as a change. The whole project is never
 held in memory.
 
 ## Limits
@@ -63,14 +70,17 @@ is made 0700 with an empty `parts` folder.
 4. Pack and upload `parts/0000`, `parts/0001`, ... each with `transfer::upload` (one try, 60 s); none when nothing is needed.
 5. `unpack {stage, need}`: read the parts in order as one zlib stream, write `files/<index>`, check each size and SHA-256
    and that the stream ends there; limited to the list's total size; wrong is `damaged`.
-6. `commit {stage, source, need}`: take `lock` (`fcntl.flock`, no wait, else `busy`). When `source` differs from
+6. `commit {stage, source, need}`: take `lock` (`fcntl.flock`, no wait, else `busy`). Files in `/workspace` without a
+   readable `synced.json` are `not_ours` here too, and a `need` that is not every file while `source` differs is `busy`:
+   another sync took the folder after the comparison. When `source` differs from
    `synced.json`, write applying with the old source (an empty string when there is no old record) and the joined old
    and new paths, wipe everything in `/workspace` except `.pasokon`, then write applying with the new source and the new
    paths; otherwise write applying with the source and the joined paths. For each needed file make its parent folders
    (a file or link in the way is removed), chmod 0644 or 0755, `os.replace` into place (a folder in the way is removed
    first); set links the same way through a temporary name; when the source is the same remove old paths not in the new
    list and their empty parent folders; write `synced.json` done; remove the stage; answer `{changed, removed}`.
-   Modification times are the time of the sync. Never follow a link when removing or making folders. Every
+   Modification times are the time of the sync. Never follow a link when removing or making folders:
+   an old path with a link among its parents is left alone. An error removes the stage as well. Every
    `synced.json` write is inside the error handling, so a full disk answers `disk_full` and the lock is closed.
 
 `crates/pasokon/src/daemon/desktop/project/guest/` holds the guest Python in topic files: `common.py` (imports,
@@ -91,8 +101,8 @@ after a last check that the call is not cancelled and the caller is there, with 
 and 60 s; the call waits for it and the busy guard moves into it, so a cancel during 6 lets commit finish. After a cancel
 or error before step 6 the stage is removed in a background task (one try, 5 s, without the pen); a later `begin` removes
 one over an hour old. A change on the Mac during the sync restarts from the scan once; a second change is `sync_failed`
-"The project kept changing while it was copied. Try again." The whole call has 600 s; the client gives `project_sync`
-720 s in `client/limit.rs`.
+"The project kept changing while it was copied. Try again." Only the single steps have time limits, not the whole
+call; the client gives `project_sync` 720 s in `client/limit.rs`.
 
 Errors are all `sync_failed` unless named: `no_folder` "/workspace could not be made on this computer."; `not_ours`
 "/workspace on this computer holds files that did not come from a sync. Move them away first."; `damaged` "The copy

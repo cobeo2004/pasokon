@@ -44,6 +44,7 @@ export function space(over: Partial<Space> = {}): Space {
     lease: agentNone,
     lastActiveAt: NOW - MINUTE,
     can: { teleport: false, clipboard: true, externalViewer: true, reset: true, suspend: true },
+    project: null,
     ...over
   }
 }
