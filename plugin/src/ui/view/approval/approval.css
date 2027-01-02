@@ -12,6 +12,10 @@
   padding: 10px;
   overflow-wrap: anywhere;
 }
+/* Where the card scrolls, nothing in it is squeezed to fit: a target must stay readable. */
+.pk-approval > * {
+  flex: none;
+}
 .pk-approval-ask,
 .pk-approval-values {
   display: flex;

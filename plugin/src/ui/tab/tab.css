@@ -118,6 +118,12 @@ body {
 }
 
 /* The picture, and what lies over it */
+.pk-tab-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
 .pk-tab-stage {
   position: relative;
   display: flex;
@@ -157,6 +163,33 @@ body {
 }
 /* While a question is asked, the whole layer takes the pointer, so nothing under it can be pressed. */
 .pk-tab-question:has(> .pk-confirm:not([hidden])) {
+  pointer-events: auto;
+}
+/* The question about a credential lies over the top of the picture, under the menus and their
+   questions, and scrolls by itself where there is little room. */
+.pk-tab-approval {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+.pk-tab-approval > .pk-approval {
+  flex: 0 1 auto;
+  width: min(440px, calc(100% - 16px));
+  max-height: calc(100% - 16px);
+  overflow: auto;
+  pointer-events: auto;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.25);
+}
+/* While the picture asks its own, it lies over the card as the menus' questions do. */
+.pk-tab-stage .pk-overlay:has(.pk-confirm:not([hidden])) {
+  z-index: 2;
+}
+/* What a press on a message was aimed at stays the message, not a button of the card under it. */
+.pk-tab-body:has(> .pk-tab-approval > .pk-approval:not([hidden])) .pk-tab-said p:not(:empty) {
   pointer-events: auto;
 }
 /* One box at a time: the picture's own, with any question in it, waits while More asks. */
