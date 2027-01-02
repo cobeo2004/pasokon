@@ -186,6 +186,34 @@ impl SpaceBackend for FakeBackend {
         state.entry(id)?;
         Ok(state.logs.get(&id).cloned().unwrap_or_default())
     }
+
+    async fn set_host_port(&self, id: SpaceId, port: Option<u16>) -> Result<(), CoreError> {
+        let held = {
+            let mut state = self.lock();
+            state.calls.push((Op::SetHostPort, Some(id)));
+            state.host_port_calls.push((id, port));
+            if let Some(error) = state
+                .fail
+                .get_mut(&Op::SetHostPort)
+                .and_then(|queue| queue.pop_front())
+            {
+                return Err(error);
+            }
+            let entry = state.entry(id)?;
+            if port.is_some() && entry.runtime.power != Power::Running {
+                return Err(space_not_running());
+            }
+            state.port_hold
+        };
+        self.wait_port_hold(held).await;
+        let mut state = self.lock();
+        let entry = state.entry_mut(id)?;
+        if port.is_some() && entry.runtime.power != Power::Running {
+            return Err(space_not_running());
+        }
+        entry.host_port = port;
+        Ok(())
+    }
 }
 
 async fn dummy_client() -> Result<SpacesdClient, CoreError> {

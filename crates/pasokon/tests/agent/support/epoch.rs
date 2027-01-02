@@ -120,6 +120,10 @@ impl SpaceBackend for PauseHold {
     async fn logs(&self, id: SpaceId) -> Result<SpaceLogs, CoreError> {
         self.inner.logs(id).await
     }
+
+    async fn set_host_port(&self, id: SpaceId, port: Option<u16>) -> Result<(), CoreError> {
+        self.inner.set_host_port(id, port).await
+    }
 }
 
 pub async fn start_with_pause_hold() -> (Harness, Arc<PauseHold>) {
