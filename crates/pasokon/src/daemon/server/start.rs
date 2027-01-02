@@ -210,38 +210,32 @@ impl RunningServer {
     pub async fn wait(self) {
         let _ = self.task.await;
     }
-
     /// Makes the next held-input release return a fixed failure, for tests.
     #[cfg(feature = "testing")]
     pub fn fail_next_release(&self) {
         self.connections.fail_next_release();
     }
-
     /// Returns how many viewer agent-action tasks are still running.
     #[cfg(feature = "testing")]
     pub fn agent_tasks(&self) -> usize {
         self.connections.viewers().agent_tasks()
     }
-
     /// Runs `hook` once just after a host read path is resolved, for tests.
     #[cfg(feature = "testing")]
     pub fn set_host_open_hook(&self, path: &str, hook: impl FnOnce() + Send + 'static) {
         crate::daemon::desktop::files::set_host_read_hook(path, hook);
     }
-
     /// Runs `hook` once just before a host write links its file, for tests.
     #[cfg(feature = "testing")]
     pub fn set_host_write_hook(&self, path: &str, hook: impl FnOnce() + Send + 'static) {
         crate::daemon::desktop::files::set_host_write_hook(path, hook);
     }
-
     /// Makes the next host write `linkat` for this path answer `NOTSUP`, for tests.
     #[cfg(feature = "testing")]
     pub fn set_host_link_notsup_hook(&self, path: &str) {
         crate::daemon::desktop::files::set_host_link_notsup_hook(path);
     }
 }
-
 fn default_clipboard() -> Arc<HostClipboard> {
     #[cfg(feature = "testing")]
     {

@@ -84,7 +84,6 @@ fn split_last(parts: &[OsString]) -> Result<(&OsString, &[OsString]), CoreError>
         None => Err(errors::path_not_allowed()),
     }
 }
-
 /// Opens a regular file inside the workspace without following any link.
 pub(crate) fn open_file(root: &Path, parts: &[OsString]) -> Result<(File, u64, bool), CoreError> {
     let (last, dirs) = split_last(parts)?;
@@ -105,7 +104,6 @@ pub(crate) fn open_file(root: &Path, parts: &[OsString]) -> Result<(File, u64, b
     let exec = stat.st_mode & 0o100 != 0;
     Ok((File::from(fd), size, exec))
 }
-
 /// Reads a regular file inside the workspace, at most the limit plus one byte.
 pub(crate) fn read_file(
     root: &Path,
@@ -125,7 +123,6 @@ pub(crate) fn read_file(
     check_file_size(bytes.len() as u64, &limits)?;
     Ok(bytes)
 }
-
 /// Checks that the final name is free to create, without following links.
 pub(crate) fn check_free(root: &Path, parts: &[OsString]) -> Result<(), CoreError> {
     let (last, dirs) = split_last(parts)?;
@@ -148,18 +145,15 @@ pub(crate) fn check_free(root: &Path, parts: &[OsString]) -> Result<(), CoreErro
         }
     }
 }
-
 struct TempGuard<'a> {
     dir: &'a OwnedFd,
     name: OsString,
 }
-
 impl Drop for TempGuard<'_> {
     fn drop(&mut self) {
         let _ = unlinkat(self.dir, self.name.as_os_str(), AtFlags::empty());
     }
 }
-
 /// Creates a new file by linking a fully written temporary file into place.
 pub(crate) fn write_new(root: &Path, parts: &[OsString], bytes: &[u8]) -> Result<u64, CoreError> {
     let (last, dirs) = split_last(parts)?;
@@ -221,7 +215,6 @@ pub(crate) fn write_new(root: &Path, parts: &[OsString], bytes: &[u8]) -> Result
         Err(errno) => Err(map_err(errno)),
     }
 }
-
 /// For a volume without hard links: creates the final name itself, never replacing a file.
 fn copy_new(dir: &OwnedFd, name: &OsString, bytes: &[u8]) -> Result<u64, CoreError> {
     let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
@@ -241,7 +234,6 @@ fn copy_new(dir: &OwnedFd, name: &OsString, bytes: &[u8]) -> Result<u64, CoreErr
     }
     Ok(bytes.len() as u64)
 }
-
 /// Reads a link's target inside the workspace without following any other link.
 pub(crate) fn read_link(root: &Path, parts: &[OsString]) -> Result<OsString, CoreError> {
     let (last, dirs) = split_last(parts)?;
