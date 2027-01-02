@@ -20,10 +20,10 @@ const TIMEOUTS: Partial<Record<string, { timeoutMs: number }>> = {
   'viewer.open': { timeoutMs: 10_000 },
   'space.create': { timeoutMs: 60_000 },
   // Each answers once accepted, in under 5 s; the rest comes with the Snapshot. The worker gives
-  // the run 15 s and the port 25 s, so the page waits longer than both.
-  'project.run': { timeoutMs: 20_000 },
+  // the run 30 s and the port 40 s, so the page waits longer than both.
+  'project.run': { timeoutMs: 35_000 },
   'project.output': { timeoutMs: 10_000 },
-  'project.port': { timeoutMs: 30_000 },
+  'project.port': { timeoutMs: 45_000 },
   'credential.list': { timeoutMs: 10_000 },
   'credential.save': { timeoutMs: 10_000 },
   'credential.delete': { timeoutMs: 10_000 }

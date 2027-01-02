@@ -42,8 +42,10 @@ export function followWorkspaces({
   }
 
   async function refreshAndSync(): Promise<void> {
-    const result = await workspaces.refresh()
-    if (result) {
+    await workspaces.refresh()
+    // A request that looked for a workspace may have brought a newer list than this one.
+    const result = workspaces.last()
+    if (result && result !== lastList) {
       lastList = result
       await sync(result)
     }

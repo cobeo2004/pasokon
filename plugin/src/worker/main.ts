@@ -192,7 +192,7 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
     async start() {
       void pageKey.start()
       registerRequests({
-        orca, client, workspaces, publisher,
+        orca, client, workspaces, publisher, clock: deps.clock,
         files: deps.files, clipboard: deps.clipboard,
         recheckSetup: () => recheck?.start(),
         restartSidecar: () => supervisor.restart(),

@@ -4,6 +4,8 @@ import type { PluginRequests } from 'orca'
 import { done, errorText, fail } from '../../ui/core/result.ts'
 import type { Client, ClientAnswer } from '../daemon/client.ts'
 import { backendFailed, notReady } from '../daemon/errors.ts'
+import type { Clock } from '../deps.ts'
+import { within } from '../within.ts'
 import type { Workspaces } from '../workspaces/list.ts'
 import { failed, invalid, isRecord, isString, isWhole, linesAnswer } from './input.ts'
 
@@ -11,8 +13,10 @@ type Output<K extends keyof PluginRequests> = PluginRequests[K]['output']
 
 const OPS = ['sync', 'setup', 'start', 'stop', 'cancel', 'dismiss'] as const
 type ProjectOp = (typeof OPS)[number]
-const RUN_TIMEOUT_MS = 15_000
-const PORT_TIMEOUT_MS = 25_000
+// Longer than the service's own longest, or its real answer would be lost: to stop, 15 s to reach the
+// computer and 10 s to stop; to open a port, 3 s to look at it, 15 s to open and 15 s to close again.
+const RUN_TIMEOUT_MS = 30_000
+const PORT_TIMEOUT_MS = 40_000
 
 const isNonEmpty = (value: unknown): value is string => isString(value) && value.length > 0
 
@@ -30,10 +34,12 @@ type FailedAnswer = Extract<ClientAnswer, { ok: false }>
 
 export function createProjectRequests({
   client,
-  workspaces
+  workspaces,
+  clock
 }: {
   client: Client
   workspaces: Workspaces
+  clock: Clock
 }) {
   const failureOf = (answer: FailedAnswer) =>
     answer.daemonCode === 'human_in_control'
@@ -43,7 +49,8 @@ export function createProjectRequests({
   async function workspaceFor(id: string): Promise<WorkspaceBody | null> {
     let row = workspaces.findLocal(id)
     if (!row) {
-      await workspaces.refresh()
+      // Orca may not answer, and a copy must not start long after the page has given up.
+      await within(clock, () => workspaces.refresh()).catch(() => null)
       row = workspaces.findLocal(id)
     }
     return row ? { id: row.id, name: row.name, path: row.path } : null
