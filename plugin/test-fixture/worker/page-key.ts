@@ -34,7 +34,9 @@ export function createPageKey(orca: OrcaWorkerApi) {
 
   function renew(): void {
     key = crypto.randomUUID()
-    void orca.secrets.set(PAGE_KEY_SECRET, key)
+    asks = true
+    // Where Orca cannot keep it no page can read it, so none is asked for.
+    orca.secrets.set(PAGE_KEY_SECRET, key).catch(() => void (asks = false))
   }
   renew()
 
@@ -43,7 +45,7 @@ export function createPageKey(orca: OrcaWorkerApi) {
     /** Every read fails from now, and no key is asked for. */
     cannotKeep(): void {
       asks = false
-      void orca.secrets.delete(PAGE_KEY_SECRET)
+      orca.secrets.delete(PAGE_KEY_SECRET).catch(() => {})
       // The preview's store can fail its reads. Orca's has no such switch: there the key is gone.
       ;(orca.secrets as { fail?: () => void }).fail?.()
     },

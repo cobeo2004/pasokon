@@ -113,11 +113,25 @@ test('without the key, nothing of a person in control changes: lease, viewer, co
       assert.deepEqual(answer, NOT_FROM_PAGE_ANSWER, `${name} ${JSON.stringify(input)}, key ${how}`)
     }
   }
+  await new Promise((resolve) => setTimeout(resolve, 200)) // one sent all the same would have arrived by now
   assert.equal(acted(), sent, 'nothing was asked of the service')
   assert.deepEqual(await r.worker.request('state.get'), before)
   const beat = await r.worker.request('viewer.heartbeat', { viewerId, lastSeq: 0, needKey: false }, { panel: 'panel' })
   assert.equal(beat.viewer, 'live')
   assert.deepEqual(r.worker.posts.filter((post) => post.event === 'viewer.ended'), [])
+})
+
+test('a strict request puts a lost key back, so that the repeat works', async () => {
+  const r = await ready()
+  const pageKey = r.host.data().secrets[PAGE_KEY_SECRET] as string
+  const written = () => r.host.callsOf('secrets.set').length
+  const before = written()
+  r.host.respond('secrets.get', { value: null }) // lost: `data()` is a copy, so nothing can be deleted there
+  const first = await r.worker.request('project.port', { spaceId: 'app', port: null, pageKey: '' })
+  assert.deepEqual(first, NOT_FROM_PAGE_ANSWER)
+  assert.equal(written(), before + 1, 'the key is written again')
+  const second = await r.worker.request('project.port', { spaceId: 'app', port: null, pageKey })
+  assert.ok(second.ok || second.error.code !== 'not_from_page')
 })
 
 test('adding a computer and reading its console are refused without the key', async () => {

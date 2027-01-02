@@ -11,7 +11,7 @@ import type { Request } from '../../core/state/store.ts'
  * `state.get` that takes this long is how a worker that stopped answering is noticed.
  *
  * `space.create` is longer than the default: a remote computer is checked first, and the worker can
- * take up to 55 s to answer.
+ * take up to 55 s to answer. The page-key guard runs before that and can add about 4 s of the 60.
  */
 const TIMEOUTS: Partial<Record<string, { timeoutMs: number }>> = {
   'state.get': { timeoutMs: 5_000 },

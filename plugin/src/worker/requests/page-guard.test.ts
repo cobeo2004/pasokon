@@ -145,10 +145,10 @@ test('every guarded request is wrapped at registration and no unlisted name is c
   assert.equal(isGuarded('project.output'), false)
 })
 
-test('a store that stopped working never refuses the person, and never passes a strict request', async () => {
+test('a store that stopped working never refuses the person, and a strict request says why it cannot run', async () => {
   for (const state of ['missing', 'wrong'] as const) {
     const guard = createPageKeyGuard(fakeKey(state, undefined, false), true)
     assert.equal(await guard(SOFT, { pageKey: null }), null, state)
-    assert.deepEqual(await guard(STRICT, { pageKey: null }), refused, state)
+    assert.deepEqual(await guard(STRICT, { pageKey: null }), needsSecrets, state)
   }
 })

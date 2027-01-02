@@ -4,7 +4,7 @@
 import { afterEach, assert, test } from 'orca/testing'
 import { PAGE_KEY_SECRET, type Result } from '../src/protocol.ts'
 import type { KeyedRequest } from '../src/ui/view/surface/page-key.ts'
-import { GUARDED, NEEDS_SECRETS } from './worker/page-key.ts'
+import { createPageKey, GUARDED, NEEDS_SECRETS } from './worker/page-key.ts'
 import { start, stopWorker } from './worker/rig.ts'
 
 afterEach(stopWorker)
@@ -91,4 +91,12 @@ test('no_secrets is a Mac that cannot encrypt: no key to read, none asked for, t
     const answer = await f.ask(name, '')
     assert.deepEqual(answer, { ok: false, error: { code: 'not_supported', message: NEEDS_SECRETS } }, name)
   }
+})
+
+test('a store that refuses the key counts as a Mac that cannot encrypt', async () => {
+  const refuses = async () => { throw new Error('no keyring') }
+  const key = createPageKey({ secrets: { set: refuses, delete: refuses } } as never)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(key.refusal('lease.take', null), null)
+  key.cannotKeep() // its failed delete is no unhandled rejection either
 })
