@@ -28,7 +28,7 @@ The stand-in enforces neither Orca's post budget nor its request limit, refuses 
 ## Adding a scenario
 
 A scenario is a whole Snapshot by name. Sidebar ones go in `sidebar-scenarios.ts`, a project's in
-`project-scenarios.ts`, shared ones in `scenarios.ts` (`plugin/test-fixture/worker/acts.ts:16`). A test requires every
+`project-scenarios.ts`, [credentials'](vault.md#trying-it) in `vault-scenarios.ts`, shared ones in `scenarios.ts` (`plugin/test-fixture/worker/acts.ts:16`). A test requires every
 computer status and lease shape to have a shared scenario (`plugin/test-fixture/scenarios.test.ts:8`).
 
 For a moment rather than a state, such as a lost frame, a stall, lost contact or a refusal, use `fixture.act`
@@ -49,8 +49,8 @@ The stand-in writes a page key at start, one secret store for a worker and its p
   another call (`plugin/src/ui/testing/fake-clock.ts:4`).
 - Start from a rig: `surface-rig.ts`, `viewer-rig.ts`, `queue-rig.ts`, `control-rig.ts`, `player-rig.ts`,
   `agent-pointer-rig.ts`, or `fake-host.ts` for a whole surface over a worker that can be cut off, rate limited or made
-  to fail. `panel-page.ts` and `tab-page.ts` start a whole page; `project-page.ts` waits out the 500 ms a [new project
-  button](project-setup.md) takes no press.
+  to fail. `panel-page.ts` and `tab-page.ts` start a whole page, `credentials-page.ts` one for [credentials](vault.md),
+  and `project-page.ts` waits out the 500 ms a [new project button](project-setup.md) takes no press.
 - Compare fake elements with `assert.ok(a === b)`. A failed `assert.equal` on two of them takes
   minutes to print their trees.
 - A rig's worker puts the page key into a request only a person may make, unless the test writes its own; `keyed: false` asks as a shell would (`plugin/src/worker/testing/rig.ts`, `plugin/test-fixture/worker/rig.ts`).

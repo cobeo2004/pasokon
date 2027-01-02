@@ -17,6 +17,7 @@ import { createPageKeyRequest } from './page-key.ts'
 import { createPicture } from './picture.ts'
 import { createSelectedSpace } from './selected-space.ts'
 import { createSettling } from './settling.ts'
+import { createVaultSecrets } from './vault-secrets.ts'
 
 /** Which Space to show. `file` is the full tab's document: undefined until it arrives. */
 export type Choose = (snapshot: Snapshot, selection: Selection, file: string | null | undefined) => Selection
@@ -44,6 +45,7 @@ export function createSurface({
   const setTimer = timerOn(view)
   const bridge = createBridge(orca, setTimer)
   const request = createPageKeyRequest(bridge)
+  const vault = createVaultSecrets(bridge, () => Date.now(), (bytes) => void crypto.getRandomValues(bytes))
 
   const canvas = document.createElement('canvas')
   canvas.width = BLANK.width
@@ -176,6 +178,8 @@ export function createSurface({
     locale: bridge.locale,
     store,
     request,
+    /** The page's side of the secret store for saved logins and keys. */
+    vault,
     onChange(listener: () => void): () => void {
       listeners.add(listener)
       return () => void listeners.delete(listener)

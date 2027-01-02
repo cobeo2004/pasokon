@@ -113,6 +113,8 @@ export async function openPage(browser, origin, {
     },
     calls: () => worker.request('fixture.calls'),
     clearCalls: () => worker.request('fixture.clear'),
+    /** Chrome's accessibility tree of the page, as text. */
+    accessibility: async () => JSON.stringify((await send('Accessibility.getFullAXTree')).nodes),
     async screenshot(out) {
       // Without a height, the panel's picture is as tall as what is on it, scrolled or not.
       const tall =

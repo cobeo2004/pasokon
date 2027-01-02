@@ -76,6 +76,8 @@ export function rig({ kind = 'panel' as 'panel' | 'tab', choose = selectSpace as
     }
   }
   const external: string[] = []
+  /** `orca.secrets`, empty: a surface here has no page key. */
+  const secrets = new Map<string, string>()
   /** `down` refuses everything at once; `silent` answers nothing, so only a timeout ends a request. */
   let worker: 'up' | 'down' | 'silent' = 'up'
   let document_: ((doc: unknown) => void) | undefined
@@ -83,6 +85,11 @@ export function rig({ kind = 'panel' as 'panel' | 'tab', choose = selectSpace as
   let settingsChanged: (() => void) | undefined
   const orca = {
     locale: 'en-AU',
+    secrets: {
+      get: async (key: string) => secrets.get(key) ?? null,
+      set: async (key: string, value: string) => void secrets.set(key, value),
+      delete: async (key: string) => void secrets.delete(key)
+    },
     plugin: {
       request(name: string, input?: unknown, options?: unknown) {
         calls.push({ name, input, options, at: clock.now() - 1000 })
@@ -134,6 +141,7 @@ export function rig({ kind = 'panel' as 'panel' | 'tab', choose = selectSpace as
     canvas,
     document,
     external,
+    secrets,
     change,
     post,
     listeners,

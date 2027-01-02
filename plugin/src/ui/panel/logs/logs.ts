@@ -161,6 +161,8 @@ export function createLogs(
     focus(): void {
       heading.focus()
     },
+    /** Another view opens in its place. */
+    close: () => shut(),
     open(spaceId: string, source: LogsSource = 'logs'): void {
       if (surface.store.lost) return
       // Output is asked for again: another run may have failed since.
