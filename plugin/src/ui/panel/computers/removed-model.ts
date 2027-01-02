@@ -1,6 +1,7 @@
 // The question a computer whose workspace was removed asks in its row (plan section 8). Pure.
 
 import type { Space } from '../../../protocol.ts'
+import { removeLabel } from '../../view/words.ts'
 
 export type RemovedQuestion = {
   text: string
@@ -27,8 +28,7 @@ export function removedModel({
   if (removedWorkspace === null) return null
   return {
     text: `${removedWorkspace} was removed. Keep its computer?`,
-    // A remote computer is only taken out of pasokon.
-    remove: space.backend === 'remote' ? 'Remove…' : 'Delete…',
+    remove: removeLabel(space.backend),
     disabled: lost || pending.has(space.id) || space.status.kind === 'busy',
     refused: refused.get(space.id) ?? null,
     key: removedWorkspace

@@ -3,8 +3,8 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { LIVE, textOf, shown, reads, until } from './harness.mjs'
-import { act, active, asked, both, button, click, isOff, scenario } from './sidebar-steps.mjs'
+import { LIVE, textOf, shown, reads, until, scenario } from './harness.mjs'
+import { act, active, asked, both, button, click, isOff } from './sidebar-steps.mjs'
 
 const orphan = (n) => `.pk-orphan:nth-child(${n})`
 const orphanRun = (op, runtimeId = 'r1') => ['orphan.run', { runtimeId, op }]

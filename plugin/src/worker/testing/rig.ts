@@ -7,9 +7,14 @@ import { fakeClock } from '../../ui/testing/fake-clock.ts'
 import { realFiles, realHttp, realStream, type Clipboard, type Deps, type Files, type Stream } from '../deps.ts'
 import activate, { deactivate } from '../main.ts'
 import { createFakeDaemon, type FakeDaemon, type FakeRequest } from './fake-daemon.ts'
-import { createFakeSpawner, type FakeBehavior, type FakeSpawner } from './fake-spawn.ts'
+import {
+  createFakeSpawner,
+  type FakeBehavior,
+  type FakeDoctorBehavior,
+  type FakeSpawner
+} from './fake-spawn.ts'
 
-export type { FakeBehavior, FakeSpawner } from './fake-spawn.ts'
+export type { FakeBehavior, FakeDoctorBehavior, FakeSpawner } from './fake-spawn.ts'
 
 export type FakeClipboard = Clipboard & { copied: string[]; ok: boolean }
 
@@ -45,9 +50,11 @@ export type StartOptions = {
   stream?: Stream
   workspaceList?: unknown
   settings?: Record<string, JsonValue>
+  secrets?: Record<string, string>
   hostResults?: Record<string, unknown>
   spawner?: FakeSpawner
   spawnBehavior?: FakeBehavior
+  doctorBehavior?: FakeDoctorBehavior
   clipboardOk?: boolean
   daemonToken?: string
 }
@@ -88,7 +95,8 @@ export async function startWorker(options: StartOptions = {}): Promise<Rig> {
     options.spawner ??
     createFakeSpawner({
       ready: () => ({ port: daemon.port, token: daemon.token }),
-      behavior: options.spawnBehavior
+      behavior: options.spawnBehavior,
+      doctorBehavior: options.doctorBehavior
     })
   const clipboard = createFakeClipboard(options.clipboardOk ?? true)
   const files: Files = options.files ?? {
@@ -111,8 +119,9 @@ export async function startWorker(options: StartOptions = {}): Promise<Rig> {
     }
   }
   const host = mockHost({
-    capabilities: ['workspace:read', 'workspace:write', 'notifications:show', 'settings:own'],
+    capabilities: ['workspace:read', 'workspace:write', 'notifications:show', 'settings:own', 'secrets:own'],
     settings: options.settings ?? { idleSuspendMinutes: 30, mcpMode: 'codemode' },
+    ...(options.secrets !== undefined ? { secrets: options.secrets } : {}),
     results: {
       'workspace.list': options.workspaceList ?? DEFAULT_WORKSPACE_LIST,
       'notifications.show': { delivered: true },

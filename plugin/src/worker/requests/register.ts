@@ -6,6 +6,8 @@ import type { HealthCheck } from '../../protocol.ts'
 import type { Client } from '../daemon/client.ts'
 import { backendFailed } from '../daemon/errors.ts'
 import type { Clipboard, Files } from '../deps.ts'
+import type { TokenStore } from '../remote/store.ts'
+import type { RemoteTokens } from '../remote/tokens.ts'
 import type { Publisher } from '../state/publisher.ts'
 import type { ViewerSlot } from '../viewer/slot.ts'
 import type { Workspaces } from '../workspaces/list.ts'
@@ -37,19 +39,29 @@ export type RequestParts = {
   files: Files
   clipboard: Clipboard
   recheckSetup: () => void
+  restartSidecar: () => Promise<void>
   healthChecks: () => readonly HealthCheck[]
   log: (line: string) => void
   viewerSlot: ViewerSlot
+  tokenStore: TokenStore
+  remoteTokens: RemoteTokens
 }
 
 export function registerRequests(parts: RequestParts): void {
   const { orca, client, workspaces, publisher, files } = parts
-  const spaces = createSpaceRequests({ client, workspaces, publisher })
+  const spaces = createSpaceRequests({
+    client,
+    workspaces,
+    publisher,
+    store: parts.tokenStore,
+    remoteTokens: parts.remoteTokens
+  })
   const lease = createLeaseRequests({ client })
   const setup = createSetupRequests({
     recheckSetup: parts.recheckSetup,
     checks: parts.healthChecks,
-    clipboard: parts.clipboard
+    clipboard: parts.clipboard,
+    restartSidecar: parts.restartSidecar
   })
   const tab = createTabRequests({ orca, client, workspaces, publisher, files })
   const later = createLaterRequests()

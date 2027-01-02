@@ -6,6 +6,7 @@ import { pillPlace } from '../../core/agent/pill-place.ts'
 import { createPlayback } from '../../core/agent/playback.ts'
 import { drawnRect, type Size } from '../../core/input/geometry.ts'
 import { el, setText } from '../elements/el.ts'
+import { timerOn } from '../elements/timer.ts'
 import type { Surface } from '../surface/surface.ts'
 import { AGENT_WORDS } from '../words.ts'
 
@@ -36,10 +37,7 @@ function put(node: HTMLElement, at: Point): void {
 
 export function createAgentPointer(surface: Surface) {
   const view = surface.document.defaultView!
-  const setTimer = (run: () => void, ms: number) => {
-    const timer = view.setTimeout(run, ms)
-    return () => view.clearTimeout(timer)
-  }
+  const setTimer = timerOn(view)
   /** Motion is left to the stylesheet; only how long a still mark stays is decided here. */
   const still = () => view.matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -176,18 +174,32 @@ export function createAgentPointer(surface: Surface) {
       if (!allowed() || surface.space!.id !== spaceId) stop()
     })
   ]
-  const observer = new view.ResizeObserver(() => {
+  /** The picture has moved or changed shape: the pointer and its word go to their places at once. */
+  function refit(): void {
     if (layer.hidden) return
-    pill.className = 'pk-agent-pill' // it goes to its new place at once, as the pointer does
+    pointer.className = 'pk-agent-pointer pk-agent-pointer--jump' // or a drag leaves it behind its word
+    pill.className = 'pk-agent-pill'
     placeWord(fit())
-  })
-  observer.observe(surface.canvas)
+  }
+  const sized = new view.ResizeObserver(refit)
+  sized.observe(surface.canvas)
+  // A picture of another shape in the same box: only the canvas's own size says so.
+  const shaped = new view.MutationObserver(refit)
+  shaped.observe(surface.canvas, { attributes: true, attributeFilter: ['width', 'height'] })
+
+  /** A hidden page shows nothing of it, and nothing comes back until the next action. */
+  function onVisibility(): void {
+    if (surface.document.visibilityState === 'hidden') stop()
+  }
+  surface.document.addEventListener('visibilitychange', onVisibility)
 
   return {
     element: layer,
     dispose(): void {
       for (const off of unsubscribe) off()
-      observer.disconnect()
+      surface.document.removeEventListener('visibilitychange', onVisibility)
+      sized.disconnect()
+      shaped.disconnect()
       stop()
     }
   }

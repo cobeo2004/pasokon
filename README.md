@@ -4,7 +4,7 @@ An Orca plugin that gives each workspace its own desktop computer, which agents 
 
 To host a computer on your own Linux VM, see [examples/remote-docker-server](examples/remote-docker-server/README.md).
 
-## Install for now
+## Install
 
 1. Install the daemon binary with Rust 1.97.1, from this repository:
 
@@ -13,10 +13,18 @@ To host a computer on your own Linux VM, see [examples/remote-docker-server](exa
    ```
 
    The plugin finds `pasokon` in `PATH` or in `~/.cargo/bin`, `~/.local/bin`,
-   `/opt/homebrew/bin` or `/usr/local/bin`. Computers need Docker running on this Mac.
+   `/opt/homebrew/bin` or `/usr/local/bin`. Computers need Docker running on this Mac. Run
+   `pasokon doctor` to see what is missing and what to do:
+
+   ```sh
+   pasokon doctor
+   ```
 2. Install the plugin folder `plugin/` in Orca (`orca plugin install plugin`), then approve the
    access Orca lists: `workspace:read`, `workspace:write`, `notifications:show` and
    `settings:own`. Orca only loads a trusted worker after that approval.
+
+   After installing a new `pasokon` program, use "Restart service" in the Pasokon panel in
+   Orca to switch the running service to it.
 
 The clipboard is here: while a person has control, "Send my clipboard to this computer" and "Copy
 this computer's clipboard to my Mac" move text through the daemon, and only its size reaches the

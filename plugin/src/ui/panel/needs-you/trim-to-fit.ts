@@ -2,7 +2,7 @@
 // This draws the name's box in to the …, so what follows stays against it.
 
 /** Call when the name or the room for it changes. */
-export function closeUp(name: HTMLElement): void {
+export function trimToFit(name: HTMLElement): void {
   name.style.width = ''
   const text = name.firstChild
   if (!text || name.scrollWidth <= name.clientWidth) return

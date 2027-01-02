@@ -1,8 +1,7 @@
 // The canvas's pointer and keyboard: taking control by a press, and everything sent while in control.
 
-import { drawnRect, inside, toPoint } from '../../core/input/geometry.ts'
+import { drawnRect, inside, scrollDelta, toPoint } from '../../core/input/geometry.ts'
 import type { Surface } from '../surface/surface.ts'
-import { scrollDelta } from './screen-model.ts'
 
 const BUTTONS = [
   ['left', 1],

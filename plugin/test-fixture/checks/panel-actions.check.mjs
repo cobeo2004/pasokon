@@ -2,13 +2,10 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, LIVE, textOf, shown, reads, focused, count, until } from './harness.mjs'
+import { check, LIVE, textOf, shown, reads, focused, count, until, LOST, scenario, openMenu } from './harness.mjs'
 
-const LOST = 'Lost contact with pasokon. Trying again…'
-const scenario = (name) => ({ fixture: { name: 'fixture.set', input: { name } } })
 const row = (id) => `.pk-computer[data-id="${id}"]`
 const ran = (calls) => calls.filter((call) => call.name === 'space.run').map((call) => call.input)
-const openMenu = { click: '.pk-menu > button' }
 /** Presses the menu item of this name. */
 const choose = async (page, label) => {
   await page.act(openMenu)

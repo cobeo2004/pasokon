@@ -2,8 +2,8 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { textOf, shown, reads, focusIsCanvas } from './harness.mjs'
-import { active, asked, both, button, click, isOff, onShow, refuse, scenario } from './sidebar-steps.mjs'
+import { textOf, shown, reads, focusIsCanvas, scenario } from './harness.mjs'
+import { active, asked, both, button, click, isOff, onShow, refuse } from './sidebar-steps.mjs'
 
 const HEADING = '.pk-room .pk-part-heading'
 const row = (id) => `.pk-room-row[data-id="${id}"]`

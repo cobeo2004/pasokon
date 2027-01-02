@@ -3,20 +3,20 @@
 import { assert, test } from 'orca/testing'
 import { done, fail } from '../../core/result.ts'
 import { settle } from '../../testing/fake-clock.ts'
-import { after, hold, keysSent, press, rateLimit, rateLimited, rig, sentAfterHandBack } from '../../testing/surface-rig.ts'
+import { after, hold, keysSent, keyPress, rateLimit, rateLimited, rig, sentAfterHandBack } from '../../testing/surface-rig.ts'
 import { agentLease, humanLease } from '../../testing/snapshots.ts'
 
 test('nothing is sent until the lease is held, and each call carries its epoch and a 5 s timeout', async () => {
   const r = rig()
   await settle()
   await r.picture()
-  r.surface.keyDown(press('KeyA'))
+  r.surface.keyDown(keyPress('KeyA'))
   r.surface.pointer({ kind: 'move', x: 0.5, y: 0.5, mods: [] })
   await r.clock.advance(1000)
   assert.deepEqual(r.sent('viewer.input'), [])
   await r.control()
-  r.surface.keyDown(press('KeyA'))
-  r.surface.keyUp(press('KeyA'))
+  r.surface.keyDown(keyPress('KeyA'))
+  r.surface.keyUp(keyPress('KeyA'))
   await r.clock.advance(1000)
   assert.deepEqual(r.typed(), ['KeyA+', 'KeyA-'])
   assert.deepEqual(r.sent('viewer.input')[0], {
@@ -31,7 +31,7 @@ test('an Enter waiting on the rate limit is not sent under a later epoch', async
   const r = rig()
   await r.control()
   r.answers['viewer.input'] = rateLimited
-  r.surface.keyDown(press('Enter'))
+  r.surface.keyDown(keyPress('Enter'))
   await r.clock.advance(1000)
   r.answers['viewer.input'] = () => done(null)
   r.change('app', { lease: humanLease(4) }) // handed back and taken again elsewhere
@@ -46,7 +46,7 @@ test('an Enter waiting on the rate limit is not sent to a later viewer', async (
   const r = rig()
   await r.control()
   r.answers['viewer.input'] = rateLimited
-  r.surface.keyDown(press('Enter'))
+  r.surface.keyDown(keyPress('Enter'))
   await r.clock.advance(1000)
   r.answers['viewer.input'] = () => done(null)
   await r.ended('timed_out') // reopens at once
@@ -60,17 +60,17 @@ test('a failed send is shown until input works again or the lease moves', async 
   await r.control()
   const broken = () => fail('backend_failed', 'The computer did not answer.')
   r.answers['viewer.input'] = broken
-  r.surface.keyDown(press('KeyA'))
+  r.surface.keyDown(keyPress('KeyA'))
   await r.clock.advance(500)
   assert.equal(r.surface.inputError, 'The computer did not answer.')
   r.answers['viewer.input'] = () => done(null)
-  r.surface.keyDown(press('KeyB'))
+  r.surface.keyDown(keyPress('KeyB'))
   await r.clock.advance(500)
   assert.equal(r.surface.inputError, 'The computer did not answer.', 'it stays long enough to be read')
   await r.clock.advance(2000)
   assert.equal(r.surface.inputError, null)
   r.answers['viewer.input'] = broken
-  r.surface.keyDown(press('KeyC'))
+  r.surface.keyDown(keyPress('KeyC'))
   await r.clock.advance(500)
   r.change('app', { lease: agentLease(3) })
   r.post()
@@ -125,7 +125,7 @@ test('nothing goes to a Space that is not running, and what it holds is let go w
   r.change('app', { status: { kind: 'busy', op: 'starting' } })
   r.post()
   assert.equal(r.surface.controlling, false)
-  r.surface.keyDown(press('KeyA'))
+  r.surface.keyDown(keyPress('KeyA'))
   r.surface.releaseAll()
   await r.clock.advance(500)
   assert.deepEqual(keysSent(r), ['ShiftLeft+', 'left+'])
@@ -138,10 +138,10 @@ test('nothing goes to a Space that is not running, and what it holds is let go w
 test('nothing leaves once the hand back is asked for, though the queue did not drain; a failed one pays', async () => {
   const r = rig()
   await r.control()
-  r.surface.keyDown(press('ShiftLeft'))
+  r.surface.keyDown(keyPress('ShiftLeft'))
   await r.clock.advance(500)
   r.answers['viewer.input'] = rateLimit(5000)
-  r.surface.keyDown(press('KeyA'))
+  r.surface.keyDown(keyPress('KeyA'))
   r.answers['lease.handBack'] = () => after(r, 8000, () => fail('backend_failed', 'The computer did not answer.'))
   const back = r.surface.handBack('')
   await r.clock.advance(2000)
@@ -161,7 +161,7 @@ test('nothing leaves once the hand back is asked for, though the queue did not d
 test('a release still being retried does not go out after the hand back is asked for', async () => {
   const r = rig()
   await r.control()
-  r.surface.keyDown(press('ShiftLeft'))
+  r.surface.keyDown(keyPress('ShiftLeft'))
   await r.clock.advance(500)
   r.answers['viewer.input'] = () => fail('backend_failed', 'The link dropped.')
   r.answers['lease.handBack'] = () => after(r, 4000, () => done({ lease: agentLease(3) }))

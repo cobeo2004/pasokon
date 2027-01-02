@@ -2,10 +2,9 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, count, LIVE, reads, sent, short, shown } from './harness.mjs'
-import { click, refuse, scenario } from './sidebar-steps.mjs'
+import { check, count, LIVE, reads, sent, short, shown, scenario, fixture } from './harness.mjs'
+import { click, refuse } from './sidebar-steps.mjs'
 
-const fixture = (name, input) => ({ fixture: { name, input } })
 const run = (op) => fixture('space.run', { spaceId: 'app', op })
 const onTake = (page) => page.evaluate(`document.activeElement.matches('.pk-take')`)
 const focused = (page) => page.evaluate('document.activeElement.textContent')

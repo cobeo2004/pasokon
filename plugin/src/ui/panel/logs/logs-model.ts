@@ -1,5 +1,7 @@
 // The logs view: its words, its buttons and the name a saved file gets (plan section 8). Pure.
 
+import { LOADING } from '../../view/words.ts'
+
 export type LogsModel = {
   title: string
   text: string
@@ -40,7 +42,7 @@ export function logsModel({
     title: `Logs for ${name}`,
     text: blank ? '' : (lines?.join('\n') ?? ''),
     note: truncated && !blank ? 'Only the last lines are shown.' : null,
-    empty: lines === null ? (refused ? null : 'Loading…') : blank ? 'No logs yet.' : null,
+    empty: lines === null ? (refused ? null : LOADING) : blank ? 'No logs yet.' : null,
     refused,
     status: saved && SAVE_STATUS[saved],
     refresh: { disabled: lost },

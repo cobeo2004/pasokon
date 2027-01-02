@@ -19,6 +19,7 @@ mod privacy;
 mod redirect;
 mod refusals;
 mod reopen;
+mod start;
 mod tls;
 mod token;
 mod tools;

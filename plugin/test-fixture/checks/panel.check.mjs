@@ -2,13 +2,11 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, LIVE, textOf, shown, reads, focused, count } from './harness.mjs'
+import { check, LIVE, textOf, shown, reads, focused, count, scenario, openMenu } from './harness.mjs'
 
-const scenario = (name) => ({ fixture: { name: 'fixture.set', input: { name } } })
 const row = (name) => `.pk-computer[data-id="${name}"]`
 const current = (page) =>
   page.evaluate(`[...document.querySelectorAll('.pk-computer[aria-current="true"]')].map((n) => n.dataset.id)`)
-const openMenu = { click: '.pk-menu > button' }
 check('Show brings the Space that needs you, and nothing switches by itself', { scenario: 'another-asks' }, async (page) => {
   await page.waitFor(LIVE)
   assert.equal(await textOf(page, '.pk-needs-text'), 'docs needs you')

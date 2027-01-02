@@ -3,6 +3,7 @@
 
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import type { HealthCheck, Snapshot, Space } from '../../protocol.ts'
+import { done } from '../core/result.ts'
 import { useFakeDocument, type FakeElement } from '../testing/fake-dom.ts'
 import { buttons, off, press, read, seen, withClass } from '../testing/fake-surface.ts'
 import { panelPage } from '../testing/panel-page.ts'
@@ -116,6 +117,47 @@ test('an open list of fixes stays as it was, without the service in it', async (
   assert.equal(setupUp(page), true)
   assert.equal(page.part('pk-fixes'), undefined)
 })
+
+const restart: HealthCheck = {
+  id: 'sidecar',
+  title: 'pasokon sidecar',
+  status: 'failed',
+  detail: 'A new pasokon program is installed. Restart the service to use it. Agents and people working now are interrupted for a moment.',
+  fix: { kind: 'action', label: 'Restart service' },
+  progress: null
+}
+const restarting: HealthCheck = { ...restart, status: 'checking', detail: '' }
+
+for (const order of ['the answer first', 'health first']) {
+  test(`a restart pressed in the list is sent once: pasokon settles with the list as it was, all off (${order})`, async () => {
+    const page = await on([app], health('ok', [restart]))
+    press(page.button('1 thing needs fixing'))
+    const list = () => page.part('pk-fixes')
+    const rows = () => ['pk-check-word', 'pk-check-title', 'pk-check-detail'].map((name) => read(list(), name))
+    const before = [['Needs fixing'], ['pasokon sidecar'], [restart.detail]]
+    assert.deepEqual(rows(), before)
+    const button = page.button('Restart service')
+    press(button)
+    assert.deepEqual(page.calls, [['setup.run', { check: 'sidecar' }]])
+    if (order === 'the answer first') await page.answer(done(null))
+    await page.next(health('checking', [restarting]))
+    if (order === 'health first') await page.answer(done(null))
+    assert.deepEqual(rows(), before)
+    assert.equal(setupUp(page), false)
+    assert.ok(focus() === button)
+    const again = page.button('Check again')
+    assert.deepEqual([off(button), off(again)], [true, true])
+    press(button)
+    press(again)
+    assert.equal(page.calls.length, 1)
+
+    await page.clock.advance(2_000)
+    button.focus()
+    await page.next(health('ok'))
+    assert.equal(list(), undefined, 'nothing is left to fix')
+    assert.equal(focus()!.textContent, 'Computers')
+  })
+}
 
 test('another computer on show as pasokon stops being ready rests the focus on its name, which Setup then takes', async () => {
   const docs = space('docs', { workspace: { id: 'ws-docs', name: 'docs' } })

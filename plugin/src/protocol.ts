@@ -33,7 +33,7 @@ export const PROFILES = {
   panel: { maxDimension: 960, maxFps: 12 },
   /** Full tab. */
   tab: { maxDimension: 1600, maxFps: 15 },
-  /** Sidebar left alone for five minutes: one still image every two seconds. */
+  /** Sidebar with no person or agent active for five minutes: one still image every two seconds. */
   idle: { maxDimension: 960, maxFps: 0.5 }
 } as const
 export type Profile = keyof typeof PROFILES
@@ -49,7 +49,7 @@ export type ErrorCode =
   | 'not_enough_memory' // the message names the shortfall; only Stop frees memory, Suspend does not
   | 'stale_lease' // the lease moved on: drop the input and use the next Snapshot
   | 'viewer_gone' // displaced or timed out: open a new viewer to go on
-  | 'viewer_elsewhere' // another viewer is live and `takeOver` was false: wait for the person
+  | 'viewer_elsewhere' // another viewer is live and `takeOver` was false: ask again later, taking nothing over
   | 'no_local_workspace' // a full tab needs a workspace on this computer
   | 'not_supported'
   | 'invalid_input'

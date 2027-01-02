@@ -1,10 +1,10 @@
 // A list of checks and their fixes: Setup in place of the shown Space while pasokon is not ready, and
 // the list the row at the foot opens once it is.
 
-import type { CheckId, Result } from '../../../protocol.ts'
+import type { CheckId, Result, Snapshot } from '../../../protocol.ts'
+import { answered } from '../../core/result.ts'
 import { el, setChildren, setText } from '../../view/elements/el.ts'
 import type { Surface } from '../../view/surface/surface.ts'
-import { answered } from '../controls/answered.ts'
 import { keepingFocus } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { createCheckRow } from './check-row.ts'
@@ -52,6 +52,8 @@ export function createSetup(
   const refused = new Map<CheckId, string>()
   let rechecking = false
   let recheckRefused: string | null = null
+  /** The Snapshot last seen while not settling: what a settling page is drawn from. */
+  let settled: Snapshot | null = null
 
   function forget(): void {
     for (const timer of copied.values()) view.clearTimeout(timer)
@@ -64,7 +66,10 @@ export function createSetup(
 
   function input(): SetupInput {
     const { snapshot, lost } = surface.store
-    return { snapshot, lost, running, copied: new Set(copied.keys()), refused, rechecking, recheckRefused }
+    const { settling } = surface
+    if (!settling) settled = snapshot
+    // Settling, the list keeps its rows and words, and every button is off, as with contact lost.
+    return { snapshot: settled, lost: settling || lost, running, copied: new Set(copied.keys()), refused, rechecking, recheckRefused }
   }
 
   /** Sends one request for a row or the foot, and says why if it was refused. */
@@ -121,8 +126,6 @@ export function createSetup(
   }
 
   function update(): void {
-    // Not yet: a page that was ready stays as it was for a moment.
-    if (surface.settling) return
     const shown = model(input())
     const had = !element.hidden && element.contains(surface.document.activeElement)
     keepingFocus(element, fallback ?? heading, () => {

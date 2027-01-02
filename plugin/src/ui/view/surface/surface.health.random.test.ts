@@ -4,7 +4,7 @@
 
 import { assert, test } from 'orca/testing'
 import type { InputEvent } from '../../../protocol.ts'
-import { selectSpace } from '../../core/state/store.ts'
+import { selectSpace } from '../../core/state/selection.ts'
 import { fakeClock, settle } from '../../testing/fake-clock.ts'
 import { fakeHost } from '../../testing/fake-host.ts'
 import { random } from '../../testing/random.ts'

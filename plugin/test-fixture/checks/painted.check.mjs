@@ -2,10 +2,9 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { at, check, LIVE, picture, reads, sent, short, until } from './harness.mjs'
+import { at, check, LIVE, picture, reads, until, went } from './harness.mjs'
 
 const CONNECTING = 'Connecting to the desktop…'
-const went = async (page) => sent(await page.calls()).map(short)
 const OPENED_IN_CONTROL = { page: 'tab', scenario: 'human-in-control', hold: ['viewer.open'] }
 
 check('a tab opened in control: a press before the picture is painted sends nothing, and the first one after it arrives', OPENED_IN_CONTROL, async (page) => {

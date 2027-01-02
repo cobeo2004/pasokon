@@ -37,7 +37,8 @@ impl Hub {
                 self.bump();
                 return Ok(self.completed_handle(id));
             }
-            let op = self.new_op(&mut inner, Operation::Start);
+            let mut op = self.new_op(&mut inner, Operation::Start);
+            op.gate_accepted = remote;
             let serial = op.serial;
             inner.ops.insert(id, op);
             touch_op_version(&mut inner, id);

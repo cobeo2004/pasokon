@@ -49,11 +49,12 @@ test('a paint after the viewer ended changes nothing', async () => {
   assert.equal(r.state().kind, 'ended')
 })
 
-test('frames that arrive and are not painted are not silence', async () => {
+test('a picture that is read and never painted stays connecting, and is not reopened', async () => {
   const r = rig()
   await r.open()
-  for (let seq = 1; seq <= 15; seq++) {
+  for (let seq = 1; seq <= 30; seq++) {
     await arrive(r, seq)
+    r.client.decoded()
     await r.clock.advance(2_000)
   }
   assert.equal(r.opens(), 1)

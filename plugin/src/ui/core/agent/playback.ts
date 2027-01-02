@@ -32,8 +32,9 @@ export function createPlayback({
       const skipped = unshown
       stop()
       if (actions.length === 0) return clear()
-      // Where the post being played would have ended, with no ring for what is already past.
-      if (skipped) show({ ...skipped, rings: 0 })
+      // Where the post being played would have ended, with no ring for what is already past. A drag
+      // not yet shown is not drawn from its start: the pointer goes to its end.
+      if (skipped) show({ ...skipped, point: skipped.line?.to ?? skipped.point, line: null, rings: 0 })
 
       const steps = actions.flatMap((action) => {
         const step = stepOf(action)

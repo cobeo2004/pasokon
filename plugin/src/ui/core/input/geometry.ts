@@ -1,6 +1,6 @@
-// Where the picture is inside the canvas, and where a pointer is on the picture. The canvas uses
-// `object-fit: contain`. Everything is in CSS pixels in and fractions out, so device pixel ratio
-// and Orca's zoom cancel.
+// Where the picture is inside the canvas, where a pointer is on the picture, and how far a wheel
+// moved. The canvas uses `object-fit: contain`. A pointer is in CSS pixels in and fractions out, so
+// device pixel ratio and Orca's zoom cancel.
 
 export type Size = { width: number; height: number }
 export type Rect = Size & { left: number; top: number }
@@ -30,4 +30,10 @@ export function inside(clientX: number, clientY: number, rect: Rect): boolean {
     clientY >= rect.top &&
     clientY <= rect.top + rect.height
   )
+}
+
+/** A wheel's movement in CSS pixels, down and right positive, as `WheelEvent` has it. */
+export function scrollDelta({ deltaX, deltaY, deltaMode }: { deltaX: number; deltaY: number; deltaMode: number }) {
+  const unit = deltaMode === 1 ? 16 : deltaMode === 2 ? 800 : 1
+  return { dx: deltaX * unit, dy: deltaY * unit }
 }

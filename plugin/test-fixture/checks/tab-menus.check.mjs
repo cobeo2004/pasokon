@@ -2,8 +2,10 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, control, count, focused, focusIsCanvas, LIVE, reads, sent, shown, textOf, until } from './harness.mjs'
-import { button, choose, CHORDS, COPY, EXTERNAL, GROUPS, labels, line, listed, LOST, open, openList, press, questionShown, row, SEND, WIDTHS } from './tab-page.mjs'
+import { check, control, count, focused, focusIsCanvas, LIVE, reads, sent, shown, textOf, until, LOST } from './harness.mjs'
+import { button, choose, CHORDS, COPY, EXTERNAL, GROUPS, labels, line, listed, open, openList, press, questionShown, row, SEND, WIDTHS } from './tab-page.mjs'
+
+const SENT = "Sent. It stays on that computer's clipboard after you hand back."
 
 for (const width of WIDTHS) {
   const tab = { page: 'tab', width }
@@ -46,7 +48,7 @@ for (const width of WIDTHS) {
     assert.deepEqual(await clipboard(), [[SEND, 'Working…', true], [COPY, 'Working…', true]])
     await page.act({ key: 'Escape' })
     await page.act({ release: 'clipboard.send' })
-    await reads(page, '.pk-tab-message', 'Sent')
+    await reads(page, '.pk-tab-message', SENT)
     await choose(page, 'Clipboard', COPY)
     await reads(page, '.pk-tab-message', 'Copied')
     assert.equal(await focusIsCanvas(page), true)
@@ -148,9 +150,9 @@ check('Enter held on Send keys opens the menu and sends nothing', { page: 'tab' 
 check('a result goes after four seconds', { page: 'tab' }, async (page) => {
   await control(page)
   await choose(page, 'Clipboard', SEND)
-  await reads(page, '.pk-tab-message', 'Sent')
+  await reads(page, '.pk-tab-message', SENT)
   await sleep(3000)
-  assert.equal(await textOf(page, '.pk-tab-message'), 'Sent')
+  assert.equal(await textOf(page, '.pk-tab-message'), SENT)
   await page.waitFor(`document.querySelector('.pk-tab-message').textContent === ''`, { ms: 2000 })
 })
 

@@ -5,10 +5,10 @@ import { startPanel } from '../panel/panel.ts'
 import { settle } from './fake-clock.ts'
 import type { FakeElement, fakeDocument } from './fake-dom.ts'
 import { buttons, press, seen, withClass } from './fake-surface.ts'
-import { pageHost } from './page-host.ts'
+import { pageHost, type Browser } from './page-host.ts'
 
-export async function panelPage(document: ReturnType<typeof fakeDocument>, first: Snapshot) {
-  const host = pageHost(document, first)
+export async function panelPage(document: ReturnType<typeof fakeDocument>, first: Snapshot, browser?: Browser) {
+  const host = pageHost(document, first, browser)
   startPanel({ orca: host.orca, document: document as never })
   await settle()
 

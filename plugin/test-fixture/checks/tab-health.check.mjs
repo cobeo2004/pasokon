@@ -2,8 +2,8 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { at, check, control, count, LIVE, picture, reads, shown, textOf, YOURS } from './harness.mjs'
-import { LOST, nothingSticksOut, press, WIDTHS } from './tab-page.mjs'
+import { at, check, control, count, LIVE, picture, reads, shown, textOf, YOURS, LOST } from './harness.mjs'
+import { nothingSticksOut, press, WIDTHS } from './tab-page.mjs'
 
 const BLOCKED = "pasokon isn't ready yet"
 const FIX = 'Open pasokon in the sidebar to fix it.'

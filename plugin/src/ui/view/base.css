@@ -31,9 +31,6 @@ body {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-.pk-running {
-  color: var(--pk-running);
-}
 
 /* Buttons */
 .pk-button {

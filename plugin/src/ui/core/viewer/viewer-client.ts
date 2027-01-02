@@ -1,7 +1,7 @@
 // One surface's viewer: opening, heartbeats, and getting a lost picture back (ui-plan section 4).
 // The surface feeds in what the worker posts and what the person does.
 
-import type { Frame, FrameCodec, Snapshot, ViewerEnd } from '../../../protocol.ts'
+import type { Frame, FrameCodec, Snapshot, Space, ViewerEnd } from '../../../protocol.ts'
 import { createElsewhere } from './elsewhere.ts'
 import { createEnds } from './ends.ts'
 import { createFailures } from './failures.ts'
@@ -10,18 +10,11 @@ import { createOpenTry } from './open.ts'
 import { createProfile, HIDDEN_MS } from './profile.ts'
 import { createReopen } from './reopen.ts'
 import { createSilenceWatch } from './silence.ts'
-import { newViewer, type Viewer } from './viewer.ts'
+import { newViewer, type Viewer, type ViewerState } from './viewer.ts'
 import type { Request } from '../state/store.ts'
 
 /** How long after a person's press a retry still takes over: later, they may have moved on. */
 const ASK_LASTS_MS = 2_000
-
-export type ViewerState =
-  | { kind: 'closed' }
-  | { kind: 'connecting'; spaceId: string; stalled: boolean }
-  | { kind: 'live'; spaceId: string }
-  | { kind: 'ended'; spaceId: string; why: ViewerEnd; message: string }
-  | { kind: 'failed'; spaceId: string; message: string | null }
 
 export function createViewerClient({ request, now, setTimer, surface, codecs, onFrame, onState, onRev, onUnanswered }: {
   request: Request
@@ -55,6 +48,8 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
     const held = viewed()?.lease
     return held ? `${held.owner}:${held.epoch}` : ''
   }
+  /** When the agent last acted on that computer; 0 for not at all. */
+  const actedAt = (space: Space | undefined) => (space?.lease.owner === 'agent' && space.lease.agent?.lastActionAt) || 0
   const current = () => viewer
   const hidden = () => hiddenAt !== null
   const retryIn = (run: () => void, ms: number) => void (cancelRetry = setTimer(run, ms))
@@ -187,9 +182,11 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
       if (!draw) return
       // Frames that draw nothing are silence too, or deltas with no key frame would wait for ever.
       silence.restart(mine)
-      failures.drawn(mine)
+      if (failures.unread(mine)) return failure(null)
       onFrame(next)
     },
+    /** The player has read a picture of the current viewer, painted or not. */
+    decoded: () => void (viewer && failures.decoded(viewer)),
     /** A picture of the current viewer is on the canvas: only now is there something to look at. */
     painted(): void {
       if (viewer?.id && state.kind === 'connecting') setState({ kind: 'live', spaceId })
@@ -197,13 +194,13 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
     /** A `viewer.ended` post. */
     ended: ends.ended,
     onSnapshot(next: Snapshot): void {
+      const before = viewed()
       snapshot = next
       elsewhere.seen()
       const key = leaseKey()
-      if (key !== lease) {
-        lease = key
-        profile.used()
-      }
+      // The agent acting is use, as a changed lease is. A first look at its computer shows no act.
+      if (key !== lease || (before && actedAt(viewed()) > actedAt(before))) profile.used()
+      lease = key
       profile.sync()
       reopen.rerun()
     },
@@ -217,7 +214,7 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
         return
       }
       hiddenAt = null
-      if (viewer) silence.restart(viewer)
+      if (viewer) (silence.restart(viewer), failures.restart(viewer))
       profile.sync()
       silence.watch()
       reopen.visible()

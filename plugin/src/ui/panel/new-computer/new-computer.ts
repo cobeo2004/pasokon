@@ -1,11 +1,11 @@
 // New computer: a button that opens its form in place, and makes a standalone computer.
 
 import type { Failure } from '../../../protocol.ts'
+import { answered } from '../../core/result.ts'
 import { el, setText } from '../../view/elements/el.ts'
 import { onShow } from '../../view/elements/on-show.ts'
 import type { Surface } from '../../view/surface/surface.ts'
 import { CANCEL } from '../../view/words.ts'
-import { answered } from '../controls/answered.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { createFormFields } from './form-fields.ts'
 import { firstBad, formErrors } from './form-model.ts'

@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import type { AgentAction } from '../../../protocol.ts'
+import { LIMITS, type AgentAction } from '../../../protocol.ts'
 import { settle } from '../../testing/fake-clock.ts'
 import { rig } from '../../testing/surface-rig.ts'
 
@@ -20,6 +20,13 @@ test('the actions for the viewer on show are passed on, an empty list too', asyn
   post('v1')
   post('v1', [])
   assert.deepEqual(got, [[click], []])
+})
+
+test('only the last of a post with too many are passed on', async () => {
+  const { got, post } = await watching()
+  const many = Array.from({ length: LIMITS.maxAgentActions + 4 }, (_, i) => ({ ...click, seq: i + 1 }))
+  post('v1', many)
+  assert.deepEqual(got, [many.slice(4)])
 })
 
 test('actions for another viewer are not', async () => {
@@ -54,6 +61,43 @@ test('nothing is passed on while the page is hidden, and nothing is kept for lat
   for (const run of r.listeners.get('visibilitychange')!) run()
   await settle()
   assert.deepEqual(got, [])
+})
+
+/** A still every 2 s for this long, as the idle profile sends, so the picture stays alive. */
+async function stills(r: ReturnType<typeof rig>, ms: number) {
+  for (let passed = 0; passed < ms; passed += 2000) {
+    await r.picture()
+    await r.clock.advance(2000)
+  }
+}
+const profiles = (r: ReturnType<typeof rig>) => r.sent('viewer.setProfile').map((input) => input.profile)
+
+test('a post with an action wakes an idle panel; an empty list and a dropped post do not', async () => {
+  const { r, post } = await watching()
+  await stills(r, 302_000)
+  assert.deepEqual(profiles(r), ['idle'])
+  post('v1', [])
+  post('v9')
+  r.document.visibilityState = 'hidden'
+  post('v1')
+  r.document.visibilityState = 'visible'
+  await settle()
+  assert.deepEqual(profiles(r), ['idle'])
+  post('v1')
+  await settle()
+  assert.deepEqual(profiles(r), ['idle', 'panel'])
+})
+
+test('a hidden page stays idle while posts come in', async () => {
+  const { r, post } = await watching()
+  r.document.visibilityState = 'hidden'
+  for (const run of r.listeners.get('visibilitychange')!) run()
+  await r.clock.advance(2000)
+  for (let i = 0; i < 3; i++) {
+    post('v1')
+    await r.clock.advance(2000)
+  }
+  assert.deepEqual(profiles(r), ['idle'])
 })
 
 test('a listener that has left hears no more, and a disposed surface has none', async () => {

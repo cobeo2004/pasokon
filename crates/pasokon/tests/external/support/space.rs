@@ -43,6 +43,7 @@ pub struct ViewerTicketRecord {
     pub clipboard: bool,
     pub files_root: String,
     pub audio_uplink: bool,
+    pub principal_id: Option<String>,
 }
 
 #[derive(Clone, Debug)]

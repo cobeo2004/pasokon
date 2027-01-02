@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
 paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/src/codemode/**, crates/pasokon/src/mcp/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, crates/pasokon/tests/codemode/**, crates/pasokon/tests/mcp/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: d46123b
+updated: 18619b7
 ---
 
 # Architecture
@@ -83,7 +83,8 @@ timers, the gate, state store, auth, desktop tools, HTTP server and process life
 daemon client, the Code Mode QuickJS engine with its `pasokon run` command, and the MCP stdio server `pasokon mcp`. On
 the plugin side the worker, manifest, real pages, `plugin/src/ui` and `plugin/test-fixture` are present. The external
 viewer page surface is in the daemon and worker; see [external-viewer](external-viewer.md). The computer logs are in:
-the operator route reads only each Space's own container console and the worker answers `space.logs`.
+the operator route reads only each Space's own container console and the worker answers `space.logs`. Remote
+computers are in the service, hub and plugin worker; see [remote-computers](remote-computers.md).
 
 Missing from `main`:
 
@@ -92,10 +93,7 @@ Missing from `main`:
   its two operator routes move text for a person and only its size reaches the page
   ([daemon-viewer-and-input](daemon-viewer-and-input.md)). The external viewer is in
   ([external-viewer](external-viewer.md)).
-- **Remote computers.** Saved Spaces with a normalized address and an in-memory token are driven through the same
-  desktop client and viewer as Docker Spaces; see [remote-computers](remote-computers.md).
-- **Other backends.** Docker and `Remote` are implemented (remote computers in the service and hub; the plugin part
-  is not here yet, see [remote-computers](remote-computers.md)); `Lume` is an enum value without a backend
+- **Other backends.** `Lume` is an enum value without a backend
   (`crates/pasokon-core/src/registry/record.rs:8-17`). The command, five file tools and five browser
   tools are in the tool table (`crates/pasokon/src/daemon/server/agent/tools/`); the browser is
   described in [agent-browser](agent-browser.md).

@@ -32,6 +32,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
             };
             return crate::mcp::run(mode, cli.space.as_deref());
         }
+        Command::Doctor => return crate::doctor::run(cli.json),
         Command::ScriptWorker => return crate::mcp::script_worker(),
         Command::Tool(tool) => match request::prepare(tool, cli.json) {
             Ok(prepared) => prepared,

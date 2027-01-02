@@ -159,6 +159,8 @@ export async function createFakeDaemon(
         send(res, { json: { spaceId: 'space-created' } })
         return
       }
+      const tokenRoute = path.match(/^\/v1\/operator\/spaces\/([^/]+)\/token$/)
+      if (request.method === 'PUT' && tokenRoute) return send(res, { json: {} })
       const run = path.match(/^\/v1\/operator\/spaces\/([^/]+)\/run$/)
       if (request.method === 'POST' && run) return send(res, { json: {} })
       const take = path.match(/^\/v1\/operator\/spaces\/([^/]+)\/take$/)

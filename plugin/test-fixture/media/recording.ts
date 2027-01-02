@@ -47,5 +47,8 @@ function base64(bytes: Uint8Array): string {
   return btoa(binary)
 }
 
-export const recordedFrames = (): { data: string; key: boolean }[] =>
-  accessUnits(readRecording()).map((unit) => ({ data: base64(unit.bytes), key: unit.key }))
+/** One base64 access unit per picture, as a frame carries it. */
+export const framesOf = (bytes: Uint8Array): { data: string; key: boolean }[] =>
+  accessUnits(bytes).map((unit) => ({ data: base64(unit.bytes), key: unit.key }))
+
+export const recordedFrames = (): { data: string; key: boolean }[] => framesOf(readRecording())

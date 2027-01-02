@@ -3,10 +3,12 @@
 // viewer.
 
 import type { Snapshot, Space } from '../../../protocol.ts'
-import type { ViewerState } from './viewer-client.ts'
+import type { ViewerState } from './viewer.ts'
 
 /** Between tries, and how long things have to have held still before one: so 5 to 10 s after a change. */
 const AGAIN_MS = 5_000
+/** The longest that computers busy without a break hold the tries back: one may never finish. */
+const HOLD_MS = 60_000
 
 export function createElsewhere({
   now,
@@ -31,12 +33,14 @@ export function createElsewhere({
   let since: number | null = null
   /** Which computers ran, at the last look. */
   let ran = ''
+  /** Since when some computer has been busy without a break; null while none is. */
+  let busySince: number | null = null
   let cancel: (() => void) | undefined
 
   /**
    * There is one picture for all computers, and the other view may be on any of them. So a change in
-   * which of them run starts the time again, and none passes while one is busy. `creating` is left
-   * out: nobody can have been watching it, and a first one takes minutes.
+   * which of them run starts the time again, and none passes in the first minute that one is busy.
+   * `creating` is left out: nobody can have been watching it, and a first one takes minutes.
    */
   function seen(): void {
     const snapshot = latest()
@@ -44,10 +48,10 @@ export function createElsewhere({
     const runs = spaces.filter((s) => s.status.kind === 'running').map((s) => s.id).sort().join()
     if (runs !== ran) since = null
     ran = runs
-    const inOrder =
-      snapshot?.health.state === 'ok' &&
-      viewed()?.status.kind === 'running' &&
-      !spaces.some((s) => s.status.kind === 'busy' && s.status.op !== 'creating')
+    const busy = spaces.some((s) => s.status.kind === 'busy' && s.status.op !== 'creating')
+    busySince = busy ? (busySince ?? now()) : null
+    const held = busySince !== null && now() - busySince < HOLD_MS
+    const inOrder = snapshot?.health.state === 'ok' && viewed()?.status.kind === 'running' && !held
     since = inOrder ? (since ?? now()) : null
   }
 

@@ -7,22 +7,12 @@ import type { InputEvent } from '../../../protocol.ts'
 import { fakeClock } from '../../testing/fake-clock.ts'
 import { fakeSpace } from '../../testing/fake-space.ts'
 import { key, move, press } from '../../testing/input.ts'
+import { random } from '../../testing/random.ts'
 import { createInputQueue } from './input-queue.ts'
 
 const SEEDS = Array.from({ length: 60 }, (_, i) => i + 1)
 const LATENCIES = [0, 40, 150]
 const THINGS = ['ShiftLeft', 'ControlLeft', 'KeyW', 'left']
-
-/** A small seeded generator (mulberry32): a failure can be run again from its seed. */
-function random(seed: number) {
-  let state = seed
-  return (below: number): number => {
-    state = (state + 0x6d2b79f5) | 0
-    let t = Math.imul(state ^ (state >>> 15), 1 | state)
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t
-    return ((t ^ (t >>> 14)) >>> 0) % below
-  }
-}
 
 const change = (name: string, down: boolean) => (name === 'left' ? press(down) : key(name, down))
 

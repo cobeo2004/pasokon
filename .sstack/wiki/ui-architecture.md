@@ -1,7 +1,7 @@
 ---
 summary: UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
-paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/picture.ts, plugin/src/ui/view/surface/settling.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/agent-posts.ts, plugin/src/ui/view/surface/shown-space.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css, plugin/src/worker/main.ts
-updated: 5f33918
+paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/picture.ts, plugin/src/ui/view/surface/settling.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/agent-posts.ts, plugin/src/ui/view/surface/selected-space.ts, plugin/src/ui/view/surface/follow.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css, plugin/src/worker/main.ts
+updated: 18619b7
 ---
 
 # UI architecture
@@ -34,31 +34,29 @@ flowchart TD
 - `core/` has no DOM and imports nothing from `view/`. Time, timers and `request` are passed in,
   which is why tests can drive it with a fake clock (PR #1).
 - `createSurface` wires store, picture, input, control and the settling clock, and both pages build
-  on what it returns (`plugin/src/ui/view/surface/surface.ts:26`). The picture is the viewer client
+  on what it returns (`plugin/src/ui/view/surface/surface.ts:27`). The picture is the viewer client
   and the player wired to each other (`plugin/src/ui/view/surface/picture.ts:8`). Only the bridge
-  calls `orca` (`plugin/src/ui/view/surface/bridge.ts:1`), so a change in Orca's frame API lands in
-  one file.
+  calls `orca` (`plugin/src/ui/view/surface/bridge.ts:1`), so a change in Orca's frame API lands in one file.
 - There is no framework and no bundler. A frame can import only the plugin's own files, so a
   bare package would not resolve (Orca 1.4.327), and the UI is small enough to do without.
 
 ## One Snapshot, from the worker to the screen
 
 1. The worker posts `state.changed` (`plugin/src/protocol.ts:287`). The surface also asks
-   `state.get` when it opens (`plugin/src/ui/view/surface/surface.ts:189`).
-2. The store keeps it unless its `rev` is older (`plugin/src/ui/core/state/store.ts:84`).
-3. `update` runs (`plugin/src/ui/view/surface/surface.ts:109`). The settling clock hears the health
+   `state.get` when it opens (`plugin/src/ui/view/surface/surface.ts:164`).
+2. The store keeps it unless its `rev` is older (`plugin/src/ui/core/state/store.ts:53`).
+3. `update` runs (`plugin/src/ui/view/surface/surface.ts:78`). The settling clock hears the health
    first, so that no part takes away what is about to be kept
-   (`plugin/src/ui/view/surface/surface.ts:112`). `follow` picks the shown computer with the page's
+   (`plugin/src/ui/view/surface/surface.ts:81`). `follow.watch` (`plugin/src/ui/view/surface/follow.ts:47`) picks the shown computer with the page's
    own `choose` and feeds the viewer client. `bind` tells control and input that
-   the lease, viewer, contact or health moved (`plugin/src/ui/view/surface/surface.ts:75`). Then
-   each part renders itself.
+   the lease, viewer, contact or health moved (`plugin/src/ui/view/surface/surface.ts:66`). Then each part renders itself.
 
 Video frames skip all of this: they go from the bridge to the viewer client and the player
-(`plugin/src/ui/view/surface/surface.ts:171`). The first paint is the exception: the player tells
+(`plugin/src/ui/view/surface/surface.ts:146`). The first paint is the exception: the player tells
 the client, the state turns `live`, so `bind` runs and the parts redraw
-(`plugin/src/ui/view/surface/picture.ts:27`, `plugin/src/ui/view/surface/surface.ts:129-132`).
+(`plugin/src/ui/view/surface/picture.ts:28`, `plugin/src/ui/view/surface/surface.ts:98-101`).
 `viewer.agent` skips it too: `view/surface/agent-posts.ts` hands it to `onAgent`
-(`plugin/src/ui/view/surface/surface.ts:208`), and `view/screen/agent-pointer.ts` draws it, with its
+(`plugin/src/ui/view/surface/surface.ts:183`), and `view/screen/agent-pointer.ts` draws it, with its
 pure parts in `core/agent/`: what to show, where the word goes and how a post plays.
 
 `ready` follows the live health. `settling` is for drawing only: true for up to 3 s after health
@@ -67,9 +65,9 @@ leaves `ok`, then the parts draw what is true
 
 ## One press, back to the worker
 
-- Take Control: `lease.take` (`plugin/src/ui/view/surface/control.ts:55`). The answered lease is
+- Take Control: `lease.take` (`plugin/src/ui/view/surface/control.ts:54`). The answered lease is
   laid over the Snapshot by epoch until a fresh `state.get` arrives
-  (`plugin/src/ui/view/surface/shown-space.ts:24`), so the UI never goes back to the old owner.
+  (`plugin/src/ui/view/surface/selected-space.ts:25`), so the UI never goes back to the old owner.
 - A key or pointer on the picture: `bind` runs first, so a press is judged against the newest
   lease (`plugin/src/ui/view/surface/input.ts:116`). The queue then sends `viewer.input` with the
   viewer id and lease epoch (`plugin/src/ui/view/surface/input.ts:89`).
@@ -87,35 +85,35 @@ the 250-line guide, because it is one agreed contract (PR #14).
 
 The worker posts whole Snapshots because a post can be dropped
 (`plugin/src/protocol.ts:7`). Every heartbeat answers the current `rev`, and a higher one makes
-the UI refetch (`plugin/src/ui/core/state/store.ts:143`).
+the UI refetch (`plugin/src/ui/core/state/store.ts:112`).
 
 The UI counts on the worker's `rev` starting from its clock, so that it goes backwards only when
 that clock was set back. A heartbeat that was sent after the stored Snapshot arrived, and answers
-a lower `rev`, forces a refetch (`plugin/src/ui/core/state/store.ts:144`, commit 369195c). Its
+a lower `rev`, forces a refetch (`plugin/src/ui/core/state/store.ts:113`, commit 369195c). Its
 answer becomes the new baseline, or a newer Snapshot posted meanwhile does
-(`plugin/src/ui/core/state/store.ts:105`). Without that, later Snapshots would be ignored as old
+(`plugin/src/ui/core/state/store.ts:74`). Without that, later Snapshots would be ignored as old
 until the `rev` caught up.
 
 ## Lost, not ready and rate limited
 
 | | Means | Seen as | What the UI does |
 |---|---|---|---|
-| Lost contact | The worker did not answer | `state.get` failed for another reason than rate limit (`plugin/src/ui/core/state/store.ts:121`) | Says so, retries after 1, 2, 4, then every 8 s (`plugin/src/ui/core/state/store.ts:40`), stops input |
+| Lost contact | The worker did not answer | `state.get` failed for another reason than rate limit (`plugin/src/ui/core/state/store.ts:90`) | Says so, retries after 1, 2, 4, then every 8 s (`plugin/src/ui/core/state/store.ts:9`), stops input |
 | Not ready | The worker answers, but pasokon can't be trusted with input | `health.state` is not `ok` (`plugin/src/protocol.ts:142`) | Nothing new goes to a computer, releases still do, control can't be taken |
-| Rate limited | Orca refused the call | error code `rate_limited` | Waits `retryAfterMs`. Says nothing about the worker (`plugin/src/ui/core/state/store.ts:116`) |
+| Rate limited | Orca refused the call | error code `rate_limited` | Waits `retryAfterMs`. Says nothing about the worker (`plugin/src/ui/core/state/store.ts:85`) |
 
 Two unanswered heartbeats only trigger a `state.get`; only its failure says contact is lost
-(`plugin/src/ui/view/surface/surface.ts:134`).
+(`plugin/src/ui/view/surface/surface.ts:103`).
 
 ## Errors are values
 
 A handler answers `{ ok: false, error }` and never throws a pasokon code, because Orca passes
 only its own codes through and turns any other into `action_failed`
 (`plugin/src/protocol.ts:5`). What the UI does catch is Orca's side: rate limit, time limit, a
-dead worker. A caller that wants a result turns that into `backend_failed`, as `ask` does
-(`plugin/src/ui/view/surface/bridge.ts:22`).
+dead worker. A caller that wants a result turns that into `backend_failed`, as `answered` does
+(`plugin/src/ui/core/result.ts:35`).
 Input, opens, heartbeats and `state.get` have short time limits, the last two so a worker that
-stopped answering is noticed (`plugin/src/ui/view/surface/bridge.ts:14`). A new `ErrorCode`
+stopped answering is noticed (`plugin/src/ui/view/surface/bridge.ts:13`). A new `ErrorCode`
 without a sentence fails the type check (`plugin/src/ui/core/result.ts:13`).
 
 ## Text from outside
@@ -129,8 +127,7 @@ writes `textContent` (`plugin/src/ui/view/elements/el.ts:31`).
 A page links `base.css`, `screen/screen.css`, `screen/agent-pointer.css`, `lease/lease.css`,
 `elements/menu.css`, then `panel.css` or `tab.css`, then any part's own sheet (`plugin/test-fixture/pages/panel.html:6`,
 `plugin/test-fixture/pages/tab.html:6`, PR #14). Later rules win, so the order matters.
-`[hidden]` is forced to hide whatever a component's rules say
-(`plugin/src/ui/view/base.css:18`).
+`[hidden]` is forced to hide whatever a component's rules say (`plugin/src/ui/view/base.css:18`).
 
 ## Where to start
 
@@ -139,6 +136,8 @@ A page links `base.css`, `screen/screen.css`, `screen/agent-pointer.css`, `lease
 | Add a request | `protocol.ts` (agree it first), its time limit in `view/surface/bridge.ts`, the real worker in `src/worker/requests/` and its tests, the stand-in in `test-fixture/worker/`, the fake in `ui/testing/fake-host.ts` |
 | Add a status or operation | `protocol.ts`, `view/words.ts`, `view/space/status-words.ts`, `view/screen/screen-model.ts`, `view/space/more-model.ts`, `panel/no-room/no-room-model.ts`, the stand-in's `test-fixture/worker/spaces.ts`, a scenario |
 | Change words | `view/words.ts` for sentences both pages share, else the part's model file |
+| Change which computer shows | `core/state/selection.ts`; `view/surface/selected-space.ts` holds it, `follow.ts` points the picture at it |
+| Change a rule both pages use | `view/words.ts` (words, `removeLabel`, `timeText`), `core/result.ts` (`answered`), `core/state/space-order.ts`, `view/elements/timer.ts` |
 | Add a sidebar part | `panel/panel.ts`, plus its stylesheet link in `test-fixture/pages/panel.html` |
 | Add a tab button | `tab/tab.ts` and `tab/toolbar/` |
 | Change input timing | `core/pacing.ts`, `core/input/input-queue.ts`, `core/input/held.ts` |

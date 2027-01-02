@@ -3,9 +3,9 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, reads } from './harness.mjs'
+import { check, reads, scenario } from './harness.mjs'
 import { faintest, wide } from './panel-look.check.mjs'
-import { act, click, refuse, scenario } from './sidebar-steps.mjs'
+import { act, click, refuse } from './sidebar-steps.mjs'
 
 const LONG = 'Quarterly reconciliation and reporting scratch machine no'
 const MEMORY = 'Not enough memory to start another computer.'

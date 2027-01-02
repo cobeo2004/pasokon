@@ -1,6 +1,15 @@
 // Reloads the closed page when the session ends, and shows it when the service is gone.
 const CLOSED = 'This viewer is closed. Open it again from Orca.'
 
+// Opacity, not visibility: a hidden element loses the focus, and typing with it.
+function show(visible) {
+  const app = document.getElementById('app')
+  if (!app) return
+  app.style.opacity = visible ? '' : '0'
+}
+
+let closes = 0
+
 function showClosed() {
   const message = document.createElement('p')
   message.textContent = CLOSED
@@ -10,24 +19,50 @@ function showClosed() {
 
 const pause = () => new Promise((resolve) => setTimeout(resolve, 1000))
 
+async function ask() {
+  const before = closes
+  try {
+    const response = await fetch('../watch', { cache: 'no-store' })
+    if (response.status === 204) {
+      // An answer asked for before the last close says nothing about now.
+      if (before === closes) show(true)
+      return 'live'
+    }
+    location.replace(location.pathname)
+    return 'ended'
+  } catch {
+    return 'failed'
+  }
+}
+
 // Asks once a second and never leaves a request open: a browser keeps only six
 // connections to the service for all viewer tabs together.
 async function watch() {
   let failures = 0
   while (failures < 2) {
     await pause()
-    try {
-      const response = await fetch('../watch', { cache: 'no-store' })
-      if (response.status !== 204) {
-        location.replace(location.pathname)
-        return
-      }
+    const state = await ask()
+    if (state === 'ended') return
+    if (state === 'live') {
       failures = 0
-    } catch {
+    } else {
       failures += 1
     }
   }
   showClosed()
+}
+
+// Cua's viewer uses the global WebSocket, so its socket closing hides the last
+// picture until the next watch answer is 204.
+globalThis.WebSocket = class extends WebSocket {
+  constructor(...args) {
+    super(...args)
+    this.addEventListener('close', () => {
+      closes += 1
+      show(false)
+      void ask()
+    })
+  }
 }
 
 watch()
