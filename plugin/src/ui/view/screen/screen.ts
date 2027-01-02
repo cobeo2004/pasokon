@@ -6,6 +6,7 @@ import type { Failure } from '../../../protocol.ts'
 import { answered } from '../../core/result.ts'
 import { createConfirm } from '../elements/confirm.ts'
 import { el, setChildren, setText } from '../elements/el.ts'
+import { onShow } from '../elements/on-show.ts'
 import { onPress } from '../elements/press.ts'
 import type { Surface } from '../surface/surface.ts'
 import { confirmText, DESKTOP_HELD_LABEL, DESKTOP_LABEL, DESKTOP_TAKE_LABEL, LEAVE_HINT, pasteNotice, TAKE_HINT } from '../words.ts'
@@ -67,6 +68,8 @@ export function createScreen(
   let confirming: { spaceId: string; status: string } | null = null
   /** The epoch in which this screen showed the paste notice. */
   let pastedAt: number | null = null
+  /** The computer whose picture was drawn last. */
+  let drawn: string | null = null
 
   async function run(spaceId: string, op: Run): Promise<void> {
     const status = surface.space?.status.kind ?? ''
@@ -118,8 +121,25 @@ export function createScreen(
   const taking = () =>
     canTake({ space: surface.space, viewer: surface.viewer, lost: surface.store.lost, health: health(), busy: surface.busy })
 
+  /**
+   * A button over the picture had the focus as a draw began. If it has gone with that draw, the focus
+   * goes where the surface rests it, once every part is drawn: never left nowhere, never to the canvas.
+   */
+  function rescue(button: HTMLElement, spaceId: string | null): void {
+    queueMicrotask(() => {
+      // Another computer: the page places the focus (elements/computer-change.ts).
+      if ((surface.space?.id ?? null) !== spaceId) return
+      const at = surface.document.activeElement
+      // Still drawn where it was: it keeps the focus. Elsewhere than the body: the person moved it.
+      if (at === button ? button.parentElement === actions && onShow(button) : at !== surface.document.body) return
+      rest()
+    })
+  }
+
   function render(): void {
     const space = surface.space
+    const at = surface.document.activeElement
+    const focused = drawn === (space?.id ?? null) ? [...made.values()].find((node) => node === at) : undefined
     // Nor can it be answered while contact is lost or pasokon is not ready: what it asks about may
     // have changed, and the box that says so has no buttons.
     const cut = surface.store.lost || health() !== 'ok'
@@ -158,6 +178,8 @@ export function createScreen(
     setText(notice, noticed ? pasteNotice(surface.kind) : '')
     inputFailure.hidden = surface.inputError === null
     setText(inputFailure, surface.inputError ?? '')
+    drawn = space?.id ?? null
+    if (focused) rescue(focused, drawn)
   }
 
   const input = createScreenInput(surface, {

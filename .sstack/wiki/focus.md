@@ -46,6 +46,9 @@ strip and picture) goes to the new one's name, or stays on the strip's words whi
   still place the focus (`plugin/src/ui/panel/shown-space/shown-space.ts:54-55`).
 - A No room button that would now do something else, as Stop… turning into Suspend, gives the focus
   to that list's heading (`plugin/src/ui/panel/no-room/room-row.ts:29-32`).
+- A button over the picture that had the focus and goes, as Restart does once its computer is busy,
+  gives it to the computer's name; one that stays, off or with another word, keeps it
+  (`plugin/src/ui/view/screen/screen.ts:128`).
 
 ## Where the sidebar rests it
 
