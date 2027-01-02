@@ -1,7 +1,7 @@
 ---
 summary: Saved logins and keys: stored index and steps, view and form, drafts, approval card, Revoke, removed workspaces
-paths: plugin/src/vault-protocol.ts, plugin/src/worker/vault/**, plugin/src/worker/requests/vault.ts, plugin/src/ui/panel/credentials/**, plugin/src/ui/view/approval/**, plugin/src/ui/view/surface/vault-secrets.ts, plugin/test-fixture/worker/vault.ts, plugin/test-fixture/worker/approvals.ts, plugin/test-fixture/vault-scenarios.ts, plugin/test-fixture/approval-scenarios.ts
-updated: 9f2a2fc
+paths: plugin/src/vault-protocol.ts, plugin/src/worker/vault/**, plugin/src/worker/requests/vault.ts, plugin/src/ui/panel/credentials/**, plugin/src/ui/view/approval/**, plugin/src/ui/view/surface/vault-secrets.ts, plugin/test-fixture/worker/vault.ts, plugin/test-fixture/worker/approvals.ts, plugin/test-fixture/vault-scenarios.ts, plugin/test-fixture/approval-scenarios.ts, crates/pasokon-core/src/vault/**, crates/pasokon-core/tests/vault/**
+updated: 9140eac
 ---
 
 # Vault (saved logins and keys)
@@ -113,6 +113,10 @@ Beside the code: origin/host/header and draft rules, secret merge, index parse, 
 
 - No agent can use a credential yet: there is no service call, agent tool or Rust change. The
   worker's `approvals` is always `[]` and `grants` is 0, `credential.answer` checks its input and answers `approval_ended` because no question exists, and `credential.revoke` answers ok. So with the real worker no approval card or Revoke all ever shows; the removed-workspace question does, and `credential.leftOver` keep/delete works.
+
+## One-time codes
+
+`crates/pasokon-core/src/vault/totp.rs` turns a saved base32 authenticator secret into the 6-digit RFC 6238 SHA-1 code and the seconds left in its 30 s window; see [agent-browser](agent-browser.md) for filling it.
 
 ## Known and accepted
 

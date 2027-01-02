@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, the Mac port preview, what is in main and where to start a change
 paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/src/codemode/**, crates/pasokon/src/mcp/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, crates/pasokon/tests/codemode/**, crates/pasokon/tests/mcp/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: 6de810a
+updated: 9140eac
 ---
 
 # Architecture
@@ -52,8 +52,8 @@ flowchart LR
   before clap; every other command goes to the CLI (`crates/pasokon/src/main.rs:5-22`,
   `crates/pasokon/src/cli/run.rs:17-51`).
 - **`pasokon-core`** holds pure rules with no Cua, network or file system: the lease, limits, start
-  gate, project rules, Space ids and lookup, saved state and reconciliation. The daemon applies them; see
-  [control-and-limits](control-and-limits.md).
+  gate, project rules, Space ids and lookup, saved state and reconciliation, and one-time codes from authenticator secrets
+  (`crates/pasokon-core/src/vault/totp.rs`). The daemon applies them; see [control-and-limits](control-and-limits.md).
 - **The Docker and Cua backend** sits behind the `SpaceBackend` trait so the daemon can run on the
   in-memory fake in tests and the real Docker backend in production
   (`crates/pasokon/src/backend/space_backend.rs:9-67`). `DockerBackend` embeds Cua's SDK, creates
@@ -79,7 +79,7 @@ A key for one route group is refused on the other. Both require the exact loopba
 
 ## In main, and still missing
 
-In `main`: `pasokon-core` with lease, limits, start gate, registry and their tests; `pasokon` with the Cua Docker
+In `main`: `pasokon-core` with lease, limits, start gate, registry, one-time codes and their tests; `pasokon` with the Cua Docker
 backend, failing/holdable fake, shared backend contract, ignored live Docker tests, the hub with reconciliation and
 timers, the gate, state store, auth, desktop tools, HTTP server and process lifecycle, the CLI with its shared
 daemon client, the Code Mode QuickJS engine with its `pasokon run` command, and the MCP stdio server `pasokon mcp`. On

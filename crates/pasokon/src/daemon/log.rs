@@ -141,6 +141,7 @@ pub fn code_name(code: ErrorCode) -> &'static str {
         ErrorCode::SyncFailed => "sync_failed",
         ErrorCode::ManifestInvalid => "manifest_invalid",
         ErrorCode::PathNotAllowed => "path_not_allowed",
+        ErrorCode::OriginMismatch => "origin_mismatch",
         ErrorCode::PortBlocked => "port_blocked",
         ErrorCode::DaemonNotRunning => "daemon_not_running",
         ErrorCode::VersionMismatch => "version_mismatch",

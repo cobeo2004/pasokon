@@ -35,6 +35,8 @@ pub enum ErrorCode {
     ManifestInvalid,
     /// A path is outside the allowed workspace.
     PathNotAllowed,
+    /// The open page is not at the login's address.
+    OriginMismatch,
     /// A port is reserved or used by a protected program or service.
     PortBlocked,
     /// The pasokon daemon is not running.

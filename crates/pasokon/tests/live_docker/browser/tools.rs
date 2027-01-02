@@ -29,6 +29,8 @@ async fn live_browser_tools_work_on_a_real_desktop() {
         super::layout::run(&deploy, id, &base).await;
         super::interact::run(&deploy, id, &base).await;
         super::privacy::run(&deploy, id, &base).await;
+        super::login::run(&deploy, &raw, id).await;
+        super::login_odd::run(&deploy, &raw, id).await;
         super::dialogs::run(&deploy, id, &base).await;
         server.stop();
         server.wait().await;

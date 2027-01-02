@@ -31,11 +31,18 @@ const PROGRAM: &str = concat!(
     "TYPE_JS = r\"\"\"",
     include_str!("helper/js/type.js"),
     "\"\"\"\n",
+    "LOGIN_JS = r\"\"\"",
+    include_str!("helper/js/login_find.js"),
+    "\n",
+    include_str!("helper/js/login.js"),
+    "\"\"\"\n",
     include_str!("helper/open.py"),
     "\n",
     include_str!("helper/state.py"),
     "\n",
     include_str!("helper/act.py"),
+    "\n",
+    include_str!("helper/login.py"),
     "\n",
     include_str!("helper/main.py"),
 );
@@ -50,6 +57,11 @@ const COVERED: &str = "Something covers that element.";
 const NO_ANSWER: &str = "The page does not answer. It may show a dialog: take a screenshot.";
 const NOT_TEXT: &str = "That element does not take text.";
 const NO_PAGE_OPEN: &str = "No page is open. Use browser_open first.";
+const NO_LOGIN: &str = "There is no login field on this page.";
+const AMBIGUOUS: &str = "There is more than one such field. Name it with a selector.";
+const NOT_PASSWORD: &str = "That is not a password field.";
+const PAGE_CHANGED: &str = "The page changed. Look at it again.";
+const OTHER_ORIGIN: &str = "This login is not for the address that is open.";
 
 pub(crate) fn no_page() -> CoreError {
     CoreError::new(ErrorCode::InvalidInput, NO_PAGE)
@@ -190,6 +202,11 @@ fn parse_envelope(answer: Value) -> Result<Value, CoreError> {
             "not_text" => Err(not_text()),
             "no_page_open" => Err(no_page_open()),
             "value_too_large" => Err(value_too_large()),
+            "no_login" => Err(CoreError::new(ErrorCode::InvalidInput, NO_LOGIN)),
+            "ambiguous" => Err(CoreError::new(ErrorCode::InvalidInput, AMBIGUOUS)),
+            "not_password" => Err(CoreError::new(ErrorCode::InvalidInput, NOT_PASSWORD)),
+            "page_changed" => Err(CoreError::new(ErrorCode::BackendFailed, PAGE_CHANGED)),
+            "other_origin" => Err(CoreError::new(ErrorCode::OriginMismatch, OTHER_ORIGIN)),
             "backend" => Err(errors::desktop_failed()),
             _ => Err(errors::desktop_failed()),
         };

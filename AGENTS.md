@@ -8,11 +8,12 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
 - `Cargo.toml`, `rust-toolchain.toml` (Rust 1.97.1), `Cargo.lock`
 - `crates/pasokon-core/` pure rules (no network, no Cua):
   - `src/shared/` errors and the private string wrapper
+  - `src/vault/` one-time codes from authenticator secrets (`totp.rs`)
   - `src/lease/` takeover lease, requests, writer pen and notes
   - `src/limits/` settings, start gate, file size check and idle rule
   - `src/project/` project rules: left-out names (`exclude.rs`), the size check (`size.rs`), the one Mac port (`port.rs`) and the `.pasokon.json` parser (`manifest.rs`, `ready_url.rs`)
   - `src/registry/` space ids, saved state (with remote addresses), workspaces, resolution and reconciliation
-  - `tests/{shared,lease,limits,project,registry}/` tests grouped by the same topics
+  - `tests/{shared,lease,limits,project,registry,vault}/` tests grouped by the same topics
 - `crates/pasokon/` the `pasokon` binary:
   - `src/main.rs` picks the command
   - `src/catalog/` the tool catalog shared by the CLI and MCP: tool metadata, schema cleaning, TypeScript signatures and search

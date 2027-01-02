@@ -15,10 +15,14 @@ pub const CDP: &str = include_str!("../../../src/daemon/desktop/browser/helper/c
 pub const OPEN: &str = include_str!("../../../src/daemon/desktop/browser/helper/open.py");
 pub const STATE: &str = include_str!("../../../src/daemon/desktop/browser/helper/state.py");
 pub const ACT: &str = include_str!("../../../src/daemon/desktop/browser/helper/act.py");
+pub const LOGIN: &str = include_str!("../../../src/daemon/desktop/browser/helper/login.py");
 pub const MAIN: &str = include_str!("../../../src/daemon/desktop/browser/helper/main.py");
 pub const JS_STATE: &str = include_str!("../../../src/daemon/desktop/browser/helper/js/state.js");
 pub const JS_CLICK: &str = include_str!("../../../src/daemon/desktop/browser/helper/js/click.js");
 pub const JS_TYPE: &str = include_str!("../../../src/daemon/desktop/browser/helper/js/type.js");
+pub const JS_LOGIN_FIND: &str =
+    include_str!("../../../src/daemon/desktop/browser/helper/js/login_find.js");
+pub const JS_LOGIN: &str = include_str!("../../../src/daemon/desktop/browser/helper/js/login.js");
 
 pub const PRELUDE: &str = r#"
 import sys
@@ -43,7 +47,12 @@ pub fn program() -> String {
         text.push_str(source);
         text.push_str("\"\"\"\n");
     }
-    for source in [OPEN, STATE, ACT, MAIN] {
+    text.push_str("LOGIN_JS = r\"\"\"");
+    text.push_str(JS_LOGIN_FIND);
+    text.push('\n');
+    text.push_str(JS_LOGIN);
+    text.push_str("\"\"\"\n");
+    for source in [OPEN, STATE, ACT, LOGIN, MAIN] {
         text.push_str(source);
         text.push('\n');
     }
