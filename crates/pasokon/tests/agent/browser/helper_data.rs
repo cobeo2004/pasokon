@@ -1,10 +1,11 @@
 use super::support::{
-    ACT, CDP, CHROME, JS_CLICK, JS_STATE, JS_TYPE, MAIN, OPEN, PRELUDE, STATE, run_python,
+    ACT, CDP, CHROME, JS_CLICK, JS_LOGIN, JS_LOGIN_FIND, JS_STATE, JS_TYPE, LOGIN, MAIN, OPEN,
+    PRELUDE, STATE, run_python,
 };
 
 #[test]
 fn helper_scripts_have_no_triple_quotes_and_fit_style() {
-    for source in [JS_STATE, JS_CLICK, JS_TYPE] {
+    for source in [JS_STATE, JS_CLICK, JS_TYPE, JS_LOGIN_FIND, JS_LOGIN] {
         assert!(!source.contains("\"\"\""), "script contains triple quotes");
     }
     let sources = [
@@ -13,10 +14,13 @@ fn helper_scripts_have_no_triple_quotes_and_fit_style() {
         ("open.py", OPEN),
         ("state.py", STATE),
         ("act.py", ACT),
+        ("login.py", LOGIN),
         ("main.py", MAIN),
         ("state.js", JS_STATE),
         ("click.js", JS_CLICK),
         ("type.js", JS_TYPE),
+        ("login_find.js", JS_LOGIN_FIND),
+        ("login.js", JS_LOGIN),
     ];
     for (name, source) in sources {
         let lines = source.lines().collect::<Vec<_>>();

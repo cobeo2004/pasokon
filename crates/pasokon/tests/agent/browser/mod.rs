@@ -2,6 +2,7 @@ mod answers;
 mod cancel;
 mod helper_click;
 mod helper_data;
+mod helper_login;
 mod helper_protocol;
 mod limits;
 mod refusals;

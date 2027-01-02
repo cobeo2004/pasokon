@@ -131,6 +131,10 @@ def main():
             answer = type_page(request)
         elif tool == "eval":
             answer = eval_page(request)
+        elif tool == "login_look":
+            answer = login_look(request)
+        elif tool == "login_fill":
+            answer = login_fill(request)
         else:
             answer = {"ok": False, "error": "bad_request"}
         send(answer)

@@ -141,9 +141,10 @@
     return ph && ph.trim() ? ph.trim() : '';
   };
   const valueOf = (el) => {
-    if (isPassword(el)) {
-      return null;
-    }
+    const auto = (el.getAttribute('autocomplete') || '').toLowerCase().split(/\s+/);
+    const otp = ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)
+      || el.hasAttribute('contenteditable');
+    if (isPassword(el) || (otp && auto.includes('one-time-code'))) return null;
     if (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT') {
       return safe(el.value);
     }
