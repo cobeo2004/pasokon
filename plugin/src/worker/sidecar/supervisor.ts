@@ -1,34 +1,26 @@
 // The daemon child across restarts: discovery, back-off, connection and stopping.
-import type { Deps } from '../deps.ts'
-import type { WorkerSettings } from '../settings.ts'
 import { SIDECAR_NOT_STARTED_DETAIL, type SidecarState } from '../state/health.ts'
 import { findSidecar } from './find.ts'
 import { startProcess, type FirstLine, type ProcessRun } from './process.ts'
+import {
+  DAEMON_PROTOCOL,
+  MISSING_RETRY_MS,
+  READY_RESET_MS,
+  RETRY_DELAYS_MS,
+  WORKER_VERSION,
+  type Connection,
+  type Supervisor,
+  type SupervisorOptions
+} from './supervisor-types.ts'
 
-export const WORKER_VERSION = '0.1.0'
-export const DAEMON_PROTOCOL = 1
-export const READY_RESET_MS = 60_000
-export const MISSING_RETRY_MS = 30_000
-export const RETRY_DELAYS_MS = [1_000, 2_000, 5_000, 10_000, 30_000]
-
-export type Connection = { run: number; port: number; token: string }
-
-export type SupervisorOptions = {
-  deps: Deps
-  getSettings: () => WorkerSettings
-  log: (line: string) => void
-  onSidecar?: (state: SidecarState) => void
-  onReady?: (connection: Connection) => void
-  onLost?: () => void
-}
-
-export type Supervisor = {
-  start(): void
-  recheck(): Promise<void>
-  stop(): Promise<void>
-  connection(): Connection | null
-  sidecar(): SidecarState
-}
+export {
+  DAEMON_PROTOCOL,
+  MISSING_RETRY_MS,
+  READY_RESET_MS,
+  RETRY_DELAYS_MS,
+  WORKER_VERSION
+} from './supervisor-types.ts'
+export type { Connection, Supervisor, SupervisorOptions } from './supervisor-types.ts'
 
 const sameSidecar = (a: SidecarState, b: SidecarState): boolean =>
   a.kind === b.kind && ('detail' in a ? a.detail : '') === ('detail' in b ? b.detail : '')
