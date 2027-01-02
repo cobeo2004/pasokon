@@ -25,18 +25,20 @@ function secretsStore() {
   }
 }
 
-/** One fixture worker for one page, with that page as its only surface. */
+/** One fixture worker for one page, and for any that `join` it as a second Orca window would. */
 export function startWorker(kind, post) {
   const handlers = new Map()
   const timers = new Set()
-  const panel = { id: `preview-${kind}`, surface: kind === 'tab' ? 'editor' : 'panel', contributionId: kind }
+  const surfaces = new Set()
   const secrets = secretsStore()
   const orca = {
     secrets,
     panels: {
       handle: (name, run) => handlers.set(name, run),
       post(event, payload, options) {
-        if (!options?.panel || options.panel === panel.id) post(event, payload)
+        for (const surface of surfaces) {
+          if (!options?.panel || options.panel === surface.panel.id) surface.post(event, payload)
+        }
       }
     }
   }
@@ -54,22 +56,32 @@ export function startWorker(kind, post) {
       }
     }
   })
-  return {
-    async request(name, input) {
-      const handler = handlers.get(name)
-      if (!handler) throw Object.assign(new Error(`No handler for ${name}.`), { code: 'unknown_method' })
-      const answer = await handler(input, { panel, signal: new AbortController().signal })
-      return structuredClone(answer ?? null)
-    },
-    /** The page's own calls of `orca.secrets`. */
-    secrets: (method, key, value) => secrets[method](key, value),
-    /** The input with the key a page would send, for what a test asks by hand. */
-    withKey: (input) => input && { ...input, pageKey: secrets.now('pageKey') },
-    stop() {
-      for (const timer of timers) clearTimeout(timer)
-      timers.clear()
+  /** One page's side of the worker. The first page stops the worker; one that joined only leaves. */
+  function attach(kind, post, number) {
+    const id = `preview-${kind}${number || ''}`
+    const surface = { panel: { id, surface: kind === 'tab' ? 'editor' : 'panel', contributionId: kind }, post }
+    surfaces.add(surface)
+    return {
+      async request(name, input) {
+        const handler = handlers.get(name)
+        if (!handler) throw Object.assign(new Error(`No handler for ${name}.`), { code: 'unknown_method' })
+        const answer = await handler(input, { panel: surface.panel, signal: new AbortController().signal })
+        return structuredClone(answer ?? null)
+      },
+      /** The page's own calls of `orca.secrets`. */
+      secrets: (method, key, value) => secrets[method](key, value),
+      /** The input with the key a page would send, for what a test asks by hand. */
+      withKey: (input) => input && { ...input, pageKey: secrets.now('pageKey') },
+      join: (kind, post) => attach(kind, post, surfaces.size + 1),
+      stop() {
+        surfaces.delete(surface)
+        if (number) return
+        for (const timer of timers) clearTimeout(timer)
+        timers.clear()
+      }
     }
   }
+  return attach(kind, post, 0)
 }
 
 /** Runs in the page before its own scripts. Requests and posts go through the DevTools connection. */

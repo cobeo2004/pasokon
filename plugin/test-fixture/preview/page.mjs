@@ -16,7 +16,9 @@ export async function openPage(browser, origin, {
   /** As the system setting that asks pages to keep still. */
   reducedMotion = false,
   /** Requests whose answers are kept back from the start, until a `release` step. */
-  hold = []
+  hold = [],
+  /** A page that is open already: this one shares its worker, and so its Snapshot and its store. */
+  beside
 } = {}) {
   if (page !== 'panel' && page !== 'tab') throw new Error(`There is no page ${page}.`)
   const { targetId } = await browser.send('Target.createTarget', { url: 'about:blank', newWindow: true })
@@ -41,8 +43,9 @@ export async function openPage(browser, origin, {
   }
 
   let closed = false
-  const worker = startWorker(page, (event, payload) => !closed && deliver('post', event, payload))
-  const set = await worker.request('fixture.set', { name: scenario })
+  const post = (event, payload) => !closed && deliver('post', event, payload)
+  const worker = beside ? beside.worker.join(page, post) : startWorker(page, post)
+  const set = beside ? { ok: true } : await worker.request('fixture.set', { name: scenario })
   if (!set.ok) throw new Error(set.error.message)
 
   /** Requests whose answer is being kept back, by name. */
@@ -97,6 +100,7 @@ export async function openPage(browser, origin, {
 
   return {
     errors,
+    worker,
     /** What the page asked Orca itself to do: `openExternal`, `saveAs`. */
     orcaCalls,
     get threw() {
