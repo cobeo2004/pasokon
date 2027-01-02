@@ -1,5 +1,6 @@
 // The Credentials view, which stands where the computers do: its button, the list with Edit and
-// Delete, and the form in the list's place. It asks for the list; the Snapshot says when to.
+// Delete, what waits above it, and the form in its place. It asks for the list; the Snapshot says
+// when to.
 
 import type { Vault } from '../../../protocol.ts'
 import { createConfirm } from '../../view/elements/confirm.ts'
@@ -10,10 +11,12 @@ import { focusBack, keepingFocus, type Opened } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { credentialsModel } from './credentials-model.ts'
 import { createCredentialForm } from './form.ts'
+import { createGrants } from './grants.ts'
 import { createGroups } from './groups.ts'
+import { createLeftOvers } from './left-overs.ts'
 import { createCredentialList } from './list.ts'
 import { UNANSWERED } from '../../view/words.ts'
-import { DEVELOPMENT_LINE, LOADED_FOR_DEVELOPMENT } from './words.ts'
+import { DEVELOPMENT_LINE, LOADED_FOR_DEVELOPMENT, openerText } from './words.ts'
 
 const NEVER_SEE = 'Agents never see passwords or keys. Programs on the computer can read test settings.'
 
@@ -44,7 +47,7 @@ export function createCredentials(surface: Surface, { say, unsay, onToggle, onCl
     if (refused) say(refused)
     update()
   })
-  const button = pressButton('Credentials', { class: 'pk-button pk-credentials-open', target: () => 'credentials', run: show })
+  const button = pressButton(openerText(0), { class: 'pk-button pk-credentials-open', target: () => 'credentials', run: show })
   const heading = el('h2', { class: 'pk-part-heading', id: 'pk-credentials-title', tabIndex: -1 }, 'Credentials')
   const note = el('p', { class: 'pk-muted pk-credentials-note' })
   const refused = el('p', { class: 'pk-error pk-refused' })
@@ -53,7 +56,10 @@ export function createCredentials(surface: Surface, { say, unsay, onToggle, onCl
   const groups = createGroups({ edit, remove: ask })
   const add = pressButton('New credential', { target: () => 'new', run: () => edit(null) })
   const close = pressButton('Close', { target: () => 'close', run: () => shut(true) })
-  const listPart = el('div', { class: 'pk-credentials-list' }, note, refused, retry, groups.element, el('div', { class: 'pk-actions' }, add, close))
+  const above = { say, rest: () => void (open && rest()), changed: () => update() }
+  const grants = createGrants(surface, above)
+  const leftOvers = createLeftOvers(surface, { ...above, heading, onAsk: () => confirm.cancel() })
+  const listPart = el('div', { class: 'pk-credentials-list' }, leftOvers.element, grants.element, note, refused, retry, groups.element, el('div', { class: 'pk-actions' }, add, close))
   const form = createCredentialForm(surface, {
     say,
     unsay,
@@ -107,6 +113,8 @@ export function createCredentials(surface: Surface, { say, unsay, onToggle, onCl
     const inside = element.contains(surface.document.activeElement)
     open = false
     confirm.cancel()
+    leftOvers.reset()
+    grants.reset()
     form.close()
     list.clear()
     failed.clear()
@@ -121,6 +129,7 @@ export function createCredentials(surface: Surface, { say, unsay, onToggle, onCl
     const saved = id === null ? null : (list.credentials?.find((credential) => credential.id === id) ?? null)
     if (id !== null && !saved) return
     confirm.cancel()
+    leftOvers.cancel()
     formFrom = id
     listPart.hidden = true
     form.open(saved)
@@ -131,6 +140,7 @@ export function createCredentials(surface: Surface, { say, unsay, onToggle, onCl
     const name = list.credentials?.find((credential) => credential.id === id)?.name
     if (!row || name === undefined) return
     failed.delete(id)
+    leftOvers.cancel()
     row.element.append(confirm.element)
     confirm.ask(
       {
@@ -174,6 +184,8 @@ export function createCredentials(surface: Surface, { say, unsay, onToggle, onCl
   function draw(): void {
     const { snapshot, lost } = surface.store
     listPart.hidden = form.showing
+    leftOvers.update()
+    grants.update()
     const model = credentialsModel({
       state: snapshot!.vault!.state,
       list: list.credentials,
@@ -207,6 +219,7 @@ export function createCredentials(surface: Surface, { say, unsay, onToggle, onCl
     const vault = snapshot?.vault ?? null
     if (open && !vault) return shut()
     button.hidden = !vault || open || away
+    setText(button, openerText(leftOvers.count()))
     turnOff(button, lost)
     element.hidden = !open
     if (!open) return

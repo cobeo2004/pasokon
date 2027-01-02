@@ -60,10 +60,11 @@ test('a call Orca never answers is given up after 5 s, with the same words', asy
   }
 })
 
-test('listing, saving and deleting credentials, and answering for one, are given up after 10 s', () => {
+test('every request about credentials is given up after 10 s', () => {
   const { bridge, asked } = setUp({})
-  for (const name of ['credential.list', 'credential.save', 'credential.delete', 'credential.answer']) void bridge.request(name as 'state.get')
-  assert.deepEqual(asked.map(([, , options]) => options), Array(4).fill({ timeoutMs: 10_000 }))
+  const NAMES = ['list', 'save', 'delete', 'answer', 'revoke', 'leftOver']
+  for (const name of NAMES) void bridge.request(`credential.${name}` as 'state.get')
+  assert.deepEqual(asked.map(([, , options]) => options), Array(NAMES.length).fill({ timeoutMs: 10_000 }))
 })
 
 test('the surface offers the vault: a draft carries the wall clock and a random id', async () => {

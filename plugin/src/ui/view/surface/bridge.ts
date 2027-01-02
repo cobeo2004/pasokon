@@ -26,7 +26,9 @@ const TIMEOUTS: Partial<Record<string, { timeoutMs: number }>> = {
   'credential.list': { timeoutMs: 10_000 },
   'credential.save': { timeoutMs: 10_000 },
   'credential.delete': { timeoutMs: 10_000 },
-  'credential.answer': { timeoutMs: 10_000 }
+  'credential.answer': { timeoutMs: 10_000 },
+  'credential.revoke': { timeoutMs: 10_000 },
+  'credential.leftOver': { timeoutMs: 10_000 }
 }
 
 /** A read of the page key that takes longer is given up: the request it holds goes without one. */
