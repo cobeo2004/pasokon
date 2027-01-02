@@ -11,6 +11,14 @@
 
 export const PROTOCOL_VERSION = 1
 
+/**
+ * The `orca.secrets` key holding the page key. The worker writes a fresh random `pageKey` there
+ * at each start and the pages read it there, because a request can also come from
+ * `orca plugin dev request`. A missing, empty or non-string `pageKey` is `invalid_input`; a wrong
+ * one is `not_from_page`, and the page reads the secret once more and repeats the request once.
+ */
+export const PAGE_KEY_SECRET = 'pageKey'
+
 /** Orca allows 200 posts per 10 s and 256 KiB of JSON per post, for the whole plugin. */
 export const LIMITS = {
   /** 15 fps x 10 s = 150 posts, which leaves 50 for state. */
@@ -63,6 +71,7 @@ export type ErrorCode =
   | 'manifest_invalid' // `.pasokon.json` is not valid; details name the field
   | 'human_in_control' // the person is in control: hand back first
   | 'port_blocked' // the Mac port is in use, reserved or belongs to another service
+  | 'not_from_page' // the page key is wrong: read the secret again and repeat once
 
 export type Failure = {
   code: ErrorCode
@@ -112,11 +121,11 @@ export type Project = {
   /**
    * `.pasokon.json` of the computer's own workspace, or of the one a person last synced there.
    * Null while neither is known: the service does not know yet which workspace would be copied,
-   * so only Sync shows.
+   * so only Sync shows. With `ok`, `start` says whether the project has a start command.
    */
   manifest:
     | { kind: 'none' }
-    | { kind: 'ok'; previewPort: number | null }
+    | { kind: 'ok'; previewPort: number | null; start: boolean }
     | { kind: 'invalid'; details: string[] }
     | null
   /** The sync, setup or server start running now, if any. */
@@ -282,9 +291,13 @@ declare module 'orca' {
       output: Result<{ spaceId: string | null }>
     }
 
-    /** Answers once the backend holds the lease for the person. Safe to call twice. */
+    /**
+     * Answers once the backend holds the lease for the person. Safe to call twice.
+     * `pageKey` is optional on `lease.take`, `lease.handBack`, `viewer.open`, `external.prepare`,
+     * `clipboard.send` and `clipboard.fetch` until the pages send it, then required.
+     */
     'lease.take': {
-      input: { spaceId: string }
+      input: { spaceId: string; pageKey?: string }
       /**
        * Taking a paused Space also starts it. `startError` says why that start was refused; the
        * person has control all the same.
@@ -292,13 +305,13 @@ declare module 'orca' {
       output: Result<{ lease: Lease; startError?: Failure }>
     }
     /** Also releases every held key and button first. Allowed from `agent_requested_human` too. */
-    'lease.handBack': { input: { spaceId: string; epoch: number; note: string }; output: Result<{ lease: Lease }> }
+    'lease.handBack': { input: { spaceId: string; epoch: number; note: string; pageKey?: string }; output: Result<{ lease: Lease }> }
 
     /** One viewer streams at a time in the whole plugin. With `takeOver` (a person asked) opening one ends the
      *  other as `displaced`; without it (the UI reconnecting) a live viewer elsewhere refuses this one. An open always replaces
      *  a viewer from its own surface (`context.panel.id`), whatever `takeOver` says. */
     'viewer.open': {
-      input: { spaceId: string; profile: Profile; codecs: FrameCodec[]; takeOver: boolean }
+      input: { spaceId: string; profile: Profile; codecs: FrameCodec[]; takeOver: boolean; pageKey?: string }
       output: Result<{ viewerId: string }>
     }
     'viewer.setProfile': { input: { viewerId: string; profile: Profile }; output: Result }
@@ -317,11 +330,11 @@ declare module 'orca' {
     /** Opens the Space's full tab through `editor.open`. */
     'tab.open': { input: { spaceId: string }; output: Result }
     /** A single-use loopback http URL. View only unless the person holds the lease. Hand back cuts it off. */
-    'external.prepare': { input: { spaceId: string }; output: Result<{ url: string; expiresAt: number }> }
+    'external.prepare': { input: { spaceId: string; pageKey?: string }; output: Result<{ url: string; expiresAt: number }> }
 
     /** The contents stay in the worker and the Space; the UI only learns the size. */
-    'clipboard.send': { input: { spaceId: string }; output: Result<{ bytes: number }> }
-    'clipboard.fetch': { input: { spaceId: string }; output: Result<{ bytes: number }> }
+    'clipboard.send': { input: { spaceId: string; pageKey?: string }; output: Result<{ bytes: number }> }
+    'clipboard.fetch': { input: { spaceId: string; pageKey?: string }; output: Result<{ bytes: number }> }
 
     'teleport.apps': { input: { spaceId: string }; output: Result<{ apps: TeleportApp[] }> }
     'teleport.plan': { input: { spaceId: string; appId: string }; output: Result<TeleportPlan> }
@@ -329,23 +342,32 @@ declare module 'orca' {
     'teleport.run': { input: { spaceId: string; planId: string; include: string[] }; output: Result }
 
     /**
-     * `sync` copies the workspace into `/workspace`; `setup` is sync, setup commands, start and
-     * wait for the ready address; `start` is only the last two. `workspaceId` names the workspace
-     * the button showed. Answers once accepted, in under 5 s; the rest comes with the Snapshot.
-     * Take Control cancels the job with `human_in_control`.
+     * `sync` copies the workspace into `/workspace` and takes the computer's workspace or the one
+     * in focus; `setup` is sync, setup commands, start and wait for the ready address, and takes
+     * the computer's workspace or the one last synced there; `start` is only the last two.
+     * `workspaceId` is a non-empty string for `sync` and `setup`, and null for `start`, `stop`,
+     * `cancel` and `dismiss`; anything else is `invalid_input`. `pageKey` must be a non-empty
+     * string. Answers once accepted, in under 5 s; the rest comes with the Snapshot. While the
+     * person has control, `sync`, `setup` and `start` are refused with `human_in_control`, while
+     * `stop`, `cancel`, `dismiss` and `project.port` still work. Take Control cancels a running
+     * job with `human_in_control`, and the old `/workspace` stays.
      */
     'project.run': {
       input: {
         spaceId: string
         op: 'sync' | 'setup' | 'start' | 'stop' | 'cancel' | 'dismiss'
         workspaceId: string | null
+        pageKey: string
       }
       output: Result
     }
     /** The output of the last failed setup or server run, as plain lines; never logged. */
     'project.output': { input: { spaceId: string }; output: Result<{ lines: string[]; truncated: boolean }> }
-    /** Allows this one Mac port (1024 to 49151), or clears it with null. Docker only. */
-    'project.port': { input: { spaceId: string; port: number | null }; output: Result }
+    /**
+     * Allows this one Mac port (1024 to 49151), or clears it with null. Docker only. `pageKey` must
+     * be a non-empty string; `project.port` still works while the person has control.
+     */
+    'project.port': { input: { spaceId: string; port: number | null; pageKey: string }; output: Result }
   }
 
   interface PluginPanelEvents {

@@ -24,7 +24,8 @@ const CODES: Record<ErrorCode, true> = {
   server_failed: true,
   manifest_invalid: true,
   human_in_control: true,
-  port_blocked: true
+  port_blocked: true,
+  not_from_page: true
 }
 
 test('done wraps a value', () => {

@@ -79,9 +79,9 @@ const EVERY: { [K in Exclude<keyof PluginRequests, `fixture.${string}`>]: Plugin
   'teleport.apps': { spaceId: 'app' },
   'teleport.plan': { spaceId: 'app', appId: 'a' },
   'teleport.run': { spaceId: 'app', planId: 'p', include: [] },
-  'project.run': { spaceId: 'app', op: 'sync', workspaceId: null },
+  'project.run': { spaceId: 'app', op: 'sync', workspaceId: 'ws', pageKey: 'k' },
   'project.output': { spaceId: 'app' },
-  'project.port': { spaceId: 'app', port: null }
+  'project.port': { spaceId: 'app', port: null, pageKey: 'k' }
 }
 
 test('every request in the contract is answered, and nothing sent is logged', async () => {

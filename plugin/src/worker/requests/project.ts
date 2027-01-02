@@ -19,7 +19,8 @@ const isNonEmpty = (value: unknown): value is string => isString(value) && value
 const isOp = (value: unknown): value is ProjectOp =>
   typeof value === 'string' && (OPS as readonly string[]).includes(value)
 
-const isWorkspaceId = (value: unknown): value is string | null => value === null || isNonEmpty(value)
+const isWorkspaceId = (op: ProjectOp, value: unknown): boolean =>
+  op === 'sync' || op === 'setup' ? isNonEmpty(value) : value === null
 
 const isPort = (value: unknown): value is number | null =>
   value === null || (isWhole(value) && value >= 1024 && value <= 49151)
@@ -29,7 +30,8 @@ export function createProjectRequests() {
     if (!isRecord(raw)) return invalid()
     if (!isNonEmpty(raw.spaceId)) return invalid()
     if (!isOp(raw.op)) return invalid()
-    if (!isWorkspaceId(raw.workspaceId)) return invalid()
+    if (!isWorkspaceId(raw.op, raw.workspaceId)) return invalid()
+    if (!isNonEmpty(raw.pageKey)) return invalid()
     return notYet()
   }
 
@@ -40,6 +42,7 @@ export function createProjectRequests() {
 
   async function port(raw: unknown): Promise<Output<'project.port'>> {
     if (!isRecord(raw) || !isNonEmpty(raw.spaceId)) return invalid()
+    if (!isNonEmpty(raw.pageKey)) return invalid()
     if (!isPort(raw.port)) return invalid()
     return notYet()
   }
