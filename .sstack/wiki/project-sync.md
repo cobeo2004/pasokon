@@ -1,7 +1,7 @@
 ---
 summary: Copying the workspace project into /workspace: what is left out, steps, limits, errors and tests
 paths: crates/pasokon-core/src/project/**, crates/pasokon-core/tests/project/**, crates/pasokon-core/src/limits/settings.rs, crates/pasokon-core/src/shared/error.rs, crates/pasokon/src/daemon/desktop/project/**, crates/pasokon/src/daemon/desktop/files/host_dir.rs, crates/pasokon/src/daemon/server/agent/tools/project.rs, crates/pasokon/src/catalog/tool.rs, crates/pasokon/src/cli/args/project.rs, crates/pasokon/src/cli/request/project.rs, crates/pasokon/src/client/limit.rs, crates/pasokon/tests/agent/project/**, crates/pasokon/tests/live_docker/project.rs
-updated: dfad82b
+updated: 3e8b440
 ---
 
 # Project sync
@@ -55,7 +55,7 @@ held in memory.
 refuses over either with `sync_too_large`: `This project has 12345 files and 210 MB. The limit is 5000 files and 100 MB.`
 (`more` puts "more than" before the numbers; MB rounds up, 1 MB = 1,048,576 bytes). The check runs after the walk and
 again while reading, before anything is sent to the desktop. `ErrorCode` adds `SyncTooLarge` (`sync_too_large`) and
-`SyncFailed` (`sync_failed`), mapped in the daemon log and HTTP statuses (`sync_too_large` is 413, `sync_failed` 500).
+`SyncFailed` (`sync_failed`), mapped in the daemon log and HTTP statuses (`sync_too_large` is 413, `sync_failed` 500); the Mac port error is separate (see [port-preview](port-preview.md)).
 
 ## Folders in the computer and steps
 

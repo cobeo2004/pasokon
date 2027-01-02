@@ -8,6 +8,8 @@ use pasokon_core::SpaceId;
 use super::state::Hub;
 use super::types::{Operation, daemon_not_running_error};
 
+const SHUTDOWN_PORTS_LIMIT: Duration = Duration::from_secs(3);
+
 impl Hub {
     /// Returns the current change number.
     pub fn version(&self) -> u64 {
@@ -39,6 +41,7 @@ impl Hub {
                 let _ = hub.cancel_create(id).await;
             });
         }
+        self.close_ports_for_shutdown().await;
         let deadline = tokio::time::Instant::now() + limit;
         let mut receiver = self.changes.subscribe();
         loop {
@@ -60,5 +63,35 @@ impl Hub {
         }
         let mut inner = self.lock();
         let _ = self.persist(&mut inner);
+    }
+
+    async fn close_ports_for_shutdown(&self) {
+        let ids: Vec<SpaceId> = {
+            let mut inner = self.lock();
+            for entry in inner.ports.values_mut() {
+                entry.closing = true;
+            }
+            inner.ports.keys().copied().collect()
+        };
+        if ids.is_empty() {
+            return;
+        }
+        let closes = ids.into_iter().map(|id| async move {
+            // An open that is under way ends first, or its port would outlive this close.
+            let turn = self.port_turn(id);
+            let _held = turn.lock().await;
+            if !self.lock().ports.contains_key(&id) {
+                return;
+            }
+            if self.backend_closed(id).await {
+                if self.remove_entry(id) {
+                    crate::daemon::log::port_closed(id);
+                }
+            } else {
+                crate::daemon::log::port_close_failed(id);
+            }
+        });
+        let _ = tokio::time::timeout(SHUTDOWN_PORTS_LIMIT, futures_util::future::join_all(closes))
+            .await;
     }
 }

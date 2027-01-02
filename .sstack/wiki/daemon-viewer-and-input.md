@@ -1,7 +1,7 @@
 ---
 summary: The daemon's live picture, agent pointer, person input and clipboard: routes, one viewer, gate, stills and release
 paths: crates/pasokon/src/daemon/desktop/viewer/**, crates/pasokon/src/daemon/desktop/input/**, crates/pasokon/src/daemon/desktop/browser/**, crates/pasokon/src/daemon/desktop/connections.rs, crates/pasokon/src/daemon/desktop/person/**, crates/pasokon/src/daemon/desktop/input/held.rs, crates/pasokon/src/daemon/desktop/clipboard/**, crates/pasokon/src/daemon/hub/person.rs, crates/pasokon/src/daemon/server/operator/viewer.rs, crates/pasokon/src/daemon/server/operator/input.rs, crates/pasokon/src/daemon/server/operator/clipboard.rs, crates/pasokon/src/daemon/server/router.rs, crates/pasokon/src/daemon/server/start.rs, crates/pasokon/src/daemon/server/wire/viewer.rs, crates/pasokon/tests/viewer/**, crates/pasokon/tests/live_docker/viewer*.rs, crates/pasokon/tests/live_docker/clipboard.rs
-updated: 51b1018
+updated: a0cb750
 ---
 
 # Daemon viewer and person input

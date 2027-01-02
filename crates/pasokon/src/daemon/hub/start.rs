@@ -134,6 +134,7 @@ impl Hub {
         }
         self.cancel_and_wait(id, space_not_running_error(), Duration::from_millis(500))
             .await;
+        self.close_port_best_effort(id).await;
         match self.backend.stop(id).await {
             Ok(()) => {}
             Err(error) => {
@@ -143,6 +144,7 @@ impl Hub {
         }
         {
             let mut inner = self.lock();
+            inner.drop_stopped_port(id);
             if inner.ops.get(&id).is_some_and(|op| op.serial == serial) {
                 if let Some(runtime) = inner.runtime.get_mut(&id) {
                     runtime.runtime.power = Power::Stopped;

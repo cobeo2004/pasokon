@@ -70,4 +70,10 @@ pub trait SpaceBackend: Send + Sync {
     /// It may run beside another operation on the same Space. An unknown Space is
     /// `space_not_found`.
     async fn logs(&self, id: SpaceId) -> Result<SpaceLogs, CoreError>;
+
+    /// Opens one Mac localhost port for the Space, or closes it with `None`.
+    ///
+    /// `Some` needs a running Space (`space_not_running`); `None` works in any
+    /// power state. An unknown Space is `space_not_found`.
+    async fn set_host_port(&self, id: SpaceId, port: Option<u16>) -> Result<(), CoreError>;
 }

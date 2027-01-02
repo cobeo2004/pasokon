@@ -228,8 +228,10 @@ impl Hub {
     async fn execute_stop(&self, id: SpaceId) -> Result<(), CoreError> {
         self.cancel_and_wait(id, space_not_running_error(), Duration::from_millis(500))
             .await;
+        self.close_port_best_effort(id).await;
         self.backend.stop(id).await?;
         let mut inner = self.lock();
+        inner.drop_stopped_port(id);
         if let Some(runtime) = inner.runtime.get_mut(&id) {
             runtime.runtime.power = Power::Stopped;
         }

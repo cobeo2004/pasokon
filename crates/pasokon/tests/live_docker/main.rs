@@ -17,6 +17,7 @@ mod logs;
 mod mcp;
 mod memory;
 mod orphan;
+mod port;
 #[path = "../process/support.rs"]
 mod process_support;
 mod project;

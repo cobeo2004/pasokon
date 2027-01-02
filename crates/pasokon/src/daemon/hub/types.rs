@@ -193,6 +193,8 @@ pub struct SpaceView {
     pub last_active_at: u64,
     /// Memory assigned to the Space, in MB.
     pub memory_mb: u64,
+    /// The Mac port open for this Space, if any.
+    pub host_port: Option<u16>,
 }
 
 /// Everything the hub can report at one moment.
