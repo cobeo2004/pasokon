@@ -1,7 +1,7 @@
 // The More menu's items: which there are, and why one cannot run now (ui-plan section 8). Pure.
 
 import type { Space, SpaceStatus } from '../../../protocol.ts'
-import { busyText, LOGS, LOST_CONTACT, NOT_READY_WHY, RESET, RESTART, RESUME, STOP, SUSPEND } from '../words.ts'
+import { busyText, LOGS, LOST_CONTACT, NOT_READY_WHY, removeLabel, RESET, RESTART, RESUME, STOP, SUSPEND } from '../words.ts'
 
 export type MoreId = 'external' | 'logs' | 'restart' | 'suspend' | 'resume' | 'stop' | 'reset' | 'delete'
 export type MoreItem = { id: MoreId; label: string; detail: string | null; disabled: string | null }
@@ -61,7 +61,7 @@ export function moreItems(
   else if (can.suspend) items.push(item('suspend', SUSPEND))
   items.push(item('stop', `${STOP}…`))
   if (can.reset) items.push(item('reset', `${RESET}…`))
-  if (remove) items.push(item('delete', space.backend === 'remote' ? 'Remove…' : 'Delete…'))
+  if (remove) items.push(item('delete', removeLabel(space.backend)))
   const none = lost ? LOST_CONTACT : ready ? null : NOT_READY_WHY
   return none ? items.map((found) => ({ ...found, disabled: none })) : items
 }

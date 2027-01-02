@@ -1,6 +1,7 @@
 // The computers list: its groups, their order and each row (ui-plan section 8, part 4). Pure.
 
 import type { Snapshot, Space, SpaceStatus } from '../../../protocol.ts'
+import { byNameThenId } from '../../core/state/space-order.ts'
 import { statusWord } from '../../view/space/status-words.ts'
 
 export type GroupId = 'this' | 'other' | 'standalone'
@@ -32,7 +33,7 @@ export function computersModel(snapshot: Snapshot, shown: Space | null): { runni
     !workspace ? 'standalone' : workspace.id === focused?.id ? 'this' : 'other'
   const sorted = snapshot.spaces
     .map((space) => (space.id === shown?.id ? shown : space))
-    .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1))
+    .sort(byNameThenId)
   const row = (space: Space): ComputerRow => ({
     id: space.id,
     name: space.name,

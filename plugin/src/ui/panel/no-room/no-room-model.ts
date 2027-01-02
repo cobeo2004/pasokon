@@ -2,6 +2,7 @@
 // (plan section 8). Pure.
 
 import type { ErrorCode, Failure, Result, Snapshot, Space } from '../../../protocol.ts'
+import { byNameThenId } from '../../core/state/space-order.ts'
 import type { SpaceRun } from '../../view/screen/screen.ts'
 import { leaseText, RESET, RESTART, RESUME, START, STOP, SUSPEND } from '../../view/words.ts'
 
@@ -137,7 +138,7 @@ export function noRoomModel({
     lead: limit ? null : 'Stopping one frees its memory. Its files are kept, but open apps close.',
     rows: spaces
       .filter(frees)
-      .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1))
+      .sort(byNameThenId)
       .map(row),
     tail: limit ? 'You can raise the limit in Settings → Plugins.' : null,
     repeat:
