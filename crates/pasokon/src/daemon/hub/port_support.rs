@@ -140,15 +140,34 @@ impl Hub {
     }
 
     pub(super) async fn close_failed_open(&self, id: SpaceId) {
-        {
-            let mut inner = self.lock();
-            let Some(entry) = inner.ports.get_mut(&id) else {
-                return;
-            };
+        if let Some(entry) = self.lock().ports.get_mut(&id) {
             entry.closing = true;
         }
         if self.backend_closed(id).await {
             self.remove_entry(id);
+        }
+    }
+}
+
+impl Inner {
+    /// Marks the ports of containers that stopped or went without the hub, so
+    /// the port worker closes what Cua saved for their next start.
+    pub(super) fn close_ports_of_stopped(&mut self) {
+        for (id, entry) in &mut self.ports {
+            let up = self.runtime.get(id).is_some_and(|runtime| {
+                matches!(runtime.runtime.power, Power::Running | Power::Paused)
+            });
+            if !up && !self.ops.contains_key(id) {
+                entry.closing = true;
+            }
+        }
+    }
+
+    /// Drops the port of a stopped container. One whose close failed is
+    /// closed again when the container runs, whoever starts it.
+    pub(super) fn drop_stopped_port(&mut self, id: SpaceId) {
+        if self.ports.remove(&id).is_some() {
+            self.ports_checked.remove(&id);
         }
     }
 }

@@ -70,20 +70,16 @@ impl Hub {
         }
         let turn = self.port_turn(id);
         let _held = turn.lock().await;
-        let had_entry = {
+        {
             let mut inner = self.lock();
             Self::check_local_space(&inner, id)?;
             ensure_open(&inner)?;
-            match inner.ports.get_mut(&id) {
-                Some(entry) => {
-                    entry.closing = true;
-                    true
-                }
-                None => false,
+            if let Some(entry) = inner.ports.get_mut(&id) {
+                entry.closing = true;
+            } else if inner.ports_checked.contains(&id) {
+                return Ok(());
             }
-        };
-        if !had_entry {
-            return Ok(());
+            // Not checked yet: an earlier service may have left a port open.
         }
         match self.backend_port(id, None).await {
             Ok(()) => self.finished_close(id),
@@ -96,6 +92,7 @@ impl Hub {
     }
 
     fn finished_close(&self, id: SpaceId) -> Result<(), CoreError> {
+        self.lock().ports_checked.insert(id);
         self.remove_entry(id);
         log::port_closed(id);
         Ok(())
@@ -112,6 +109,9 @@ impl Hub {
         }
         let mut closing = Vec::new();
         let mut recheck = Vec::new();
+        if listed {
+            inner.close_ports_of_stopped();
+        }
         for (id, entry) in &inner.ports {
             if entry.closing {
                 closing.push(*id);

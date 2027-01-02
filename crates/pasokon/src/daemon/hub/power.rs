@@ -231,7 +231,7 @@ impl Hub {
         self.close_port_best_effort(id).await;
         self.backend.stop(id).await?;
         let mut inner = self.lock();
-        inner.ports.remove(&id);
+        inner.drop_stopped_port(id);
         if let Some(runtime) = inner.runtime.get_mut(&id) {
             runtime.runtime.power = Power::Stopped;
         }

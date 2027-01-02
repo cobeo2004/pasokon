@@ -144,7 +144,7 @@ impl Hub {
         }
         {
             let mut inner = self.lock();
-            inner.ports.remove(&id);
+            inner.drop_stopped_port(id);
             if inner.ops.get(&id).is_some_and(|op| op.serial == serial) {
                 if let Some(runtime) = inner.runtime.get_mut(&id) {
                     runtime.runtime.power = Power::Stopped;

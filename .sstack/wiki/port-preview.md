@@ -1,6 +1,6 @@
 ---
 summary: One Mac port for a Docker computer: core rules, route, snapshot, Cua backend, hub lifecycle, logs, limits and tests
-paths: crates/pasokon-core/src/project/port.rs, crates/pasokon-core/tests/project/port.rs, crates/pasokon/src/daemon/host_ports.rs, crates/pasokon/src/daemon/hub/port.rs, crates/pasokon/src/daemon/hub/port_support.rs, crates/pasokon/src/backend/cua/network.rs, crates/pasokon/src/backend/cua/power.rs, crates/pasokon/src/backend/fake/**, crates/pasokon/src/daemon/server/operator/port.rs, crates/pasokon/src/daemon/server/wire/requests.rs, crates/pasokon/src/daemon/server/wire/snapshot.rs, crates/pasokon/tests/daemon/port.rs, crates/pasokon/tests/server/port.rs, crates/pasokon/tests/live_docker/port.rs
+paths: crates/pasokon-core/src/project/port.rs, crates/pasokon-core/tests/project/port.rs, crates/pasokon/src/daemon/host_ports.rs, crates/pasokon/src/daemon/hub/port.rs, crates/pasokon/src/daemon/hub/port_support.rs, crates/pasokon/src/backend/cua/network.rs, crates/pasokon/src/backend/cua/power.rs, crates/pasokon/src/backend/fake/**, crates/pasokon/src/daemon/server/operator/port.rs, crates/pasokon/src/daemon/server/wire/port.rs, crates/pasokon/src/daemon/server/wire/snapshot.rs, crates/pasokon/tests/daemon/port.rs, crates/pasokon/tests/daemon/port_ends.rs, crates/pasokon/tests/server/port.rs, crates/pasokon/tests/live_docker/port.rs
 updated: a0cb750
 ---
 
@@ -52,8 +52,9 @@ the existing `locate` before touching anything. `Some(port)` calls
 localhost_ports: vec![port], ..Default::default() }, false, false)` and requires `applied == "now"`,
 `network.enforcement == "enforced"`, `network.note == None`, preset `localhost`, exactly that one port
 and no `all_localhost_ports`; anything else sets it back to closed and answers `backend_failed` "The
-port could not be opened." `None` uses `NetworkSettings::default()`; any error is `backend_failed`
-"The port could not be closed." `power::start`, when `locate` says Stopped, closes the saved setting
+port could not be opened." `None` uses `NetworkSettings::default()`; any error, and for a container that
+is up any `applied` but `"now"` (Cua then only saves the setting), is `backend_failed` "The port could
+not be closed." `power::start`, when `locate` says Stopped, closes the saved setting
 before the first Cua start and fails with that error if it cannot; a paused Space is not closed, so its
 rules stay and come back on resume. `crates/pasokon/src/backend/fake/` records `Op::SetHostPort`, the
 port of each call, `host_port(id)`, holds and `hold_set_host_port`, obeys the power rules and keeps the
@@ -78,17 +79,19 @@ operation began, still Running, not closing; on a failed backend call or that ch
 and answers the first error. It runs in the route's `spawn_work`, ignores who holds control, and does
 not count as agent activity.
 
-`Hub::close_port` takes the turn, returns ok without a backend call when there is no entry, otherwise
-marks the entry closing, calls the backend `None` (15 s limit) and removes the entry on success (backend
-`space_not_found` counts as closed); on failure it keeps the entry shown and returns the error,
-leaving `closing` set. `open_port` and a successful `create` add the id to `ports_checked`; opening on
+`Hub::close_port` takes the turn and returns ok without a backend call when there is no entry and the
+id is in `ports_checked`. Otherwise it marks an entry closing, calls the backend `None` (15 s limit),
+removes the entry and adds the id on success (backend `space_not_found` counts as closed); on failure
+it returns the error and keeps an entry shown, leaving `closing` set. `open_port` and a successful `create` add the id to `ports_checked`; opening on
 an unchecked Space simply replaces the setting.
 
 `execute_stop`, `execute_restart` (before the backend stop), `execute_reset` and `execute_delete`
 (before the backend delete) close the port and go on even when closing fails, because a stopped or
 deleted container reaches nothing and `power::start` closes again; after a successful stop or delete
-the entry is dropped (`crates/pasokon/src/daemon/hub/power.rs`, `start.rs`, `delete.rs`). Pause keeps
-the port.
+the entry is dropped (`crates/pasokon/src/daemon/hub/power.rs`, `start.rs`, `delete.rs`). If a stop or
+restart drops an entry whose close failed, the id leaves `ports_checked`, so the port is closed again
+when the container runs, whoever starts it. Pause keeps the port. A container that a list shows as
+stopped or gone without the hub gets its entry marked closing, and the worker below closes it.
 
 After each successful list, `refresh` spawns one background worker, without holding the hub lock and
 without delaying the refresh or the ready line, that closes the saved setting (`None`, under the
@@ -97,8 +100,8 @@ included, and not in `ports_checked`; success adds the id, failure leaves it for
 Entries left closing are tried again after each refresh. After every refresh, open entries are
 rechecked with `HostPorts::check`: a `PortBlocked` closes the port and logs the event, while a check
 that could only not run changes nothing (`reconcile.rs`, `port.rs`). `Hub::close`, after setting
-`closing`, closes every entry at the same time within one 3 s limit before today's wait
-(`crates/pasokon/src/daemon/hub/close.rs`). If the service is killed instead, the port stays until the
+`closing`, closes every entry at the same time within one 3 s limit before today's wait, each under its
+port turn, so an open that is under way ends first and then closes itself (`crates/pasokon/src/daemon/hub/close.rs`). If the service is killed instead, the port stays until the
 next service start closes it.
 
 ## Route, snapshot and errors
@@ -112,19 +115,19 @@ only for computers on this Mac."; stopped or paused is 409 `space_not_running`; 
 `space_busy`; a closing daemon is 409 `daemon_not_running`. It is operator-only: the agent token gets
 401 `unauthorized` like its neighbours. The snapshot adds `"hostPort": number | null` to each Space
 and bumps the change number when it changes; a closing entry is still shown
-(`crates/pasokon/src/daemon/server/operator/port.rs`, `router.rs`, `wire/requests.rs`,
+(`crates/pasokon/src/daemon/server/operator/port.rs`, `router.rs`, `wire/port.rs`,
 `wire/snapshot.rs`, `crates/pasokon/src/daemon/hub/view.rs`, `types.rs`). Logs add only `port_opened`,
 `port_closed` and `port_close_failed` with the Space id, never the port, a pid or a path (a testing
 capture test checks this).
 
 ## Not covered and tests
 
-While the port is open, agents in that computer can use whatever answers on it; the program check
-works by name. The live test (`crates/pasokon/tests/live_docker/port.rs`, ignored like the others,
+While the port is open, agents in that computer can use whatever answers on it, over TCP and UDP; the
+program check looks at TCP listeners only and works by name. The live test (`crates/pasokon/tests/live_docker/port.rs`, ignored like the others,
 two computers A and B and two HTTP listeners on 127.0.0.1 in 20000..40000, `CUA_HOME` in a temp
 folder) checks: before opening, A reaches neither by either name; opening P1 for A works by
 `host.docker.internal` and `localhost`, P2 stays blocked, B reaches nothing and internet still works in
 A; held connections by both names carry no more data after closing and new connections fail; open,
 pause and resume works again; open, stop and start is closed; and a new hub on the same folder after a
 dropped service closes it shortly after its first list. The in-process tests are in
-`crates/pasokon/tests/daemon/port.rs` and `crates/pasokon/tests/server/port.rs`.
+`crates/pasokon/tests/daemon/port.rs`, `crates/pasokon/tests/daemon/port_ends.rs` and `crates/pasokon/tests/server/port.rs`.

@@ -24,21 +24,26 @@ pub(crate) async fn set_host_port(
             }
             open(cua, id, port).await
         }
-        None => close(cua, id).await,
+        None => close(cua, id, power).await,
     }
 }
 
-pub(crate) async fn close(cua: &Cua, id: SpaceId) -> Result<(), CoreError> {
-    cua.spaces()
+/// Closes the port. In a container that is up, a setting Cua only saved for
+/// the next start leaves the port open, so that is a failure.
+pub(crate) async fn close(cua: &Cua, id: SpaceId, power: Power) -> Result<(), CoreError> {
+    let result = cua
+        .spaces()
         .set_network(
             id.container_name(),
             NetworkSettings::default(),
             false,
             false,
         )
-        .await
-        .map(|_| ())
-        .map_err(|_| CoreError::new(ErrorCode::BackendFailed, CLOSE_FAILED))
+        .await;
+    match result {
+        Ok(result) if power == Power::Stopped || result.applied == "now" => Ok(()),
+        _ => Err(CoreError::new(ErrorCode::BackendFailed, CLOSE_FAILED)),
+    }
 }
 
 async fn open(cua: &Cua, id: SpaceId, port: u16) -> Result<(), CoreError> {
@@ -67,6 +72,6 @@ async fn open(cua: &Cua, id: SpaceId, port: u16) -> Result<(), CoreError> {
     if opened {
         return Ok(());
     }
-    let _ = close(cua, id).await;
+    let _ = close(cua, id, Power::Running).await;
     Err(CoreError::new(ErrorCode::BackendFailed, OPEN_FAILED))
 }

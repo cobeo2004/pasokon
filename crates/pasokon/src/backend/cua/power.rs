@@ -28,7 +28,7 @@ pub(crate) async fn start(cua: &Cua, home_tag: &str, id: SpaceId) -> Result<(), 
     let docker = engine::connect().await?;
     let (full_id, power) = locate(&docker, home_tag, id).await?;
     if power == Power::Stopped {
-        super::network::close(cua, id).await?;
+        super::network::close(cua, id, power).await?;
     }
     wait_desktop(cua, &docker, &full_id, id, deadline).await
 }

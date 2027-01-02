@@ -77,6 +77,12 @@ impl Hub {
             return;
         }
         let closes = ids.into_iter().map(|id| async move {
+            // An open that is under way ends first, or its port would outlive this close.
+            let turn = self.port_turn(id);
+            let _held = turn.lock().await;
+            if !self.lock().ports.contains_key(&id) {
+                return;
+            }
             if self.backend_closed(id).await {
                 if self.remove_entry(id) {
                     crate::daemon::log::port_closed(id);
