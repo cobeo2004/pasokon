@@ -1,7 +1,7 @@
 ---
-summary: The hub: one operation per Space, state and reconciliation, pause ownership, call gate and close
+summary: The hub: one operation per Space, the Mac port, state and reconciliation, pause ownership, call gate and close
 paths: crates/pasokon/src/backend/mod.rs, crates/pasokon/src/backend/space_backend.rs, crates/pasokon/src/backend/types.rs, crates/pasokon/src/backend/fake/**, crates/pasokon/src/daemon/hub/**, crates/pasokon/src/daemon/gate/**, crates/pasokon/src/daemon/store/**, crates/pasokon/src/daemon/timers/**, crates/pasokon/src/daemon/clock.rs, crates/pasokon/tests/backend/fake*.rs, crates/pasokon/tests/support/contract/**, crates/pasokon/tests/daemon/**
-updated: 51b1018
+updated: dc3a8f0
 ---
 
 # Daemon hub
@@ -146,3 +146,5 @@ change when it was one, updates `last_active_at` and bumps the counter (`crates/
 `space_not_running` "The call was cancelled." (`crates/pasokon/src/daemon/gate/running.rs:131-154`). The idle-start wait
 and busy limit share one 30-second deadline; time a person has control is added back
 (`crates/pasokon/tests/daemon/busy_limit.rs:27-111`).
+
+A Space's one Mac port rules, state and lifecycle are in [port-preview](port-preview.md).

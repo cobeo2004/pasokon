@@ -10,7 +10,7 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
   - `src/shared/` errors and the private string wrapper
   - `src/lease/` takeover lease, requests, writer pen and notes
   - `src/limits/` settings, start gate, file size check and idle rule
-  - `src/project/` project sync rules: left-out names (`exclude.rs`) and the size check (`size.rs`)
+  - `src/project/` rules: left-out names (`exclude.rs`), the size check (`size.rs`) and the one Mac port (`port.rs`)
   - `src/registry/` space ids, saved state (with remote addresses), workspaces, resolution and reconciliation
   - `tests/{shared,lease,limits,project,registry}/` tests grouped by the same topics
 - `crates/pasokon/` the `pasokon` binary:
@@ -20,10 +20,10 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
   - `src/cli/` the `pasokon` CLI: clap arguments (`args/`, including `args/run.rs`, `args/mcp.rs` and the `project` group in `args/project.rs`), command-to-tool requests (`request/`, including the five browser commands and `request/project.rs`), stdin input, output and exit codes (`output/`), and `tools list|search|describe` (`tools.rs`); `script.rs` runs `pasokon run` with signals, pictures and reports
   - `src/client/` the shared daemon client: `daemon.json` and `mcp.json`, caller identity, one-request HTTP, tool calls (`tool_at`), `for_space`, time limits (`limit.rs`), retries, errors and waiting for a person (`takeover.rs`); no printing, exit codes or clap
   - `src/codemode/` the in-process QuickJS-NG script engine shared by `pasokon run` and MCP `execute`: constants (`limits.rs`), `Report`/`ScriptError`/`Image` and error classification (`report.rs`), ending and result serialization (`ending.rs`), log and result caps (`text.rs`), pausable wall clock (`clock.rs`), the one stop and poll tracker (`stop.rs`), the caller's overdue watch (`watch.rs`), one run's Space/epoch/call count/slots/takeover lock and logging (`session.rs`), issued error table (`issued.rs`), active waits (`active.rs`), tool calls (`calls.rs`), `requestHumanTakeover` (`takeover.rs`), picture checks (`images.rs`), JSON value and half-character checks (`json.rs`), native bridge functions (`bridge.rs`), `prelude.js`, the script thread/runtime/evaluation (`thread.rs`, `engine.rs`) and the bridge-free check (`self_check.rs`)
-  - `src/backend/{cua,fake}/` the Docker Space backend through Cua, including each Space's own container console logs, behind one trait, plus its in-memory fake for tests
+  - `src/backend/{cua,fake}/` the Docker Space backend through Cua, including each Space's own container console logs and Mac port rules (`network.rs`), behind one trait, plus its in-memory fake for tests
   - `src/remote/` remote computers: address parsing (`address.rs`), tokens (`token.rs`), connecting and desktop checks (`connect.rs`), fixed trouble kinds and sentences (`trouble.rs`), the in-memory remote table (`registry.rs`) and test-shortened limits (`limits.rs`)
   - `src/daemon/` the local service:
-    - `hub/` saved state, Space operations, control, agent calls, person input admission and release, container logs, snapshots, close, and remote computer creation, tokens and checks (`remote.rs`, `remote_checks.rs`)
+    - `hub/` saved state, Space operations, the Mac port (`port.rs`, `port_support.rs`), control, agent calls, person input admission and release, container logs, snapshots, close, and remote computer creation, tokens and checks (`remote.rs`, `remote_checks.rs`), plus `host_ports.rs` for who listens on a Mac port
     - `gate/` agent call cancellation; `store/` state file; `timers/` periodic work (expiry, idle pause, Docker refresh, remote checks, late saves)
     - `atomic_file.rs` the shared 0600 temporary-file write and rename
     - `auth/` random tokens and the 0600 `daemon.json` info file
@@ -40,7 +40,7 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
   - `tests/catalog/` tool table, cleaned schema, signature, search and CLI case checks
   - `tests/agent/project/` project sync tests: core rules through the in-process harness, a fake desktop that runs the real `guest/` program (`common.py`, `begin.py`, `unpack.py`, `commit.py`, `main.py`, joined by `guest/program.rs`) on a temporary folder, direct guest tests and privacy
   - `tests/remote/` remote computer tests: address and token rules, creating, redirects, refusals, delete, reopening and tokens, checks, agent tools, takeover, person input and viewer, privacy and TLS child processes
-  - `tests/{backend,daemon,server,process,agent,viewer,external,live_docker,fixtures}/` backend, hub, in-process server, agent desktop-tool, viewer, external viewer, person input and clipboard tests, command, browser and file tests, ignored live Docker tests (including agent tools, commands, files, project sync and its 90 MB Caddy run in `tests/live_docker/project.rs`, browser, the CLI, `pasokon run`, MCP in `tests/live_docker/mcp.rs`, the viewer, the external viewer with its headless Chrome page check and the clipboard) and fixtures
+  - `tests/{backend,daemon,server,process,agent,viewer,external,live_docker,fixtures}/` backend, hub, in-process server, agent desktop-tool, viewer, external viewer, person input and clipboard tests, command, browser and file tests, ignored live Docker tests (including agent tools, commands, files, project sync and its 90 MB Caddy run in `tests/live_docker/project.rs`, the Mac port preview in `tests/live_docker/port.rs`, browser, the CLI, `pasokon run`, MCP in `tests/live_docker/mcp.rs`, the viewer, the external viewer with its headless Chrome page check and the clipboard) and fixtures
   - `tests/support/` shared test helpers: the in-process agent harness (`harness.rs`), HTTP, prepared and recording loopback servers, `daemon.json` writing, and checks
 - `examples/remote-docker-server/` example Linux VM server for a remote computer: Compose, Caddy, routes, firewall script and README
 - `plugin/` Orca plugin:
