@@ -1,7 +1,7 @@
 ---
 summary: Cua's macOS image and gateway download: pins, resumable hashed parts, progress, cancel and tests
 paths: crates/pasokon/src/backend/lume/**, crates/pasokon/tests/lume_download/**, crates/pasokon/tests/live_lume_download.rs
-updated: 220acec
+updated: 0c6311e
 ---
 
 # The macOS image download

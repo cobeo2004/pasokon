@@ -17,7 +17,7 @@
 - [input-and-takeover-ui](input-and-takeover-ui.md) — Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
 - [macos-image](macos-image.md) — Cua's macOS image and gateway download: pins, resumable hashed parts, progress, cancel and tests
 - [mcp](mcp.md) — The pasokon mcp stdio server: mcp.json and --mode, code and direct tools, child scripts, limits, stopping and privacy
-- [orca-worker](orca-worker.md) — The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention [stale]
+- [orca-worker](orca-worker.md) — The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention
 - [plugin-testing](plugin-testing.md) — UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 - [port-preview](port-preview.md) — One Mac port for a Docker computer: core rules, route, snapshot, Cua backend, hub lifecycle, logs, limits and tests
 - [project-setup](project-setup.md) — Project section and menu: what shows when, which workspace, the question, the port, why a button is off
