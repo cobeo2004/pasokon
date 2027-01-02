@@ -2,7 +2,7 @@
 
 import type { AgentAction, Snapshot, Space } from '../../protocol.ts'
 import { done } from '../core/result.ts'
-import { selectSpace } from '../core/state/store.ts'
+import { selectSpace } from '../core/state/selection.ts'
 import { createSurface, type Choose } from '../view/surface/surface.ts'
 import { fakeClock, settle } from './fake-clock.ts'
 import { short } from './fake-space.ts'
@@ -185,13 +185,13 @@ export function rig({ kind = 'panel' as 'panel' | 'tab', choose = selectSpace as
   return r
 }
 
-export const press = (code: string) => ({ key: code, code, repeat: false, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false })
+export const keyPress = (code: string) => ({ key: code, code, repeat: false, shiftKey: false, ctrlKey: false, altKey: false, metaKey: false })
 export const rateLimited = () => Promise.reject(Object.assign(new Error('slow down'), { code: 'rate_limited', retryAfterMs: 8000 }))
 
 /** The events of every `viewer.input`, as `KeyA+` and `left-`. */
 export const keysSent = (r: ReturnType<typeof rig>) => r.sent('viewer.input').flatMap((input) => input.events.map(short))
 export const hold = (r: ReturnType<typeof rig>) => {
-  r.surface.keyDown(press('ShiftLeft'))
+  r.surface.keyDown(keyPress('ShiftLeft'))
   r.surface.pointer({ kind: 'button', button: 'left', down: true, x: 0.5, y: 0.5, mods: [] })
 }
 /** Answers with `value` after `ms` on the fake clock. */

@@ -2,6 +2,7 @@
 
 import type { Orphan, Snapshot } from '../../../protocol.ts'
 import { backendWord, statusWord } from '../../view/space/status-words.ts'
+import { timeText } from '../../view/words.ts'
 
 export type OrphanRow = {
   /** Its runtime id. */
@@ -18,14 +19,7 @@ export type OrphanRow = {
 function started(createdAt: number | null, locale: string): string | null {
   // A time no date can hold would make the formatter throw.
   if (createdAt === null || Number.isNaN(new Date(createdAt).getTime())) return null
-  const style: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' }
-  let format: Intl.DateTimeFormat
-  try {
-    format = new Intl.DateTimeFormat(locale, style)
-  } catch {
-    format = new Intl.DateTimeFormat(undefined, style) // a tag this browser does not know
-  }
-  return `Started ${format.format(createdAt)}`
+  return `Started ${timeText(createdAt, locale, { dateStyle: 'medium', timeStyle: 'short' })}`
 }
 
 function facts({ running, backend, workspaceName, createdAt }: Orphan, locale: string): string {

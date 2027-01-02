@@ -2,8 +2,9 @@
 // (plan section 8). Pure.
 
 import type { ErrorCode, Failure, Result, Snapshot, Space } from '../../../protocol.ts'
+import { byNameThenId } from '../../core/state/space-order.ts'
 import type { SpaceRun } from '../../view/screen/screen.ts'
-import { leaseText, RESTART, RESUME, START } from '../../view/words.ts'
+import { leaseText, RESET, RESTART, RESUME, START, STOP, SUSPEND } from '../../view/words.ts'
 
 /** What can be asked of a computer and refused for room. */
 export type RoomOp = Extract<SpaceRun, 'start' | 'resume' | 'restart' | 'reset'>
@@ -13,7 +14,7 @@ const AGAIN: Record<RoomOp, (name: string) => string> = {
   start: (name) => `${START} ${name}`,
   resume: (name) => `${RESUME} ${name}`,
   restart: (name) => `${RESTART} ${name}`,
-  reset: (name) => `Reset ${name}…`
+  reset: (name) => `${RESET} ${name}…`
 }
 
 export const isRoomOp = (op: SpaceRun): op is RoomOp => Object.hasOwn(AGAIN, op)
@@ -109,7 +110,7 @@ export function noRoomModel({
       name: space.name,
       who: nobody ? null : leaseText(space.lease),
       act,
-      label: act === 'suspend' ? 'Suspend' : 'Stop…',
+      label: act === 'suspend' ? SUSPEND : `${STOP}…`,
       disabled: lost || pending.has(space.id),
       failure: failures.get(space.id) ?? null
     }
@@ -137,7 +138,7 @@ export function noRoomModel({
     lead: limit ? null : 'Stopping one frees its memory. Its files are kept, but open apps close.',
     rows: spaces
       .filter(frees)
-      .sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1))
+      .sort(byNameThenId)
       .map(row),
     tail: limit ? 'You can raise the limit in Settings → Plugins.' : null,
     repeat:

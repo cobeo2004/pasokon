@@ -1,12 +1,11 @@
 // Taking control and handing it back, why either failed, and whether the external viewer was opened.
 
 import type { Failure, Lease, Result, Space } from '../../../protocol.ts'
-import { errorText, fail } from '../../core/result.ts'
+import { answered, errorText, fail } from '../../core/result.ts'
 import type { createStore, Request } from '../../core/state/store.ts'
-import { ask } from './bridge.ts'
 import { focusKept } from './focus-kept.ts'
 import type { createInput } from './input.ts'
-import type { createShownSpace } from './shown-space.ts'
+import type { createSelectedSpace } from './selected-space.ts'
 
 export function createControl({
   request,
@@ -22,7 +21,7 @@ export function createControl({
 }: {
   request: Request
   store: Pick<ReturnType<typeof createStore>, 'refresh'>
-  shown: ReturnType<typeof createShownSpace>
+  shown: ReturnType<typeof createSelectedSpace>
   input: ReturnType<typeof createInput>
   canvas: HTMLCanvasElement
   document: Document
@@ -52,7 +51,7 @@ export function createControl({
     busy = 'taking'
     leaseError = startError = null
     changed()
-    const result = await ask(request('lease.take', { spaceId: space.id }))
+    const result = await answered(request('lease.take', { spaceId: space.id }))
     const may = mayFocus() // at once, whatever the answer: it also stops listening
     busy = null
     // Closed meanwhile: there is nothing left to tell, and nothing to give the focus to.
@@ -83,7 +82,7 @@ export function createControl({
     await input.drain()
     // Nothing more may leave once it is asked for, a release being tried again included.
     const dropped = input.pause()
-    const result = await ask(request('lease.handBack', { spaceId: space.id, epoch: space.lease.epoch, note }))
+    const result = await answered(request('lease.handBack', { spaceId: space.id, epoch: space.lease.epoch, note }))
     busy = null
     if (result.ok) shown.accept(space.id, result.value.lease)
     else {

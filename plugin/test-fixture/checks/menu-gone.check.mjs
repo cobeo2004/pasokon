@@ -3,8 +3,8 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, LIVE } from './harness.mjs'
-import { asked, click, scenario } from './sidebar-steps.mjs'
+import { check, LIVE, scenario } from './harness.mjs'
+import { asked, click } from './sidebar-steps.mjs'
 
 const run = (op) => ({ fixture: { name: 'space.run', input: { spaceId: 'app', op } } })
 const onList = (page) => page.evaluate(`document.activeElement.matches('.pk-menu-list:not([hidden])')`)

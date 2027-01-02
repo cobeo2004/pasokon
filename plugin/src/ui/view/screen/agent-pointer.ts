@@ -6,6 +6,7 @@ import { pillPlace } from '../../core/agent/pill-place.ts'
 import { createPlayback } from '../../core/agent/playback.ts'
 import { drawnRect, type Size } from '../../core/input/geometry.ts'
 import { el, setText } from '../elements/el.ts'
+import { timerOn } from '../elements/timer.ts'
 import type { Surface } from '../surface/surface.ts'
 import { AGENT_WORDS } from '../words.ts'
 
@@ -36,10 +37,7 @@ function put(node: HTMLElement, at: Point): void {
 
 export function createAgentPointer(surface: Surface) {
   const view = surface.document.defaultView!
-  const setTimer = (run: () => void, ms: number) => {
-    const timer = view.setTimeout(run, ms)
-    return () => view.clearTimeout(timer)
-  }
+  const setTimer = timerOn(view)
   /** Motion is left to the stylesheet; only how long a still mark stays is decided here. */
   const still = () => view.matchMedia('(prefers-reduced-motion: reduce)').matches
 

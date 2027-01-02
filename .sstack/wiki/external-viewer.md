@@ -1,7 +1,7 @@
 ---
 summary: The external viewer: /x routes, page sessions, whose key is whose, closing order, pinned files and limits
 paths: crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/src/daemon/server/operator/external.rs, crates/pasokon/src/daemon/hub/person.rs, crates/pasokon/src/daemon/desktop/connections.rs, crates/pasokon/tests/external/**, crates/pasokon/tests/live_docker/external.rs, crates/pasokon/tests/live_docker/external_chrome.mjs, plugin/src/worker/requests/external.ts
-updated: d46123b
+updated: a70601d
 ---
 
 # External viewer
@@ -43,15 +43,18 @@ Proxied calls keep only status, `content-type`, `grpc-status` and `grpc-message`
 its own fixed page.
 
 The index is ours because reloading it is what stops Cua's script: it loads Cua's `index.css` and
-`viewer.js` plus `pasokon.js`, which asks `GET /x/{sid}/watch` once a second. When the session has
-ended the watch answers 401, `pasokon.js` calls `location.replace(location.pathname)` and the daemon
-serves the fixed closed page (`This viewer is closed. Open it again from Orca.`, with no picture and
-no fragment to keep the key in the address). If two asks in a row fail, as when the service has
-stopped, it replaces the body with one paragraph holding that same sentence and takes the fragment
-out of the address; it does not navigate, because the browser would show its own error page. The
-watch must never be a waiting request: a browser keeps six HTTP connections to the daemon for all
-viewer tabs together, so six waiting watches would stop a seventh page and every call of the others.
-The route uses no call slot, touches no lease, activity or Space, and logs no 204.
+`viewer.js` plus `pasokon.js`, which asks `GET /x/{sid}/watch` once a second. The picture hides with
+opacity, not visibility, because Chrome takes the focus away from a hidden field when a stream's
+socket closes; it returns with the next 204 watch answer, and a watch answer asked for before the
+socket closed is ignored. When the session has ended the watch answers 401, `pasokon.js` calls
+`location.replace(location.pathname)` and the daemon serves the fixed closed page (`This viewer is
+closed. Open it again from Orca.`, with no picture and no fragment to keep the key in the address). If
+two asks in a row fail, as when the service has stopped, it replaces the body with one paragraph
+holding that same sentence and takes the fragment out of the address; it does not navigate, because
+the browser would show its own error page. The watch must never be a waiting request: a browser keeps
+six HTTP connections to the daemon for all viewer tabs together, so six waiting watches would stop a
+seventh page and every call of the others. The route uses no call slot, touches no lease, activity or
+Space, and logs no 204.
 
 ## Whose key is whose
 
@@ -65,9 +68,11 @@ The route uses no call slot, touches no lease, activity or Space, and logs no 20
   muted with a "Sound off" button a person can press.
 - **Cua viewer ticket**: minted by the daemon on the Space (`CreateViewerTicket`, 12 h, clipboard
   off, no files, `audio_uplink` off; `AllowActivation` only when the owner is `Human`, else
-  `ViewOnly`) and used only by the daemon upstream in `x-cua-env-authorization`. The ticket only
-  refuses sound going in (the microphone); the computer's desktop sound still reaches the page,
-  which starts muted because of `audio=off`.
+  `ViewOnly`) and used only by the daemon upstream in `x-cua-env-authorization`. Control pages
+  share the fixed identity `pasokon-person` so a person's next page is not refused during Cua's
+  5 s input hold (which has no release on hand back); two open control pages can both type. The
+  ticket only refuses sound going in (the microphone); the computer's desktop sound still reaches
+  the page, which starts muted because of `audio=off`.
 - **Media ticket**: comes out of OpenMedia's `ws_path`; the page puts it in
   `/x/{sid}/media?ticket=<media ticket>`. The proxy never forwards cookies, `Origin` or our key,
   only Host, `upgrade`, `connection` and `sec-websocket-*`; the answer 101 carries only the same
@@ -75,7 +80,7 @@ The route uses no call slot, touches no lease, activity or Space, and logs no 20
 
 ## Starting, limits and closing
 
-Opening a page (`crates/pasokon/src/daemon/server/external/enter.rs:21`) takes the nonce,
+Opening a page (`crates/pasokon/src/daemon/server/external/enter.rs:23`) takes the nonce,
 checks `viewer_admit`, `lease_now` epoch and owner, acquires the Space connection, fetches the
 five files once per daemon (15 s total, 1 MiB each, sha256 checked; a wrong hash keeps nothing and
 the next open retries), mints the Cua ticket, and installs the session under the registry lock.

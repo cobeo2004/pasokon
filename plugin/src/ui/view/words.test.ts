@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import type { SpaceOp } from '../../protocol.ts'
-import type { ViewerState } from '../core/viewer/viewer-client.ts'
+import type { ViewerState } from '../core/viewer/viewer.ts'
 import { agentLease, askingLease, humanLease, space } from '../testing/snapshots.ts'
 import {
   busyText,

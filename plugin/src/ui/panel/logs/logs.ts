@@ -1,8 +1,8 @@
 // The logs of one computer, in the computers' place. Its lines are kept only while it is open.
 
+import { answered } from '../../core/result.ts'
 import { el, setText } from '../../view/elements/el.ts'
 import type { Surface } from '../../view/surface/surface.ts'
-import { answered } from '../controls/answered.ts'
 import { focusBack, type Opened } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { fileName, logsModel, SAVE_STATUS } from './logs-model.ts'

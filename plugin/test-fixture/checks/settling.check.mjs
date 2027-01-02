@@ -3,15 +3,13 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, control, count, focused, focusIsCanvas, HELD, reads, sent, short, shown, until } from './harness.mjs'
+import { check, control, count, focused, focusIsCanvas, HELD, reads, shown, until, health, went } from './harness.mjs'
 
 const CHECKING = 'Checking…'
 const NOT_READY = "pasokon isn't ready yet"
 const SETUP_UP = `document.querySelector('.pk-setup')?.getClientRects().length > 0`
 
 /** Only pasokon's health changes, to that scenario's: the lease and the viewer stay. */
-const health = (page, like) => page.act({ fixture: { name: 'fixture.act', input: { do: 'health', like } } })
-const went = async (page) => sent(await page.calls()).map(short)
 
 /** Keeps everything the picture and Setup show from here, however briefly. */
 const watch = (page) =>

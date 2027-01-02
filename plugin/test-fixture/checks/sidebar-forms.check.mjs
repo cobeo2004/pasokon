@@ -2,8 +2,8 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { textOf, shown, reads, until } from './harness.mjs'
-import { act, active, asked, both, button, click, isOff, onShow, refuse, scenario } from './sidebar-steps.mjs'
+import { textOf, shown, reads, until, scenario } from './harness.mjs'
+import { act, active, asked, both, button, click, isOff, onShow, refuse } from './sidebar-steps.mjs'
 
 const HEADING = '.pk-setup .pk-part-heading'
 const TOKEN = 'tok-9f3a7c21'

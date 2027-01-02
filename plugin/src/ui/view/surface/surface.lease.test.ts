@@ -3,7 +3,7 @@
 import { assert, test } from 'orca/testing'
 import { done, fail } from '../../core/result.ts'
 import { settle } from '../../testing/fake-clock.ts'
-import { after, press, rig } from '../../testing/surface-rig.ts'
+import { after, keyPress, rig } from '../../testing/surface-rig.ts'
 import { agentLease, askingLease, humanLease } from '../../testing/snapshots.ts'
 
 test('take control waits for the answer, then holds it, focuses the canvas and takes input', async () => {
@@ -61,13 +61,13 @@ test('a lease answer counts before any Snapshot says so, and a later Snapshot wi
 test('hand back sends the releases before lease.handBack, with the note and the epoch', async () => {
   const r = rig()
   await r.control()
-  r.surface.keyDown(press('ShiftLeft'))
+  r.surface.keyDown(keyPress('ShiftLeft'))
   r.surface.pointer({ kind: 'button', button: 'left', down: true, x: 0.5, y: 0.5, mods: [] })
   await r.clock.advance(500)
   r.surface.externalOpened = true
   const back = r.surface.handBack('signed in')
   assert.equal(r.surface.controlling, false, 'no more input')
-  r.surface.keyDown(press('KeyZ'))
+  r.surface.keyDown(keyPress('KeyZ'))
   assert.equal((await back).ok, true)
   await settle()
   assert.deepEqual(r.typed(), ['ShiftLeft+', 'button@2', 'button@2', 'ShiftLeft-'])
@@ -82,7 +82,7 @@ test('hand back goes ahead when the releases do not drain in time', async () => 
   const r = rig()
   await r.control()
   r.answers['viewer.input'] = () => new Promise(() => {})
-  r.surface.keyDown(press('ShiftLeft'))
+  r.surface.keyDown(keyPress('ShiftLeft'))
   const back = r.surface.handBack('')
   await r.clock.advance(2000)
   assert.equal((await back).ok, true)

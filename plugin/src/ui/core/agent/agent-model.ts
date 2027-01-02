@@ -1,7 +1,7 @@
 // What the agent's pointer shows for one action, and when it may show at all. Pure.
 
 import type { AgentAction, AgentActionKind, Snapshot, Space } from '../../../protocol.ts'
-import type { ViewerState } from '../viewer/viewer-client.ts'
+import type { ViewerState } from '../viewer/viewer.ts'
 
 /** 0 to 1 across the picture. */
 export type Point = { x: number; y: number }

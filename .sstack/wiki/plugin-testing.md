@@ -1,7 +1,7 @@
 ---
 summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
-updated: 526868f
+updated: 32c7adc
 ---
 
 # Plugin testing
@@ -92,7 +92,7 @@ In the repo, each with fixed seeds so a failure can be replayed:
 
 | Test | Holds |
 |---|---|
-| `plugin/src/ui/core/input/input-queue.random.test.ts:124` | Nothing left down, nothing released under a finger without a failure, order kept |
+| `plugin/src/ui/core/input/input-queue.random.test.ts:114` | Nothing left down, nothing released under a finger without a failure, order kept |
 | `plugin/src/ui/view/surface/surface.random.test.ts:214` | Only a press takes control; no input after a hand back is asked, without the lease, to a stopped computer or while contact is lost; nothing left down |
 | `plugin/src/ui/view/surface/surface.random.test.ts:231` | The same with health coming and going: only releases go while not ready |
 | `plugin/src/ui/view/surface/surface.health.random.test.ts:75` | Once ready again, no key stays down without a further press |

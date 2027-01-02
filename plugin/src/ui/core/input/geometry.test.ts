@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import { drawnRect, inside, toPoint } from './geometry.ts'
+import { drawnRect, inside, scrollDelta, toPoint } from './geometry.ts'
 
 const box = { left: 100, top: 50, width: 400, height: 400 }
 
@@ -54,4 +54,10 @@ test('with no picture yet nothing is inside and no number is broken', () => {
   const rect = drawnRect(box, { width: 0, height: 0 })
   assert.equal(inside(300, 250, rect), false)
   assert.deepEqual(toPoint(300, 250, rect), { x: 0, y: 0 })
+})
+
+test('a wheel movement is sent in CSS pixels, down and right positive', () => {
+  assert.deepEqual(scrollDelta({ deltaX: 3, deltaY: -40, deltaMode: 0 }), { dx: 3, dy: -40 })
+  assert.deepEqual(scrollDelta({ deltaX: 0, deltaY: 3, deltaMode: 1 }), { dx: 0, dy: 48 })
+  assert.deepEqual(scrollDelta({ deltaX: 0, deltaY: 1, deltaMode: 2 }), { dx: 0, dy: 800 })
 })

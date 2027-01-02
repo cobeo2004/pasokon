@@ -2,9 +2,9 @@
 // the list the row at the foot opens once it is.
 
 import type { CheckId, Result, Snapshot } from '../../../protocol.ts'
+import { answered } from '../../core/result.ts'
 import { el, setChildren, setText } from '../../view/elements/el.ts'
 import type { Surface } from '../../view/surface/surface.ts'
-import { answered } from '../controls/answered.ts'
 import { keepingFocus } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { createCheckRow } from './check-row.ts'

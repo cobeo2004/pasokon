@@ -8,7 +8,6 @@ export const GROUPS = ['Clipboard', 'Send keys', 'More']
 export const SEND = 'Send my clipboard to this computer'
 export const COPY = "Copy this computer's clipboard to my Mac"
 export const EXTERNAL = 'Open External Viewer'
-export const LOST = 'Lost contact with pasokon. Trying again…'
 const CTRL = ['ControlLeft', 'Control', 'control']
 const ALT = ['AltLeft', 'Alt', 'alt']
 const COMMAND = ['MetaLeft', 'Meta', 'meta']

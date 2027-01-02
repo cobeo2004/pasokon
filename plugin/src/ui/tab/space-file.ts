@@ -1,7 +1,8 @@
 // The full tab's document, which names one Space: {"version":1,"spaceId":"app"} (ui-plan section 6).
 // It is only ever read. Pure.
 
-import { LOST } from '../view/words.ts'
+import { errorText } from '../core/result.ts'
+import { LOADING, LOST } from '../view/words.ts'
 
 const SPACE_ID = /^[a-z0-9][a-z0-9-]{0,63}$/
 
@@ -23,5 +24,5 @@ export function spaceIn(text: string | null | undefined): string | null {
 export function nothingText({ file, known, lost }: { file: string | null | undefined; known: boolean; lost: boolean }): string {
   if (file !== undefined && !spaceIn(file)) return "This file doesn't point to a computer."
   if (lost) return LOST
-  return file === undefined || !known ? 'Loading…' : 'This computer no longer exists.'
+  return file === undefined || !known ? LOADING : errorText('space_not_found')
 }

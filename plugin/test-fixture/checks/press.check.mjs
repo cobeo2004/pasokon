@@ -2,11 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, LIVE, count, reads, shown, textOf, until } from './harness.mjs'
-
-const scenario = (name) => ({ fixture: { name: 'fixture.set', input: { name } } })
-const one = (selector) => `document.querySelector('${selector}')`
-const overPicture = (label) => `[...document.querySelectorAll('.pk-overlay button')].find((b) => b.textContent === '${label}')`
+import { check, LIVE, count, reads, shown, textOf, until, scenario, one, overPicture } from './harness.mjs'
 
 /** The middle of what the expression `find` names, once there is such a thing on show. */
 async function middle(page, find) {

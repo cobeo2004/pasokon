@@ -1,10 +1,10 @@
 // Puts each removed-workspace question in its computer's row, and answers it only when pressed.
 
+import { answered } from '../../core/result.ts'
 import { createConfirm } from '../../view/elements/confirm.ts'
 import { el, setText } from '../../view/elements/el.ts'
 import type { Surface } from '../../view/surface/surface.ts'
 import { confirmText } from '../../view/words.ts'
-import { answered } from '../controls/answered.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { removedModel, type RemovedQuestion } from './removed-model.ts'
 

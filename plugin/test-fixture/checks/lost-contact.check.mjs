@@ -2,9 +2,7 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, YOURS, LIVE, textOf, reads, count, control } from './harness.mjs'
-
-const LOST = 'Lost contact with pasokon. Trying again…'
+import { check, YOURS, LIVE, textOf, reads, count, control, LOST } from './harness.mjs'
 
 const unpressable = (page, selector) =>
   page.evaluate(`document.querySelector('${selector}').getAttribute('aria-disabled') === 'true'`)

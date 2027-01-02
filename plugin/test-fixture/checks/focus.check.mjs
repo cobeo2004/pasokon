@@ -3,8 +3,8 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, YOURS, LIVE, HELD, reads, count, control, sent, short } from './harness.mjs'
-import { click, scenario } from './sidebar-steps.mjs'
+import { check, YOURS, LIVE, HELD, reads, count, control, sent, short, scenario } from './harness.mjs'
+import { click } from './sidebar-steps.mjs'
 
 /** Lets `name` reach the worker, so its Snapshot arrives, and keeps the answer until `answer`. */
 const late = (page, name) =>
