@@ -13,7 +13,17 @@ export function agentPointerRig(document: ReturnType<typeof fakeDocument>, { sti
   const clock = fakeClock()
   const view = document.defaultView
   let resized = () => {}
+  let reshaped = () => {}
+  /** What the canvas's MutationObserver was asked to watch. */
+  let asked: unknown = null
   let watched = 0
+  /** Who listens to the document, for the page being hidden. */
+  const listeners = new Set<() => void>()
+  Object.assign(document, {
+    visibilityState: 'visible',
+    addEventListener: (type: string, run: () => void) => void (type === 'visibilitychange' && listeners.add(run)),
+    removeEventListener: (type: string, run: () => void) => void (type === 'visibilitychange' && listeners.delete(run))
+  })
   Object.assign(view, {
     setTimeout: (run: () => void, ms: number) => clock.setTimer(run, ms),
     clearTimeout: (cancel: () => void) => cancel(),
@@ -23,6 +33,18 @@ export function agentPointerRig(document: ReturnType<typeof fakeDocument>, { sti
         resized = run
       }
       observe() {
+        watched++
+      }
+      disconnect() {
+        watched--
+      }
+    },
+    MutationObserver: class {
+      constructor(run: () => void) {
+        reshaped = run
+      }
+      observe(_target: unknown, options: unknown) {
+        asked = options
         watched++
       }
       disconnect() {
@@ -61,13 +83,27 @@ export function agentPointerRig(document: ReturnType<typeof fakeDocument>, { sti
     named,
     lines,
     watched: () => watched,
+    asked: () => asked,
     listening: () => actions !== null,
+    listeningForHidden: () => listeners.size,
     post: (...list: AgentAction[]) => actions!(list),
     change: () => changed(),
     resize(next: Partial<typeof box>) {
       box = { ...box, ...next }
       resized()
     },
+    /** The page is hidden, or shows again. */
+    hide(hidden = true) {
+      Object.assign(document, { visibilityState: hidden ? 'hidden' : 'visible' })
+      for (const run of listeners) run()
+    },
+    /** The picture on the canvas takes another shape, in the same box. */
+    reshape(next: { width?: number; height?: number }) {
+      Object.assign(canvas, next)
+      reshaped()
+    },
+    /** How the pointer is to move: its class. */
+    gait: () => one('pk-agent-pointer').className,
     shown: () => !layer.hidden,
     /** Where the pointer's tip is, or null when there is no pointer. */
     tip: () => (one('pk-agent-pointer').hidden ? null : [one('pk-agent-pointer').style.left, one('pk-agent-pointer').style.top]),

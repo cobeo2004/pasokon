@@ -72,7 +72,7 @@ for (const width of WIDTHS) {
     const bytes = (n) => ({ ok: true, value: { bytes: n } })
     const refused = (code, message) => ({ ok: false, error: { code, message } })
     const results = [
-      [SEND, 'clipboard.send', bytes(12), 'Sent'],
+      [SEND, 'clipboard.send', bytes(12), "Sent. It stays on that computer's clipboard after you hand back."],
       [COPY, 'clipboard.fetch', bytes(12), 'Copied'],
       [SEND, 'clipboard.send', bytes(0), 'Your clipboard has no text'],
       [COPY, 'clipboard.fetch', bytes(0), "That computer's clipboard has no text"],

@@ -7,6 +7,9 @@ use cua_spacesd_client::SpacesdClient;
 use pasokon_core::{CoreError, ErrorCode, Limits, Power, SpaceId, should_pause};
 use tokio::sync::oneshot;
 
+use crate::remote::Trouble;
+
+use super::remote::{is_remote, refuse_remote_control};
 use super::state::{Hub, OpEnd, ensure_open, touch_op_version};
 use super::types::{
     Operation, OperationHandle, space_busy_error, space_not_found_error, space_not_running_error,
@@ -23,6 +26,18 @@ impl Hub {
 
     /// Connects to a running Space, waiting at most ten seconds.
     pub(crate) async fn connect(&self, id: SpaceId) -> Result<SpacesdClient, CoreError> {
+        let remote = {
+            let inner = self.lock();
+            inner.state.spaces.get(&id).is_some_and(is_remote)
+        };
+        if remote {
+            return match tokio::time::timeout(Duration::from_secs(10), self.connect_remote(id))
+                .await
+            {
+                Ok(result) => result,
+                Err(_) => Err(Trouble::NotAnswering.error()),
+            };
+        }
         match tokio::time::timeout(Duration::from_secs(10), self.backend.connect(id)).await {
             Ok(result) => result,
             Err(_) => Err(CoreError::new(
@@ -66,6 +81,7 @@ impl Hub {
         if !inner.state.spaces.contains_key(&id) {
             return Err(space_not_found_error());
         }
+        refuse_remote_control(&inner, id)?;
         if inner.ops.contains_key(&id) {
             return Err(space_busy_error());
         }
@@ -118,6 +134,9 @@ impl Hub {
         let ids: Vec<SpaceId> = inner.state.spaces.keys().copied().collect();
         let mut marked = Vec::new();
         for id in ids {
+            if inner.state.spaces.get(&id).is_some_and(is_remote) {
+                continue;
+            }
             if inner.ops.contains_key(&id) {
                 continue;
             }

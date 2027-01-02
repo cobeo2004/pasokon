@@ -1,7 +1,7 @@
 ---
 summary: What real Docker desktops taught us: stop, firewall helper, ownership, held input, screenless start, memory, pins
 paths: crates/pasokon/src/backend/cua/**, crates/pasokon/src/daemon/desktop/manage/launch.rs, crates/pasokon/tests/live_docker/**, crates/pasokon/tests/backend/create.rs, crates/pasokon/tests/backend/memory.rs, crates/pasokon/tests/backend/owned.rs, crates/pasokon/tests/backend/home/**
-updated: 51323b9
+updated: d46123b
 ---
 
 # Cua gotchas
@@ -157,3 +157,15 @@ wait (`crates/pasokon/src/backend/cua/ready.rs:33-37`) and is checked between ca
 Docker's unpause, stop and inspect are awaited directly
 (`crates/pasokon/src/backend/cua/power.rs:26-82`, `power.rs:106-143`); the deadline does not cut off a Cua or Docker
 call that is already waiting.
+
+## Remote computers, proxies and WebSockets
+
+Cua's client sends even loopback calls through `HTTP_PROXY`, so a remote token would reach a proxy in plain text
+unless loopback is excluded. When the daemon re-executes itself it adds `127.0.0.1,localhost,::1` to the existing
+`NO_PROXY` (or else `no_proxy`), without repeats and leaving an existing `*` alone
+(`crates/pasokon/src/daemon/process/environment.rs`). A remote computer is reached with `ConnectOptions` timeouts of
+5 s for connecting and 8 s for the capabilities probe; its failures become fixed trouble sentences and never carry
+Cua's error text, the address or the token (`crates/pasokon/src/remote/`). The viewer media socket is opened with
+`cua_spacesd_client::connect_websocket`, so `wss` and proxies follow Cua's policy; WebSockets trust only the bundled
+certificate roots, so a private certificate makes the viewer fall back to still pictures. See
+[remote-computers](remote-computers.md).

@@ -73,7 +73,8 @@ export async function surfaces() {
       setTimer: f.clock.setTimer,
       surface: kind,
       codecs: async () => ['h264', 'jpeg'],
-      onFrame: () => client.painted(),
+      // It stands in for the player, so it reports each picture decoded too.
+      onFrame: () => (client.decoded(), client.painted()),
       onState() {},
       onRev() {},
       onUnanswered() {}

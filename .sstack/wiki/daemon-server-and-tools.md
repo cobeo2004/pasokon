@@ -1,7 +1,7 @@
 ---
 summary: The daemon process, its two HTTP doors, the /x viewer surface, request checks and safe errors
 paths: crates/pasokon/src/daemon/auth/**, crates/pasokon/src/daemon/log.rs, crates/pasokon/src/daemon/process/**, crates/pasokon/src/daemon/server/*.rs, crates/pasokon/src/daemon/server/operator/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/wire/**, crates/pasokon/tests/process/**, crates/pasokon/tests/server/**, crates/pasokon/tests/external/**
-updated: 857a080
+updated: d46123b
 ---
 
 # Daemon and server
@@ -17,7 +17,7 @@ its cached connection, input, commands and desktop files are in [agent-tools](ag
 |---|---|
 | Arguments | `daemon --stdio-parent [--data-dir <path>]`; anything else prints usage and exits 2 (`crates/pasokon/src/main.rs:17-19`, `crates/pasokon/src/daemon/process/args.rs:15-47`) |
 | Data folder | Flag or default under Application Support; a relative flag joins the current folder; `..` is refused and the result is absolute (`crates/pasokon/src/daemon/process/folder.rs:8-44`) |
-| Own Cua environment | Re-exec once, removing every inherited `CUA_*` and setting `CUA_HOME=<data>/cua`, `DO_NOT_TRACK=1`, `CUA_TELEMETRY=0`, `PASOKON_DAEMON_ENV=1`; a marked process refuses any other `CUA_*` (`crates/pasokon/src/daemon/process/environment.rs:9-55`) |
+| Own Cua environment | Re-exec once, removing every inherited `CUA_*` and setting `CUA_HOME=<data>/cua`, `DO_NOT_TRACK=1`, `CUA_TELEMETRY=0`, `PASOKON_DAEMON_ENV=1` and `NO_PROXY` with the loopback hosts added to the existing list (or else `no_proxy`, an existing `*` unchanged); a marked process refuses any other `CUA_*` (`crates/pasokon/src/daemon/process/environment.rs`) |
 | Home check | `CuaHome::check` validates the path, environment and ownership tag before any Cua call (`crates/pasokon/src/backend/cua/home.rs:29-83`) |
 | Private folders and lock | `start` is logged, the data folder and `cua/` become 0700, `daemon.lock` becomes 0600 and is locked exclusively; a second daemon waits up to 10 s in 200 ms steps (`crates/pasokon/src/daemon/process/run.rs:45-47`, `crates/pasokon/src/daemon/process/folder.rs:57-93`, `crates/pasokon/src/daemon/process/lock.rs:9-47`) |
 | Settings line | Within 10 s, read the first stdin line (at most 64 KiB), require protocol 1, apply given limits and `mcpMode` over defaults and validate them (`crates/pasokon/src/daemon/process/parent.rs:16-83`) |
@@ -134,3 +134,13 @@ paths and loaded state are also hidden from debug output (`crates/pasokon/src/da
 
 The tool table and catalog, cached connection, input turn, held input, time limits, commands, desktop files and the
 control number on calls are in [agent-tools](agent-tools.md) and [control-and-limits](control-and-limits.md); the request checks and errors above apply to it as they do to the operator route.
+
+## Remote computers
+
+`POST /v1/operator/spaces` takes an optional `remote: { url, token }` (unknown fields denied; left out means Docker
+as today). With it the route calls `Hub::create_remote` and answers the same `{ spaceId }` after the check. A new
+`PUT /v1/operator/spaces/{id}/token` takes `{ "token": string | null }` (the field must be there) and answers `{}`;
+it is operator-only. No body holding a token derives `Debug`. `POST /spaces/{id}/external` refuses a remote record
+with `invalid_input` "The browser view only works for computers on this Mac." before a nonce is made. Agent routes
+never show an address or token, and agents cannot add a computer or set a token. The rules, state and checks are in
+[remote-computers](remote-computers.md).

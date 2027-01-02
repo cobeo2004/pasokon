@@ -23,6 +23,10 @@ pub(crate) async fn prepare_external(
     SpaceIdParam(id): SpaceIdParam,
     JsonBody(_empty): JsonBody<EmptyBody>,
 ) -> Result<Json<ExternalAnswer>, ApiError> {
+    state
+        .hub
+        .refuse_remote_external(id)
+        .map_err(ApiError::from_core)?;
     state.hub.viewer_admit(id).map_err(ApiError::from_core)?;
     let Some((_owner, epoch)) = state.hub.lease_now(id) else {
         return Err(ApiError::from_core(space_not_running_error()));

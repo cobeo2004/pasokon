@@ -4,9 +4,8 @@ use std::time::Duration;
 
 use cua_spacesd_client::pb;
 use pasokon_core::CoreError;
-use tokio::net::TcpStream;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 
 use futures_util::StreamExt;
 use tokio::time::Instant;
@@ -24,7 +23,7 @@ const MAX_MESSAGE_BYTES: usize = 8 * 1024 * 1024;
 const TICKET_TTL_SECONDS: u64 = 30;
 const CLOSE_LIMIT: Duration = Duration::from_secs(2);
 
-pub(crate) type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
+pub(crate) type Socket = cua_spacesd_client::RoutedWebSocket;
 
 struct CloseGuard {
     connection: Connection,
@@ -90,16 +89,19 @@ impl Media {
         let url = connection.client().endpoint().ws_url(&response.ws_path);
         let mut config = WebSocketConfig::default();
         config.max_message_size = Some(MAX_MESSAGE_BYTES);
-        let connect =
-            tokio_tungstenite::connect_async_with_config(url.as_str(), Some(config), false);
-        let (socket, _) = match tokio::time::timeout(limit, connect).await {
-            Ok(Ok(pair)) => pair,
-            _ => return Err(errors::desktop_failed()),
+        let request = match url.as_str().into_client_request() {
+            Ok(request) => request,
+            Err(_) => return Err(errors::desktop_failed()),
         };
+        let (socket, _) =
+            match cua_spacesd_client::connect_websocket(request, Some(config), limit).await {
+                Ok(pair) => pair,
+                Err(_) => return Err(errors::desktop_failed()),
+            };
         Ok(Self { guard, socket })
     }
 
-    pub(crate) async fn request_keyframe(&self) -> Result<(), CoreError> {
+    pub(crate) async fn request_keyframe(&mut self) -> Result<(), CoreError> {
         let Some(session_id) = self.guard.session_id.clone() else {
             return Err(errors::desktop_failed());
         };
@@ -130,7 +132,7 @@ impl Runner {
         if self.key_wait.is_some() {
             return None;
         }
-        let Some(Active::Video(media)) = &self.active else {
+        let Some(Active::Video(media)) = &mut self.active else {
             return None;
         };
         self.key_wait = Some(Instant::now() + KEY_WAIT);

@@ -1,8 +1,9 @@
 // While the picture is live in another view, the client asks for it again by itself, quietly.
 
 import { assert, test } from 'orca/testing'
-import type { ErrorCode, Result } from '../../../protocol.ts'
+import type { ErrorCode, Result, SpaceStatus } from '../../../protocol.ts'
 import { settle } from '../../testing/fake-clock.ts'
+import { snapshot, space } from '../../testing/snapshots.ts'
 import { deferred, rig, shown, tookOver } from '../../testing/viewer-rig.ts'
 import { done, fail } from '../result.ts'
 
@@ -120,6 +121,46 @@ test('after a restart it waits until the computer has been up 5 s without a brea
   r.client.setVisible(false)
   r.client.setVisible(true)
   await settle()
+  assert.equal(r.opens(), 2)
+})
+
+/** This computer up, and another, which the other view may be on, as `status` says. */
+const beside = (rev: number, status: SpaceStatus) => snapshot(rev, { spaces: [space('app'), space('web', { status })] })
+const BUSY: SpaceStatus = { kind: 'busy', op: 'restarting' }
+const STOPPED: SpaceStatus = { kind: 'stopped' }
+
+test('a busy computer holds the tries back for no longer than a minute', async () => {
+  const r = await displaced()
+  await r.see(beside(2, BUSY))
+  await r.clock.advance(55_000)
+  assert.equal(r.opens(), 1)
+  await r.clock.advance(10_000) // the minute, and then the 5 s that any change gets
+  assert.deepEqual(tookOver(r), [true, false])
+})
+
+test('two busy spells with a break between start the minute again', async () => {
+  const r = await displaced()
+  await r.see(beside(2, BUSY))
+  await r.clock.advance(40_000)
+  await r.see(beside(3, STOPPED))
+  await r.clock.advance(1000)
+  await r.see(beside(4, BUSY))
+  await r.clock.advance(55_000)
+  assert.equal(r.opens(), 1)
+  await r.clock.advance(15_000)
+  assert.equal(r.opens(), 2)
+})
+
+test('a restart of the other view\'s computer within the minute holds the tries until it has been up 5 s', async () => {
+  const r = await displaced()
+  await r.see(beside(2, { kind: 'running' }))
+  await r.clock.advance(1000)
+  await r.see(beside(3, BUSY))
+  await r.clock.advance(45_000)
+  await r.see(beside(4, { kind: 'running' }))
+  await r.clock.advance(4999)
+  assert.equal(r.opens(), 1)
+  await r.clock.advance(5001)
   assert.equal(r.opens(), 2)
 })
 

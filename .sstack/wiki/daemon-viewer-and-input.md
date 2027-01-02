@@ -1,7 +1,7 @@
 ---
 summary: The daemon's live picture, agent pointer, person input and clipboard: routes, one viewer, gate, stills and release
 paths: crates/pasokon/src/daemon/desktop/viewer/**, crates/pasokon/src/daemon/desktop/input/**, crates/pasokon/src/daemon/desktop/browser/**, crates/pasokon/src/daemon/desktop/connections.rs, crates/pasokon/src/daemon/desktop/person/**, crates/pasokon/src/daemon/desktop/input/held.rs, crates/pasokon/src/daemon/desktop/clipboard/**, crates/pasokon/src/daemon/hub/person.rs, crates/pasokon/src/daemon/server/operator/viewer.rs, crates/pasokon/src/daemon/server/operator/input.rs, crates/pasokon/src/daemon/server/operator/clipboard.rs, crates/pasokon/src/daemon/server/router.rs, crates/pasokon/src/daemon/server/start.rs, crates/pasokon/src/daemon/server/wire/viewer.rs, crates/pasokon/tests/viewer/**, crates/pasokon/tests/live_docker/viewer*.rs, crates/pasokon/tests/live_docker/clipboard.rs
-updated: 857a080
+updated: d46123b
 ---
 
 # Daemon viewer and person input
@@ -58,9 +58,9 @@ first chunk and again on the first chunk starting 1 s or more after the last sho
 Profiles live in `viewer/profile.rs`: panel 960/12 fps/2000 kbps, tab 1600/15/4000, idle 960 one still every 2 s.
 H.264 is used when `h264` is offered and the profile is not `idle`; otherwise stills. `viewer/media.rs` builds
 `OpenMediaRequest` itself (primary display, H.264, `ViewOnly`, 30 s ticket, no audio) because the client helper sends
-bitrate 0 and no policy. The media socket is `client.endpoint().ws_url(&response.ws_path)` with an 8 MiB message cap;
-URLs and tickets never appear in errors or `Debug`. `CloseGuard` in `media.rs` spawns `CloseMedia` (2 s limit) whenever
-a session is dropped, including failed connects and the caller going away, and only then drops the socket.
+bitrate 0 and no policy. The media socket is `client.endpoint().ws_url(&response.ws_path)` with an 8 MiB cap; it uses `cua_spacesd_client::connect_websocket` (same config, the request `limit` as its time limit), so `wss` and proxies work as in Cua's calls and Docker viewers behave as before; WebSockets trust only the bundled certificate roots, so a private certificate falls back to still pictures. URLs and tickets never appear in errors or `Debug`.
+`CloseGuard` in `media.rs` spawns `CloseMedia` (2 s limit) whenever a session is dropped, including failed connects and
+the caller going away, and only then drops the socket.
 
 `viewer/packet.rs` parses binary packets and skips anything that is not `<h264` video. `viewer/gate.rs` is the pure
 decision: epoch starts at 1 and rises on a new session, a `codec_epoch` change or a size change; after a rise nothing
@@ -139,7 +139,7 @@ error or `Debug` carries it or its size. A zero byte is kept exactly as Cua keep
 
 Sent text stays in the desktop's clipboard after a hand back. Tests use small scripts in their own temporary folder
 through the `testing` `RunningServer::start_with_clipboard`; a test server started without it gets tool paths that do
-not exist, so no test ever reads or changes this Mac's clipboard.
+not exist, so no test ever reads or changes this Mac's clipboard. Remote records use the same viewer, agent pointer and person input paths through `Hub::connect`; see [remote-computers](remote-computers.md).
 
 ## What live desktops taught
 

@@ -20,6 +20,6 @@ pub(crate) use logs::get_logs;
 pub(crate) use orphans::run_orphan;
 pub(crate) use settings::put_settings;
 pub(crate) use snapshot::get_snapshot;
-pub(crate) use spaces::{create_space, run_space};
+pub(crate) use spaces::{create_space, put_remote_token, run_space};
 pub(crate) use viewer::{open_viewer, request_key, set_profile};
 pub(crate) use workspaces::{remove_workspace, sync_workspaces};

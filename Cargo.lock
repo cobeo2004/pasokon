@@ -3057,6 +3057,7 @@ dependencies = [
  "pasokon",
  "pasokon-core",
  "prost",
+ "rcgen",
  "rmcp",
  "rquickjs",
  "rustix",
@@ -3067,6 +3068,7 @@ dependencies = [
  "subtle",
  "tempfile",
  "tokio",
+ "tokio-rustls",
  "tokio-tungstenite",
  "tokio-util",
 ]

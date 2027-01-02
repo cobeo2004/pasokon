@@ -157,7 +157,8 @@ export function createStreams(orca: OrcaWorkerApi, time: Time, state: State) {
     },
     /** Tells the watching surface what the agent does, each action `apartMs` after the one before. */
     agent(actions: Told[], apartMs = 0): void {
-      if (!viewer) return
+      // A worker that has stopped answering posts nothing, this included.
+      if (!viewer || state.offline) return
       const now = time.now()
       const numbered: AgentAction[] = actions.map((action, i) => ({ ...action, seq: ++told, at: now + i * apartMs }))
       orca.panels.post('viewer.agent', { viewerId: viewer.id, actions: numbered }, { panel: viewer.panel })

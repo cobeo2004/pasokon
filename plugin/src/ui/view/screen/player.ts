@@ -19,6 +19,8 @@ export type PlayerDeps = {
   onNeedKey: () => void
   /** H.264 cannot be used here: reopen the viewer with `codecs()`. */
   onJpegOnly: () => void
+  /** A picture has been read that can be shown, though this page may never paint it. */
+  onDecoded: () => void
   /** A picture has been put on the canvas. */
   onPainted: () => void
 }
@@ -76,6 +78,7 @@ export function createPlayer(deps: PlayerDeps) {
     pending?.close()
     pending = image
     pendingSize = { width, height }
+    if (context) deps.onDecoded()
     if (paintAsked) return
     paintAsked = true
     deps.requestAnimationFrame(paint)

@@ -158,6 +158,11 @@ export function fakeDocument() {
         constructor(_resized: () => void) {}
         observe(_target: unknown) {}
         disconnect() {}
+      },
+      MutationObserver: class {
+        constructor(_changed: () => void) {}
+        observe(_target: unknown, _options: unknown) {}
+        disconnect() {}
       }
     }
   }

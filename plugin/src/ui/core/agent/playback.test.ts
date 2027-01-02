@@ -11,17 +11,17 @@ function setUp() {
   const clock = fakeClock()
   /** When each step was shown, which it was and how many rings it had. */
   const shown: [number, number, number][] = []
-  const lines: (Step['line'] | null)[] = []
+  const steps: Step[] = []
   let cleared = 0
   const playback = createPlayback({
     setTimer: clock.setTimer,
     show(step) {
       shown.push([clock.now(), Math.round(step.point!.x * 100), step.rings])
-      lines.push(step.line)
+      steps.push(step)
     },
     clear: () => void cleared++
   })
-  return { clock, playback, shown, lines, cleared: () => cleared, times: () => shown.map(([time]) => time) }
+  return { clock, playback, shown, steps, cleared: () => cleared, times: () => shown.map(([time]) => time) }
 }
 
 test('one action is shown at once, with its ring', () => {
@@ -74,11 +74,12 @@ test('a new post skips to the end of the one playing: its last action, without i
   assert.equal(shown.length, 4, 'nothing more of the first post')
 })
 
-test('a drag skipped to keeps its line', () => {
-  const { playback, lines } = setUp()
-  playback.play([action(1, 0), { ...action(2, 100, 'drag'), toX: 0.5, toY: 0.5 }])
+test('a drag skipped to goes straight to its end, with its word and no line', () => {
+  const { playback, steps } = setUp()
+  playback.play([action(1, 0), { ...action(2, 100, 'drag'), toX: 0.5, toY: 0.75 }])
   playback.play([action(3, 200)])
-  assert.ok(lines[1])
+  assert.deepEqual(steps[1], { point: { x: 0.5, y: 0.75 }, line: null, rings: 0, word: 'drag' })
+  assert.equal(steps.length, 3, 'and the new post plays after it')
 })
 
 test('a post that has been played out is not skipped to again', async () => {

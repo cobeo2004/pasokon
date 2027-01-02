@@ -60,9 +60,11 @@ export function rig({
       client.open(spaceId, takeOver)
       await settle()
     },
-    /** A frame for whichever viewer is open now, and its picture painted. */
+    /** A frame for whichever viewer is open now, its picture read and painted. */
     async picture(seq: number, over: Parameters<typeof frame>[1] = {}) {
+      const handedOn = drawn.length
       client.frame(frame(seq, { viewerId: client.viewerId!, key: true, ...over }))
+      if (drawn.length > handedOn) client.decoded() // the player reads only what it is handed
       client.painted()
       await settle()
     },
@@ -78,6 +80,7 @@ export function rig({
     async stills(ms: number) {
       for (let passed = 0, seq = clock.now(); passed < ms; passed += 2000) {
         client.frame(frame(++seq, { viewerId: client.viewerId!, codec: 'jpeg', key: true }))
+        client.decoded()
         client.painted()
         await clock.advance(2000)
       }

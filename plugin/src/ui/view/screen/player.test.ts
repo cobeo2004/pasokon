@@ -162,12 +162,29 @@ test('each picture put on the canvas is told once, after it is drawn', async () 
   assert.deepEqual(drawnThen, [1, 2])
 })
 
+test('each picture that can be shown is told as read, before any paint, and a stale one is not', async () => {
+  let read = 0
+  const r = rig({ onDecoded: () => void read++ })
+  r.player.push(key(1))
+  r.decoder().output()
+  r.decoder().output()
+  assert.equal(read, 2)
+  r.player.push(jpeg(2))
+  r.player.push(jpeg(3))
+  r.web.bitmap(1) // the newer is ready first
+  await settle()
+  r.web.bitmap()
+  await settle()
+  assert.equal(read, 3)
+})
+
 test('with no 2D context nothing is drawn, so nothing is told', () => {
-  const r = rig({ canvas: { width: 0, height: 0, getContext: () => null } })
+  let read = 0
+  const r = rig({ canvas: { width: 0, height: 0, getContext: () => null }, onDecoded: () => void read++ })
   r.player.push(key(1))
   const picture = r.decoder().output()
   r.web.paint()
-  assert.deepEqual(r.events, [])
+  assert.deepEqual([r.events, read], [[], 0])
   assert.equal(picture.closes, 1)
 })
 
