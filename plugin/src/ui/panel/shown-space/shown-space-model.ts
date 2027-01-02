@@ -42,5 +42,5 @@ export function shownModel({
   }
   // Why there is none comes from a Snapshot that may no longer be true.
   if (!space) return say(lost ? LOST : emptyText(snapshot))
-  return { kind: 'space', name: space.name, meta: `${backendWord(space.backend)} · ${statusWord(space.status)}` }
+  return { kind: 'space', name: space.name, meta: `${backendWord(space.backend)} · ${statusWord(space.status, space.backend)}` }
 }

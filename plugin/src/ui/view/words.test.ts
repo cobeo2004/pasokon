@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import type { SpaceOp } from '../../protocol.ts'
+import type { SpaceOp, SpaceStatus } from '../../protocol.ts'
 import type { ViewerState } from '../core/viewer/viewer.ts'
 import { agentLease, askingLease, humanLease, space } from '../testing/snapshots.ts'
 import {
@@ -20,15 +20,16 @@ import {
 } from './words.ts'
 
 test('each SpaceStatus says what the plan says, and running says nothing', () => {
-  assert.equal(statusText({ kind: 'running' }, 30), null)
+  const of = (status: SpaceStatus, idle: number | null) => statusText({ backend: 'docker', status }, idle)
+  assert.equal(of({ kind: 'running' }, 30), null)
   assert.equal(
-    statusText({ kind: 'suspended', why: 'idle' }, 30),
+    of({ kind: 'suspended', why: 'idle' }, 30),
     'Paused after 30 minutes without use. Apps stay open and it still uses memory.'
   )
-  assert.equal(statusText({ kind: 'suspended', why: 'person' }, 30), 'Paused. Apps stay open and it still uses memory.')
-  assert.equal(statusText({ kind: 'stopped' }, null), 'This computer is off. Its files are kept.')
-  assert.equal(statusText({ kind: 'busy', op: 'creating' }, null), 'Creating…')
-  assert.equal(statusText({ kind: 'failed', message: 'The desktop stopped.' }, null), 'The desktop stopped.')
+  assert.equal(of({ kind: 'suspended', why: 'person' }, 30), 'Paused. Apps stay open and it still uses memory.')
+  assert.equal(of({ kind: 'stopped' }, null), 'This computer is off. Its files are kept.')
+  assert.equal(of({ kind: 'busy', op: 'creating' }, null), 'Creating…')
+  assert.equal(of({ kind: 'failed', message: 'The desktop stopped.' }, null), 'The desktop stopped.')
 })
 
 test('the idle time comes from the setting, and is not named without one', () => {
@@ -39,9 +40,19 @@ test('the idle time comes from the setting, and is not named without one', () =>
 
 test('every operation has a busy text', () => {
   const ops: SpaceOp[] = ['creating', 'starting', 'restarting', 'suspending', 'resuming', 'stopping', 'resetting', 'deleting']
-  assert.deepEqual(ops.map(busyText), [
-    'Creating…', 'Starting…', 'Restarting…', 'Suspending…', 'Resuming…', 'Stopping…', 'Resetting…', 'Deleting…'
-  ])
+  const usual = ['Creating…', 'Starting…', 'Restarting…', 'Suspending…', 'Resuming…', 'Stopping…', 'Resetting…', 'Deleting…']
+  for (const backend of ['docker', 'lume'] as const) assert.deepEqual(ops.map((op) => busyText(op, backend)), usual, backend)
+  // pasokon does not start a remote computer: it connects to one that is on.
+  assert.deepEqual(
+    ops.map((op) => busyText(op, 'remote')),
+    usual.map((word) => (word === 'Starting…' ? 'Connecting…' : word))
+  )
+})
+
+test('a remote computer that is starting is being connected to, over its picture too', () => {
+  const starting = { kind: 'busy', op: 'starting' } as const
+  assert.equal(statusText({ backend: 'remote', status: starting }, null), 'Connecting…')
+  assert.equal(statusText({ backend: 'docker', status: starting }, null), 'Starting…')
 })
 
 test('what the picture says while the viewer is not showing', () => {

@@ -1,4 +1,5 @@
-// Why something that types on the computer, or copies to or from it, cannot run now. Pure.
+// Why something that types on the computer, or copies to or from it, cannot run now. `reachOf` reads
+// the live surface; `whyNot` only what it is given.
 
 import type { Surface } from '../../view/surface/surface.ts'
 import { HANDING_BACK, LOST_CONTACT, NOT_READY_WHY } from '../../view/words.ts'

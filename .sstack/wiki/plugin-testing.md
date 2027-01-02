@@ -1,7 +1,7 @@
 ---
 summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
-updated: 32c7adc
+updated: 2fa38e7
 ---
 
 # Plugin testing
@@ -39,7 +39,9 @@ requests the UI made, the last 5,000 of them (`plugin/test-fixture/worker/reques
 Its `do: 'agent'` posts `viewer.agent` to the live viewer's page: the actions without `seq` and
 `at`, which the stand-in adds, `at` rising by `apartMs` (`plugin/test-fixture/worker/stream.ts:159`).
 While `offline` the stand-in posts nothing, neither pictures nor these
-(`plugin/test-fixture/worker/stream.ts:160-161`).
+(`plugin/test-fixture/worker/stream.ts:160-161`). `do: 'connect'` makes the next connection to a
+remote computer, by Create or Connect again, take `ms` and fail with `trouble` if that is given
+(`plugin/test-fixture/scripted.ts:11`).
 
 ## Adding a unit test
 
@@ -69,7 +71,8 @@ While `offline` the stand-in posts nothing, neither pictures nor these
 
 Add `check(name, options, run)` to a `*.check.mjs` file in `checks/`; `run.mjs` picks up every
 one, three at a time, and fails a check if the page reported an error
-(`plugin/test-fixture/checks/run.mjs:38`). Pass part of a name to run fewer. `harness.mjs` has
+(`plugin/test-fixture/checks/run.mjs:35`). One that has not ended in 120 s fails and frees its lane
+(`plugin/test-fixture/checks/run.mjs:15`). Pass part of a name to run fewer. `harness.mjs` has
 the common steps, such as waiting for a picture and taking control. The option `reducedMotion`
 emulates the system setting (`plugin/test-fixture/preview/page.mjs:92`).
 
@@ -118,7 +121,7 @@ requests in order found no drift in PR #14.
   previews read the sources, not the copy.
 - `fixture.act` with `stale_lease` makes the next `viewer.input` or `lease.handBack`, whichever
   comes first, answer that (`plugin/test-fixture/worker/viewer.ts:55`,
-  `plugin/test-fixture/worker/spaces.ts:104`); `times` can cover both. A rate limit or a gone
+  `plugin/test-fixture/worker/spaces.ts:150`); `times` can cover both. A rate limit or a gone
   viewer set in the fixture is answered before `stale_lease`
   (`plugin/test-fixture/worker/viewer.ts:49-55`), so then the next `viewer.input` is not the one
   that answers it. The fixture cannot refuse a lease request with another error, such as
@@ -131,11 +134,11 @@ requests in order found no drift in PR #14.
   `not_ready`. A restart test refuses it in its own `request`
   (`plugin/test-fixture/worker/surfaces.ts:67`, the two-view harness). Its `becomes` gives one
   computer any status through `fixture.act`'s `status`, so a test can hold it `busy`, which the
-  stand-in's `space.run` never does (`plugin/test-fixture/worker/surfaces.ts:46`).
-- The page checks can hang. Seen once (31 Dec 2026, cause unknown): a full run, under three
-  minutes alone, sat at no CPU for ten; node held no socket to Chrome, which still ran with one
-  check's page open. Pending calls already fail when that socket closes and each is timed out
-  after 15 s (`plugin/test-fixture/preview/chrome.mjs:31`), so what it waited on is not known.
-  SIGINT to the runner closes its Chrome and profile.
+  stand-in's `space.run` does only for a remote one's `connect`
+  (`plugin/test-fixture/worker/surfaces.ts:46`).
+- A full run has hung with node holding no socket to Chrome, which still ran (31 Dec 2026 and
+  2 Jan 2027; why it closed is not known). A call made after that now fails at once, since the
+  socket drops it without a word (`plugin/test-fixture/preview/chrome.mjs:43`), and the 120 s limit
+  ends any other wait. SIGINT to the runner closes its Chrome and profile.
 - The test host gives every caller the panel id `test-panel`, so worker tests with two
   surfaces wrap it (`plugin/test-fixture/worker/rig.ts:14`).

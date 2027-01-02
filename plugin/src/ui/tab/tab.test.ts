@@ -3,7 +3,7 @@
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import { useFakeDocument, type FakeElement } from '../testing/fake-dom.ts'
 import { press } from '../testing/fake-surface.ts'
-import { agentLease, humanLease, snapshot, space } from '../testing/snapshots.ts'
+import { agentLease, humanLease, remoteSpace, snapshot, space } from '../testing/snapshots.ts'
 import { naming, tabPage } from '../testing/tab-page.ts'
 
 let fake: ReturnType<typeof useFakeDocument>
@@ -73,5 +73,21 @@ for (const [what, ask, change] of [
     ask(page)
     await page.next({ spaces: [space('app', { ...paused, ...change }), space('docs', paused)] })
     assert.ok(focus() === page.name())
+  })
+}
+
+for (const [what, find] of [
+  ['More', (page: Page) => page.button('More').focus()],
+  ['an open More menu', (page: Page) => press(page.button('More'))]
+] as const) {
+  test(`a focus on ${what} goes to the name as the file moves to a remote computer, which has no More`, async () => {
+    const page = await tabPage(fake.document, snapshot(1, { spaces: [space('app'), remoteSpace('far')] }))
+    find(page)
+    await page.file(naming('far'))
+    // `assert.equal` on a fake element takes minutes to print it when it fails.
+    assert.ok(!page.button('More'))
+    assert.ok(focus() === page.name())
+    await page.file(naming('app'))
+    assert.ok(page.button('More'))
   })
 }

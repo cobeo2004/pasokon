@@ -4,6 +4,7 @@ import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import { fail } from '../../core/result.ts'
 import { useFakeDocument } from '../../testing/fake-dom.ts'
 import { buttons, off, press, read, seen } from '../../testing/fake-surface.ts'
+import { remoteSpace } from '../../testing/snapshots.ts'
 import { app, bot, roomPage, short, web } from '../../testing/room-page.ts'
 
 let fake: ReturnType<typeof useFakeDocument>
@@ -167,4 +168,12 @@ test('a Stop… that turns into Suspend under the focus gives the focus to the l
   r.next([app, web, bot])
   assert.equal(stop!.textContent, 'Suspend')
   assert.ok(fake.document.activeElement === r.heading())
+})
+
+test('Connect again for a remote computer that failed sends a start', () => {
+  const far = remoteSpace('app', { status: { kind: 'failed', message: 'x' } })
+  const r = setUp([far, web, bot])
+  r.made.offer({ kind: 'run', spaceId: 'app', op: 'restart' }, short)
+  press(r.button('Connect again'))
+  assert.deepEqual(r.calls, [['space.run', { spaceId: 'app', op: 'start' }]])
 })

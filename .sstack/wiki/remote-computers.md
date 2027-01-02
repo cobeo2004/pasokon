@@ -1,22 +1,39 @@
 ---
 summary: Remote computers: addresses, tokens, saved secrets, checks, refusals and the plugin, and the example server
 paths: crates/pasokon/src/remote/**, crates/pasokon/src/daemon/hub/remote.rs, crates/pasokon/src/daemon/hub/remote_checks.rs, crates/pasokon/src/daemon/timers/remote.rs, crates/pasokon/src/daemon/server/operator/spaces.rs, crates/pasokon/src/daemon/server/operator/external.rs, crates/pasokon/src/daemon/process/environment.rs, crates/pasokon/src/daemon/desktop/viewer/media.rs, crates/pasokon-core/src/registry/record.rs, crates/pasokon-core/src/registry/state.rs, crates/pasokon/tests/remote/**, crates/pasokon-core/tests/registry/remote.rs, crates/pasokon/tests/live_docker/remote.rs, crates/pasokon/tests/live_docker/example_server.rs, crates/pasokon/tests/live_docker/example_server/**, crates/pasokon/tests/fixtures/example-server/**, examples/remote-docker-server/**, plugin/src/worker/remote/**, plugin/src/worker/requests/spaces.ts, plugin/orca-plugin.json
-updated: 51b1018
+updated: b76f501
 ---
 
 # Remote computers
 
-The service can hold, watch and drive a computer reached by address and token: a running `cua-spacesd` on another machine, next to its Docker computers. The Orca plugin can add one from its New computer form: the worker sends the address and token to the service, keeps the token in Orca's encrypted secrets and gives it back after each service start. Core rules are in [control-and-limits](control-and-limits.md), the hub in [daemon-hub](daemon-hub.md), HTTP in [daemon-server-and-tools](daemon-server-and-tools.md), the viewer in [daemon-viewer-and-input](daemon-viewer-and-input.md), and the Cua client traps in [cua-gotchas](cua-gotchas.md).
+The service can hold, watch and drive a computer reached by address and token: a running `cua-spacesd` on
+another machine, next to its Docker computers. The Orca plugin can add one from its New computer form: the
+worker sends the address and token to the service, keeps the token in Orca's encrypted secrets and gives it
+back after each service start. Core rules are in [control-and-limits](control-and-limits.md), the hub in
+[daemon-hub](daemon-hub.md), HTTP in [daemon-server-and-tools](daemon-server-and-tools.md), the viewer in
+[daemon-viewer-and-input](daemon-viewer-and-input.md), and the Cua client traps in
+[cua-gotchas](cua-gotchas.md).
 
 ## What it is
 
-A remote Space is a saved `SpaceRecord` with `backend: remote` and `remote_address: <normalized base URL>` (`crates/pasokon-core/src/registry/record.rs`). `remote_address` is a `Private` string: it saves as a plain JSON string and prints `[private]` in `Debug`. `STATE_VERSION` stays 1 and old state files without the field load as before. A remote record without an address, or another record with one, is unreadable like other bad state; `State::add` refuses a second record with the same address with `invalid_input` "This computer is already in pasokon." (`crates/pasokon-core/src/registry/state.rs`).
+A remote Space is a saved `SpaceRecord` with `backend: remote` and `remote_address: <normalized base URL>`
+(`crates/pasokon-core/src/registry/record.rs`). `remote_address` is a `Private` string: it saves as a plain JSON
+string and prints `[private]` in `Debug`. `STATE_VERSION` stays 1 and old state files without the field load as
+before. A remote record without an address, or another record with one, is unreadable like other bad state;
+`State::add` refuses a second record with the same address with `invalid_input` "This computer is already in
+pasokon." (`crates/pasokon-core/src/registry/state.rs`).
 
-The hub keeps a `Remotes` table (a std mutex over a `BTreeMap<SpaceId, Entry>`) with each remote's endpoint, optional token, last trouble, consecutive misses and kept probe client (`crates/pasokon/src/remote/registry.rs`). The lock is never held across an await. `Hub::open` builds it from loaded records; every entry starts with no token and `WaitingForToken`. The `Hub::open` signature did not change.
+The hub keeps a `Remotes` table (a std mutex over a `BTreeMap<SpaceId, Entry>`) with each remote's endpoint,
+optional token, last trouble, consecutive misses and kept probe client (`crates/pasokon/src/remote/registry.rs`).
+The lock is never held across an await. `Hub::open` builds it from loaded records; every entry starts with no
+token and `WaitingForToken`. The `Hub::open` signature did not change.
 
 ## Address and token rules
 
-`crates/pasokon/src/remote/address.rs` accepts only a trimmed address of 1 to 2048 characters that starts with `https://` or `http://` in any letter case; otherwise `invalid_input` "Enter an address that starts with https://." It refuses user names or passwords, `?`, `#`, control characters and spaces (checked on the raw text because `Endpoint::parse` drops queries and fragments silently) with "The address is not valid." Plain `http://` works
+`crates/pasokon/src/remote/address.rs` accepts only a trimmed address of 1 to 2048 characters that starts with
+`https://` or `http://` in any letter case; otherwise `invalid_input` "Enter an address that starts with https://."
+It refuses user names or passwords, `?`, `#`, control characters and spaces (checked on the raw text because
+`Endpoint::parse` drops queries and fragments silently) with "The address is not valid." Plain `http://` works
 only when the host is exactly `127.0.0.1`, `[::1]` or `localhost`; anything else is "Use an https address. Plain
 http only works for this Mac." `EndpointKind::Relay` addresses are refused with "Cua relay addresses do not work
 here." A path prefix is kept. The saved text is the endpoint's normalized base URL
@@ -81,7 +98,7 @@ and leaves it alone on failure.
 `{ kind: 'remote', url, token }` trims both, refuses either empty, needs a ready service and local workspace, and checks
 `secrets.protection` is `os-keyring`; else it answers "Orca cannot keep the token safe on this Mac, so nothing was added." It
 POSTs `/v1/operator/spaces` with `{ name, workspace, remote: { url, token } }` within 45 s (the service 40 s); the page must
-wait 60 s, which the page branch sets (Orca's default is 30 s). It passes the service's refusal through, saves the token
+wait 60 s, set in the pages' bridge (Orca's default is 30 s; see [sidebar-and-tab](sidebar-and-tab.md#remote-computers)). It passes the service's refusal through, saves the token
 in `remoteTokens` and answers `{ spaceId }`. If the save fails it POSTs `/spaces/{id}/run` `{ op: 'delete' }` in 2 s and
 answers "Orca could not save the token, so the computer was not added. Try again."; if that delete is refused too, it
 answers "Orca could not save the token. If the computer is in the list, remove it, then try again." Docker creation and

@@ -1,7 +1,7 @@
 ---
 summary: UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
 paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/picture.ts, plugin/src/ui/view/surface/settling.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/agent-posts.ts, plugin/src/ui/view/surface/selected-space.ts, plugin/src/ui/view/surface/follow.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css, plugin/src/worker/main.ts
-updated: 18619b7
+updated: 16bbf04
 ---
 
 # UI architecture
@@ -71,7 +71,7 @@ leaves `ok`, then the parts draw what is true
 - A key or pointer on the picture: `bind` runs first, so a press is judged against the newest
   lease (`plugin/src/ui/view/surface/input.ts:116`). The queue then sends `viewer.input` with the
   viewer id and lease epoch (`plugin/src/ui/view/surface/input.ts:89`).
-- A button such as Start or Stop: `space.run` (`plugin/src/ui/view/screen/screen.ts:76`). The
+- A button such as Start or Stop: `space.run` (`plugin/src/ui/view/screen/screen.ts:97`). The
   effect arrives in a later Snapshot.
 
 ## The contract
@@ -113,7 +113,7 @@ only its own codes through and turns any other into `action_failed`
 dead worker. A caller that wants a result turns that into `backend_failed`, as `answered` does
 (`plugin/src/ui/core/result.ts:35`).
 Input, opens, heartbeats and `state.get` have short time limits, the last two so a worker that
-stopped answering is noticed (`plugin/src/ui/view/surface/bridge.ts:13`). A new `ErrorCode`
+stopped answering is noticed (`plugin/src/ui/view/surface/bridge.ts:16`). A new `ErrorCode`
 without a sentence fails the type check (`plugin/src/ui/core/result.ts:13`).
 
 ## Text from outside

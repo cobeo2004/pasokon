@@ -21,10 +21,19 @@ export function createState(orca: OrcaWorkerApi, time: Time) {
   let state: Snapshot = { ...structuredClone<Snapshot>(SCENARIOS['agent-working']), rev: time.now() }
   let staleLeases = 0
   let offline = false
+  /** A Snapshot that could not be posted while offline. */
+  let unposted = false
   const script = createScript()
 
   /** A remote computer takes no place: it is not counted, or refused for the limit. */
   const running = () => state.spaces.filter((s) => isUp(s) && s.backend !== 'remote').length
+
+  function publish(): void {
+    state.running.count = running()
+    state.rev++
+    if (offline) unposted = true
+    else orca.panels.post('state.changed', state)
+  }
 
   return {
     script,
@@ -34,8 +43,12 @@ export function createState(orca: OrcaWorkerApi, time: Time) {
     get offline() {
       return offline
     },
+    /** Back again, what changed meanwhile is posted. */
     setOffline(on: boolean): void {
       offline = on
+      if (on || !unposted) return
+      unposted = false
+      publish()
     },
     /** The next `times` lease checks answer `stale_lease`. */
     staleFor(times: number): void {
@@ -70,15 +83,12 @@ export function createState(orca: OrcaWorkerApi, time: Time) {
       script.reset()
       staleLeases = 0
       offline = false
+      unposted = false
     },
     setHealth(like: ScenarioName): void {
       state.health = structuredClone<Snapshot['health']>(SCENARIOS[like].health)
     },
-    publish(): void {
-      state.running.count = running()
-      state.rev++
-      orca.panels.post('state.changed', state)
-    }
+    publish
   }
 }
 

@@ -53,7 +53,7 @@ test('a bad form sends nothing: each error is under its field and linked, and th
     'Enter the token.'
   ])
   assert.equal(fake.document.activeElement, r.name())
-  for (const [field, error] of [[r.name(), 'pk-new-name-error'], [r.address(), 'pk-new-address-error'], [r.token(), 'pk-new-token-error']] as const) {
+  for (const [field, error] of [[r.name(), 'pk-new-name-error'], [r.address(), 'pk-new-address-error pk-new-address-hint'], [r.token(), 'pk-new-token-error']] as const) {
     assert.equal(field.getAttribute('aria-describedby'), error)
     assert.equal(field.getAttribute('aria-invalid'), 'true')
   }

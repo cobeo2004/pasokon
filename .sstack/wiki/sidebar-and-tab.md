@@ -1,7 +1,7 @@
 ---
 summary: Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
 paths: plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**
-updated: 32c7adc
+updated: 2fa38e7
 ---
 
 # Sidebar and full tab
@@ -17,13 +17,22 @@ itself is in [focus](focus.md).
 |---|---|---|
 | Computer shown | Chosen by rules below | The one its file names (`plugin/src/ui/tab/tab.ts:25`) |
 | Picture, at most | 960 px, 12 fps | 1600 px, 15 fps (`plugin/src/protocol.ts:31`) |
-| Actions | Open Full Tab; More with Logs and Delete | Toolbar: Clipboard, Send keys, More without Logs or Delete (`plugin/src/ui/tab/tab.ts:39`) |
-| Not ready | After 3 s, Setup stands where the computer was | Says "Checking…"; after 3 s, to open the sidebar once health is `blocked` (`plugin/src/ui/view/screen/screen-model.ts:71`) |
+| Actions | Open Full Tab; More with Logs and Delete (remote: Remove… only) | Toolbar: Clipboard, Send keys, More without Logs or Delete (`plugin/src/ui/tab/tab.ts:39`); a remote one has no More |
+| Not ready | After 3 s, Setup stands where the computer was | Says "Checking…"; after 3 s, to open the sidebar once health is `blocked` (`plugin/src/ui/view/screen/screen-model.ts:73`) |
 
 `panel.ts` also connects the parts: a refusal in one opens the no-room list, a new computer
 asks to be shown, and the logs stand where the list of computers does. Its live regions sit
 outside everything that gets hidden, or their first words go unheard
 (`plugin/src/ui/panel/panel.ts:105`).
+
+## Remote computers
+
+One reached by address ([remote-computers](remote-computers.md)) is only running, busy or failed.
+More drops Logs, Restart and Stop, which the service refuses for it, and what `can` says no to, so
+only Remove… is left (`plugin/src/ui/view/space/more-model.ts:48`). A failed one offers just Connect
+again (`plugin/src/ui/view/screen/screen-model.ts:83`), and one starting reads Connecting…
+(`plugin/src/ui/view/words.ts:72`). The form says it takes Linux computers only and, while it waits,
+that this can take up to a minute (`plugin/src/ui/panel/new-computer/new-computer.ts:156`).
 
 ## Which computer the sidebar shows
 
@@ -47,27 +56,27 @@ A computer just made or re-attached is shown when a Snapshot holds it, for up to
 ## No room
 
 A start refused for `space_limit_reached` or `not_enough_memory`
-(`plugin/src/ui/panel/no-room/no-room-model.ts:64`) opens one list, for the newest refusal.
+(`plugin/src/ui/panel/no-room/no-room-model.ts:70`) opens one list, for the newest refusal.
 
 - A row's button acts at once for Suspend and asks first for Stop
   (`plugin/src/ui/panel/no-room/row-actions.ts:63`).
 - At the limit, a row offers Suspend where it can, since pausing frees a place. Short of memory,
   only Stop helps, and paused computers are listed too. A remote one never counts
-  (`plugin/src/ui/panel/no-room/no-room-model.ts:99`).
-- Try again asks for what brings it up as it is now: Start, Resume or Restart. Reset erases,
-  so it stays Reset and asks again (`plugin/src/ui/panel/no-room/no-room-model.ts:32`).
+  (`plugin/src/ui/panel/no-room/no-room-model.ts:105`).
+- Try again asks for what brings it up as it is now: Start, Resume or Restart, for a remote one only
+  Connect again. Reset stays Reset and asks again (`plugin/src/ui/panel/no-room/no-room-model.ts:32`).
 - A New computer form refused for room gets the note "Then press Create again.", Docker's too
-  (`plugin/src/ui/panel/no-room/no-room-model.ts:148`). A refused remote form also says "Enter the
-  token again." (`plugin/src/ui/panel/new-computer/new-computer.ts:117`): the token is gone from the
-  form, which never keeps it (`plugin/src/ui/panel/new-computer/new-computer.ts:99`).
+  (`plugin/src/ui/panel/no-room/no-room-model.ts:155`). A refused remote form, if still remote with no
+  token typed since, says "Enter the token again." (`plugin/src/ui/panel/new-computer/new-computer.ts:128`):
+  the form never keeps it (`plugin/src/ui/panel/new-computer/new-computer.ts:107`).
 - The list closes itself when what was refused no longer needs room
-  (`plugin/src/ui/panel/no-room/no-room-model.ts:70`).
+  (`plugin/src/ui/panel/no-room/no-room-model.ts:76`).
 - A late failure never reopens a closed list. It only goes to the screen-reader live region
-  (`plugin/src/ui/panel/no-room/no-room.ts:124`,
+  (`plugin/src/ui/panel/no-room/no-room.ts:127`,
   `plugin/src/ui/panel/controls/announcer.ts:7`).
 - A refusal does not take the focus while the person types. Typing in the New computer form
   that was refused does not count, since its answer is what they await
-  (`plugin/src/ui/panel/no-room/no-room.ts:200`, commit 614aa5b).
+  (`plugin/src/ui/panel/no-room/no-room.ts:203`, commit 614aa5b).
 
 A refusal of the start that comes with Take Control opens the list without taking focus: the
 picture may have it, or the person may be typing elsewhere (`plugin/src/ui/panel/panel.ts:37`).
@@ -81,7 +90,7 @@ it or an agent asks for them, so it can still be handed back
 
 A restart of the service takes health through `blocked` and `checking` back to `ok` within about
 2.5 s, so for those 3 s only the drawing holds back. The picture dims and says "Checking…"
-(`plugin/src/ui/view/screen/screen.ts:131`) and the name stays. Setup stays away, and an open list
+(`plugin/src/ui/view/screen/screen.ts:189`) and the name stays. Setup stays away, and an open list
 of fixes keeps its rows and words with every button off: both are drawn from the Snapshot last
 seen while not settling, with contact taken as lost (`plugin/src/ui/panel/setup/setup.ts:69-72`,
 `plugin/src/ui/panel/setup/fixes.ts:44`). So a button pressed in the list, such as "Restart
@@ -94,9 +103,9 @@ It never opens by itself, so a usable sidebar does not rearrange under the perso
 once nothing is left to fix (`plugin/src/ui/panel/setup/fixes.ts:54`).
 
 A Snapshot never closes an open New computer form, ready or not
-(`plugin/src/ui/panel/new-computer/new-computer.ts:137`).
+(`plugin/src/ui/panel/new-computer/new-computer.ts:148`).
 
-Create does nothing while pasokon is not ready (`plugin/src/ui/panel/new-computer/new-computer.ts:88`).
+Create does nothing while pasokon is not ready (`plugin/src/ui/panel/new-computer/new-computer.ts:96`).
 A computer asked for while it was ready is still made if the answer comes after; where the focus
 goes as that form closes is in [focus](focus.md#lists-and-forms).
 
@@ -129,7 +138,7 @@ first line.
 ## External viewer and clipboard
 
 Orca refuses a link that is not opened straight from a press, so the address is asked for when
-More opens and the item waits for it (`plugin/src/ui/view/space/space-menu.ts:138`). The link
+More opens and the item waits for it (`plugin/src/ui/view/space/space-menu.ts:140`). The link
 works once. The external viewer is view only unless the person holds the lease, and hand back
 cuts it off (`plugin/src/protocol.ts:273`), which the note box says if the UI opened one
 (`plugin/src/ui/view/lease/lease-strip.ts:120`). The worker's `external.prepare` asks the daemon for
@@ -137,5 +146,5 @@ the one-time address; the daemon serves the page through `/x` ([external-viewer]
 
 The clipboard's text never enters the page: the UI asks the worker to move it and learns only
 its size (`plugin/src/protocol.ts:276`). The items work only while the person has control with
-a live picture (`plugin/src/ui/tab/menus/reason.ts:20`). A send that worked also says that the text
+a live picture (`plugin/src/ui/tab/menus/reason.ts:21`). A send that worked also says that the text
 stays on that computer's clipboard after hand back (`plugin/src/ui/tab/menus/clipboard-model.ts:15`).

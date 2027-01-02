@@ -1,7 +1,7 @@
 import { assert, test } from 'orca/testing'
 import type { SpaceStatus } from '../../../protocol.ts'
 import type { ViewerState } from '../../core/viewer/viewer.ts'
-import { agentLease, humanLease, space } from '../../testing/snapshots.ts'
+import { agentLease, humanLease, remoteSpace, space } from '../../testing/snapshots.ts'
 import { canTake, pictureModel } from './screen-model.ts'
 
 const at = { spaceId: 'app' }
@@ -96,4 +96,19 @@ test('a press takes control only of a live picture someone else holds', () => {
   assert.equal(of({ busy: 'taking' }), false)
   assert.equal(of({ space: space('app', { status: { kind: 'stopped' } }) }), false)
   assert.equal(of({ space: null }), false)
+})
+
+test('a remote computer that is starting is connecting over its picture', () => {
+  const far = space('app', { backend: 'remote', status: { kind: 'busy', op: 'starting' } })
+  assert.deepEqual([model({ space: far }).text, model({ space: far }).buttons], ['Connecting…', []])
+})
+
+test('a remote computer that failed offers only Connect again, which is a start', () => {
+  const far = remoteSpace('app', { status: { kind: 'failed', message: 'The computer is not answering.' } })
+  for (const hasLogs of [true, false]) {
+    const shown = model({ space: far, hasLogs })
+    assert.equal(shown.text, 'The computer is not answering.')
+    assert.deepEqual(shown.actions, [{ id: 'start', label: 'Connect again', disabled: false }])
+  }
+  assert.deepEqual(model({ space: far, pending: 'start' }).actions, [{ id: 'start', label: 'Connecting…', disabled: true }])
 })
