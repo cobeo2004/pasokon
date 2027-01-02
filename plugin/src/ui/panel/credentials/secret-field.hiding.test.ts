@@ -113,17 +113,3 @@ test('Show on one hides the other, and says only that it is shown', async () => 
   await rig.answer(SAVED)
   assert.deepEqual(rig.said, ['Password shown', 'Authenticator secret shown'])
 })
-
-test('a field that is hidden while it has the focus keeps it, unless the window lost it', async () => {
-  const on = rig.add()
-  on.field.open(true)
-  for (const [focused, stays] of [[true, true], [false, false]] as const) {
-    rig.press(on.eye)
-    await rig.answer(SAVED)
-    on.input().focus()
-    page.document.hasFocus = () => focused
-    await rig.clock.advance(30_000)
-    assert.equal(page.document.activeElement === on.input(), stays)
-    page.document.hasFocus = () => true
-  }
-})

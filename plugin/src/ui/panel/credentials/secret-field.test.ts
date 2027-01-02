@@ -44,10 +44,8 @@ test('Show reads the saved value and unmasks it; Hide takes it out again', async
   // Unchanged, it is not something to save.
   assert.deepEqual(field.state(), { has: false, bytes: 0, saved: true })
   assert.equal(field.typed() === '', true)
-  const shown = input()
   rig.press(eye)
-  assert.equal(input() === shown, false, 'Undo has nothing to give back: the input is a new one')
-  assert.deepEqual([shown.value, input().value, input().type, input().placeholder], ['', '', 'password', 'Saved'])
+  assert.deepEqual([input().value, input().type, input().placeholder], ['', 'password', 'Saved'])
   assert.deepEqual(rig.said, ['Password shown', 'Password hidden'])
 })
 

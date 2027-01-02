@@ -33,7 +33,6 @@ export function secretRig(document: ReturnType<typeof fakeDocument>) {
     return { field, element, ...parts(element) }
   }
 
-  /** The field's input is replaced now and then, so it is looked for each time. */
   function parts(element: FakeElement) {
     const buttons = element.all((node) => node.tagName === 'button')
     return {

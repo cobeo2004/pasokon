@@ -110,8 +110,9 @@ export function createSecretFields({ document, say }: SecretHost) {
       unmask()
     }
 
-    function renew(): void {
-      parts.renew()
+    /** Takes out what it holds. Chrome’s Undo does not give back what a script put in and took out. */
+    function forget(): void {
+      parts.input.value = ''
       fetched = false
     }
 
@@ -122,7 +123,7 @@ export function createSecretFields({ document, say }: SecretHost) {
       if (status === 'hidden') return
       const was = status
       status = 'hidden'
-      if (fetched) renew()
+      if (fetched) forget()
       if (was === 'shown' && !quiet) say(`${capital(options.what())} hidden`)
       render()
     }
@@ -146,7 +147,7 @@ export function createSecretFields({ document, say }: SecretHost) {
       disarm()
       status = 'hidden'
       own = ''
-      renew()
+      forget()
     }
 
     function takeAway(): void {

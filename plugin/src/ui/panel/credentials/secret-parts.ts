@@ -1,5 +1,5 @@
 // The elements of one secret field and how its state is written to them. The input is asked nothing
-// by a password manager, takes one line, and is replaced to forget what was in it.
+// by a password manager and takes one line.
 
 import { el, setText } from '../../view/elements/el.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
@@ -30,7 +30,7 @@ type Events = {
 }
 
 export function createSecretParts(document: Document, { id, label, hint, removable }: Shape, on: Events) {
-  let input = make()
+  const input = make()
   const eye = pressButton('Show', { target: () => eye.textContent!, run: on.eye })
   const remove = pressButton('Remove', { target: () => remove.textContent!, run: on.remove })
   const row = el('div', { class: 'pk-secret-row' }, input, eye, remove)
@@ -63,20 +63,7 @@ export function createSecretParts(document: Document, { id, label, hint, removab
 
   return {
     element,
-    get input(): HTMLInputElement {
-      return input
-    },
-    /** A new input in its place. Undo would give a value that was cleared from the old one back. */
-    renew(): void {
-      const next = make()
-      // Focusing in a window that has lost the focus could take it back from where the person went.
-      const held = document.activeElement === input && document.hasFocus()
-      input.value = ''
-      row.insertBefore(next, input)
-      input.remove()
-      input = next
-      if (held) input.focus()
-    },
+    input,
     draw({ name, status, saved, removing, lost, busy, problem }: Drawn): void {
       const [text, spoken] =
         status === 'shown' ? ['Hide', `Hide ${name}`] : status === 'showing' ? ['Showing…', `Showing ${name}…`] : ['Show', `Show ${name}`]
