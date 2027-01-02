@@ -5,6 +5,7 @@ import { answered } from '../../core/result.ts'
 import { createMenu, type MenuItem } from '../../view/elements/menu.ts'
 import type { Surface } from '../../view/surface/surface.ts'
 import { clipboardItems, clipboardOutcome, type ClipboardOp } from './clipboard-model.ts'
+import { reachOf } from './reason.ts'
 
 export function createClipboard(
   surface: Surface,
@@ -38,13 +39,7 @@ export function createClipboard(
   return {
     menu,
     items(space: Space | null): MenuItem[] {
-      const flags = {
-        controlling: surface.controlling,
-        lost: surface.store.lost,
-        ready: surface.ready,
-        handing: surface.busy === 'handing',
-        working: space !== null && working.has(space.id)
-      }
+      const flags = { ...reachOf(surface), working: space !== null && working.has(space.id) }
       return clipboardItems(space, flags).map(({ op, ...item }) => ({ ...item, run: () => void run(op) }))
     }
   }
