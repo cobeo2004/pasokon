@@ -1,7 +1,7 @@
 ---
 summary: One Mac port for a Docker computer: core rules, route, snapshot, Cua backend, hub lifecycle, logs, limits and tests
 paths: crates/pasokon-core/src/project/port.rs, crates/pasokon-core/tests/project/port.rs, crates/pasokon/src/daemon/host_ports.rs, crates/pasokon/src/daemon/hub/port.rs, crates/pasokon/src/daemon/hub/port_support.rs, crates/pasokon/src/backend/cua/network.rs, crates/pasokon/src/backend/cua/power.rs, crates/pasokon/src/backend/fake/**, crates/pasokon/src/daemon/server/operator/port.rs, crates/pasokon/src/daemon/server/wire/requests.rs, crates/pasokon/src/daemon/server/wire/snapshot.rs, crates/pasokon/tests/daemon/port.rs, crates/pasokon/tests/server/port.rs, crates/pasokon/tests/live_docker/port.rs
-updated: dc3a8f0
+updated: a0cb750
 ---
 
 # One Mac port for a computer
