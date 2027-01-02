@@ -3,7 +3,8 @@
 
 import type { OrcaFrameApi } from 'orca/frame'
 import type { Failure, Snapshot } from '../../../protocol.ts'
-import { createStore, type Selection } from '../../core/state/store.ts'
+import type { Selection } from '../../core/state/selection.ts'
+import { createStore } from '../../core/state/store.ts'
 import { stopHeldKeys } from '../elements/held-keys.ts'
 import { createAgentPosts } from './agent-posts.ts'
 import { createBridge } from './bridge.ts'

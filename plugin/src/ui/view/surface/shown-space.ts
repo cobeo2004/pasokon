@@ -1,7 +1,8 @@
 // Which Space is on show: the selection, and the lease answer the Snapshot has not caught up with.
 
 import type { Lease, Snapshot, Space } from '../../../protocol.ts'
-import { type createStore, NO_SELECTION, pickSpace, type Request, type Selection } from '../../core/state/store.ts'
+import { NO_SELECTION, pickSpace, type Selection } from '../../core/state/selection.ts'
+import type { createStore, Request } from '../../core/state/store.ts'
 
 export function createShownSpace({
   store,

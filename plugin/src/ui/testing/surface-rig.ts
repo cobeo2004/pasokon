@@ -2,7 +2,7 @@
 
 import type { AgentAction, Snapshot, Space } from '../../protocol.ts'
 import { done } from '../core/result.ts'
-import { selectSpace } from '../core/state/store.ts'
+import { selectSpace } from '../core/state/selection.ts'
 import { createSurface, type Choose } from '../view/surface/surface.ts'
 import { fakeClock, settle } from './fake-clock.ts'
 import { short } from './fake-space.ts'
