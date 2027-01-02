@@ -99,7 +99,9 @@ export function createScreen(
     // A remote start refused as busy is already happening, so there is nothing to say.
     if (!result.ok && !(connecting && result.error.code === 'space_busy') && !onRefused?.(spaceId, op, result.error)) {
       const mark = markOf(spaceId)
-      failed.set(spaceId, { was: mark === 'busy' ? null : mark, message: result.error.message })
+      // Nor is there once it runs as asked, or while what made it busy can be seen.
+      const over = (mark === 'running' && op !== 'stop') || (mark === 'busy' && result.error.code === 'space_busy')
+      if (!over) failed.set(spaceId, { was: mark === 'busy' ? null : mark, message: result.error.message })
     }
     render()
   }

@@ -10,6 +10,10 @@ export function createAnnouncer() {
     say(text: string): void {
       // A new text node each time, so the same words are heard again.
       element.textContent = text
+    },
+    /** Takes `text` back out. Words said since by another part stay. */
+    unsay(text: string): void {
+      if (element.textContent === text) element.textContent = ''
     }
   }
 }

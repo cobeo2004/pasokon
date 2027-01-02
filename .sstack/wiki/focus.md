@@ -1,7 +1,7 @@
 ---
 summary: Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms
 paths: plugin/src/ui/view/elements/computer-change.ts, plugin/src/ui/view/elements/menu.ts, plugin/src/ui/view/elements/confirm.ts, plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**, plugin/src/ui/view/screen/screen.ts
-updated: 16bbf04
+updated: 0ddcdfc
 ---
 
 # Focus when something changes by itself
@@ -23,9 +23,9 @@ strip and picture) goes to the new one's name, or stays on the strip's words whi
   strip or a menu redraws. It moves it once all have
   (`plugin/src/ui/view/elements/computer-change.ts:43`).
 - A menu closed by the change does not focus its button
-  (`plugin/src/ui/view/space/space-menu.ts:160`, `plugin/src/ui/tab/toolbar/toolbar.ts:29`).
+  (`plugin/src/ui/view/space/space-menu.ts:165`, `plugin/src/ui/tab/toolbar/toolbar.ts:39`).
 - With no computer to show, the sidebar rests the focus as below and the full tab blurs
-  (`plugin/src/ui/tab/tab.ts:33`).
+  (`plugin/src/ui/tab/tab.ts:34`).
 - The list of computers, New computer, the logs and other parts are left alone.
 
 ## Menus and questions
@@ -35,7 +35,7 @@ strip and picture) goes to the new one's name, or stays on the strip's words whi
   scroll the page either (`plugin/src/ui/view/elements/menu.ts:99`), the arrows go to the first or
   last item and Escape closes. An item that only moves keeps the focus.
 - A menu left with no items has no button. On the same computer, a focus on its button or its list
-  goes to the computer's name (`plugin/src/ui/tab/toolbar/toolbar.ts:25-29`).
+  goes to the computer's name (`plugin/src/ui/tab/toolbar/toolbar.ts:35-39`).
 - A question withdrawn while it holds the focus places it where its asker says
   (`plugin/src/ui/view/elements/confirm.ts:73`): More's and the picture's on the name of the
   computer on show, No room's and Left over's on their own heading, a removed workspace's on the
@@ -48,12 +48,24 @@ strip and picture) goes to the new one's name, or stays on the strip's words whi
   to that list's heading (`plugin/src/ui/panel/no-room/room-row.ts:29-32`).
 - A button over the picture that had the focus and goes, as Restart does once its computer is busy,
   gives it to the computer's name; one that stays, off or with another word, keeps it
-  (`plugin/src/ui/view/screen/screen.ts:150`).
+  (`plugin/src/ui/view/screen/screen.ts:152`).
+
+## The project
+
+- A button of the [Project](project-setup.md) section that goes from under the focus, as Sync does
+  when a job starts and Cancel when one ends, gives it to the `Project` heading
+  (`plugin/src/ui/panel/project/project.ts:182`). A section that goes gives it to the shown
+  computer's name (`plugin/src/ui/panel/project/project.ts:183`).
+- Its question withdrawn by itself does the same in the sidebar
+  (`plugin/src/ui/panel/project/project.ts:115`); the tab's goes to the computer's name, as More's
+  does (`plugin/src/ui/tab/tab.ts:38`).
+- After the person's own Allow the focus goes to Stop allowing, and after Stop allowing to the port's
+  field, only if it was in that part (`plugin/src/ui/panel/project/port.ts:102-103`).
 
 ## Where the sidebar rests it
 
 The shown name if it is on show, else Setup's heading if on show, else the list of computers or the
-logs (`plugin/src/ui/panel/panel.ts:56`). The name is hidden while there is no computer, and once
+logs (`plugin/src/ui/panel/panel.ts:57`). The name is hidden while there is no computer, and once
 pasokon has been not ready for 3 s unless Setup keeps the name (see
 [sidebar-and-tab](sidebar-and-tab.md#setup)). This serves a No room list that closes, Setup finishing
 and another computer coming on show. Left over and the fixes row, as they go, give it to the list.
@@ -68,4 +80,4 @@ and another computer coming on show. Left over and the fixes row, as they go, gi
   whatever got the focus. Never to the picture, where what is typed next goes to the computer.
 - A New computer form that closes, by Cancel or because a Create was answered, gives the focus back
   to its button. After 3 s of pasokon not ready that button is hidden, so Setup's heading takes it
-  (`plugin/src/ui/panel/new-computer/new-computer.ts:83`).
+  (`plugin/src/ui/panel/new-computer/new-computer.ts:87`).

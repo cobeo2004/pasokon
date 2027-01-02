@@ -13,6 +13,7 @@ import { firstBad, formErrors, type Where } from './form-model.ts'
 const TOKEN_AGAIN = 'Enter the token again.'
 /** A remote computer is connected to and checked before it is added. */
 const TAKES = 'This can take up to a minute.'
+const SAID_CONNECTING = `${CONNECTING} ${TAKES}`
 
 export function createNewComputer(
   surface: Surface,
@@ -22,7 +23,8 @@ export function createNewComputer(
     onLeft,
     onClosed,
     onRefused,
-    say
+    say,
+    unsay
   }: {
     onStarted: (spaceId: string) => void
     /** Called as it is sent; what it answers is told the computer that came. */
@@ -34,6 +36,8 @@ export function createNewComputer(
     /** True when the refusal is also listed somewhere that is heard by itself. */
     onRefused: (error: Failure) => boolean
     say: (text: string) => void
+    /** Takes `text` out of the live region, if it is still what that holds. */
+    unsay: (text: string) => void
   }
 ) {
   const fields = createFormFields()
@@ -70,7 +74,7 @@ export function createNewComputer(
 
   function close(): void {
     // It was said to be connecting, which the live region must not go on saying.
-    if (pending === 'remote') say('')
+    if (pending === 'remote') unsay(SAID_CONNECTING)
     sent++
     showing = false
     pending = null
@@ -111,7 +115,7 @@ export function createNewComputer(
       source: remote ? { kind: 'remote', url: values.address.trim(), token: fields.takeToken() } : { kind: 'docker' }
     })
     update()
-    if (remote) say(`${CONNECTING} ${TAKES}`)
+    if (remote) say(SAID_CONNECTING)
     const result = await answered(answer)
     if (mine !== sent) return
     if (result.ok) {

@@ -1,7 +1,7 @@
 ---
 summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
-updated: efa8aae
+updated: 0ddcdfc
 ---
 
 # Plugin testing
@@ -28,20 +28,20 @@ The stand-in enforces neither Orca's post budget nor its request limit, refuses 
 
 ## Adding a scenario
 
-A scenario is a whole Snapshot by name. Sidebar ones go in `sidebar-scenarios.ts`, shared ones
-in `scenarios.ts`; the worker merges them (`plugin/test-fixture/worker/acts.ts:14`). A test
+A scenario is a whole Snapshot by name. Sidebar ones go in `sidebar-scenarios.ts`, a project's in
+`project-scenarios.ts`, shared ones in `scenarios.ts` (`plugin/test-fixture/worker/acts.ts:16`). A test
 requires every computer status and lease shape to have a shared scenario
 (`plugin/test-fixture/scenarios.test.ts:8`).
 
 For a moment rather than a state, such as a lost frame, a stall, lost contact or a refusal, use
-`fixture.act` (`plugin/test-fixture/worker/acts.ts:17`). `fixture.calls` reads back the
-requests the UI made, the last 5,000 of them (`plugin/test-fixture/worker/requests.ts:8`).
+`fixture.act` (`plugin/test-fixture/worker/acts.ts:19`). `fixture.calls` reads back the
+requests the UI made, the last 5,000 of them (`plugin/test-fixture/worker/requests.ts:9`).
 Its `do: 'agent'` posts `viewer.agent` to the live viewer's page: the actions without `seq` and
 `at`, which the stand-in adds, `at` rising by `apartMs` (`plugin/test-fixture/worker/stream.ts:159`).
 While `offline` the stand-in posts nothing, neither pictures nor these
 (`plugin/test-fixture/worker/stream.ts:160-161`). `do: 'connect'` makes the next connection to a
 remote computer, by Create or Connect again, take `ms` and fail with `trouble` if that is given
-(`plugin/test-fixture/scripted.ts:11`).
+(`plugin/test-fixture/scripted.ts:11`). A [project](project-setup.md#trying-it) has its own two.
 
 ## Adding a unit test
 
@@ -50,7 +50,8 @@ remote computer, by Create or Connect again, take `ms` and fail with `trouble` i
   longer than `settle`'s 30 turns needs another call (`plugin/src/ui/testing/fake-clock.ts:4`).
 - Start from a rig: `surface-rig.ts`, `viewer-rig.ts`, `queue-rig.ts`, `control-rig.ts`,
   `player-rig.ts`, `agent-pointer-rig.ts`, or `fake-host.ts` for a whole surface over a worker that
-  can be cut off, rate limited or made to fail. `panel-page.ts` and `tab-page.ts` start a whole page.
+  can be cut off, rate limited or made to fail. `panel-page.ts` and `tab-page.ts` start a whole page;
+  `project-page.ts` waits out the 500 ms a [new project button](project-setup.md) takes no press.
 - Compare fake elements with `assert.ok(a === b)`. A failed `assert.equal` on two of them takes
   minutes to print their trees.
 - A fake surface must have `ready`. Without it controls turn off and nothing fails the type
@@ -63,9 +64,9 @@ remote computer, by Create or Connect again, take `ms` and fail with `trouble` i
   `plugin/test-fixture/worker/surfaces.ts` have: without the first, 10 s of frames fail the viewer.
 - `pageHost` and `panelPage` take a `Browser`, to give a page a window with `VideoDecoder` or a
   canvas with no 2D context (`plugin/src/ui/testing/page-host.ts:10`).
-- `privacy.test.ts` holds the rule that typed text, tokens and log lines reach no log,
-  storage or error (`plugin/src/ui/privacy.test.ts:53`), nor an element what an agent's post carries
-  beyond its own fields (`plugin/src/ui/privacy.test.ts:208`).
+- `privacy.test.ts` holds the rule that typed text, tokens, log and output lines and a failure's
+  details reach no log, storage or error (`plugin/src/ui/privacy.test.ts:53`), nor an element what an agent's post carries
+  beyond its own fields (`plugin/src/ui/privacy.test.ts:210`).
 
 ## Adding a page check and taking shots
 
@@ -82,7 +83,7 @@ listed set. Shots are not committed. Two runs differ in the video and pulsing st
 (measured 31 Dec 2026), so compare by looking before calling a difference a change.
 
 A mark on its way is held for a still: `{"freeze": ms}` pauses every animation and transition at
-that time (`plugin/test-fixture/preview/act.mjs:124`), and a shot with `settle: 0` is taken at once
+that time (`plugin/test-fixture/preview/act.mjs:130`), and a shot with `settle: 0` is taken at once
 (`plugin/test-fixture/preview/shoot.mjs:15`). `preview/agent-run.mjs <folder> [panel|tab]` plays each
 kind of agent action, one a second, and takes a picture of each
 (`plugin/test-fixture/preview/agent-run.mjs:4`).
@@ -121,7 +122,7 @@ requests in order found no drift in PR #14.
   previews read the sources, not the copy.
 - `fixture.act` with `stale_lease` makes the next `viewer.input` or `lease.handBack`, whichever
   comes first, answer that (`plugin/test-fixture/worker/viewer.ts:55`,
-  `plugin/test-fixture/worker/spaces.ts:151`); `times` can cover both. A rate limit or a gone
+  `plugin/test-fixture/worker/spaces.ts:154`); `times` can cover both. A rate limit or a gone
   viewer set in the fixture is answered before `stale_lease`
   (`plugin/test-fixture/worker/viewer.ts:49-55`), so then the next `viewer.input` is not the one
   that answers it. The fixture cannot refuse a lease request with another error, such as
@@ -136,9 +137,14 @@ requests in order found no drift in PR #14.
   computer any status through `fixture.act`'s `status`, so a test can hold it `busy`, which the
   stand-in's `space.run` does only for a remote one's `connect`
   (`plugin/test-fixture/worker/surfaces.ts:46`).
-- A full run has hung with node holding no socket to Chrome, which still ran (31 Dec 2026 and
-  2 Jan 2027; why it closed is not known). A call made after that now fails at once, since the
-  socket drops it without a word (`plugin/test-fixture/preview/chrome.mjs:43`), and the 120 s limit
+- A run has hung with node holding no socket to Chrome (31 Dec 2026, 2 Jan 2027), and on 3 Jan a
+  batch of shots said `Chrome closed` as the Mac went to sleep: look at `pmset -g log` first. A call
+  made after that fails at once (`plugin/test-fixture/preview/chrome.mjs:43`), and the 120 s limit
   ends any other wait. SIGINT to the runner closes its Chrome and profile.
+- A check that clicks a spot has to assert what stands there (`elementFromPoint`): a line drawn
+  above moves the buttons, and a second click on nothing passes for the wrong reason. Chrome's
+  second click of a double-click is the `clickagain` step (`plugin/test-fixture/preview/act.mjs:88`).
+- A box inside the frame can still scroll sideways inside itself: compare `scrollWidth` with
+  `clientWidth`, as the Project menu needed (`plugin/test-fixture/checks/project.check.mjs:247`).
 - The test host gives every caller the panel id `test-panel`, so worker tests with two
   surfaces wrap it (`plugin/test-fixture/worker/rig.ts:14`).

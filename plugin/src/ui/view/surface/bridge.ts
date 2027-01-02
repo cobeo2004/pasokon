@@ -18,7 +18,11 @@ const TIMEOUTS: Partial<Record<string, { timeoutMs: number }>> = {
   'viewer.heartbeat': { timeoutMs: 5_000 },
   'viewer.input': { timeoutMs: 5_000 },
   'viewer.open': { timeoutMs: 10_000 },
-  'space.create': { timeoutMs: 60_000 }
+  'space.create': { timeoutMs: 60_000 },
+  // Each answers once accepted, in under 5 s; the rest comes with the Snapshot.
+  'project.run': { timeoutMs: 10_000 },
+  'project.output': { timeoutMs: 10_000 },
+  'project.port': { timeoutMs: 10_000 }
 }
 
 /** A read of the page key that takes longer is given up: the request it holds goes without one. */

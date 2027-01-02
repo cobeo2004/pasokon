@@ -1,0 +1,38 @@
+/* The Project section of the sidebar, under the shown computer. Used with controls/parts.css. */
+
+.pk-project > * + * {
+  margin-top: 6px;
+}
+.pk-project-failure > * + * {
+  margin-top: 4px;
+}
+.pk-project-details {
+  margin-bottom: 0;
+  padding-left: 18px;
+  font-size: 12px;
+}
+/* A workspace's name can be long. */
+.pk-project .pk-button {
+  max-width: 100%;
+}
+.pk-project .pk-confirm {
+  text-align: center;
+}
+.pk-port {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding-top: 4px;
+}
+.pk-port-row {
+  display: flex;
+  gap: 6px;
+  max-width: 100%;
+}
+.pk-port-row .pk-input {
+  width: 7em;
+}
+.pk-port-row .pk-button {
+  flex: none;
+}

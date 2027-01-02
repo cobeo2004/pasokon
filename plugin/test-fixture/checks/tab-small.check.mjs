@@ -189,9 +189,9 @@ check('a second hand back that fails with the same words brings them into view a
   await readable(page)
 })
 
-/** The words and buttons of More's question of which the top or the bottom line cannot be seen. */
+/** The words and buttons of the question on show of which the top or the bottom line cannot be seen. */
 const unread = (page) =>
-  page.evaluate(`[...document.querySelectorAll('.pk-tab-question .pk-confirm :is(p, button)')]
+  page.evaluate(`[...document.querySelectorAll('.pk-tab-question .pk-confirm:not([hidden]) :is(p, button)')]
     .filter((n) => {
       const box = n.getBoundingClientRect()
       return ![box.top + 2, box.bottom - 2].every((y) => n.contains(document.elementFromPoint(box.x + box.width / 2, y)))
