@@ -33,6 +33,7 @@ mod input;
 mod note_waiting;
 mod notes;
 mod privacy;
+mod project;
 mod release;
 mod request;
 mod results;

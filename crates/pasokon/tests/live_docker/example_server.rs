@@ -1,5 +1,5 @@
 mod https;
-mod support;
+pub(crate) mod support;
 
 use std::path::Path;
 use std::process::Stdio;

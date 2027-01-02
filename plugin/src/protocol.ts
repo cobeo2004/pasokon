@@ -15,7 +15,10 @@ export const PROTOCOL_VERSION = 1
  * The `orca.secrets` key holding the page key. The worker writes a fresh random `pageKey` there
  * at each start and the pages read it there, because a request can also come from
  * `orca plugin dev request`. A missing, empty or wrong `pageKey` is `not_from_page`, and the page
- * then reads the secret once more and repeats the request once.
+ * then reads the secret once more and repeats the request once. The six older requests
+ * (`lease.take`, `lease.handBack`, `viewer.open`, `external.prepare`, `clipboard.send`,
+ * `clipboard.fetch`) accept a missing key until the pages send it, and go on without a key where
+ * Orca cannot encrypt its store, because a person must always be able to take control.
  */
 export const PAGE_KEY_SECRET = 'pageKey'
 
@@ -65,7 +68,7 @@ export type ErrorCode =
   | 'too_large'
   | 'backend_failed'
   | 'sync_too_large' // the workspace is over the sync cap: details give the count and the cap
-  | 'sync_failed' // a sync failed; the old `/workspace` stays
+  | 'sync_failed' // a sync failed; before its last step the old `/workspace` stays, in it the next sync repairs
   | 'setup_failed' // a setup command failed; its output is in `project.output`
   | 'server_failed' // the dev server did not start or did not answer
   | 'manifest_invalid' // `.pasokon.json` is not valid; details name the field
@@ -351,7 +354,8 @@ declare module 'orca' {
      * once more and repeats the request once. Answers once accepted, in under 5 s; the rest comes
      * with the Snapshot. While the person has control, `sync`, `setup` and `start` are refused
      * with `human_in_control`, while `stop`, `cancel`, `dismiss` and `project.port` still work.
-     * Take Control cancels a running job with `human_in_control`, and the old `/workspace` stays.
+     * Take Control cancels a running job with `human_in_control`; the old `/workspace` stays unless
+     * the copy's short last step had begun.
      */
     'project.run': {
       input: {

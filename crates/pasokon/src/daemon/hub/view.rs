@@ -54,6 +54,17 @@ impl Hub {
             .and_then(|record| record.binding.as_ref().map(|binding| binding.path.clone()))
     }
 
+    /// Returns the bound workspace id of a Space, if any.
+    pub fn workspace_id(&self, id: SpaceId) -> Option<String> {
+        let inner = self.lock();
+        inner.state.spaces.get(&id).and_then(|record| {
+            record
+                .binding
+                .as_ref()
+                .map(|binding| binding.workspace_id.clone())
+        })
+    }
+
     /// Resolves which Space an explicit id, environment id or folder refers to.
     pub fn resolve(
         &self,

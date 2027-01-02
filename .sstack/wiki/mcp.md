@@ -1,7 +1,7 @@
 ---
 summary: The pasokon mcp stdio server: mcp.json and --mode, code and direct tools, child scripts, limits, stopping and privacy
 paths: crates/pasokon/src/mcp/**, crates/pasokon/src/cli/args/mcp.rs, crates/pasokon/src/client/mcp_file.rs, crates/pasokon/src/daemon/process/mcp_file.rs, crates/pasokon/tests/mcp/**, crates/pasokon/tests/live_docker/mcp.rs
-updated: fdcb8f4
+updated: 51b1018
 ---
 
 # MCP

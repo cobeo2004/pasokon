@@ -47,6 +47,10 @@ fn exact_signatures_match_the_catalog() {
         "exec",
         "pasokon.exec(args: { command: string; cwd?: string; timeoutSeconds?: number }): Promise<{ exitCode: number | null; signal: string | null; timedOut: boolean; stdout: string; stderr: string; truncated: boolean; droppedBytes: number }>",
     );
+    expect_signature(
+        "project_sync",
+        "pasokon.projectSync(): Promise<{ path: string; files: number; bytes: number; changed: number; removed: number; skippedSecrets: string[]; skippedLinks: number }>",
+    );
 }
 
 #[test]
@@ -86,7 +90,7 @@ fn cleaned_click_schema_is_written_out_in_full() {
 }
 
 #[test]
-fn every_tool_schema_cleans_and_all_30_convert() {
+fn every_tool_schema_cleans_and_all_31_convert() {
     for info in catalog::table() {
         let tool = tool(info.name);
         let schema = tool.schema.expect("schema");

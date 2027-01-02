@@ -32,7 +32,8 @@ fn tools_work_without_a_daemon_json_or_network() {
             "input   click, move_mouse, drag, scroll, type_text, press_key\n",
             "command   exec\n",
             "browser   browser_open, browser_state, browser_click, browser_type, browser_eval\n",
-            "files   fs_read, fs_write, fs_copy_in, fs_copy_out, fs_list\n"
+            "files   fs_read, fs_write, fs_copy_in, fs_copy_out, fs_list\n",
+            "project   project_sync\n"
         )
     );
 }
