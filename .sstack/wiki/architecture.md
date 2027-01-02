@@ -85,14 +85,16 @@ timers, the gate, state store, auth, desktop tools, HTTP server and process life
 daemon client, the Code Mode QuickJS engine with its `pasokon run` command, and the MCP stdio server `pasokon mcp`. On
 the plugin side the worker, manifest, real pages, `plugin/src/ui` and `plugin/test-fixture` are present. The external
 viewer page surface is in the daemon and worker; see [external-viewer](external-viewer.md). The computer logs are in:
-the operator route reads only each Space's own container console and the worker answers `space.logs`. Remote
+the operator route reads only each Space's own container console and the worker answers `space.logs`. Project runs are in:
+the daemon's project routes and state, and the worker's `project.run`, `project.output` and `project.port` (see
+[project-setup-service](project-setup-service.md) and [orca-worker](orca-worker.md)). Remote
 computers are in the service, hub and plugin worker; see [remote-computers](remote-computers.md). The Mac port
 preview is in the service route, hub, Cua backend and live test; see [port-preview](port-preview.md),
 [daemon-hub](daemon-hub.md), [daemon-server-and-tools](daemon-server-and-tools.md) and [cua-gotchas](cua-gotchas.md).
 
 Missing from `main`:
 
-- **Other requests.** `teleport.*` and `project.*` still answer
+- **Other requests.** `teleport.*` still answer
   `not_supported` with "This isn't here yet." ([orca-worker](orca-worker.md)). The clipboard is in:
   its two operator routes move text for a person and only its size reaches the page
   ([daemon-viewer-and-input](daemon-viewer-and-input.md)). The external viewer is in

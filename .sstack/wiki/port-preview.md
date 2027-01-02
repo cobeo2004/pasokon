@@ -9,7 +9,8 @@ updated: ac0babd
 A person can let one Docker computer reach one port of this Mac's localhost, for example a dev server,
 so the browser inside can open it. Everything else on the Mac stays blocked. An agent can never do
 this: there is no agent tool, CLI command or MCP tool for it, and the catalog has no port tool. A
-Space has at most one port (`hostPort` in the snapshot). It is not saved to disk, and it is off after
+Space has at most one port (`hostPort` in the snapshot). Agents see the open port as `project_status`'s `hostPort` and
+have no way to open one (see [agent-tools](agent-tools.md)). It is not saved to disk, and it is off after
 a stop, a delete, a reset, a restart and after every start of the service; a pause keeps it.
 
 ## Core rules

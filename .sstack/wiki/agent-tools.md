@@ -113,10 +113,10 @@ An upload is never sent twice: on native gRPC the content is sent once because `
 
 `project_sync` (category `project`, Change, no turn) copies the workspace folder into `/workspace` and leaves secret files
 out; `project_setup`, `project_start`, `project_status` and `project_stop` add `.pasokon.json` setup, the project's server,
-its status and stop. All take an empty object (unknown fields are refused). `project_sync` answers `{ path, files, bytes,
-changed, removed, skippedSecrets, skippedLinks }`, runs a Python guest program through the command runner, holds the pen,
-ships 8 MiB zlib parts, checks the sync limits, retries once on a change and has 720 s; `project_setup` has 2400 s and
-`project_start` 300 s (`client/limit.rs`). Errors are `sync_failed` or `manifest_invalid`; steps are in
+its status and stop. All take an empty object (unknown fields are refused). `project_status` also answers `hostPort`, the
+open port of the person's Mac or null (a port the person opened for this computer; reach it at `localhost:<port>`), and
+agents have no way to open one. `project_sync` answers `{ path, files, bytes, changed, removed, skippedSecrets, skippedLinks }`,
+runs a Python guest program through the command runner, holds the pen, ships 8 MiB zlib parts, checks the sync limits, retries once on a change and has 720 s; `project_setup` has 2400 s and `project_start` 300 s (`client/limit.rs`). Errors are `sync_failed` or `manifest_invalid`; steps are in
 [project-sync](project-sync.md) and [project-setup-service](project-setup-service.md).
 
 ## Copies and this Mac

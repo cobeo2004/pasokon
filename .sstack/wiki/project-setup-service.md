@@ -118,8 +118,8 @@ computer with `synced`, no operation and no job using `server::find` in its own 
 one computer; it remembers the job and server serials when scheduling and drops an answer if either changed, an error keeps the last state, `url` is the current file's ready address, and nothing touches `last_active_at` or stops an idle pause. The person's stop and the agent stop tool also raise the server serial. After a service start it finds a server that still runs; a server that exits
 by itself becomes `exited`.
 
-`project_status` is a read with no busy guard: `{ manifest: 'none' | 'ok' | 'invalid', details, previewPort, server, output, truncated }`, with the server's output end (16 KiB, `''` without one), reading the bound workspace's manifest
-or the saved synced one's. `project_stop` is a change holding the busy guard, answers `{ stopped }` and updates the
+`project_status` is a read with no busy guard: `{ manifest: 'none' | 'ok' | 'invalid', details, previewPort, hostPort, server, output, truncated }`, with the server's output end (16 KiB, `''` without one), reading the bound workspace's manifest
+or the saved synced one's. `hostPort` is the open port of the person's Mac or null, read from the hub's port map; the tool description says "hostPort is a port of the person's Mac that they opened for this computer; reach it at localhost:<port>", and agents get no way to open one. `project_stop` is a change holding the busy guard, answers `{ stopped }` and updates the
 live server view. `POST /v1/operator/spaces/{id}/project/run` (operator token only) takes strict `{ op:
 sync|setup|start|stop|cancel|dismiss, workspace: { id, name, path } | null }`; workspace is needed for sync/setup and
 must be null for the others, else `invalid_input`, and resolves like other workspace bodies. `sync`/`setup`/`start`

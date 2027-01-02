@@ -104,9 +104,9 @@ Where the focus goes is in [focus](focus.md#the-project).
 
 - Names, details, output, the address and a failure's message come from the project. They go in as
   text, never markup or a link, and never into a log (`plugin/src/ui/privacy.test.ts`).
-- `project.run` and `project.port` carry the [page key](ui-architecture.md#a-request-only-a-person-may-make), which
-  `surface.request` adds (`plugin/src/ui/view/surface/page-key.ts:49`). Where Orca cannot encrypt they answer
-  `not_supported`, and the pages show that sentence.
+- `project.run`, `project.output` and `project.port` carry the [page key](ui-architecture.md#a-request-only-a-person-may-make), which
+  `surface.request` adds (`plugin/src/ui/view/surface/page-key.ts:49`). Where Orca cannot encrypt, `project.run` and
+  `project.port` answer `not_supported` and the pages show that sentence, while `project.output` goes on like `space.logs`.
 
 ## Trying it
 

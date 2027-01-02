@@ -39,7 +39,7 @@ queued is still sent first, for up to 2 s (`plugin/src/ui/view/surface/control.t
 
 ## Who may act as the person
 
-Only our own pages. What takes or gives back control, opens a viewer, reaches the clipboard, adds a computer, reads its console, runs it or its project, or touches a saved credential carries the page key ([the page's side](ui-architecture.md#a-request-only-a-person-may-make), [the worker's](orca-worker.md#who-may-act-as-the-person)), so a shell using `orca plugin dev request` is refused. A person can always take control and hand back: where Orca cannot encrypt, those go without a key. It does not stop a program that may write to the plugin's folder (it can change a development plugin), one that makes the secret store fail (that opens the soft requests), or one that speaks to Orca's runtime directly (it can open a panel session and read the key).
+Only our own pages. What takes or gives back control, opens a viewer, reaches the clipboard, adds a computer, reads its console or a project's output, runs it or its project, or touches a saved credential carries the page key ([the page's side](ui-architecture.md#a-request-only-a-person-may-make), [the worker's](orca-worker.md#who-may-act-as-the-person)), so a shell using `orca plugin dev request` is refused. A person can always take control and hand back: where Orca cannot encrypt, those go without a key. It does not stop a program that may write to the plugin's folder (it can change a development plugin), one that makes the secret store fail (that opens the soft requests), or one that speaks to Orca's runtime directly (it can open a panel session and read the key).
 
 ## The request budget
 

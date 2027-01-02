@@ -145,4 +145,5 @@ change when it was one, updates `last_active_at` and bumps the counter (`crates/
 and busy limit share one 30-second deadline; time a person has control is added back
 (`crates/pasokon/tests/daemon/busy_limit.rs:27-111`).
 
-A Space's one Mac port rules, state and lifecycle are in [port-preview](port-preview.md).
+A Space's one Mac port rules, state and lifecycle are in [port-preview](port-preview.md). The hub reads the open entry in
+`Hub::host_port(id)`, which `project_status` answers as `hostPort`; the snapshot carries it too.

@@ -59,6 +59,8 @@ refuses over either with `sync_too_large`: `This project has 12345 files and 210
 (`more` puts "more than" before the numbers; MB rounds up, 1 MB = 1,048,576 bytes). The check runs after the walk and
 again while reading, before anything is sent to the desktop. `ErrorCode` adds `SyncTooLarge` (`sync_too_large`) and
 `SyncFailed` (`sync_failed`), mapped in the daemon log and HTTP statuses (`sync_too_large` is 413, `sync_failed` 500); the Mac port error is separate (see [port-preview](port-preview.md)).
+The Orca plugin's two settings, "Largest project to copy (MB)" (`syncMaxMegabytes`, default 100) and "Most files to copy"
+(`syncMaxFiles`, default 5000), set these limits through its worker (see [orca-worker](orca-worker.md)).
 
 ## Folders in the computer and steps
 
