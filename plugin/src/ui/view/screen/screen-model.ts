@@ -1,4 +1,4 @@
-// What lies over the picture, when a press takes control, and what a wheel turn sends. Pure.
+// What lies over the picture, and when a press takes control. Pure.
 
 import type { Snapshot, Space, SpaceStatus } from '../../../protocol.ts'
 import type { ViewerState } from '../../core/viewer/viewer-client.ts'
@@ -100,10 +100,4 @@ export function canTake({
   busy: 'taking' | 'handing' | null
 }): boolean {
   return !lost && health === 'ok' && busy === null && viewer.kind === 'live' && space?.status.kind === 'running' && space.lease.owner !== 'human'
-}
-
-/** A wheel's movement in CSS pixels, down and right positive, as `WheelEvent` has it. */
-export function scrollDelta({ deltaX, deltaY, deltaMode }: { deltaX: number; deltaY: number; deltaMode: number }) {
-  const unit = deltaMode === 1 ? 16 : deltaMode === 2 ? 800 : 1
-  return { dx: deltaX * unit, dy: deltaY * unit }
 }

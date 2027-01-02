@@ -2,7 +2,7 @@ import { assert, test } from 'orca/testing'
 import type { SpaceStatus } from '../../../protocol.ts'
 import type { ViewerState } from '../../core/viewer/viewer-client.ts'
 import { agentLease, humanLease, space } from '../../testing/snapshots.ts'
-import { canTake, pictureModel, scrollDelta } from './screen-model.ts'
+import { canTake, pictureModel } from './screen-model.ts'
 
 const at = { spaceId: 'app' }
 const live: ViewerState = { kind: 'live', ...at }
@@ -96,10 +96,4 @@ test('a press takes control only of a live picture someone else holds', () => {
   assert.equal(of({ busy: 'taking' }), false)
   assert.equal(of({ space: space('app', { status: { kind: 'stopped' } }) }), false)
   assert.equal(of({ space: null }), false)
-})
-
-test('a wheel movement is sent in CSS pixels, down and right positive', () => {
-  assert.deepEqual(scrollDelta({ deltaX: 3, deltaY: -40, deltaMode: 0 }), { dx: 3, dy: -40 })
-  assert.deepEqual(scrollDelta({ deltaX: 0, deltaY: 3, deltaMode: 1 }), { dx: 0, dy: 48 })
-  assert.deepEqual(scrollDelta({ deltaX: 0, deltaY: 1, deltaMode: 2 }), { dx: 0, dy: 800 })
 })
