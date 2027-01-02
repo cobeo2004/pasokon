@@ -1,13 +1,15 @@
 //! The Hub struct, its locked inner state and shared persistence helpers.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 use pasokon_core::{CoreError, Limits, Power, SpaceId, StartGate, State};
-use tokio::sync::{oneshot, watch};
+use tokio::sync::{Mutex as TokioMutex, oneshot, watch};
 
+use super::port_support::PortEntry;
 use crate::backend::{CreateProgress, SpaceBackend, SpaceRuntime, live_spaces};
 use crate::daemon::clock::Clock;
+use crate::daemon::host_ports::HostPorts;
 use crate::daemon::store::Store;
 use crate::mcp::Mode;
 use crate::remote::Remotes;
@@ -68,6 +70,9 @@ pub(crate) struct Inner {
     pub(crate) remote_round_running: bool,
     pub(crate) listed_once: bool,
     pub(crate) closing: bool,
+    pub(crate) ports: BTreeMap<SpaceId, PortEntry>,
+    pub(crate) ports_checked: BTreeSet<SpaceId>,
+    pub(crate) ports_worker: bool,
 }
 
 /// The daemon's hub of saved Spaces, backend state and running calls.
@@ -79,6 +84,9 @@ pub struct Hub {
     pub(crate) start_gate: tokio::sync::Mutex<StartGate>,
     pub(crate) changes: watch::Sender<u64>,
     pub(crate) remotes: Remotes,
+    pub(crate) host_ports: Mutex<HostPorts>,
+    pub(crate) port_turns: Mutex<BTreeMap<SpaceId, Arc<TokioMutex<()>>>>,
+    pub(crate) self_ref: Mutex<Option<Weak<Self>>>,
 }
 
 /// How a watched operation task ended.
@@ -209,12 +217,10 @@ impl Hub {
         gate.reserve(id, &live, memory, &limits)?;
         Ok(limits)
     }
-
     pub(crate) async fn release_start(&self, id: SpaceId) {
         let mut gate = self.start_gate.lock().await;
         gate.release(id);
     }
-
     /// Waits until the change counter is newer than `after`.
     pub async fn changed(&self, after: u64) -> u64 {
         let mut receiver = self.changes.subscribe();
@@ -229,7 +235,6 @@ impl Hub {
         }
     }
 }
-
 pub(crate) fn ensure_open(inner: &Inner) -> Result<(), CoreError> {
     if inner.closing {
         Err(daemon_not_running_error())
@@ -237,7 +242,6 @@ pub(crate) fn ensure_open(inner: &Inner) -> Result<(), CoreError> {
         Ok(())
     }
 }
-
 pub(crate) fn touch_op_version(inner: &mut Inner, id: SpaceId) {
     let version = inner.op_versions.entry(id).or_insert(0);
     *version = version.wrapping_add(1);
