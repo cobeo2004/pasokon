@@ -1,6 +1,6 @@
 //! Saved state loading, saving and record operations.
 
-use super::{SpaceId, SpaceRecord};
+use super::{Backend, SpaceId, SpaceRecord};
 use crate::shared::{CoreError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -44,7 +44,8 @@ impl State {
                 .binding
                 .as_ref()
                 .is_some_and(|binding| !workspaces.insert(binding.workspace_id.as_str()));
-            if key != &record.id || bound_twice {
+            let remote = record.backend == Backend::Remote;
+            if key != &record.id || bound_twice || remote != record.remote_address.is_some() {
                 return Err(state_unreadable());
             }
         }
@@ -76,6 +77,20 @@ impl State {
                 ErrorCode::InvalidInput,
                 "A space with this id already exists.",
             ));
+        }
+        if let Some(address) = &record.remote_address {
+            let taken = self.spaces.values().any(|space| {
+                space
+                    .remote_address
+                    .as_ref()
+                    .is_some_and(|other| other.expose() == address.expose())
+            });
+            if taken {
+                return Err(CoreError::new(
+                    ErrorCode::InvalidInput,
+                    "This computer is already in pasokon.",
+                ));
+            }
         }
         if let Some(binding) = &record.binding {
             let bound = self.spaces.values().any(|space| {

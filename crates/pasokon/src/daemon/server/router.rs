@@ -56,6 +56,7 @@ pub(super) fn build_router(
     let operator_routes: Router<AppState> = Router::new()
         .route("/snapshot", get(operator::get_snapshot))
         .route("/spaces", post(operator::create_space))
+        .route("/spaces/{id}/token", put(operator::put_remote_token))
         .route("/spaces/{id}/external", post(operator::prepare_external))
         .route("/spaces/{id}/logs", get(operator::get_logs))
         .route("/spaces/{id}/run", post(operator::run_space))

@@ -8,3 +8,4 @@ pub mod codemode;
 pub mod daemon;
 pub mod doctor;
 pub mod mcp;
+pub mod remote;
