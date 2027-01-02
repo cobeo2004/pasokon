@@ -44,6 +44,11 @@ fn valid_addresses_normalize_and_keep_their_prefix() {
     let longest = format!("https://example.com/{}", "a".repeat(2048 - 20));
     assert_eq!(longest.len(), 2048);
     assert!(parse(&longest).is_ok());
+    // Saved addresses are percent-encoded and must be readable after a restart.
+    refused(
+        &format!("https://example.com/{}", "漢".repeat(300)),
+        INVALID,
+    );
 }
 
 #[test]

@@ -24,6 +24,10 @@ impl Hub {
         let Some((captured, input)) = self.capture_check(id) else {
             return;
         };
+        let limit = match &input.probe {
+            Some(_) => limits::check_limit(),
+            None => limits::first_check_limit(),
+        };
         let check = async {
             let client = match input.probe {
                 Some(client) => client,
@@ -41,7 +45,7 @@ impl Hub {
                 .map_err(|error| Trouble::from_cua(&error))?;
             Ok(())
         };
-        let result = match tokio::time::timeout(limits::check_limit(), check).await {
+        let result = match tokio::time::timeout(limit, check).await {
             Ok(result) => result,
             Err(_) => Err(Trouble::NotAnswering),
         };
@@ -141,8 +145,7 @@ impl Hub {
             }
         };
         let Some((saved, input, op_version)) = captured else {
-            self.remotes.set_trouble(id, Trouble::TokenMissing);
-            return OpEnd::Finish(Err(Trouble::TokenMissing.error()));
+            return OpEnd::Finish(Err(self.remotes.without_token(id).error()));
         };
         let outcome = remote::check_new(&input.endpoint, &input.token).await;
         let mut inner = self.lock();

@@ -190,6 +190,14 @@ impl Remotes {
         }
     }
 
+    /// Why a computer without a token cannot start.
+    pub(crate) fn without_token(&self, id: SpaceId) -> Trouble {
+        match self.lock().get(&id).and_then(|entry| entry.trouble) {
+            Some(Trouble::WaitingForToken) => Trouble::WaitingForToken,
+            _ => Trouble::TokenMissing,
+        }
+    }
+
     pub(crate) fn trouble_text(&self, id: SpaceId) -> &'static str {
         self.lock()
             .get(&id)

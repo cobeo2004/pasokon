@@ -3,6 +3,7 @@
 use cua_spacesd_client::{Endpoint, EndpointKind};
 use pasokon_core::{CoreError, ErrorCode};
 
+const MAX_LENGTH: usize = 2048;
 const SCHEME: &str = "Enter an address that starts with https://.";
 const INVALID: &str = "The address is not valid.";
 const HTTPS_ONLY: &str = "Use an https address. Plain http only works for this Mac.";
@@ -12,7 +13,7 @@ const RELAY: &str = "Cua relay addresses do not work here.";
 pub fn parse(input: &str) -> Result<Endpoint, CoreError> {
     let trimmed = input.trim();
     let length = trimmed.chars().count();
-    if length == 0 || length > 2048 {
+    if length == 0 || length > MAX_LENGTH {
         return Err(invalid(SCHEME));
     }
     let lower = trimmed.to_ascii_lowercase();
@@ -27,6 +28,10 @@ pub fn parse(input: &str) -> Result<Endpoint, CoreError> {
     }
     let endpoint = Endpoint::parse(trimmed).map_err(|_| invalid(INVALID))?;
     let url = endpoint.base_url();
+    // The saved text is percent-encoded and is parsed again after a restart.
+    if url.as_str().len() > MAX_LENGTH {
+        return Err(invalid(INVALID));
+    }
     if !url.username().is_empty() || url.password().is_some() {
         return Err(invalid(INVALID));
     }

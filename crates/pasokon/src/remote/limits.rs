@@ -47,6 +47,11 @@ pub(crate) fn check_limit() -> Duration {
     Duration::from_millis(get_check())
 }
 
+/// A check without a kept client may have to wait out native gRPC first.
+pub(crate) fn first_check_limit() -> Duration {
+    probe_timeout().saturating_add(check_limit())
+}
+
 #[cfg(feature = "testing")]
 fn get_connect() -> u64 {
     values::get(&values::CONNECT_MS)

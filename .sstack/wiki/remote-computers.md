@@ -36,7 +36,8 @@ It refuses user names or passwords, `?`, `#`, control characters and spaces (che
 only when the host is exactly `127.0.0.1`, `[::1]` or `localhost`; anything else is "Use an https address. Plain
 http only works for this Mac." `EndpointKind::Relay` addresses are refused with "Cua relay addresses do not work
 here." A path prefix is kept. The saved text is the endpoint's normalized base URL
-(`Endpoint::base_url().as_str()`).
+(`Endpoint::base_url().as_str()`). That saved text, after percent-encoding, may not pass 2048 characters either;
+the error is "The address is not valid."
 
 `crates/pasokon/src/remote/token.rs` holds a `RemoteToken` around a `Private`. It trims and accepts 1 to 4096
 visible ASCII characters (0x21 to 0x7e), else `invalid_input` "The token is not valid." It has no `Serialize` and
@@ -72,15 +73,16 @@ once. Both paths touch the operation version (dropping cached desktop connection
 
 `Hub::connect` for a remote record uses `remote::connect` inside the same 10 s limit. `Hub::start` answers a
 running remote as today; otherwise it runs one Start operation that checks again with the saved token, without
-the start gate. Success makes it Running; failure is that trouble's error.
+the start gate. Success makes it Running; failure is that trouble's error. Start while waiting for its token
+keeps saying so, and taking control does not wait for a Start.
 
 Pause, stop, restart and reset for a remote are `invalid_input` "A remote computer cannot be paused, stopped,
 restarted or reset from here.", checked under the same lock as the not-found check, before any operation is
 made and before `paused_by_person` changes. Logs are `invalid_input` "A remote computer has no logs here." The
 external viewer link is `invalid_input` "The browser view only works for computers on this Mac.", refused
 before a nonce is made. Idle pauses skip remote records. Delete cancels calls and closes viewers as today,
-never calls the backend, removes the record and then the `Remotes` entry, and sends nothing to the remote
-computer.
+never calls the backend, removes the record and then the `Remotes` entry, and sends nothing new, except that a
+running agent command is ended on that computer.
 
 In a snapshot remote records do not count in `running`, their memory is 0, a busy operation still comes first,
 and without a runtime the status is `Failed` with the trouble's text (not "Docker could not be checked yet." or
@@ -91,7 +93,8 @@ and leaves it alone on failure.
 
 A timer step in `crates/pasokon/src/daemon/timers/remote.rs` runs every 15 s, one round at a time, separate from
 Docker's refresh. For each remote record with a token and no operation it calls `refresh_capabilities` on the
-kept probe client (connecting first when there is none), with a 5 s limit, all at the same time. A
+kept probe client (connecting first when there is none; a check without a kept connection has 13 s, 8 s for
+native gRPC plus 5 s, others 5 s), all at the same time. A
 `TokenRefused` (or `NoDesktop`) acts at once; `NotAnswering` acts on the second miss in a row. Acting removes
 the runtime, sets the trouble, touches the operation version, cancels running calls with `space_not_running`,
 and bumps. Success resets the misses and, if it was not running, makes it Running, touches the operation
