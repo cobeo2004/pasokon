@@ -1,7 +1,7 @@
 ---
 summary: Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms
-paths: plugin/src/ui/view/elements/computer-change.ts, plugin/src/ui/view/elements/menu.ts, plugin/src/ui/view/elements/confirm.ts, plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**, plugin/src/ui/view/screen/screen.ts
-updated: cd34d14
+paths: plugin/src/ui/view/elements/computer-change.ts, plugin/src/ui/view/elements/menu.ts, plugin/src/ui/view/elements/confirm.ts, plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**, plugin/src/ui/view/screen/screen.ts, plugin/src/ui/view/approval/**
+updated: 2a7b246
 ---
 
 # Focus when something changes by itself
@@ -25,7 +25,7 @@ strip and picture) goes to the new one's name, or stays on the strip's words whi
 - A menu closed by the change does not focus its button
   (`plugin/src/ui/view/space/space-menu.ts:165`, `plugin/src/ui/tab/toolbar/toolbar.ts:39`).
 - With no computer to show, the sidebar rests the focus as below and the full tab blurs
-  (`plugin/src/ui/tab/tab.ts:34`).
+  (`plugin/src/ui/tab/tab.ts:31`).
 - The list of computers, New computer, the logs and other parts are left alone.
 
 ## Menus and questions
@@ -54,18 +54,26 @@ strip and picture) goes to the new one's name, or stays on the strip's words whi
 
 - A button of the [Project](project-setup.md) section that goes from under the focus, as Sync does
   when a job starts and Cancel when one ends, gives it to the `Project` heading
-  (`plugin/src/ui/panel/project/project.ts:182`). A section that goes gives it to the shown
-  computer's name (`plugin/src/ui/panel/project/project.ts:183`).
+  (`plugin/src/ui/panel/project/project.ts:187`). A section that goes gives it to the shown
+  computer's name (`plugin/src/ui/panel/project/project.ts:188`).
 - Its question withdrawn by itself does the same in the sidebar
-  (`plugin/src/ui/panel/project/project.ts:115`); the tab's goes to the computer's name, as More's
-  does (`plugin/src/ui/tab/tab.ts:38`).
+  (`plugin/src/ui/panel/project/project.ts:120`); the tab's goes to the computer's name, as More's
+  does (`plugin/src/ui/tab/tab.ts:41`).
 - After the person's own Allow the focus goes to Stop allowing, and after Stop allowing to the port's
   field, only if it was in that part (`plugin/src/ui/panel/project/port.ts:102-103`).
+
+## The approval card
+
+- It never takes the focus by itself. If the focus was in it when it goes or changes to another
+  question, it goes to the next card's title, or where the page rests it: never to a button
+  (`plugin/src/ui/view/approval/approval.ts:129`).
+- So a person who controls the picture keeps typing into it while a card comes.
+- Its buttons wait out a press that was meant for what stood there ([vault](vault.md#the-approval-card)).
 
 ## Where the sidebar rests it
 
 The shown name if it is on show, else Setup's heading if on show, else the list of computers, the
-logs or the credentials view (`plugin/src/ui/panel/panel.ts:57`). The name is hidden while there is no computer, and once
+logs or the credentials view (`plugin/src/ui/panel/panel.ts:59`). The name is hidden while there is no computer, and once
 pasokon has been not ready for 3 s unless Setup keeps the name (see
 [sidebar-and-tab](sidebar-and-tab.md#setup)). This serves a No room list that closes, Setup finishing
 and another computer coming on show. Left over and the fixes row, as they go, give it to the list.
@@ -74,10 +82,12 @@ and another computer coming on show. Left over and the fixes row, as they go, gi
 
 - Opening the view puts the focus on its heading, opening the form on Name, and Cancel or Escape on
   what opened the form. After a save or a delete the heading takes a focus that nothing has; one that
-  went elsewhere meanwhile stays (`plugin/src/ui/panel/credentials/credentials.ts:85`).
+  went elsewhere meanwhile stays (`plugin/src/ui/panel/credentials/credentials.ts:92`).
 - A row is kept by its credential's id, so a new list leaves the focus where it was; a row that goes
   gives it to the heading (`plugin/src/ui/panel/credentials/groups.ts`). The same after a delete.
 - Close gives it back to the button, as for the logs. A view that closes by itself rests it below.
+- After Revoke all, Keep or Delete of a removed workspace, the heading takes a focus that nothing
+  has (`plugin/src/ui/panel/credentials/credentials.ts:93`).
 
 ## Lists and forms
 

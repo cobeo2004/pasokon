@@ -1,7 +1,7 @@
 ---
-summary: Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
-paths: plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**
-updated: cd34d14
+summary: Sidebar and full tab: shown computer, approval card, no-room list, setup, .pasokon, small tabs, external viewer
+paths: plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**, plugin/src/ui/view/approval/**
+updated: 2a7b246
 ---
 
 # Sidebar and full tab
@@ -13,17 +13,18 @@ itself is in [focus](focus.md).
 
 ## How they differ
 
-| | Sidebar (`plugin/src/ui/panel/panel.ts:30`) | Full tab (`plugin/src/ui/tab/tab.ts:19`) |
+| | Sidebar (`plugin/src/ui/panel/panel.ts:34`) | Full tab (`plugin/src/ui/tab/tab.ts:21`) |
 |---|---|---|
-| Computer shown | Chosen by rules below | The one its file names (`plugin/src/ui/tab/tab.ts:26`) |
+| Computer shown | Chosen by rules below | The one its file names (`plugin/src/ui/tab/tab.ts:28`) |
 | Picture, at most | 960 px, 12 fps | 1600 px, 15 fps (`plugin/src/protocol.ts:40`) |
-| Actions | Open Full Tab; More with Logs and Delete (remote: Remove… only); [Project](project-setup.md), with the port; [Credentials](vault.md) | Toolbar: Project, Clipboard, Send keys, More without Logs or Delete (`plugin/src/ui/tab/tab.ts:41`); a remote one has no More |
+| Actions | Open Full Tab; More with Logs and Delete (remote: Remove… only); [Project](project-setup.md), with the port; [Credentials](vault.md) | Toolbar: Project, Clipboard, Send keys, More without Logs or Delete (`plugin/src/ui/tab/tab.ts:44`); a remote one has no More |
+| [Approval card](vault.md#the-approval-card) | Above everything, for any computer; Show for one not on show (`plugin/src/ui/panel/panel.ts:144`) | Over the top of the picture, moving nothing; inert behind a question (`plugin/src/ui/tab/tab.ts:87`) |
 | Not ready | After 3 s, Setup stands where the computer was | Says "Checking…"; after 3 s, to open the sidebar once health is `blocked` (`plugin/src/ui/view/screen/screen-model.ts:73`) |
 
 `panel.ts` also connects the parts: a refusal in one opens the no-room list, a new computer
 asks to be shown, and the logs, a project's output or [Credentials](vault.md) stand where the list does. Its live regions sit
 outside everything that gets hidden, or their first words go unheard
-(`plugin/src/ui/panel/panel.ts:110`).
+(`plugin/src/ui/panel/panel.ts:143`). The tab says the card in one of its own (`plugin/src/ui/tab/tab.ts:69`).
 
 ## Remote computers
 
@@ -31,7 +32,7 @@ One reached by address ([remote-computers](remote-computers.md)) is only running
 More drops Logs, Restart and Stop, which the service refuses for it, and what `can` says no to, so
 only Remove… is left (`plugin/src/ui/view/space/more-model.ts:48`). A failed one offers just Connect
 again (`plugin/src/ui/view/screen/screen-model.ts:83`), and one starting reads Connecting…
-(`plugin/src/ui/view/words.ts:72`). The form says it takes Linux computers only and, while it waits,
+(`plugin/src/ui/view/words.ts:74`). The form says it takes Linux computers only and, while it waits,
 that this can take up to a minute (`plugin/src/ui/panel/new-computer/new-computer.ts:160`).
 
 ## Which computer the sidebar shows
@@ -79,7 +80,7 @@ A start refused for `space_limit_reached` or `not_enough_memory`
   (`plugin/src/ui/panel/no-room/no-room.ts:203`, commit 614aa5b).
 
 A refusal of the start that comes with Take Control opens the list without taking focus: the
-picture may have it, or the person may be typing elsewhere (`plugin/src/ui/panel/panel.ts:38`).
+picture may have it, or the person may be typing elsewhere (`plugin/src/ui/panel/panel.ts:40`).
 
 ## Setup
 
@@ -103,9 +104,7 @@ It never opens by itself, so a usable sidebar does not rearrange under the perso
 once nothing is left to fix (`plugin/src/ui/panel/setup/fixes.ts:54`).
 
 A Snapshot never closes an open New computer form, ready or not
-(`plugin/src/ui/panel/new-computer/new-computer.ts:152`).
-
-Create does nothing while pasokon is not ready (`plugin/src/ui/panel/new-computer/new-computer.ts:100`).
+(`plugin/src/ui/panel/new-computer/new-computer.ts:152`). Create does nothing while pasokon is not ready (`plugin/src/ui/panel/new-computer/new-computer.ts:100`).
 A computer asked for while it was ready is still made if the answer comes after; where the focus
 goes as that form closes is in [focus](focus.md#lists-and-forms).
 
@@ -129,7 +128,6 @@ is name a computer that already exists: the id must match a strict pattern
 The lease strip and its note scroll while the strip's buttons stay in view
 (`plugin/src/ui/tab/tab.css:12`), and the picture keeps a minimum height
 (`plugin/src/ui/tab/tab.css:120`).
-
 A note that opens is scrolled into view once the lines above it are drawn
 (`plugin/src/ui/view/lease/lease-strip.ts:163`). Known limit (PR #15): at 400x300 and smaller, a
 note reopened after a failed hand back is still partly cut off, and a long reason shows only its

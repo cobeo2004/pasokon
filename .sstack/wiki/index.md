@@ -9,7 +9,7 @@
 - [codemode](codemode.md) — Code Mode scripts in QuickJS: what JS sees, limits, stopping, control number, report, pasokon run and MCP
 - [control-and-limits](control-and-limits.md) — Core rules: takeover lease, limits and start gate, Space lookup, saved state, the idle pause and Mac port rules
 - [cua-gotchas](cua-gotchas.md) — What real Docker desktops taught us: stop, one Mac port, firewall, ownership, held input, screenless start, memory, pins
-- [daemon-hub](daemon-hub.md) — The hub: one operation per Space, the Mac port, state and reconciliation, pause ownership, call gate and close
+- [daemon-hub](daemon-hub.md) — The hub: one operation per Space, the Mac port, state and reconciliation, pause ownership, call gate and close [stale]
 - [daemon-server-and-tools](daemon-server-and-tools.md) — The daemon process, its two HTTP doors, the Mac port route, the /x viewer surface, request checks and safe errors
 - [daemon-viewer-and-input](daemon-viewer-and-input.md) — The daemon's live picture, agent pointer, person input and clipboard: routes, one viewer, gate, stills and release
 - [external-viewer](external-viewer.md) — The external viewer: /x routes, page sessions, whose key is whose, closing order, pinned files and limits
@@ -18,13 +18,13 @@
 - [mcp](mcp.md) — The pasokon mcp stdio server: mcp.json and --mode, code and direct tools, child scripts, limits, stopping and privacy
 - [orca-worker](orca-worker.md) — The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention [stale]
 - [plugin-testing](plugin-testing.md) — UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
-- [port-preview](port-preview.md) — One Mac port for a Docker computer: core rules, route, snapshot, Cua backend, hub lifecycle, logs, limits and tests
+- [port-preview](port-preview.md) — One Mac port for a Docker computer: core rules, route, snapshot, Cua backend, hub lifecycle, logs, limits and tests [stale]
 - [project-setup](project-setup.md) — Project section and menu: what shows when, which workspace, the question, the port, why a button is off
 - [project-setup-service](project-setup-service.md) — The .pasokon.json file, project setup and start, the dev server, ready checks, limits and errors
 - [project-sync](project-sync.md) — Copying the workspace project into /workspace: what is left out, steps, limits, errors and tests
 - [remote-computers](remote-computers.md) — Remote computers: addresses, tokens, saved secrets, checks, refusals and the plugin, and the example server
 - [setup-and-doctor](setup-and-doctor.md) — What pasokon needs on this Mac, the doctor command, and the panel's update, restart and doctor rows
-- [sidebar-and-tab](sidebar-and-tab.md) — Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
+- [sidebar-and-tab](sidebar-and-tab.md) — Sidebar and full tab: shown computer, approval card, no-room list, setup, .pasokon, small tabs, external viewer
 - [ui-architecture](ui-architecture.md) — UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
-- [vault](vault.md) — Saved logins and keys: where metadata and secrets live, the sidebar's view and form, secret fields, the draft's way
+- [vault](vault.md) — Saved logins and keys: where secrets live, the view and form, the approval card, Revoke, removed workspaces
 - [viewer-and-video](viewer-and-video.md) — The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time

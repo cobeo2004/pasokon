@@ -1,12 +1,12 @@
 ---
-summary: Saved logins and keys: where metadata and secrets live, the sidebar's view and form, secret fields, the draft's way
-paths: plugin/src/vault-protocol.ts, plugin/src/worker/requests/vault.ts, plugin/src/ui/panel/credentials/**, plugin/src/ui/view/surface/vault-secrets.ts, plugin/test-fixture/worker/vault.ts, plugin/test-fixture/vault-scenarios.ts
-updated: cd34d14
+summary: Saved logins and keys: where secrets live, the view and form, the approval card, Revoke, removed workspaces
+paths: plugin/src/vault-protocol.ts, plugin/src/worker/requests/vault.ts, plugin/src/ui/panel/credentials/**, plugin/src/ui/view/approval/**, plugin/src/ui/view/surface/vault-secrets.ts, plugin/test-fixture/worker/vault.ts, plugin/test-fixture/worker/approvals.ts, plugin/test-fixture/vault-scenarios.ts, plugin/test-fixture/approval-scenarios.ts
+updated: 2a7b246
 ---
 
 # Vault (saved logins and keys)
 
-The contract and the sidebar's screens are built; the worker's side is not. `plugin/src/vault-protocol.ts`
+The contract and the pages' side are built; the worker's side is not. `plugin/src/vault-protocol.ts`
 holds the types and constants, and `protocol.ts` re-exports it, so both sides import from
 `protocol.ts`. The rules the worker has to check are the comments there; the numbers are `VAULT_LIMITS`.
 
@@ -28,11 +28,32 @@ that reveals a secret.
 
 With `vault` null, which is what the real worker sends, there is nothing of it. Else a
 `Credentials` button stands beside New computer, and the view takes the place of the computers, as
-the logs do (`plugin/src/ui/panel/credentials/credentials.ts:203`). The list is asked for when the
+the logs do (`plugin/src/ui/panel/credentials/credentials.ts:219`). The list is asked for when the
 view opens, when `vault.rev` moves, when contact is back and when the store turns ok; only
 the latest answer counts (`plugin/src/ui/panel/credentials/list.ts:18`). The form takes the list's
 place. A line says to use made-up values while `LOADED_FOR_DEVELOPMENT` is true
-(`plugin/src/ui/panel/credentials/words.ts:9`). The full tab shows nothing of credentials.
+(`plugin/src/ui/panel/credentials/words.ts:9`). The full tab has the approval card and nothing else.
+
+A form over a saved credential says it was changed elsewhere, and keeps Save off, when a list shows it
+with another name, notes, scope, policy or `what` than it opened over: an old form would put "Always
+allow" back or drop a setting another window added. What its own save sent is no change, unless that
+save was refused (`plugin/src/ui/panel/credentials/form.ts:180`).
+
+## The approval card
+
+One part for both pages (`plugin/src/ui/view/approval/approval.ts:21`), over a pure model
+(`approval-model.ts`) and the rules for which is on show and how one ended (`approval-track.ts`, in
+the same folder). What must stay true: nothing is allowed by accident, or unread.
+
+- The oldest question shows, `1 of 3` beside it. `agentLabel` and `target.text` are the agent's:
+  text only, in a box of their own (`plugin/src/ui/view/approval/privacy.test.ts`).
+- A target over 200 characters is cut in the middle, and both Allow buttons are off until Show all.
+- A press acts only on the approval and text it began on; a button that appeared, moved, was
+  uncovered or turned on takes none for 1 s, and the second click of a double-click none
+  (`plugin/src/ui/view/approval/approval.ts:53`, `plugin/src/ui/view/approval/approval.ts:64`).
+- No line says what became of the credential: one that ends by itself says for 4 s that it ended,
+  with why only for Take Control and for time (`plugin/src/ui/view/approval/approval-track.ts:30`).
+  A Snapshot after lost contact says nothing of those that came and went.
 
 ## The one rule for a secret on the page
 
@@ -43,7 +64,7 @@ being read: never an attribute, text, title, live region, log, error, storage, S
 - The form's model is told whether a field holds something and how long it is, not what
   (`plugin/src/ui/panel/credentials/form-model.ts`). The values are read only as the draft is written.
 - Show reads one field of one credential, and an answer that comes after anything hid it is thrown
-  away (`plugin/src/ui/panel/credentials/secret-field.ts:91`). One field shows at a time.
+  away (`plugin/src/ui/panel/credentials/secret-field.ts:93`). One field shows at a time.
 - A shown field hides after 30 s, on window blur, a hidden page or `pagehide`, lost contact, a save,
   and when the form or view is left (`plugin/src/ui/panel/credentials/secret-field.ts:41`). A fetched,
   unchanged value is then taken out; a fetched one the person edits counts as typed.
@@ -83,24 +104,28 @@ working after the start, they answer `not_supported`.
 
 An approval "for this session" covers one credential, on one computer, for exactly one target
 (address, host or command), until the service or the plugin restarts or the person presses Revoke.
-Saving or deleting the credential ends it, and ends its waiting question.
+Saving or deleting the credential ends it, and ends its waiting question. The view counts them and has
+Revoke all, with no question (`plugin/src/ui/panel/credentials/grants.ts:15`). For a removed
+workspace it asks Keep, or Delete after a question, which is withdrawn when the count changes
+(`plugin/src/ui/panel/credentials/left-overs.ts:11`); the button that opens the view says so.
 
 A save that worked although its answer was lost looks like a new one that finds its name taken, so
 after a repeat, or a save that was not answered, the page asks for the list and saves what is typed
-into the credential just like it (`plugin/src/ui/panel/credentials/save.ts:110`).
+into the credential just like it (`plugin/src/ui/panel/credentials/save.ts:117`).
 
 ## Trying it
 
-The stand-in keeps a list and answers list, save and delete by the contract's rules
-(`plugin/test-fixture/worker/vault.ts:174`); the `vault-*` scenarios and the acts `vault`,
-`credential_used` and `credential_gone` set states (`plugin/test-fixture/vault-scenarios.ts`).
+The stand-in keeps a list and answers all six requests by the contract's rules
+(`plugin/test-fixture/worker/vault.ts:212`, `plugin/test-fixture/worker/approvals.ts:24`). Scenarios:
+`vault-*` and `approval-*` (`plugin/test-fixture/approval-scenarios.ts`). Acts: `vault`,
+`credential_used`, `credential_gone`, `approval` (ends by answer, time, Take Control of its computer,
+or a save or delete of its credential), `approval_end` and `left_over`.
 
 ## Not built yet
 
 - The worker answers all six requests with `not_supported` and "This isn't here yet.", checks
   nothing of their input, and sends `vault: null` (`plugin/src/worker/requests/vault.ts`).
-- No approval prompt, no Revoke, no question about a removed workspace's credentials: the stand-in
-  answers those three "not here yet" too. No store in the worker and no agent tool.
+- No store in the worker and no agent tool, so no question is ever asked outside the stand-in.
 
 ## Known and accepted
 
