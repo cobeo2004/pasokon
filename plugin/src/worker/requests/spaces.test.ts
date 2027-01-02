@@ -16,7 +16,7 @@ async function start(options: Parameters<typeof startWorker>[0] = {}): Promise<R
   return rig
 }
 
-test('space.create sends a local workspace or null, refuses remote and non-local workspaces', async () => {
+test('space.create sends a local workspace or null for Docker and refuses non-local workspaces', async () => {
   const r = await start()
   const created = await r.worker.request('space.create', {
     name: 'Box',
@@ -31,6 +31,7 @@ test('space.create sends a local workspace or null, refuses remote and non-local
     name: 'Box',
     workspace: { id: 'ws-local', name: 'local', path: '/tmp/pasokon-ws' }
   })
+  assert.equal('remote' in (createRequests()[0]!.body as object), false)
 
   const standalone = await r.worker.request('space.create', {
     name: 'Solo',
@@ -39,16 +40,6 @@ test('space.create sends a local workspace or null, refuses remote and non-local
   })
   assert.ok(standalone.ok)
   assert.deepEqual(createRequests()[1]!.body, { name: 'Solo', workspace: null })
-
-  const remote = await r.worker.request('space.create', {
-    name: 'Far',
-    workspaceId: null,
-    source: { kind: 'remote', url: 'https://box.example', token: 'REMOTE-TOKEN-SECRET' }
-  })
-  assert.deepEqual(remote, {
-    ok: false,
-    error: { code: 'not_supported', message: 'Remote computers are not here yet.' }
-  })
   assert.equal(createRequests().length, 2)
 
   const unknown = await r.worker.request('space.create', {
