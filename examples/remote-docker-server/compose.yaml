@@ -1,0 +1,54 @@
+name: pasokon-remote
+
+services:
+  desktop:
+    image: ghcr.io/trycua/linux:24.04@sha256:ba25cc7555f4d8e84f4df46244ff50ed376c83de27bed8eeec04a586af7ade26
+    environment:
+      CUA_ENV_TOKEN: ${CUA_ENV_TOKEN:?Put a token in .env. See README.md}
+      CUA_ENV_QUIC_PORT: "0"
+    shm_size: 512m
+    mem_limit: ${DESKTOP_MEMORY:-4g}
+    memswap_limit: ${DESKTOP_MEMORY:-4g}
+    cpus: ${DESKTOP_CPUS:-2}
+    restart: unless-stopped
+    volumes:
+      - desktop-home:/home/cua
+    networks:
+      - edge
+      - desktop
+
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    environment:
+      DOMAIN: ${DOMAIN:?Put your domain in .env. See README.md}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./routes.caddy:/etc/caddy/routes.caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    depends_on:
+      desktop:
+        condition: service_healthy
+    networks:
+      - edge
+      - web
+
+networks:
+  edge:
+    internal: true
+  web:
+  desktop:
+    driver_opts:
+      com.docker.network.bridge.name: pasokon-desk
+
+volumes:
+  desktop-home:
+  caddy-data:
+  caddy-config:
