@@ -15,6 +15,7 @@
 - [external-viewer](external-viewer.md) — The external viewer: /x routes, page sessions, whose key is whose, closing order, pinned files and limits
 - [focus](focus.md) — Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms
 - [input-and-takeover-ui](input-and-takeover-ui.md) — Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
+- [macos-image](macos-image.md) — Cua's macOS image and gateway download: pins, resumable hashed parts, progress, cancel and tests
 - [mcp](mcp.md) — The pasokon mcp stdio server: mcp.json and --mode, code and direct tools, child scripts, limits, stopping and privacy
 - [orca-worker](orca-worker.md) — The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention
 - [plugin-testing](plugin-testing.md) — UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
