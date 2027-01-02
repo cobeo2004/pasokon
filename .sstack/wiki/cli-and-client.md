@@ -1,19 +1,19 @@
 ---
 summary: The pasokon CLI and shared daemon client: token, Space, retries, limits, exit codes, takeover waiting and run
 paths: crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**
-updated: 27dd63e
+updated: 51b1018
 ---
 
 # CLI and client
 
-`pasokon` is the agent-facing command line over the daemon's `/v1/agent/tools/{name}` route. `src/client/` is the
-shared client used by the CLI and the MCP server: it never prints, chooses exit codes or uses clap
+`pasokon` is the agent-facing command line over the daemon's `/v1/agent/tools/{name}` route. `src/client/` is the shared client used by the CLI and the MCP server: it never prints, chooses exit codes or uses clap
 (`crates/pasokon/src/client/mod.rs:1-13`). `src/main.rs` keeps `--version` and `daemon` before clap; everything
 else goes to `cli::run`, which parses with clap, prepares one request, and runs a current-thread runtime
 (`crates/pasokon/src/main.rs:5-22`, `crates/pasokon/src/cli/run.rs:17-51`). `pasokon run` is picked there too and has
 its own runner in `src/cli/script.rs`; its engine is in [codemode](codemode.md). `pasokon mcp` is picked there too and
-runs the stdio server in [mcp](mcp.md). Command names are tool names with
-underscores changed to dashes; `Command` flattens `ToolCommand` beside `Tools` and `prepare` takes the tool command in a full
+runs the stdio server in [mcp](mcp.md); `pasokon project sync` is a new `project` group that sends `project_sync` with `{}`
+and prints its result like other Simple commands ([project-sync](project-sync.md)). Command names are tool names with
+underscores changed to dashes; `Command` flattens `ToolCommand` beside `Tools`, `Run`, `Mcp` and `Project`, and `prepare` takes the tool command in a full
 match (`crates/pasokon/src/cli/args/command.rs:38-50`, `crates/pasokon/src/cli/request/prepare.rs:60`). The CLI help test reads
 the tool table and fails when a table tool has no command (`crates/pasokon/tests/cli/help.rs`).
 
@@ -69,10 +69,10 @@ Space id and no env or cwd, which is how a script stays on one Space (`crates/pa
 | 401 | Read `daemon.json` again and retry once with its token; a 401 did nothing, so this is safe for every tool. A second 401 is `backend_failed` "The service refused this command. Try again." (`call.rs:124-133`) |
 | `NotConnected` | Read `daemon.json` again; retry once only when `port` or `pid` changed (a restarted daemon), else `daemon_not_running`. At most one more try for both 401 and `NotConnected` together (`call.rs:141-149`) |
 | `Lost` / `TimedOut` | Never retried: the click may have happened. `backend_failed` says the action may have happened (`call.rs:151-156`, `crates/pasokon/src/client/error.rs:5-8`) |
-| 200 / other | 200 returns `result` and optional boolean `noteWaiting` (missing is false, any other type is `bad_answer`); otherwise `error.code` and `error.message` arrive unchanged. Any other shape or a too-large answer is `backend_failed` "The service gave an answer pasokon does not understand." (`call.rs:135-140`, `call.rs:195-208`) |
+| 200 / other | 200 returns `result` and optional boolean `noteWaiting` (missing is false, any other type is `bad_answer`); otherwise `error.code` and `error.message` arrive unchanged, including `sync_too_large` and `sync_failed`. Any other shape or a too-large answer is `backend_failed` "The service gave an answer pasokon does not understand." (`call.rs:135-140`, `call.rs:195-208`) |
 
 The time limit lives in `crates/pasokon/src/client/limit.rs`: `tool_limit(name, &args)` gives `exec` its own timeout
-(60 s when absent) plus 120 s capped at 86,400 s, and every other tool 180 s; the CLI and direct MCP both use it, and
+(60 s when absent) plus 120 s capped at 86,400 s, `project_sync` 720 s, and every other tool 180 s; the CLI and direct MCP both use it, and
 `cli::exec_limit` wraps it for tests. Bodies, tokens and answers stay out of `Debug` and errors:
 `DaemonInfo` hides the token and `HttpOutcome` hides the body (`crates/pasokon/src/client/info.rs:34-42`,
 `crates/pasokon/src/client/http.rs:37-51`).

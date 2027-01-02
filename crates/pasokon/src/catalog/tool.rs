@@ -17,11 +17,13 @@ pub enum Category {
     Browser,
     /// Desktop file tools.
     Files,
+    /// Project sync tool.
+    Project,
 }
 
 impl Category {
     /// Every category in table order.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Control,
         Self::Look,
         Self::Apps,
@@ -29,6 +31,7 @@ impl Category {
         Self::Command,
         Self::Browser,
         Self::Files,
+        Self::Project,
     ];
 
     /// The lowercase category name used in JSON and on the CLI.
@@ -41,6 +44,7 @@ impl Category {
             Self::Command => "command",
             Self::Browser => "browser",
             Self::Files => "files",
+            Self::Project => "project",
         }
     }
 

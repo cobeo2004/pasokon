@@ -1,4 +1,4 @@
-//! The one daemon tool table, over seven category arrays.
+//! The one daemon tool table, over eight category arrays.
 
 mod apps;
 mod browser;
@@ -7,6 +7,7 @@ mod control;
 mod files;
 mod input;
 mod look;
+mod project;
 mod tool;
 
 use crate::catalog::ToolInfo;
@@ -23,6 +24,7 @@ pub(crate) fn all() -> impl Iterator<Item = &'static Tool> {
         command::TOOLS,
         browser::TOOLS,
         files::TOOLS,
+        project::TOOLS,
     ]
     .into_iter()
     .flat_map(|tools| tools.iter())

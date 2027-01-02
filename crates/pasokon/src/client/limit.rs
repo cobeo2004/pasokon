@@ -7,6 +7,7 @@ use serde_json::Value;
 const DEFAULT_TOOL_SECONDS: u64 = 180;
 const EXEC_DEFAULT_SECONDS: u32 = 60;
 const EXEC_EXTRA_SECONDS: u64 = 120;
+const PROJECT_SYNC_SECONDS: u64 = 720;
 const MAX_CLIENT_SECONDS: u64 = 86_400;
 
 /// The client time limit for an `exec` call: its own time plus 120 seconds.
@@ -24,6 +25,9 @@ pub fn exec_limit(timeout_seconds: Option<u32>) -> Duration {
 
 /// The client time limit for one tool call from its daemon name and arguments.
 pub fn tool_limit(name: &str, args: &Value) -> Duration {
+    if name == "project_sync" {
+        return Duration::from_secs(PROJECT_SYNC_SECONDS);
+    }
     if name != "exec" {
         return Duration::from_secs(DEFAULT_TOOL_SECONDS);
     }

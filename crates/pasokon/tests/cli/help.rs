@@ -76,6 +76,7 @@ fn command_help_is_one_sentence_and_names_secret_safe_stdin() {
         "fs-write",
         "fs-copy-in",
         "fs-copy-out",
+        "project",
     ] {
         assert!(root.contains(name), "missing command {name}");
     }
@@ -140,12 +141,18 @@ fn dispatch_names_all_have_a_command() {
         .filter_map(|line| line.split_whitespace().next())
         .collect::<Vec<_>>();
     for tool in names {
-        let dashed = tool.replace('_', "-");
+        let dashed = if tool == "project_sync" {
+            "project".to_string()
+        } else {
+            tool.replace('_', "-")
+        };
         assert!(
             commands.contains(&dashed.as_str()),
             "dispatch tool {tool} has no command {dashed}"
         );
     }
+    let project = stdout_text(&env.run(&["project", "--help"], &[], None));
+    assert!(project.contains("sync"), "{project}");
 }
 
 #[test]
@@ -156,6 +163,7 @@ fn clap_types_do_not_implement_debug() {
         include_str!("../../src/cli/args/control.rs"),
         include_str!("../../src/cli/args/desktop.rs"),
         include_str!("../../src/cli/args/files.rs"),
+        include_str!("../../src/cli/args/project.rs"),
         include_str!("../../src/cli/args/tools.rs"),
     ] {
         assert!(!source.contains("Debug"));

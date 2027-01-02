@@ -44,7 +44,7 @@ async fn code_mode_handshake_lists_search_and_execute_within_the_budget() {
     assert_eq!(tools[0]["annotations"]["openWorldHint"], json!(false));
     assert_eq!(
         tools[0]["inputSchema"]["properties"]["category"]["description"],
-        json!("One of: control, look, apps, input, command, browser, files")
+        json!("One of: control, look, apps, input, command, browser, files, project")
     );
     assert_eq!(tools[1]["title"], json!("Run a script on the computer"));
     assert_eq!(tools[1]["annotations"]["destructiveHint"], json!(true));
