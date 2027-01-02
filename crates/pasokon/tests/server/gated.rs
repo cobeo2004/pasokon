@@ -124,4 +124,8 @@ impl SpaceBackend for GatedBackend {
     async fn logs(&self, id: SpaceId) -> Result<SpaceLogs, CoreError> {
         self.inner.logs(id).await
     }
+
+    async fn set_host_port(&self, id: SpaceId, port: Option<u16>) -> Result<(), CoreError> {
+        self.inner.set_host_port(id, port).await
+    }
 }

@@ -162,6 +162,8 @@ async fn a_late_start_answer_never_ends_the_next_jobs_server() {
         Duration::from_secs(20),
     )
     .await;
+    // The old job's late stop must not end the new server; give it time to arrive.
+    tokio::time::sleep(Duration::from_millis(300)).await;
     assert_eq!(http_status(port, "/"), Some(200));
     desk.tool_ok("project_stop").await;
 }

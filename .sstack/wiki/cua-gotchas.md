@@ -1,7 +1,7 @@
 ---
-summary: What real Docker desktops taught us: stop, firewall helper, ownership, held input, screenless start, memory, pins
+summary: What real Docker desktops taught us: stop, one Mac port, firewall, ownership, held input, screenless start, memory, pins
 paths: crates/pasokon/src/backend/cua/**, crates/pasokon/src/daemon/desktop/manage/launch.rs, crates/pasokon/tests/live_docker/**, crates/pasokon/tests/backend/create.rs, crates/pasokon/tests/backend/memory.rs, crates/pasokon/tests/backend/owned.rs, crates/pasokon/tests/backend/home/**
-updated: b5201fc
+updated: ac0babd
 ---
 
 # Cua gotchas
@@ -143,3 +143,7 @@ Cua's error text, the address or the token (`crates/pasokon/src/remote/`). The v
 `cua_spacesd_client::connect_websocket`, so `wss` and proxies follow Cua's policy; WebSockets trust only the bundled
 certificate roots, so a private certificate makes the viewer fall back to still pictures. See
 [remote-computers](remote-computers.md).
+
+## One Mac port
+
+Cua's `set_network` opens and closes one Mac port outside the container; the backend checks, the stopped-start guard and the caveats are in [port-preview](port-preview.md).

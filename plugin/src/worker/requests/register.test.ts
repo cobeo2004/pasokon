@@ -33,7 +33,13 @@ const EVERY: Record<ContractKey, unknown> = {
   'teleport.run': { spaceId: 'app', planId: 'p', include: [] },
   'project.run': { spaceId: 'app', op: 'sync', workspaceId: 'ws', pageKey: 'k' },
   'project.output': { spaceId: 'app' },
-  'project.port': { spaceId: 'app', port: null, pageKey: 'k' }
+  'project.port': { spaceId: 'app', port: null, pageKey: 'k' },
+  'credential.list': { pageKey: 'k' },
+  'credential.save': { id: null, draft: {}, secretsId: null, pageKey: 'k' },
+  'credential.delete': { id: 'c1', pageKey: 'k' },
+  'credential.answer': { approvalId: 'a1', answer: 'once', pageKey: 'k' },
+  'credential.revoke': undefined,
+  'credential.leftOver': { workspaceId: 'ws', op: 'keep', pageKey: 'k' }
 }
 
 let rig: Rig | null = null

@@ -1,5 +1,5 @@
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pasokon_core::{Limits, SpaceId};
 use serde_json::{Value, json};
@@ -37,6 +37,47 @@ fn write_file(path: &Path, bytes: &[u8]) {
 
 async fn exec(deploy: &Deploy, id: SpaceId, command: &str) -> Value {
     tool_ok(deploy, id, "exec", json!({"command": command})).await
+}
+
+async fn project_of(deploy: &Deploy, id: SpaceId) -> Value {
+    let response = op(
+        deploy.port,
+        &deploy.operator,
+        "GET",
+        "/v1/operator/snapshot",
+        json!(null),
+    )
+    .await;
+    assert_eq!(response.status, 200, "snapshot: {}", response.text());
+    response.json()["snapshot"]["spaces"]
+        .as_array()
+        .and_then(|spaces| {
+            spaces
+                .iter()
+                .find(|space| space["id"].as_str() == Some(&id.to_string()))
+        })
+        .map(|space| space["project"].clone())
+        .unwrap_or(Value::Null)
+}
+
+async fn wait_project(
+    deploy: &Deploy,
+    id: SpaceId,
+    what: &str,
+    check: impl Fn(&Value) -> bool,
+) -> Value {
+    let deadline = Instant::now() + Duration::from_secs(120);
+    loop {
+        let project = project_of(deploy, id).await;
+        if check(&project) {
+            return project;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "project never reached {what}: {project}"
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }
 
 async fn answers(deploy: &Deploy, id: SpaceId, url: &str) -> bool {
@@ -133,6 +174,133 @@ async fn live_project_setup_starts_a_python_server_and_stops_it() {
         assert!(
             !answers(&deploy, id, &format!("http://127.0.0.1:{port}/")).await,
             "the server still answers after project_stop"
+        );
+
+        server.stop();
+        server.wait().await;
+        hub.close(Duration::from_secs(2)).await;
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs Docker and a private CUA_HOME"]
+async fn live_project_routes_sync_setup_kill_start_and_stop() {
+    setup::with_live(|env| async move {
+        let temp = TempDir::new().expect("temp");
+        let state_path = temp.path().join("state.json");
+        let workspace = temp.path().join("workspace-routes");
+        std::fs::create_dir_all(&workspace).expect("workspace");
+        let workspace = std::fs::canonicalize(&workspace).expect("canonical");
+        let limits = Limits {
+            memory_mb: 1024,
+            ..Limits::default()
+        };
+        let (deploy, hub, server) = start_daemon(&env.backend, &state_path, limits).await;
+        let workspace_id = "live-project-routes";
+        let id = create_bound(&deploy, &workspace, workspace_id).await;
+        wait_space(&deploy, id, "running").await;
+
+        let port = 8124;
+        write_file(
+            &workspace.join("index.html"),
+            b"<h1>hello live project routes</h1>\n",
+        );
+        write_file(
+            &workspace.join(".pasokon.json"),
+            serde_json::to_vec(&json!({
+                "setup": ["echo ready > setup.txt"],
+                "start": format!("python3 -m http.server {port} --bind 127.0.0.1"),
+                "readyUrl": format!("http://127.0.0.1:{port}/"),
+                "previewPort": port
+            }))
+            .expect("manifest")
+            .as_slice(),
+        );
+        let workspace_value = json!({
+            "id": workspace_id,
+            "name": "Live Project Setup",
+            "path": workspace.to_string_lossy(),
+        });
+        let target = format!("/v1/operator/spaces/{id}/project/run");
+        let sync = op(
+            deploy.port,
+            &deploy.operator,
+            "POST",
+            &target,
+            json!({"op": "sync", "workspace": workspace_value}),
+        )
+        .await;
+        assert_eq!(sync.status, 200, "sync: {}", sync.text());
+        wait_project(&deploy, id, "synced", |project| {
+            project["synced"]["workspace"]["id"] == json!(workspace_id) && project["job"].is_null()
+        })
+        .await;
+
+        let setup_run = op(
+            deploy.port,
+            &deploy.operator,
+            "POST",
+            &target,
+            json!({"op": "setup", "workspace": workspace_value}),
+        )
+        .await;
+        assert_eq!(setup_run.status, 200, "setup: {}", setup_run.text());
+        let ready = wait_project(&deploy, id, "ready", |project| {
+            project["job"].is_null()
+                && project["ready"] == json!(true)
+                && project["server"]["state"] == json!("running")
+        })
+        .await;
+        assert_eq!(ready["failure"], json!(null), "{ready}");
+        assert_eq!(
+            ready["server"]["url"],
+            json!(format!("http://127.0.0.1:{port}/")),
+            "{ready}"
+        );
+        assert!(answers(&deploy, id, &format!("http://127.0.0.1:{port}/")).await);
+
+        exec(&deploy, id, "pkill -f 'http.server' || true").await;
+        let exited = wait_project(&deploy, id, "exited", |project| {
+            project["server"]["state"] == json!("exited")
+        })
+        .await;
+        assert_eq!(exited["failure"], json!(null), "{exited}");
+
+        let start = op(
+            deploy.port,
+            &deploy.operator,
+            "POST",
+            &target,
+            json!({"op": "start", "workspace": null}),
+        )
+        .await;
+        assert_eq!(start.status, 200, "start: {}", start.text());
+        let running = wait_project(&deploy, id, "running again", |project| {
+            project["job"].is_null()
+                && project["server"]["state"] == json!("running")
+                && project["server"]["url"] == json!(format!("http://127.0.0.1:{port}/"))
+        })
+        .await;
+        assert_eq!(running["failure"], json!(null), "{running}");
+        assert!(answers(&deploy, id, &format!("http://127.0.0.1:{port}/")).await);
+
+        let stop = op(
+            deploy.port,
+            &deploy.operator,
+            "POST",
+            &target,
+            json!({"op": "stop", "workspace": null}),
+        )
+        .await;
+        assert_eq!(stop.status, 200, "stop: {}", stop.text());
+        wait_project(&deploy, id, "stopped", |project| {
+            project["server"].is_null() || project["server"]["state"] == json!("exited")
+        })
+        .await;
+        assert!(
+            !answers(&deploy, id, &format!("http://127.0.0.1:{port}/")).await,
+            "the server still answers after stop"
         );
 
         server.stop();

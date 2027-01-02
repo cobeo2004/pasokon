@@ -24,7 +24,9 @@ export function createNewComputer(
     onClosed,
     onRefused,
     say,
-    unsay
+    unsay,
+    beside,
+    onToggle
   }: {
     onStarted: (spaceId: string) => void
     /** Called as it is sent; what it answers is told the computer that came. */
@@ -38,6 +40,10 @@ export function createNewComputer(
     say: (text: string) => void
     /** Takes `text` out of the live region, if it is still what that holds. */
     unsay: (text: string) => void
+    /** A button that stands beside New computer, which says for itself whether it is on show. */
+    beside?: HTMLElement
+    /** The form opened or closed. */
+    onToggle?: () => void
   }
 ) {
   const fields = createFormFields()
@@ -55,9 +61,11 @@ export function createNewComputer(
     wait,
     el('div', { class: 'pk-actions' }, create, cancel)
   )
-  const element = el('section', { class: 'pk-part pk-new', hidden: true }, open, form)
+  const element = el('section', { class: 'pk-part pk-new', hidden: true }, open, beside, form)
 
   let showing = false
+  /** Another view stands here, so none of this is on show. */
+  let away = false
   /** What is being made, as the radio said at the press; null while nothing is waiting. */
   let pending: Where | null = null
   let why = ''
@@ -68,6 +76,7 @@ export function createNewComputer(
 
   function show(): void {
     showing = true
+    onToggle?.()
     update()
     fields.focus('name')
   }
@@ -81,6 +90,7 @@ export function createNewComputer(
     why = ''
     fields.reset()
     update()
+    onToggle?.()
   }
 
   /** Puts the focus the closed form had on the button that opens it, hidden while nothing can be made. */
@@ -147,11 +157,14 @@ export function createNewComputer(
     if (!event.repeat) void submit()
   })
 
-  function update(): void {
+  /** `viewOpen`: another view stands here; as before when not given. */
+  function update(viewOpen = away): void {
+    away = viewOpen
     const { snapshot, lost } = surface.store
     // A Snapshot never closes an open form, even while nothing can be made.
-    element.hidden = !showing && snapshot?.health.state !== 'ok' && !surface.settling
-    open.hidden = showing
+    const offered = snapshot?.health.state === 'ok' || surface.settling
+    element.hidden = away || (!showing && !offered && (!beside || beside.hidden))
+    open.hidden = showing || !offered
     form.hidden = !showing
     turnOff(open, lost)
     turnOff(create, pending !== null || !ready())
@@ -164,6 +177,9 @@ export function createNewComputer(
 
   return {
     element,
-    update
+    update,
+    get showing(): boolean {
+      return showing
+    }
   }
 }

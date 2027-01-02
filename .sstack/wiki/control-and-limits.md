@@ -1,19 +1,16 @@
 ---
-summary: Core rules: takeover lease, limits and start gate, Space lookup, saved state and the idle pause
+summary: Core rules: takeover lease, limits and start gate, Space lookup, saved state, the idle pause and Mac port rules
 paths: crates/pasokon-core/src/**, crates/pasokon-core/tests/**, crates/pasokon/src/daemon/gate/run.rs, crates/pasokon/src/daemon/hub/takeover.rs
-updated: b5201fc
+updated: ac0babd
 ---
 
 # Control and limits
 
-`pasokon-core` holds the pure rules shared by the daemon, CLI, MCP and UI: no Cua, no network and no file
-system (`crates/pasokon-core/src/lib.rs:1`). The daemon applies them in [daemon-hub](daemon-hub.md); the desktop side is
-in [cua-gotchas](cua-gotchas.md).
+`pasokon-core` holds the pure rules shared by the daemon, CLI, MCP and UI: no Cua, no network and no file system (`crates/pasokon-core/src/lib.rs:1`). The daemon applies them in [daemon-hub](daemon-hub.md); the desktop side is in [cua-gotchas](cua-gotchas.md).
 
 ## The lease
 
-A lease starts owned by `agent` at epoch 1 (`crates/pasokon-core/src/lease/state.rs:25-36`). Every owner change goes
-through `set_owner`, which bumps the epoch, records `since`, and clears the writer pen and running changes
+A lease starts owned by `agent` at epoch 1 (`crates/pasokon-core/src/lease/state.rs:25-36`). Every owner change goes through `set_owner`, which bumps the epoch, records `since`, and clears the writer pen and running changes
 (`crates/pasokon-core/src/lease/state.rs:73-79`).
 
 | Move | Result |
@@ -28,12 +25,10 @@ through `set_owner`, which bumps the epoch, records `since`, and clears the writ
 | `hand_back` with matching epoch | `agent`, epoch + 1; returns the taken request (`crates/pasokon-core/src/lease/control.rs:104-134`) |
 | `hand_back` with wrong epoch or owner `agent` | `stale_lease` (`crates/pasokon-core/src/lease/control.rs:119-124`) |
 
-A reason must be non-blank and at most 500 characters; a timeout must be 1,000 to 3,600,000 ms
-(`crates/pasokon-core/src/lease/control.rs:33-45`). A note must be at most 2,000 characters
+A reason must be non-blank and at most 500 characters; a timeout must be 1,000 to 3,600,000 ms (`crates/pasokon-core/src/lease/control.rs:33-45`). A note must be at most 2,000 characters
 (`crates/pasokon-core/src/lease/control.rs:110-131`); blank notes are not stored.
 
-A hand-back note names the agent that requested a person, or any agent when the person took control unasked
-(`crates/pasokon-core/src/lease/control.rs:125-131`). There are at most 8 notes: a second note for one recipient
+A hand-back note names the agent that requested a person, or any agent when the person took control unasked (`crates/pasokon-core/src/lease/control.rs:125-131`). There are at most 8 notes: a second note for one recipient
 replaces the first, and the oldest is dropped (`crates/pasokon-core/src/lease/control.rs:9`,
 `crates/pasokon-core/src/lease/control.rs:159-167`). `take_notes` only answers while the owner is `agent`; it returns
 notes for that agent and any-agent notes oldest first, keeps notes for other agents, and delivers each note once
@@ -49,6 +44,17 @@ the writer and increments `running_changes`; `end_change` counts it down only if
 (`crates/pasokon-core/src/lease/calls.rs:31-61`). The pen is held while changes run or for 30 seconds after the last
 change (`crates/pasokon-core/src/lease/calls.rs:68-74`, `crates/pasokon-core/src/lease/types.rs:7`). Caller input
 requires owner `human` and the same epoch (`crates/pasokon-core/src/lease/calls.rs:78-87`).
+
+## A person's run in the pen
+
+`begin_person_run(now) -> Result<u64, CoreError>` admits a person's run while the owner is `agent` and no agent change
+is running: another owner is `human_in_control`, a running change is `space_busy` "An agent is working on this computer.
+Try again in a moment.". The short hold after an agent's last change does not block it. It takes the writer pen under
+the id `pasokon:person` and leaves `last_agent` alone, and `running_changes` counts it so the idle pause waits.
+`end_person_run(epoch)` gives the pen back at once, with no hold, when epoch and writer still match. While the run goes
+on, an agent change is `space_busy` "A person is setting up this computer's project. Try again in a moment."; reads
+still work and the snapshot pen holder is `null`. An agent whose id is `pasokon:person` is `invalid_input` where agent
+ids are read (`crates/pasokon-core/src/lease/person.rs`, `calls.rs`, tests in `tests/lease/person.rs`).
 
 ## The control number on a call
 
@@ -106,7 +112,8 @@ the sync limits with `sync_too_large` (`crates/pasokon-core/src/project/size.rs`
 
 ## Activity and the idle pause
 
-`should_pause` is true only when power is `running`, the owner is `agent`, no change is running, time has not gone back,
+`should_pause` is true only when power is `running`, the owner is `agent`, no change is running (a person's run counts
+as one), time has not gone back,
 and at least `idle_suspend_minutes` have passed since `last_active_at` (`crates/pasokon-core/src/limits/idle.rs:7-23`).
 The daemon's one-second timer checks Spaces and spawns a `pause` operation for each one that qualifies and has no
 operation or agent call running (`crates/pasokon/src/daemon/timers/tick.rs:14-24`,
@@ -139,3 +146,5 @@ orphan (`crates/pasokon-core/src/registry/reconcile.rs:33-67`, `crates/pasokon-c
 Container names must arrive without Docker's leading `/` (`crates/pasokon-core/src/registry/reconcile.rs:31-33`); the
 backend normalizes them (`crates/pasokon/src/backend/cua/owned.rs:46-52`). The hub opens the saved state, lists runtimes
 and keeps missing Spaces as failed and extra runtimes as orphans; see [daemon-hub](daemon-hub.md).
+
+The one Mac port rules (range, reserved ports and blocked program names) are in [port-preview](port-preview.md).

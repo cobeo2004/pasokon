@@ -1,18 +1,12 @@
 // The project sync, setup and preview port requests. Nothing is behind them yet.
 
 import type { PluginRequests } from 'orca'
-import { invalid, isRecord, isString, isWhole } from './input.ts'
+import { invalid, isRecord, isString, isWhole, notYet } from './input.ts'
 
 type Output<K extends keyof PluginRequests> = PluginRequests[K]['output']
 
 const OPS = ['sync', 'setup', 'start', 'stop', 'cancel', 'dismiss'] as const
 type ProjectOp = (typeof OPS)[number]
-
-const NOT_YET = "This isn't here yet."
-const notYet = (): { ok: false; error: { code: 'not_supported'; message: string } } => ({
-  ok: false,
-  error: { code: 'not_supported', message: NOT_YET }
-})
 
 const isNonEmpty = (value: unknown): value is string => isString(value) && value.length > 0
 

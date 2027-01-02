@@ -81,7 +81,18 @@ const EVERY: { [K in Exclude<keyof PluginRequests, `fixture.${string}`>]: Plugin
   'teleport.run': { spaceId: 'app', planId: 'p', include: [] },
   'project.run': { spaceId: 'app', op: 'sync', workspaceId: 'ws', pageKey: 'k' },
   'project.output': { spaceId: 'app' },
-  'project.port': { spaceId: 'app', port: null, pageKey: 'k' }
+  'project.port': { spaceId: 'app', port: null, pageKey: 'k' },
+  'credential.list': { pageKey: null },
+  'credential.save': {
+    id: null,
+    draft: { name: 'n', notes: '', policy: 'ask_per_session', workspaceId: null, what: { kind: 'env_bundle', keys: ['A'] } },
+    secretsId: null,
+    pageKey: 'k'
+  },
+  'credential.delete': { id: 'c1', pageKey: 'k' },
+  'credential.answer': { approvalId: 'a1', answer: 'once', pageKey: 'k' },
+  'credential.revoke': null,
+  'credential.leftOver': { workspaceId: 'ws', op: 'keep', pageKey: 'k' }
 }
 
 test('every request in the contract is answered, and nothing sent is logged', async () => {

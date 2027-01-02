@@ -3,7 +3,7 @@
 use std::future::Future;
 use std::sync::{Arc, Mutex};
 
-use pasokon_core::{AgentRef, CallKind, CoreError, SpaceId};
+use pasokon_core::{Actor, AgentRef, CallKind, CoreError, SpaceId};
 use tokio_util::sync::CancellationToken;
 
 use super::connections::{Connection, Connections};
@@ -55,7 +55,7 @@ impl Call {
         let caller_gone = self.caller_gone.clone();
         hub.run_call_with_release(
             id,
-            agent,
+            Actor::Agent(agent),
             CallKind::Read,
             self.expected_epoch,
             move |_ctx| async move {
@@ -118,7 +118,7 @@ impl Call {
         let caller_gone = self.caller_gone.clone();
         hub.run_call_with_release(
             id,
-            agent,
+            Actor::Agent(agent),
             CallKind::Change,
             self.expected_epoch,
             move |context| async move {
@@ -163,7 +163,7 @@ impl Call {
         let release_limit = self.connections.timeouts().release;
         hub.run_call_with_release(
             id,
-            agent,
+            Actor::Agent(agent),
             CallKind::Change,
             self.expected_epoch,
             move |context| {

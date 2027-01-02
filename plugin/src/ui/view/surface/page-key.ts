@@ -30,7 +30,12 @@ const WITHOUT_KEY: { [K in KeyedRequest]: Held<PluginRequestInput<K>> } = {
   'space.create': null,
   'space.logs': null,
   'project.run': '',
-  'project.port': ''
+  'project.port': '',
+  'credential.list': null,
+  'credential.save': '',
+  'credential.delete': '',
+  'credential.answer': '',
+  'credential.leftOver': ''
 }
 
 const isKeyed = (name: string): name is KeyedRequest => Object.hasOwn(WITHOUT_KEY, name)

@@ -72,6 +72,11 @@ impl Packer {
         })
     }
 
+    /// Returns how many files were fully packed so far.
+    pub(crate) fn files_done(&self) -> usize {
+        self.next_file
+    }
+
     /// Makes the next part, or `None` once the whole stream is made.
     pub(crate) fn next_part(&mut self) -> Result<Option<Vec<u8>>, StepError> {
         loop {

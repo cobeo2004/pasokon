@@ -17,6 +17,7 @@ fn record(number: u64, name: &str, backend: Backend) -> SpaceRecord {
         created_at: 100,
         last_active_at: 200,
         remote_address: None,
+        synced: None,
     }
 }
 
@@ -65,4 +66,5 @@ mod reconcile;
 mod remote;
 mod resolve;
 mod state;
+mod synced;
 mod workspaces;

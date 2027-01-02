@@ -84,6 +84,9 @@ def commit(request):
     need = request.get("need")
     if not isinstance(source, str) or not isinstance(need, list):
         fail("backend")
+    replace = request.get("replace", True)
+    if type(replace) is not bool:
+        fail("backend")
     data = load_list(stage)
     files = data["files"]
     links = data["links"]
@@ -104,6 +107,8 @@ def commit(request):
             give_up(stage, "busy")
         give_up(stage, "backend")
     old = load_synced()
+    if other_project(old, source, replace):
+        give_up(stage, "other_project")
     if old is None and any(name != ".pasokon" for name in os.listdir(ROOT)):
         give_up(stage, "not_ours")
     if (old is None or old["source"] != source) and len(need) != len(files):

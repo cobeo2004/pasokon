@@ -7,6 +7,9 @@ def begin(request):
     stage = stage_dir(request.get("stage"))
     if not isinstance(source, str):
         fail("backend")
+    replace = request.get("replace", True)
+    if type(replace) is not bool:
+        fail("backend")
     root_st = lstat(ROOT)
     if root_st is not None:
         if not stat.S_ISDIR(root_st.st_mode):
@@ -33,6 +36,8 @@ def begin(request):
     if pasokon_st is not None and not stat.S_ISDIR(pasokon_st.st_mode):
         fail("not_ours")
     synced = load_synced() if pasokon_st is not None else None
+    if other_project(synced, source, replace):
+        fail("other_project")
     try:
         names = [name for name in os.listdir(ROOT) if name != ".pasokon"]
     except OSError as error:
@@ -107,3 +112,20 @@ def compare(request):
             need.append(index)
     ok({"need": need})
 
+
+def holds(request):
+    source = request.get("source")
+    if not isinstance(source, str):
+        fail("backend")
+    root_st = lstat(ROOT)
+    if root_st is None or not stat.S_ISDIR(root_st.st_mode):
+        ok({"holds": "nothing"})
+    pasokon_st = lstat(PASOKON)
+    if pasokon_st is None or not stat.S_ISDIR(pasokon_st.st_mode):
+        ok({"holds": "nothing"})
+    data = load_synced()
+    if data is None or data["state"] != "done" or data["source"] == "":
+        ok({"holds": "nothing"})
+    if data["source"] == source:
+        ok({"holds": "ours"})
+    ok({"holds": "other"})

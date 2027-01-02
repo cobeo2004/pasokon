@@ -11,6 +11,7 @@ use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+use super::clipboard_default::default_clipboard;
 use super::error::server_error;
 use super::router::build_router;
 use crate::daemon::Hub;
@@ -150,6 +151,11 @@ impl RunningServer {
         let viewers = connections.viewers();
         #[cfg(feature = "testing")]
         let kept_connections = Arc::clone(&connections);
+        crate::daemon::project_watch::start(
+            Arc::clone(&hub),
+            Arc::clone(&connections),
+            shutdown.clone(),
+        );
         let app = build_router(
             hub,
             connections,
@@ -239,16 +245,5 @@ impl RunningServer {
     #[cfg(feature = "testing")]
     pub fn set_host_link_notsup_hook(&self, path: &str) {
         crate::daemon::desktop::files::set_host_link_notsup_hook(path);
-    }
-}
-
-fn default_clipboard() -> Arc<HostClipboard> {
-    #[cfg(feature = "testing")]
-    {
-        Arc::new(HostClipboard::missing())
-    }
-    #[cfg(not(feature = "testing"))]
-    {
-        Arc::new(HostClipboard::default())
     }
 }

@@ -26,6 +26,8 @@ def main():
             unpack(request)
         if op == "commit":
             commit(request)
+        if op == "holds":
+            holds(request)
         if op == "cleanup":
             cleanup(request)
         fail("backend")

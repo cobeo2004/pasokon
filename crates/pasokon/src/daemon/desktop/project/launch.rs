@@ -8,14 +8,17 @@ use pasokon_core::{CoreError, ReadyUrl};
 use super::answer;
 use super::errors;
 use super::job::Job;
+use super::outcome::{self, JobAnswer, ServerCause};
 use super::ready;
 use super::server;
 use super::timing;
 use crate::daemon::desktop::command::stop_process;
+use crate::daemon::hub::ServerView;
 
 enum ReadyOutcome {
     Ready,
     NotReady {
+        cause: ServerCause,
         state: server::State,
         output: String,
         truncated: bool,
@@ -31,7 +34,7 @@ impl Job {
         ready_url: Option<&ReadyUrl>,
         url: Option<String>,
         missing: Vec<String>,
-    ) -> Result<serde_json::Value, CoreError> {
+    ) -> Result<JobAnswer, super::outcome::JobError> {
         self.check_caller()?;
         server::stop(&self.connection).await?;
         self.check_caller()?;
@@ -45,38 +48,74 @@ impl Job {
         .await
         {
             self.end_server().await;
-            return Err(error);
+            self.hub.project_set_server(self.id, None, self.serial);
+            return Err(error.into());
         }
+        let mark_ready = sync.is_some();
         match self.wait_ready(ready_url).await {
             Ok(ReadyOutcome::Ready) => {
                 self.ready.store(true, Ordering::SeqCst);
+                if mark_ready {
+                    self.hub.project_setup_succeeded(self.id, self.serial);
+                }
+                self.hub.project_set_server(
+                    self.id,
+                    Some(ServerView {
+                        running: true,
+                        url: url.clone(),
+                    }),
+                    self.serial,
+                );
                 let state = server::State {
                     running: true,
                     exit_code: None,
                 };
-                Ok(answer::ok(
-                    sync,
-                    commands,
-                    Some(answer::server_json(state, url)),
-                    missing,
-                ))
+                Ok(JobAnswer {
+                    value: answer::ok(
+                        sync,
+                        commands,
+                        Some(answer::server_json(state, url)),
+                        missing,
+                    ),
+                    failure: None,
+                    output: None,
+                })
             }
             Ok(ReadyOutcome::NotReady {
+                cause,
                 state,
                 output,
                 truncated,
-            }) => Ok(answer::failed(
-                "server",
-                sync,
-                commands,
-                Some(answer::server_json(state, url)),
-                output,
-                truncated,
-                missing,
-            )),
+            }) => {
+                self.hub.project_set_server(
+                    self.id,
+                    Some(ServerView {
+                        running: false,
+                        url: url.clone(),
+                    }),
+                    self.serial,
+                );
+                let failure = outcome::server_failure(cause);
+                let output_view = outcome::output_view(&output, truncated);
+                let value = answer::failed(
+                    "server",
+                    sync,
+                    commands,
+                    Some(answer::server_json(state, url)),
+                    output,
+                    truncated,
+                    missing,
+                );
+                Ok(JobAnswer {
+                    value,
+                    failure: Some(failure),
+                    output: Some(output_view),
+                })
+            }
             Err(error) => {
                 self.end_server().await;
-                Err(error)
+                self.hub.project_set_server(self.id, None, self.serial);
+                Err(error.into())
             }
         }
     }
@@ -132,6 +171,7 @@ impl Job {
         let found = server::find_info(&self.connection).await?;
         let Some(found) = found else {
             return Ok(ReadyOutcome::NotReady {
+                cause: ServerCause::Exited(None),
                 state: server::State {
                     running: false,
                     exit_code: None,
@@ -140,9 +180,11 @@ impl Job {
                 truncated: false,
             });
         };
+        let running_at_found = found.state.running;
+        let exit_code = found.state.exit_code;
         let (output, truncated) = server::output(&self.connection, &found).await;
         server::stop(&self.connection).await?;
-        let state = if found.state.running {
+        let state = if running_at_found {
             match server::find_info(&self.connection).await? {
                 Some(after) => after.state,
                 None => server::State {
@@ -153,7 +195,13 @@ impl Job {
         } else {
             found.state
         };
+        let cause = if running_at_found {
+            ServerCause::Timeout
+        } else {
+            ServerCause::Exited(exit_code)
+        };
         Ok(ReadyOutcome::NotReady {
+            cause,
             state,
             output,
             truncated,

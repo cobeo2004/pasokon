@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use pasokon_core::{CallKind, CoreError, ErrorCode, Owner, SpaceId};
+use pasokon_core::{Actor, CallKind, CoreError, ErrorCode, Owner, SpaceId};
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
@@ -23,7 +23,7 @@ pub(crate) struct CallGuard {
     hub: Arc<Hub>,
     space_id: SpaceId,
     call_id: u64,
-    agent_id: String,
+    actor: Actor,
     epoch: u64,
     kind: CallKind,
 }
@@ -33,7 +33,7 @@ impl CallGuard {
         hub: Arc<Hub>,
         space_id: SpaceId,
         call_id: u64,
-        agent_id: String,
+        actor: Actor,
         epoch: u64,
         kind: CallKind,
     ) -> Self {
@@ -41,7 +41,7 @@ impl CallGuard {
             hub,
             space_id,
             call_id,
-            agent_id,
+            actor,
             epoch,
             kind,
         }
@@ -55,7 +55,12 @@ impl Drop for CallGuard {
         inner.calls.remove(&self.call_id);
         if let Some(record) = inner.state.spaces.get_mut(&self.space_id) {
             if self.kind == CallKind::Change {
-                record.lease.end_change(&self.agent_id, self.epoch, now);
+                match &self.actor {
+                    Actor::Agent(agent) => {
+                        record.lease.end_change(&agent.id, self.epoch, now);
+                    }
+                    Actor::Person => record.lease.end_person_run(self.epoch),
+                }
             }
             record.last_active_at = now;
             inner.dirty = true;

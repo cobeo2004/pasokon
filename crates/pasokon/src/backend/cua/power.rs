@@ -26,7 +26,10 @@ pub(crate) fn ready_deadline() -> Instant {
 pub(crate) async fn start(cua: &Cua, home_tag: &str, id: SpaceId) -> Result<(), CoreError> {
     let deadline = ready_deadline();
     let docker = engine::connect().await?;
-    let (full_id, _) = locate(&docker, home_tag, id).await?;
+    let (full_id, power) = locate(&docker, home_tag, id).await?;
+    if power == Power::Stopped {
+        super::network::close(cua, id, power).await?;
+    }
     wait_desktop(cua, &docker, &full_id, id, deadline).await
 }
 
@@ -210,7 +213,7 @@ fn transient(error: &CuaError) -> bool {
     )
 }
 
-async fn locate(
+pub(crate) async fn locate(
     docker: &Docker,
     home_tag: &str,
     id: SpaceId,
@@ -238,6 +241,6 @@ fn space_not_found() -> CoreError {
     CoreError::new(ErrorCode::SpaceNotFound, "Space not found.")
 }
 
-fn space_not_running() -> CoreError {
+pub(crate) fn space_not_running() -> CoreError {
     CoreError::new(ErrorCode::SpaceNotRunning, "The space is not running.")
 }

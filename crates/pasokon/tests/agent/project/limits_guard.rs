@@ -41,8 +41,8 @@ impl Drop for ShortLimits {
 }
 
 /// Takes a place and a read guard, puts the patient limits in force, and holds both until dropped.
-// No deadlock: a permit is taken before a read guard and short limits take no permit, so a waiter never holds one while waiting for the other.
 pub async fn patient_limits() -> PatientLimits {
+    // No deadlock: a permit is taken before a read guard and short limits take no permit, so a waiter never holds one while waiting for the other.
     let permit = PERMITS.acquire().await.expect("permits are never closed");
     let guard = GATE.read().await;
     set_project_test_limits(patient_timing());

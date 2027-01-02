@@ -1,7 +1,7 @@
 ---
 summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
-updated: b885531
+updated: cd34d14
 ---
 
 # Plugin testing
@@ -28,19 +28,19 @@ The stand-in enforces neither Orca's post budget nor its request limit, refuses 
 ## Adding a scenario
 
 A scenario is a whole Snapshot by name. Sidebar ones go in `sidebar-scenarios.ts`, a project's in
-`project-scenarios.ts`, shared ones in `scenarios.ts` (`plugin/test-fixture/worker/acts.ts:16`). A test requires every
+`project-scenarios.ts`, [credentials'](vault.md#trying-it) in `vault-scenarios.ts`, shared ones in `scenarios.ts` (`plugin/test-fixture/worker/acts.ts:16`). A test requires every
 computer status and lease shape to have a shared scenario (`plugin/test-fixture/scenarios.test.ts:8`).
 
 For a moment rather than a state, such as a lost frame, a stall, lost contact or a refusal, use `fixture.act`
 (`plugin/test-fixture/worker/acts.ts:19`). `fixture.calls` reads back the requests the UI made, the last 5,000 of them
-(`plugin/test-fixture/worker/requests.ts:10`). Its `do: 'agent'` posts `viewer.agent` to the live viewer's page: the
+(`plugin/test-fixture/worker/requests.ts:11`). Its `do: 'agent'` posts `viewer.agent` to the live viewer's page: the
 actions without `seq` and `at`, which the stand-in adds, `at` rising by `apartMs`
 (`plugin/test-fixture/worker/stream.ts:159`). While `offline` the stand-in posts nothing, neither pictures nor these
 (`plugin/test-fixture/worker/stream.ts:160-161`). `do: 'connect'` makes the next connection to a remote computer, by
 Create or Connect again, take `ms` and fail with `trouble` if that is given (`plugin/test-fixture/scripted.ts:11`). A
 [project](project-setup.md#trying-it) has its own two.
 
-The stand-in writes a page key at start, one secret store for a worker and its page, and refuses a missing or wrong key as [pasokon's worker](orca-worker.md#who-may-act-as-the-person) does (`plugin/test-fixture/worker/page-key.ts:30`). `do: 'page_key'` gives a new key, as a restart does; `do: 'no_secrets'` is a Mac that cannot encrypt: every read fails and no key is asked for. A page reads its key as it opens, so a check of the second reloads the page after the act (`plugin/test-fixture/checks/page-key.check.mjs`). `fixture.calls` leaves the key out and says `keyed: true`.
+The stand-in writes a page key at start, one secret store for a worker and its page, and refuses a missing or wrong key as [pasokon's worker](orca-worker.md#who-may-act-as-the-person) does (`plugin/test-fixture/worker/page-key.ts:35`). `do: 'page_key'` gives a new key, as a restart does; `do: 'no_secrets'` is a Mac that cannot encrypt: every read fails and no key is asked for. A page reads its key as it opens, so a check of the second reloads the page after the act (`plugin/test-fixture/checks/page-key.check.mjs`). `fixture.calls` leaves the key out and says `keyed: true`.
 
 ## Adding a unit test
 
@@ -49,8 +49,8 @@ The stand-in writes a page key at start, one secret store for a worker and its p
   another call (`plugin/src/ui/testing/fake-clock.ts:4`).
 - Start from a rig: `surface-rig.ts`, `viewer-rig.ts`, `queue-rig.ts`, `control-rig.ts`, `player-rig.ts`,
   `agent-pointer-rig.ts`, or `fake-host.ts` for a whole surface over a worker that can be cut off, rate limited or made
-  to fail. `panel-page.ts` and `tab-page.ts` start a whole page; `project-page.ts` waits out the 500 ms a [new project
-  button](project-setup.md) takes no press.
+  to fail. `panel-page.ts` and `tab-page.ts` start a whole page, `credentials-page.ts` one for [credentials](vault.md),
+  and `project-page.ts` waits out the 500 ms a [new project button](project-setup.md) takes no press.
 - Compare fake elements with `assert.ok(a === b)`. A failed `assert.equal` on two of them takes
   minutes to print their trees.
 - A rig's worker puts the page key into a request only a person may make, unless the test writes its own; `keyed: false` asks as a shell would (`plugin/src/worker/testing/rig.ts`, `plugin/test-fixture/worker/rig.ts`).

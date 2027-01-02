@@ -19,13 +19,19 @@ pub(super) struct State {
     pub(super) logs: BTreeMap<SpaceId, SpaceLogs>,
     pub(super) hold: Option<u64>,
     pub(super) next_hold: u64,
+    pub(super) start_delay_ms: u64,
+    pub(super) port_hold: Option<u64>,
+    pub(super) next_port_hold: u64,
     pub(super) fail: BTreeMap<Op, VecDeque<CoreError>>,
+    pub(super) panics: BTreeMap<Op, u32>,
     pub(super) calls: Vec<Call>,
+    pub(super) host_port_calls: Vec<(SpaceId, Option<u16>)>,
 }
 
 pub(super) struct SpaceEntry {
     pub(super) runtime: Runtime,
     pub(super) memory_mb: u64,
+    pub(super) host_port: Option<u16>,
 }
 
 impl SpaceEntry {
@@ -107,6 +113,7 @@ impl State {
                 created_at: Some(0),
             },
             memory_mb,
+            host_port: None,
         });
     }
 
@@ -150,6 +157,7 @@ impl State {
             self.spaces.push(SpaceEntry {
                 runtime: runtime.clone(),
                 memory_mb,
+                host_port: None,
             });
         }
         Ok(SpaceRuntime { runtime, memory_mb })

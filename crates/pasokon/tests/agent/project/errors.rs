@@ -15,7 +15,7 @@ async fn a_space_without_a_workspace_has_no_project_to_copy() {
         &response,
         403,
         "path_not_allowed",
-        "This computer belongs to no workspace, so there is no project to copy.",
+        "This computer has no workspace yet. Ask the person to press Sync in Pasokon.",
     );
     assert_eq!(desk.fake.starts(), 0);
 }

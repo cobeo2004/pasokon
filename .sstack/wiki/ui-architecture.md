@@ -1,7 +1,7 @@
 ---
 summary: UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
 paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/picture.ts, plugin/src/ui/view/surface/settling.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/page-key.ts, plugin/src/ui/view/surface/agent-posts.ts, plugin/src/ui/view/surface/selected-space.ts, plugin/src/ui/view/surface/follow.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css, plugin/src/worker/main.ts
-updated: f9d9ad0
+updated: cd34d14
 ---
 
 # UI architecture
@@ -40,7 +40,7 @@ flowchart TD
 
 ## One Snapshot, from the worker to the screen
 
-1. The worker posts `state.changed` (`plugin/src/protocol.ts:388`). The surface also asks
+1. The worker posts `state.changed` (`plugin/src/protocol.ts:405`). The surface also asks
    `state.get` when it opens (`plugin/src/ui/view/surface/surface.ts:165`).
 2. The store keeps it unless its `rev` is older (`plugin/src/ui/core/state/store.ts:56`).
 3. `update` runs (`plugin/src/ui/view/surface/surface.ts:79`). The settling clock hears the health
@@ -73,14 +73,14 @@ leaves `ok`, then the parts draw what is true
 
 ## A request only a person may make
 
-Twelve requests carry `pageKey`: those that take or give back control, open a viewer of either kind, use the clipboard, add a computer or read its console, run a computer or a leftover, and run a project or allow its port. No caller sees it. `view/surface/page-key.ts` wraps the bridge's `request`, adds the key the surface read from `orca.secrets` when it was made, and on `not_from_page` reads once more and repeats once (`plugin/src/ui/view/surface/page-key.ts:44`). Only these wait for a read, for 2 s at most (`plugin/src/ui/view/surface/bridge.ts:29`), so input keeps its order. Give a new request `pageKey` in `protocol.ts` and the type check names the lists that miss it. Why, and what it does not stop: [orca-worker](orca-worker.md#who-may-act-as-the-person).
+Seventeen requests carry `pageKey`: those that take or give back control, open a viewer of either kind, use the clipboard, add a computer or read its console, run a computer or a leftover, run a project or allow its port, and list, change or answer for a [saved credential](vault.md). No caller sees it. `view/surface/page-key.ts` wraps the bridge's `request`, adds the key the surface read from `orca.secrets` when it was made, and on `not_from_page` reads once more and repeats once (`plugin/src/ui/view/surface/page-key.ts:49`). Only these wait for a read, for 2 s at most (`plugin/src/ui/view/surface/bridge.ts:29`), so input keeps its order. Give a new request `pageKey` in `protocol.ts` and the type check names the lists that miss it. Why, and what it does not stop: [orca-worker](orca-worker.md#who-may-act-as-the-person).
 
 ## The contract
 
-`plugin/src/protocol.ts` is the one file both sides share. It is frozen, and a change needs the
-UI and backend leads to agree (`plugin/src/protocol.ts:1`). It holds types and constants only,
-including the limits and video profiles (`plugin/src/protocol.ts:27`). It stays one file, over
-the 250-line guide, because it is one agreed contract (PR #14).
+`plugin/src/protocol.ts` is what both sides import; saved logins and keys sit in `vault-protocol.ts`,
+which it re-exports ([vault](vault.md)). It is frozen, and a change needs the UI and backend leads to agree (`plugin/src/protocol.ts:1`). It holds types and constants only,
+including the limits and video profiles (`plugin/src/protocol.ts:34`). It is over the
+250-line guide, because it is one agreed contract (PR #14).
 
 ## `rev`
 
@@ -98,7 +98,7 @@ until the `rev` caught up.
 | | Means | Seen as | What the UI does |
 |---|---|---|---|
 | Lost contact | The worker did not answer | `state.get` failed for another reason than rate limit (`plugin/src/ui/core/state/store.ts:93`) | Says so, retries after 1, 2, 4, then every 8 s (`plugin/src/ui/core/state/store.ts:12`), stops input |
-| Not ready | The worker answers, but pasokon can't be trusted with input | `health.state` is not `ok` (`plugin/src/protocol.ts:206`) | Nothing new goes to a computer, releases still do, control can't be taken |
+| Not ready | The worker answers, but pasokon can't be trusted with input | `health.state` is not `ok` (`plugin/src/protocol.ts:221`) | Nothing new goes to a computer, releases still do, control can't be taken |
 | Rate limited | Orca refused the call | error code `rate_limited` | Waits `retryAfterMs`. Says nothing about the worker (`plugin/src/ui/core/state/store.ts:88`) |
 
 Two unanswered heartbeats only trigger a `state.get`; only its failure says contact is lost
@@ -110,7 +110,7 @@ A handler answers `{ ok: false, error }` and never throws a pasokon code, becaus
 only its own codes through and turns any other into `action_failed`
 (`plugin/src/protocol.ts:6`). What the UI does catch is Orca's side: rate limit, time limit, a
 dead worker. A caller that wants a result turns that into `backend_failed`, as `answered` does
-(`plugin/src/ui/core/result.ts:43`).
+(`plugin/src/ui/core/result.ts:50`).
 Input, opens, heartbeats and `state.get` have short time limits, the last two so a worker that
 stopped answering is noticed (`plugin/src/ui/view/surface/bridge.ts:16`). A new `ErrorCode`
 without a sentence fails the type check (`plugin/src/ui/core/result.ts:13`).
