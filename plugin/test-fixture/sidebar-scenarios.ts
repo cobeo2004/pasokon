@@ -37,6 +37,16 @@ const running: SpaceStatus = { kind: 'running' }
 const paused: SpaceStatus = { kind: 'suspended', why: 'person' }
 const asks = SCENARIOS['lease-asks'].spaces[0]!.lease
 
+/** What a remote computer can do, as the worker says it. */
+export const REMOTE_CAN: Space['can'] = { teleport: false, clipboard: true, externalViewer: false, reset: false, suspend: false }
+/** One of Docker's, a remote `Build box` in this status, and a paused one. */
+const withRemote = (status: SpaceStatus) =>
+  snapshot([
+    space(),
+    at('far', 'Build box', status, { backend: 'remote', can: REMOTE_CAN }),
+    at('bot', 'Research bot', paused)
+  ])
+
 const download = { kind: 'action', label: 'Download image' } as const
 const onPath = check('path', 'pasokon on PATH', {
   status: 'failed',
@@ -95,11 +105,9 @@ export const SIDEBAR_SCENARIOS = {
   'markup-orphans': snapshot([space()], {
     orphans: [orphan('r1', '<img src=x onerror="window.injected=true">', { workspaceName: '<b>docs</b>' })]
   }),
-  'with-remote': snapshot([
-    space(),
-    at('far', 'Build box', running, { backend: 'remote' }),
-    at('bot', 'Research bot', paused)
-  ]),
+  'with-remote': withRemote(running),
+  /** As `with-remote`, once `Build box` stopped answering. */
+  'remote-failed': withRemote({ kind: 'failed', message: 'The computer is not answering.' }),
   /** The focused workspace has no computer, so the running one of another is shown. */
   'none-here': snapshot([
     space({ id: 'docs', name: 'docs', workspace: { id: 'ws-docs', name: 'docs' } }),

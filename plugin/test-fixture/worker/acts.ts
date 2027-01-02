@@ -63,7 +63,7 @@ export function registerActs(
     return done(null)
   })
   orca.panels.handle('fixture.act', (act) => {
-    if (act.do === 'refuse' || act.do === 'logs') {
+    if (act.do === 'refuse' || act.do === 'logs' || act.do === 'connect') {
       state.script.set(act)
     } else if (act.do === 'stall' || act.do === 'resume') {
       streams.stall(act.do === 'stall')

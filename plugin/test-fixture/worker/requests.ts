@@ -15,7 +15,7 @@ export function createRequests(orca: OrcaWorkerApi, state: State) {
   /** Registers a contract request, noting that the UI made it. */
   function answer<K extends keyof PluginRequests>(
     name: K,
-    handler: (input: PluginRequestInput<K>, context: PanelRequestContext) => PluginRequestOutput<K>
+    handler: (input: PluginRequestInput<K>, context: PanelRequestContext) => PluginRequestOutput<K> | Promise<PluginRequestOutput<K>>
   ): void {
     orca.panels.handle(name, (input: PluginRequestInput<K>, context: PanelRequestContext) => {
       calls.push({ name, input: input ?? null })
