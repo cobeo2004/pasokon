@@ -144,8 +144,8 @@ async function add(page, trouble) {
   await connect(page, 1500, trouble)
   await click(page, '.pk-new', 'Create')
   await reads(page, '.pk-new .pk-button--primary', CONNECTING)
-  assert.deepEqual(await onShow(page, '.pk-wait'), ['This can take up to 40 seconds.'])
-  assert.equal(await heard(page, `${CONNECTING} This can take up to 40 seconds.`), true)
+  assert.deepEqual(await onShow(page, '.pk-wait'), ['This can take up to a minute.'])
+  assert.equal(await heard(page, `${CONNECTING} This can take up to a minute.`), true)
   assert.deepEqual(await cutOff(page), FITS)
 }
 
