@@ -66,9 +66,10 @@ export function createScreen(
   )
 
   const made = new Map<ActionId, HTMLButtonElement>()
-  /** The request in flight, and why the last one failed, for each Space. */
+  /** The request in flight, for each Space. */
   const pending = new Map<string, Run>()
-  const failed = new Map<string, { status: string; message: string }>()
+  /** Why the last one was refused, and how its Space was then: null while that was still busy. */
+  const failed = new Map<string, { was: string | null; message: string }>()
   /** Remote computers whose start was pressed less than that long ago, each with what ends its timer. */
   const justPressed = new Map<string, () => void>()
   const setTimer = timerOn(surface.document.defaultView!)
@@ -78,17 +79,28 @@ export function createScreen(
   /** The computer whose picture was drawn last. */
   let drawn: string | null = null
 
+  const statusOf = (spaceId: string) => surface.store.snapshot?.spaces.find((found) => found.id === spaceId)?.status
+  /** A Space's status as far as an old refusal cares: its kind, and what it says. Empty once it has gone. */
+  function markOf(spaceId: string): string {
+    const status = statusOf(spaceId)
+    return status?.kind === 'failed' ? `failed ${status.message}` : (status?.kind ?? '')
+  }
+
   async function run(spaceId: string, op: Run): Promise<void> {
-    const status = surface.space?.status.kind ?? ''
+    const connecting = op === 'start' && surface.space?.backend === 'remote'
     pending.set(spaceId, op)
     failed.delete(spaceId)
-    if (op === 'start' && surface.space?.backend === 'remote') {
+    if (connecting) {
       justPressed.set(spaceId, setTimer(() => (justPressed.delete(spaceId), render()), PRESS_SEEN_MS))
     }
     render()
     const result = await answered(surface.request('space.run', { spaceId, op }))
     pending.delete(spaceId)
-    if (!result.ok && !onRefused?.(spaceId, op, result.error)) failed.set(spaceId, { status, message: result.error.message })
+    // A remote start refused as busy is already happening, so there is nothing to say.
+    if (!result.ok && !(connecting && result.error.code === 'space_busy') && !onRefused?.(spaceId, op, result.error)) {
+      const mark = markOf(spaceId)
+      failed.set(spaceId, { was: mark === 'busy' ? null : mark, message: result.error.message })
+    }
     render()
   }
 
@@ -146,14 +158,22 @@ export function createScreen(
     })
   }
 
-  const statusOf = (spaceId: string) => surface.store.snapshot?.spaces.find((found) => found.id === spaceId)?.status
-
   function render(): void {
     // A Snapshot that shows it busy, running or gone says more than the press does.
     for (const [spaceId, cancel] of justPressed) {
       if (statusOf(spaceId)?.kind === 'failed') continue
       cancel()
       justPressed.delete(spaceId)
+    }
+    // A refusal is forgotten once its Space is not as it was then, on show or not. One that came while
+    // it was busy takes what follows as that, unless it runs: then what was asked has happened.
+    for (const [spaceId, refusal] of failed) {
+      const mark = markOf(spaceId)
+      if (refusal.was === null) {
+        if (mark === 'busy') continue
+        if (mark !== 'running') refusal.was = mark
+      }
+      if (refusal.was !== mark) failed.delete(spaceId)
     }
     const space = surface.space
     const at = surface.document.activeElement
@@ -180,7 +200,7 @@ export function createScreen(
     setChildren(actions, model.actions.map(button))
     actions.hidden = confirm.open || model.actions.length === 0
     const last = space && failed.get(space.id)
-    const why = last && last.status === space.status.kind ? last.message : ''
+    const why = last && last.was !== null ? last.message : ''
     failure.hidden = !why
     setText(failure, why)
 
