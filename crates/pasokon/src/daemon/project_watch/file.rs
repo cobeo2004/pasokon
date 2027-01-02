@@ -77,6 +77,8 @@ async fn round(
                 let previous = cache
                     .get(&id)
                     .filter(|entry| entry.root == root)
+                    // Without a view, after a reset or a folder that was away, look afresh.
+                    .filter(|_| hub.project_manifest_live(id).0.is_some())
                     .map(|entry| entry.key);
                 lock_in_flight(in_flight).insert(id);
                 checks.push((id, root, previous));

@@ -4,14 +4,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use pasokon_core::SpaceId;
+use pasokon_core::{SpaceId, SpaceRecord};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 use crate::daemon::Hub;
 use crate::daemon::desktop::Connections;
 use crate::daemon::desktop::project::server;
-use crate::daemon::hub::{ServerView, is_remote};
+use crate::daemon::hub::{Inner, ServerView, is_remote};
 
 const LOCAL_INTERVAL: Duration = Duration::from_secs(5);
 const REMOTE_INTERVAL: Duration = Duration::from_secs(15);
@@ -68,7 +68,7 @@ fn schedule(
         }
         last.insert(id, now);
         lock_running(running).insert(id);
-        let serial = hub.project_job_serial(id);
+        let serials = hub.project_serials(id);
         let hub = Arc::clone(hub);
         let connections = Arc::clone(connections);
         let running = Arc::clone(running);
@@ -89,7 +89,7 @@ fn schedule(
                     running: state.running,
                     url,
                 });
-                hub.project_set_server(id, view, serial);
+                hub.project_watched_server(id, view, serials);
             }
             lock_running(&running).remove(&id);
         });
@@ -104,12 +104,22 @@ async fn check(
     server::find(&connection).await
 }
 
+/// Whether the computer has our copy, or a server this service knows of: a copy from before
+/// `synced` was saved has none, and a failed commit clears it while the old server still runs.
+fn has_project(inner: &Inner, id: SpaceId, record: &SpaceRecord) -> bool {
+    record.synced.is_some()
+        || inner
+            .projects
+            .get(&id)
+            .is_some_and(|live| live.server.is_some())
+}
+
 fn candidates(hub: &Hub) -> (Vec<(SpaceId, bool)>, BTreeSet<SpaceId>) {
     let inner = hub.lock();
     let all: BTreeSet<SpaceId> = inner.state.spaces.keys().copied().collect();
     let mut found = Vec::new();
     for (id, record) in &inner.state.spaces {
-        if inner.ops.contains_key(id) || record.synced.is_none() {
+        if inner.ops.contains_key(id) || !has_project(&inner, *id, record) {
             continue;
         }
         let running = inner
@@ -139,7 +149,7 @@ fn still_watching(hub: &Hub, id: SpaceId) -> bool {
     let Some(record) = inner.state.spaces.get(&id) else {
         return false;
     };
-    if record.synced.is_none() {
+    if !has_project(&inner, id, record) {
         return false;
     }
     if inner

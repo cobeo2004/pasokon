@@ -44,7 +44,10 @@ impl Hub {
         loop {
             let ops_left = {
                 let inner = self.lock();
-                !inner.ops.is_empty() || !inner.calls.is_empty() || !inner.orphan_ops.is_empty()
+                !inner.ops.is_empty()
+                    || !inner.calls.is_empty()
+                    || !inner.orphan_ops.is_empty()
+                    || inner.projects.values().any(|live| live.committing)
             };
             if !ops_left {
                 break;

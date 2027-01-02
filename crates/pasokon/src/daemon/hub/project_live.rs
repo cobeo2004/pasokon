@@ -6,64 +6,62 @@ use super::project_types::{FailureView, JobBy, ManifestView, OutputView, Project
 use super::state::Hub;
 
 impl Hub {
-    /// Returns the current project job serial of a computer (0 when it has no entry).
-    pub(crate) fn project_job_serial(&self, id: SpaceId) -> u64 {
+    /// Returns the job serial and the server serial of a computer (0 when it has no entry).
+    pub(crate) fn project_serials(&self, id: SpaceId) -> (u64, u64) {
         self.lock()
             .projects
             .get(&id)
-            .map_or(0, |live| live.job_serial)
+            .map_or((0, 0), |live| (live.job_serial, live.server_serial))
     }
 
-    /// Raises the project job serial, making older checks and jobs stale.
-    pub(crate) fn project_raise_serial(&self, id: SpaceId) -> u64 {
-        let mut inner = self.lock();
-        let live = inner.projects.entry(id).or_default();
-        live.job_serial = live.job_serial.wrapping_add(1);
-        live.job_serial
-    }
-
-    /// Clears the known server state and raises the serial for a stopped or restarted computer.
+    /// Clears the known server state for a stopped or restarted computer.
     pub(crate) fn project_clear_server(&self, id: SpaceId) {
-        let changed = {
-            let mut inner = self.lock();
-            let live = inner.projects.entry(id).or_default();
-            live.job_serial = live.job_serial.wrapping_add(1);
-            live.server.take().is_some()
-        };
-        if changed {
-            self.bump();
-        }
+        self.project_stopped_server(id, None);
     }
 
-    /// Sets the known server state when `serial` is still current, bumping only when it changed.
+    /// Sets the server state after a stop outside a job. It makes older server checks stale, but
+    /// not the job's serial: a commit that still runs must be able to record itself.
+    pub(crate) fn project_stopped_server(&self, id: SpaceId, server: Option<ServerView>) {
+        self.put_server(id, server, |live| {
+            live.server_serial = live.server_serial.wrapping_add(1);
+            true
+        });
+    }
+
+    /// Sets the server state a job found, while that job's serial is still current.
     pub(crate) fn project_set_server(&self, id: SpaceId, server: Option<ServerView>, serial: u64) {
+        self.put_server(id, server, |live| live.job_serial == serial);
+    }
+
+    /// Sets the server state the watcher found, unless a job or a stop came after it looked.
+    pub(crate) fn project_watched_server(
+        &self,
+        id: SpaceId,
+        server: Option<ServerView>,
+        serials: (u64, u64),
+    ) {
+        self.put_server(id, server, |live| {
+            (live.job_serial, live.server_serial) == serials
+        });
+    }
+
+    fn put_server(
+        &self,
+        id: SpaceId,
+        server: Option<ServerView>,
+        current: impl FnOnce(&mut ProjectLive) -> bool,
+    ) {
         let changed = {
             let mut inner = self.lock();
-            match inner.projects.get_mut(&id) {
-                Some(live) => {
-                    if live.job_serial != serial {
-                        return;
-                    }
-                    if live.server != server {
-                        live.server = server;
-                        true
-                    } else {
-                        false
-                    }
-                }
-                None => {
-                    if serial != 0 || server.is_none() {
-                        return;
-                    }
-                    inner.projects.insert(
-                        id,
-                        ProjectLive {
-                            server,
-                            ..Default::default()
-                        },
-                    );
-                    true
-                }
+            if !inner.state.spaces.contains_key(&id) {
+                return;
+            }
+            let live = inner.projects.entry(id).or_default();
+            if !current(live) || live.server == server {
+                false
+            } else {
+                live.server = server;
+                true
             }
         };
         if changed {

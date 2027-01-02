@@ -28,7 +28,7 @@ pub(crate) async fn project_setup(
     let resolved = workspace::resolve_agent(&call.hub, id).await?;
     let limits = call.hub.lock().limits;
     let busy = busy::acquire(id)?;
-    let env = JobEnv::agent(call, id);
+    let env = JobEnv::agent(call, id, &resolved.binding.workspace_id);
     entry::run_setup(env, resolved, busy, limits).await
 }
 
@@ -42,7 +42,7 @@ pub(crate) async fn project_start(
     let resolved = workspace::resolve_agent(&call.hub, id).await?;
     let limits = call.hub.lock().limits;
     let busy = busy::acquire(id)?;
-    let env = JobEnv::agent(call, id);
+    let env = JobEnv::agent(call, id, &resolved.binding.workspace_id);
     entry::run_start(env, resolved, busy, limits).await
 }
 

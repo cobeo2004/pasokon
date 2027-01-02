@@ -3,12 +3,14 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use pasokon_core::{Binding, CoreError, SpaceId, Synced};
+use pasokon_core::{Binding, CoreError, ErrorCode, SpaceId, Synced};
 use tokio_util::sync::CancellationToken;
 
-use super::project_types::{FailureView, JobBy, JobStep, JobView, OutputView};
+use super::project_types::{
+    FailureView, JobBy, JobStep, JobView, NO_WORKSPACE_MESSAGE, OutputView,
+};
 use super::state::Hub;
-use super::types::{daemon_not_running_error, space_not_found_error};
+use super::types::{daemon_not_running_error, space_busy_error, space_not_found_error};
 
 /// How often copy progress may bump the change number.
 const PROGRESS_MS: u128 = 500;
@@ -227,6 +229,24 @@ impl Hub {
         };
         if bump {
             self.bump();
+        }
+    }
+
+    /// Refuses an agent's job when the workspace it resolved before waiting is no longer the
+    /// computer's: a reset or another sync may have come first.
+    pub(crate) fn project_same_workspace(
+        &self,
+        id: SpaceId,
+        workspace_id: &str,
+    ) -> Result<(), CoreError> {
+        let (binding, synced) = self.project_space_state(id)?;
+        match binding.or_else(|| synced.map(|synced| synced.workspace)) {
+            Some(now) if now.workspace_id == workspace_id => Ok(()),
+            Some(_) => Err(space_busy_error()),
+            None => Err(CoreError::new(
+                ErrorCode::PathNotAllowed,
+                NO_WORKSPACE_MESSAGE,
+            )),
         }
     }
 

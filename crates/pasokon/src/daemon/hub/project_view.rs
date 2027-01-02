@@ -25,7 +25,7 @@ pub struct SyncedView {
 impl fmt::Debug for SyncedView {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("SyncedView")
-            .field("workspace_id", &self.workspace_id)
+            .field("workspace_id", &"[private]")
             .field("name", &"[private]")
             .field("at", &self.at)
             .field("files", &self.files)

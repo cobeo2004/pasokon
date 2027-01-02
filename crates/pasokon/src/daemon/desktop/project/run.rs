@@ -83,11 +83,13 @@ pub(crate) struct JobEnv {
     pub(crate) caller_gone: CancellationToken,
     pub(crate) expected_epoch: Option<u64>,
     pub(crate) accept: Accept,
+    /// The workspace an agent's call resolved before it waited to be let in.
+    pub(crate) workspace_id: Option<String>,
 }
 
 impl JobEnv {
     /// Builds an agent tool's job environment from its call.
-    pub(crate) fn agent(call: &Call, id: SpaceId) -> Self {
+    pub(crate) fn agent(call: &Call, id: SpaceId, workspace_id: &str) -> Self {
         Self {
             hub: Arc::clone(&call.hub),
             connections: Arc::clone(&call.connections),
@@ -97,6 +99,7 @@ impl JobEnv {
             caller_gone: call.caller_gone.clone(),
             expected_epoch: call.expected_epoch,
             accept: Accept::none(),
+            workspace_id: Some(workspace_id.to_string()),
         }
     }
 
@@ -117,6 +120,7 @@ impl JobEnv {
             caller_gone: CancellationToken::new(),
             expected_epoch: Some(epoch),
             accept,
+            workspace_id: None,
         }
     }
 
@@ -140,6 +144,7 @@ impl JobEnv {
             caller_gone,
             expected_epoch,
             accept,
+            workspace_id,
         } = self;
         let outer_hub = Arc::clone(&hub);
         let token = caller_gone.child_token();
@@ -160,6 +165,9 @@ impl JobEnv {
                     let connection = connections_work.acquire(id).await?;
                     if caller_work.is_cancelled() {
                         return Err(errors::caller_gone_error());
+                    }
+                    if let Some(workspace_id) = &workspace_id {
+                        hub_work.project_same_workspace(id, workspace_id)?;
                     }
                     let guard = hub_work.begin_project_job(id, by, work_token.clone());
                     let serial = guard.serial();

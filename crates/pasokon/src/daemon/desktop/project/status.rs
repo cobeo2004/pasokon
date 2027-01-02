@@ -90,20 +90,13 @@ pub(crate) async fn project_stop(
         let _busy = busy;
         let stopped = server::stop(&connection).await?;
         let (_, url) = hub.project_manifest_live(id);
-        if stopped {
-            let serial = hub.project_raise_serial(id);
-            hub.project_set_server(
-                id,
-                Some(ServerView {
-                    running: false,
-                    url,
-                }),
-                serial,
-            );
-        } else {
-            let serial = hub.project_job_serial(id);
-            hub.project_set_server(id, None, serial);
-        }
+        hub.project_stopped_server(
+            id,
+            stopped.then_some(ServerView {
+                running: false,
+                url,
+            }),
+        );
         Ok(json!({"stopped": stopped}))
     })
     .await

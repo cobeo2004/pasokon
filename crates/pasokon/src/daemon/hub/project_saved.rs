@@ -30,6 +30,20 @@ impl fmt::Debug for CommitReport {
 }
 
 impl Hub {
+    /// Notes that a commit runs in its own task, or that it ended, so closing can wait for it.
+    pub(crate) fn project_committing(&self, id: SpaceId, serial: u64, running: bool) {
+        {
+            let mut inner = self.lock();
+            match inner.projects.get_mut(&id) {
+                Some(live) if live.job_serial == serial => live.committing = running,
+                _ => return,
+            }
+        }
+        if !running {
+            self.bump();
+        }
+    }
+
     /// Records a committed copy, keeping ready only for the same unchanged workspace.
     pub(crate) fn project_commit_success(&self, id: SpaceId, report: CommitReport) {
         let CommitReport {
@@ -180,8 +194,10 @@ impl Hub {
             || live.failure.is_some()
             || live.output.is_some();
         let next_serial = live.job_serial.wrapping_add(1);
+        let next_server_serial = live.server_serial.wrapping_add(1);
         *live = super::project_types::ProjectLive {
             job_serial: next_serial,
+            server_serial: next_server_serial,
             ..Default::default()
         };
         let mut changed = had_live;

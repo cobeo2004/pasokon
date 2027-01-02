@@ -5,6 +5,7 @@ mod errors;
 mod failure;
 mod fake_desktop;
 mod fixes;
+mod fixes_runs;
 mod fixes_watch;
 mod guest;
 mod guest_commit;

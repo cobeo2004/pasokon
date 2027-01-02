@@ -73,7 +73,7 @@ pub(crate) async fn project_sync(
     let resolved = workspace::resolve_agent(&call.hub, id).await?;
     let limits = call.hub.lock().limits;
     let busy = busy::acquire(id)?;
-    let env = JobEnv::agent(call, id);
+    let env = JobEnv::agent(call, id, &resolved.binding.workspace_id);
     entry::run_sync(env, resolved, true, busy, limits).await
 }
 
@@ -156,15 +156,16 @@ async fn attempt_once(job: &SyncJob) -> Result<Value, StepError> {
     let person = job.person;
     let files = listing.files.len() as u64;
     let bytes = listing.bytes;
+    hub.project_committing(id, serial, true);
     let handle = tokio::spawn(async move {
         let _busy = busy_guard;
         let stop = stop_handle();
         let never = CancellationToken::new();
         let guest = Guest::new(&connection, stop, &never, person);
-        match guest
+        let committed = guest
             .commit(&source, &commit_stage, &commit_need, replace)
-            .await
-        {
+            .await;
+        let result = match committed {
             Ok(result) => {
                 hub.project_commit_success(
                     id,
@@ -184,7 +185,9 @@ async fn attempt_once(job: &SyncJob) -> Result<Value, StepError> {
                 hub.project_commit_failed(id, &workspace_id, serial, refused);
                 Err(error)
             }
-        }
+        };
+        hub.project_committing(id, serial, false);
+        result
     });
     let commit = match handle.await {
         Ok(result) => result,

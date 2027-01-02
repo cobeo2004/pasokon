@@ -149,6 +149,10 @@ pub(crate) struct ProjectLive {
     pub(crate) output: Option<OutputView>,
     pub(crate) last_progress_bump: Option<Instant>,
     pub(crate) job_serial: u64,
+    /// Raised by a stop or restart, so an older look at the server is dropped.
+    pub(crate) server_serial: u64,
+    /// A commit runs in its own task; closing waits for it.
+    pub(crate) committing: bool,
 }
 
 impl fmt::Debug for ProjectLive {
