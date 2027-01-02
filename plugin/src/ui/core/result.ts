@@ -30,3 +30,7 @@ const TEXT: Record<ErrorCode, string> = {
 export function errorText(code: ErrorCode): string {
   return TEXT[code]
 }
+
+/** A request that answers a failure instead of throwing, so each part has one way to hear of one. */
+export const answered = <T>(answer: Promise<Result<T>>): Promise<Result<T>> =>
+  answer.catch(() => fail<T>('backend_failed', errorText('backend_failed')))

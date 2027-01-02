@@ -1,10 +1,10 @@
 // Left over, when there is anything: re-attach it, stop it, or delete it.
 
+import { answered } from '../../core/result.ts'
 import { createConfirm } from '../../view/elements/confirm.ts'
 import { el, setChildren } from '../../view/elements/el.ts'
 import type { Surface } from '../../view/surface/surface.ts'
 import { confirmText } from '../../view/words.ts'
-import { answered } from '../controls/answered.ts'
 import { keepingFocus } from '../controls/focus.ts'
 import { leftOverModel } from './left-over-model.ts'
 import { createOrphanRow } from './orphan-row.ts'

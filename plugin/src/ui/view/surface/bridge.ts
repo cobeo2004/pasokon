@@ -2,8 +2,7 @@
 // and the tab's document, the settings, and the person's two asks of Orca itself.
 
 import type { OrcaFrameApi, SaveAsOptions } from 'orca/frame'
-import type { AgentAction, Frame, Result, Snapshot, ViewerEnd } from '../../../protocol.ts'
-import { errorText, fail } from '../../core/result.ts'
+import type { AgentAction, Frame, Snapshot, ViewerEnd } from '../../../protocol.ts'
 import type { Request } from '../../core/state/store.ts'
 
 /**
@@ -17,10 +16,6 @@ const TIMEOUTS: Partial<Record<string, { timeoutMs: number }>> = {
   'viewer.input': { timeoutMs: 5_000 },
   'viewer.open': { timeoutMs: 10_000 }
 }
-
-/** A request that answers a failure instead of throwing. */
-export const ask = <T>(answer: Promise<Result<T>>): Promise<Result<T>> =>
-  answer.catch(() => fail<T>('backend_failed', errorText('backend_failed')))
 
 export type Bridge = ReturnType<typeof createBridge>
 

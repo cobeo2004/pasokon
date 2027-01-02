@@ -1,11 +1,11 @@
 // What to do when a start is refused for the limit or for memory. One list, for the newest refusal.
 
 import type { Failure } from '../../../protocol.ts'
+import { answered } from '../../core/result.ts'
 import { createConfirm } from '../../view/elements/confirm.ts'
 import { el, setChildren, setText } from '../../view/elements/el.ts'
 import type { Surface } from '../../view/surface/surface.ts'
 import { confirmText } from '../../view/words.ts'
-import { answered } from '../controls/answered.ts'
 import { focusBack, keepingFocus, typing, type Opened } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { isRoomError, noRoomModel, offeredOp, overtaken, type Asked, type Refusal } from './no-room-model.ts'

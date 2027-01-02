@@ -2,7 +2,7 @@
 // the line that says what failed. A surface places the three elements where it wants them.
 
 import type { Result, Space } from '../../../protocol.ts'
-import { done, errorText, fail } from '../../core/result.ts'
+import { answered, done, fail } from '../../core/result.ts'
 import { createConfirm } from '../elements/confirm.ts'
 import { el, setText } from '../elements/el.ts'
 import { createMenu } from '../elements/menu.ts'
@@ -71,7 +71,7 @@ export function createSpaceMenu(
     render()
     if (!answer) return
     const mine = ++presses
-    const result = await answer.catch(() => fail('backend_failed', errorText('backend_failed')))
+    const result = await answered(answer)
     if (result.ok || mine !== presses || (op && onRefused?.(spaceId, op, result.error))) return
     failed = { spaceId, message: result.error.message }
     render()
