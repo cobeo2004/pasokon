@@ -1,7 +1,7 @@
 // One surface's viewer: opening, heartbeats, and getting a lost picture back (ui-plan section 4).
 // The surface feeds in what the worker posts and what the person does.
 
-import type { Frame, FrameCodec, Snapshot, ViewerEnd } from '../../../protocol.ts'
+import type { Frame, FrameCodec, Snapshot, Space, ViewerEnd } from '../../../protocol.ts'
 import { createElsewhere } from './elsewhere.ts'
 import { createEnds } from './ends.ts'
 import { createFailures } from './failures.ts'
@@ -55,6 +55,8 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
     const held = viewed()?.lease
     return held ? `${held.owner}:${held.epoch}` : ''
   }
+  /** When the agent last acted on that computer; 0 for not at all. */
+  const actedAt = (space: Space | undefined) => (space?.lease.owner === 'agent' && space.lease.agent?.lastActionAt) || 0
   const current = () => viewer
   const hidden = () => hiddenAt !== null
   const retryIn = (run: () => void, ms: number) => void (cancelRetry = setTimer(run, ms))
@@ -197,13 +199,13 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
     /** A `viewer.ended` post. */
     ended: ends.ended,
     onSnapshot(next: Snapshot): void {
+      const before = viewed()
       snapshot = next
       elsewhere.seen()
       const key = leaseKey()
-      if (key !== lease) {
-        lease = key
-        profile.used()
-      }
+      // The agent acting is use, as a changed lease is. A first look at its computer shows no act.
+      if (key !== lease || (before && actedAt(viewed()) > actedAt(before))) profile.used()
+      lease = key
       profile.sync()
       reopen.rerun()
     },

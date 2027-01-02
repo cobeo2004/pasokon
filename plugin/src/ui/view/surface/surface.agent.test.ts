@@ -56,6 +56,43 @@ test('nothing is passed on while the page is hidden, and nothing is kept for lat
   assert.deepEqual(got, [])
 })
 
+/** A still every 2 s for this long, as the idle profile sends, so the picture stays alive. */
+async function stills(r: ReturnType<typeof rig>, ms: number) {
+  for (let passed = 0; passed < ms; passed += 2000) {
+    await r.picture()
+    await r.clock.advance(2000)
+  }
+}
+const profiles = (r: ReturnType<typeof rig>) => r.sent('viewer.setProfile').map((input) => input.profile)
+
+test('a post with an action wakes an idle panel; an empty list and a dropped post do not', async () => {
+  const { r, post } = await watching()
+  await stills(r, 302_000)
+  assert.deepEqual(profiles(r), ['idle'])
+  post('v1', [])
+  post('v9')
+  r.document.visibilityState = 'hidden'
+  post('v1')
+  r.document.visibilityState = 'visible'
+  await settle()
+  assert.deepEqual(profiles(r), ['idle'])
+  post('v1')
+  await settle()
+  assert.deepEqual(profiles(r), ['idle', 'panel'])
+})
+
+test('a hidden page stays idle while posts come in', async () => {
+  const { r, post } = await watching()
+  r.document.visibilityState = 'hidden'
+  for (const run of r.listeners.get('visibilitychange')!) run()
+  await r.clock.advance(2000)
+  for (let i = 0; i < 3; i++) {
+    post('v1')
+    await r.clock.advance(2000)
+  }
+  assert.deepEqual(profiles(r), ['idle'])
+})
+
 test('a listener that has left hears no more, and a disposed surface has none', async () => {
   const left = await watching()
   left.off()

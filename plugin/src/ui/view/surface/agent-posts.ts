@@ -4,12 +4,22 @@ import type { AgentAction } from '../../../protocol.ts'
 
 type Listener = (actions: AgentAction[]) => void
 
-export function createAgentPosts({ viewerId, document }: { viewerId: () => string | null; document: Pick<Document, 'visibilityState'> }) {
+export function createAgentPosts({
+  viewerId,
+  document,
+  used
+}: {
+  viewerId: () => string | null
+  document: Pick<Document, 'visibilityState'>
+  /** The agent did something on the picture shown. */
+  used: () => void
+}) {
   const listeners = new Set<Listener>()
   return {
     /** A `viewer.agent` post. One for another viewer, or to a hidden page, is dropped for good. */
     receive(post: { viewerId: string; actions: AgentAction[] }): void {
       if (post.viewerId !== viewerId() || document.visibilityState === 'hidden') return
+      if (post.actions.length > 0) used() // an empty list only hides the pointer
       for (const listener of listeners) listener(post.actions)
     },
     on(listener: Listener): () => void {
