@@ -2,7 +2,7 @@
 
 import type { Project, Snapshot, Space } from '../../protocol.ts'
 import { done, fail } from '../core/result.ts'
-import { SETTLE_MS } from '../panel/project/new-buttons.ts'
+import { SETTLE_MS } from '../panel/project/project.ts'
 import type { fakeDocument } from './fake-dom.ts'
 import { buttons, press, read, seen } from './fake-surface.ts'
 import { panelPage } from './panel-page.ts'

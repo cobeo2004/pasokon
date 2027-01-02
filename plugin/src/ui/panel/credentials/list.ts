@@ -2,7 +2,7 @@
 
 import type { Credential } from '../../../protocol.ts'
 import type { Surface } from '../../view/surface/surface.ts'
-import { UNANSWERED } from './words.ts'
+import { UNANSWERED } from '../../view/words.ts'
 
 export function createCredentialList(surface: Surface, changed: (refused: string | null) => void) {
   let credentials: readonly Credential[] | null = null

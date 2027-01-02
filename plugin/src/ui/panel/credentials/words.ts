@@ -12,5 +12,3 @@ export const DEVELOPMENT_LINE =
 
 export const KINDS: Record<CredentialKind, string> = { login: 'Login', api_key: 'API key', env_bundle: 'Test settings' }
 export const ALL_WORKSPACES = 'All workspaces'
-/** A list or a delete that got no answer. */
-export const UNANSWERED = "pasokon didn't answer. Try again."

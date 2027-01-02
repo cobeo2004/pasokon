@@ -20,15 +20,16 @@ export const TARGETS: Record<Kind, string> = { origin: 'Address', host: 'Host', 
 const ONLY: Record<Kind, string> = { origin: 'this address only', host: 'this host only', command: 'this command only' }
 export const sessionLine = (kind: Kind) => `For this session means until pasokon restarts, for ${ONLY[kind]}.`
 
-/** `computer` is its name, or null when it is not known. */
-export const titleText = (computer: string | null) =>
-  computer === null ? 'An agent asks to use a credential' : `An agent on ${computer} asks to use a credential`
+/** The title in three: ours, the computer's name, ours. `computer` is null when it is not known. */
+export const titleParts = (computer: string | null): [string, string, string] =>
+  computer === null ? ['An agent asks to use a credential', '', ''] : ['An agent on ', computer, ' asks to use a credential']
 export const saidText = (computer: string | null, credential: string) =>
   computer === null ? `An agent asks to use ${credential}` : `An agent on ${computer} asks to use ${credential}`
 
 export const leftOut = (characters: number) => `… ${characters} characters left out …`
 export const countText = (total: number) => `1 of ${total}`
-export const showComputer = (name: string) => `Show ${name}`
+/** Before the name of a computer, on the button that shows it. */
+export const SHOW = 'Show '
 
 // Why one ended by itself. None says what became of the credential: an answer on the other page and
 // the end can arrive together.

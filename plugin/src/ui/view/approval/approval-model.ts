@@ -75,7 +75,7 @@ export function approvalCard(
     id,
     spaceId,
     computer,
-    title: words.titleText(computer),
+    title: words.titleParts(computer).join(''),
     count: total > 1 ? words.countText(total) : null,
     credential: credential.name,
     target: { label: words.TARGETS[target.kind], text: target.text, cut },
