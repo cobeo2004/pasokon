@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import { errorText } from '../../ui/core/result.ts'
-import { PAGE_KEY_REQUIRED, type PageKey, type PageKeyState } from '../page-key.ts'
+import { PAGE_KEY_REQUIRED, type KeyRead, type PageKey, type PageKeyState } from '../page-key.ts'
 import {
   createPageKeyGuard,
   GUARDED_REQUESTS,
@@ -17,7 +17,7 @@ test('the page says a refused key in the words the worker sends', () => {
   assert.equal(errorText('not_from_page'), NOT_FROM_PAGE_MESSAGE)
 })
 
-function fakeKey(state: PageKeyState, events?: string[], held = true): PageKey {
+function fakeKey(state: PageKeyState, events?: string[], held: KeyRead = 'held'): PageKey {
   return {
     start: async () => {},
     wait: async () => {
@@ -116,7 +116,7 @@ test('the guard reads only the pageKey of a record and treats absent or null as 
       seen.push(value)
       return value === undefined || value === null ? 'missing' : 'ok'
     },
-    held: async () => true,
+    held: async () => 'held' as const,
     stop: () => {}
   }
   const guard = createPageKeyGuard(key, false)
@@ -137,7 +137,7 @@ test('every guarded request is wrapped at registration and no unlisted name is c
       checks.push('checked')
       return 'ok'
     },
-    held: async () => true,
+    held: async () => 'held' as const,
     stop: () => {}
   }
   const guard = createPageKeyGuard(key)
@@ -153,8 +153,16 @@ test('every guarded request is wrapped at registration and no unlisted name is c
 
 test('a store that stopped working never refuses the person, and a strict request says why it cannot run', async () => {
   for (const state of ['missing', 'wrong'] as const) {
-    const guard = createPageKeyGuard(fakeKey(state, undefined, false), true)
+    const guard = createPageKeyGuard(fakeKey(state, undefined, 'failed'), true)
     assert.equal(await guard(SOFT, { pageKey: null }), null, state)
     assert.deepEqual(await guard(STRICT, { pageKey: null }), needsSecrets, state)
+  }
+})
+
+test('a store that is only slow never refuses the person, and a strict request asks for another press', async () => {
+  for (const state of ['missing', 'wrong'] as const) {
+    const guard = createPageKeyGuard(fakeKey(state, undefined, 'slow'), true)
+    assert.equal(await guard(SOFT, { pageKey: null }), null, state)
+    assert.deepEqual(await guard(STRICT, { pageKey: null }), refused, state)
   }
 })

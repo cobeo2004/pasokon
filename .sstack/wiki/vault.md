@@ -1,7 +1,7 @@
 ---
 summary: Saved logins and keys: where metadata and secrets live, the draft's way to the worker, soft and strict
 paths: plugin/src/vault-protocol.ts, plugin/src/worker/requests/vault.ts, plugin/test-fixture/worker/vault.ts
-updated: bf5f99c
+updated: 0758228
 ---
 
 # Vault (saved logins and keys)
@@ -31,15 +31,24 @@ that reveals a secret.
 2. It sends `credential.save` with the draft's `id` as `secretsId`, or null if no secret changed.
 3. The worker finds that id among the eight keys, checks the draft, merges it into
    `credential:<id>` and deletes the draft.
-4. A refused or unanswered save makes the page delete its draft. The worker empties all eight keys
-   when it starts.
+4. No key holds that id (two windows wrote to one key, or the worker started again): the save is
+   `draft_gone`, and the page writes a new draft and repeats it once by itself.
+5. A refused or unanswered save makes the page delete its draft, only if the stored `id` is still
+   its own. The worker empties all eight keys when it starts.
 
 The keys are eight fixed names because Orca's secret store cannot list what it holds.
+
+## Room
+
+Orca keeps 5 MiB of secrets for each plugin, shared with the page key, the remote tokens and the
+drafts. It counts them encrypted and in base64, a third more than the text. So all
+`credential:<id>` values together stop at `VAULT_LIMITS.storeBytes` (3 MiB of text): a save past that is `too_large` with `NO_ROOM_MESSAGE` and changes nothing.
 
 ## Soft and strict
 
 `credential.list` is soft at the page key: where Orca cannot encrypt it still goes on, so the page
-can ask. `save`, `delete`, `answer` and `leftOver` are strict: there they answer `not_supported`.
+can ask. `save`, `delete`, `answer` and `leftOver` are strict: there, and where the store stopped
+working after the start, they answer `not_supported`.
 `revoke` needs no key, because it only takes access away.
 
 ## What "session" means

@@ -38,8 +38,9 @@ export function createPageKey(orca: OrcaWorkerApi) {
   let asks = true
 
   function renew(): void {
+    // A Mac that cannot encrypt stays one: nothing is written and no key is asked for.
+    if (!asks) return
     key = crypto.randomUUID()
-    asks = true
     // Where Orca cannot keep it no page can read it, so none is asked for.
     orca.secrets.set(PAGE_KEY_SECRET, key).catch(() => void (asks = false))
   }
