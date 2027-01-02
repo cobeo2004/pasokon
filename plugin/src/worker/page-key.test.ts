@@ -267,3 +267,23 @@ test('held tells a key a page can read from a slow and a failing store, and puts
   await clock.advance(1)
   assert.equal(answer, 'slow')
 })
+
+test('a store that never answers counts as failing once a page would have given up, and as well when it answers', async () => {
+  const clock = fakeClock(0)
+  let get: () => Promise<string | null> = () => new Promise(() => {})
+  const { orca, state } = fakeOrca({ get: () => get() })
+  const key = createPageKey({ orca, clock })
+  await key.start()
+  const look = async () => {
+    const answer = key.held()
+    await clock.advance(1_000)
+    return answer
+  }
+  assert.equal(await look(), 'slow')
+  await clock.advance(1_000)
+  assert.equal(await look(), 'failed')
+  get = async () => state.writes[0]!.value
+  assert.equal(await look(), 'held')
+  get = () => new Promise(() => {})
+  assert.equal(await look(), 'slow')
+})

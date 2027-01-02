@@ -44,11 +44,12 @@ export const VAULT_LIMITS = {
   originChars: 300,
   hostChars: 300,
   /**
-   * All `credential:<id>` values together, as UTF-8 bytes of their JSON text. Orca keeps about 5 MiB for each plugin,
-   * and the page key, the remote tokens and the drafts live there too. A save that would pass this is `too_large`
+   * All `credential:<id>` values together, as UTF-8 bytes of their JSON text. Orca keeps 5 MiB for each plugin,
+   * counted encrypted and in base64, a third more than the text, and the page key, the remote tokens and the drafts
+   * live there too. A save that would pass this is `too_large`
    * with `NO_ROOM_MESSAGE` and changes nothing, which can happen before `credentials` are saved.
    */
-  storeBytes: 4_194_304
+  storeBytes: 3_145_728
 } as const
 
 /** What that `too_large` says, in place of the code's usual words. */

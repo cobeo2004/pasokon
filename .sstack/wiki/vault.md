@@ -40,9 +40,9 @@ The keys are eight fixed names because Orca's secret store cannot list what it h
 
 ## Room
 
-Orca keeps about 5 MiB of secrets for each plugin, shared with the page key, the remote tokens and
-the drafts. So all `credential:<id>` values together stop at `VAULT_LIMITS.storeBytes` (4 MiB): a
-save past that is `too_large` with `NO_ROOM_MESSAGE` and changes nothing.
+Orca keeps 5 MiB of secrets for each plugin, shared with the page key, the remote tokens and the
+drafts. It counts them encrypted and in base64, a third more than the text. So all
+`credential:<id>` values together stop at `VAULT_LIMITS.storeBytes` (3 MiB of text): a save past that is `too_large` with `NO_ROOM_MESSAGE` and changes nothing.
 
 ## Soft and strict
 

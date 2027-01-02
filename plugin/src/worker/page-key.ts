@@ -27,6 +27,8 @@ export type PageKey = {
 const RETRY_AFTER_MS = [1_000, 5_000, 30_000] as const
 // Shorter than the page's own 2 s for a read, so a store too slow for the page is too slow here.
 const HELD_MS = 1_000
+/** How long a page waits for its own read. */
+const PAGE_READ_MS = 2_000
 
 export function createPageKey({
   orca,
@@ -42,6 +44,8 @@ export function createPageKey({
   let attempt: Promise<void> = Promise.resolve()
   let settleAttempt: (() => void) | null = null
   let looking: Promise<KeyRead> | null = null
+  /** When the oldest call to the store that is still unanswered began. */
+  let unansweredSince: number | null = null
 
   function endAttempt(): void {
     const resolve = settleAttempt
@@ -130,11 +134,14 @@ export function createPageKey({
     let refused = false
     const ask = <T>(work: () => Promise<T>): Promise<T> =>
       within(clock, async () => {
+        unansweredSince ??= clock.now()
         try {
           return await work()
         } catch (error) {
           refused = true
           throw error
+        } finally {
+          unansweredSince = null
         }
       }, HELD_MS)
     try {
@@ -144,7 +151,9 @@ export function createPageKey({
     } catch {
       // A newer start has its own key: pressing again reads that one.
       if (gen !== generation) return 'held'
-      return refused ? 'failed' : 'slow'
+      // Unanswered for longer than a page waits: no page gets the key from this store.
+      const hangs = unansweredSince !== null && clock.now() - unansweredSince >= PAGE_READ_MS
+      return refused || hangs ? 'failed' : 'slow'
     }
   }
 

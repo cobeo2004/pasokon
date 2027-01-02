@@ -29,7 +29,7 @@ test('the limits of a credential', () => {
     usernameChars: 256,
     originChars: 300,
     hostChars: 300,
-    storeBytes: 4_194_304
+    storeBytes: 3_145_728
   })
 })
 
