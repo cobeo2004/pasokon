@@ -1,17 +1,19 @@
 // New credential, or a saved one being edited, in the list's place. What is typed is changed by the
 // person alone, and an answer to a form that was left changes nothing on show.
 
-import type { Credential } from '../../../protocol.ts'
+import type { Credential, CredentialDraft, Vault } from '../../../protocol.ts'
 import { el, setText } from '../../view/elements/el.ts'
 import type { Surface } from '../../view/surface/surface.ts'
 import { CANCEL } from '../../view/words.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
+import { stateNote } from './credentials-model.ts'
 import { createFormFields } from './form-fields.ts'
 import { credentialDraft, firstBad, formErrors } from './form-model.ts'
-import { saveCredential } from './save.ts'
+import { isThis, saveCredential, unchanged } from './save.ts'
 import { createSecretFields } from './secret-field.ts'
 
 const GONE = "That credential isn't there any more."
+const CHANGED = 'This credential was changed somewhere else. Close this and open it again.'
 
 export type FormHost = {
   say: (text: string) => void
@@ -30,6 +32,13 @@ export function createCredentialForm(surface: Surface, host: FormHost) {
   let editing: Credential | null = null
   let saving = false
   let missing = false
+  /** The list shows another than the form opened over, and not through a save of ours. */
+  let changed = false
+  let toldChanged = false
+  /** What this form's saves asked for, where it may be what the list shows. */
+  let sent: CredentialDraft[] = []
+  /** Why nothing can be read or saved, while the store is not ready. */
+  let shut: string | null = null
   /** A save of this form was not answered. */
   let unsure = false
   /** Why the last save was not done. */
@@ -63,7 +72,8 @@ export function createCredentialForm(surface: Surface, host: FormHost) {
   function reset(saved: Credential | null): void {
     turn++
     editing = saved
-    saving = missing = unsure = false
+    saving = missing = unsure = changed = toldChanged = false
+    sent = []
     if (why) host.unsay(why)
     why = ''
     fields.open(saved, surface.store.snapshot?.focused ?? null)
@@ -82,7 +92,7 @@ export function createCredentialForm(surface: Surface, host: FormHost) {
   }
 
   async function submit(): Promise<void> {
-    if (!open || saving || missing || surface.store.lost) return
+    if (!open || saving || missing || changed || shut || surface.store.lost) return
     const form = fields.values()
     const errors = formErrors(form)
     fields.show(errors)
@@ -97,6 +107,7 @@ export function createCredentialForm(surface: Surface, host: FormHost) {
     const name = form.name.trim()
     const what = { id: editing?.id ?? null, draft: credentialDraft(form), fields: fields.changed, unsure }
     saving = true
+    sent.push(what.draft)
     // Before anything is read for the draft: a saved value that is on show is taken out.
     secrets.hideAll()
     draw()
@@ -105,6 +116,8 @@ export function createCredentialForm(surface: Surface, host: FormHost) {
     if (mine !== turn || outcome.kind === 'left') return
     saving = false
     if (outcome.kind === 'failed' && outcome.unanswered) unsure = true
+    // Refused, so what the list shows is not from this save.
+    else if (outcome.kind === 'failed') sent = sent.filter((draft) => draft !== what.draft)
     if (outcome.kind === 'saved') {
       close()
       return host.saved(name)
@@ -132,10 +145,10 @@ export function createCredentialForm(surface: Surface, host: FormHost) {
     const { lost } = surface.store
     element.hidden = !open
     setText(heading, editing ? `Edit ${editing.name}` : 'New credential')
-    fields.off(lost, saving)
-    turnOff(save, lost || saving || missing)
+    fields.off(lost, saving, shut !== null)
+    turnOff(save, lost || saving || missing || changed || shut !== null)
     setText(save, saving ? 'Saving…' : 'Save')
-    const message = missing ? GONE : why
+    const message = shut ?? (missing ? GONE : changed ? CHANGED : why)
     refused.hidden = !message
     setText(refused, message)
   }
@@ -156,12 +169,18 @@ export function createCredentialForm(surface: Surface, host: FormHost) {
       draw()
       fields.focus('name')
     },
-    /** `gone`: the one being edited is not in the list any more. */
-    update(gone: boolean): void {
+    /** The list as it was last given, null before that, and how the store is. */
+    update(list: readonly Credential[] | null, state: Vault['state']): void {
       if (!open) return
-      const now = editing !== null && gone
-      if (now && !missing) host.say(GONE)
-      missing = now
+      shut = stateNote(state)
+      if (editing && list) {
+        const now = list.find((credential) => credential.id === editing!.id)
+        if (!now && !missing) host.say(GONE)
+        missing = !now
+        changed = now !== undefined && !unchanged(now, editing) && !sent.some((draft) => isThis(now, draft))
+        if (changed && !toldChanged) host.say(CHANGED)
+        toldChanged ||= changed
+      }
       draw()
     }
   }

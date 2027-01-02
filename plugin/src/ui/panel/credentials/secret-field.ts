@@ -52,6 +52,8 @@ export function createSecretFields({ document, say }: SecretHost) {
     let removing = false
     let lost = false
     let busy = false
+    /** The store gives no saved value for now. */
+    let shut = false
     /** What the field itself could not do, and what the form found wrong. */
     let own = ''
     let found = ''
@@ -70,7 +72,7 @@ export function createSecretFields({ document, say }: SecretHost) {
       }
     })
 
-    const render = () => parts.draw({ name: options.what(), status, saved, removing, lost, busy, problem: own || found })
+    const render = () => parts.draw({ name: options.what(), status, saved, removing, lost, busy, shut, problem: own || found })
 
     function disarm(): void {
       stop?.()
@@ -205,11 +207,12 @@ export function createSecretFields({ document, say }: SecretHost) {
         found = message ?? ''
         render()
       },
-      /** Without contact, or while the form is being saved. */
-      off(noContact: boolean, saving: boolean): void {
-        const now = (noContact && !lost) || (saving && !busy)
+      /** Without contact, while the form is being saved, or while the store gives no saved value. */
+      off(noContact: boolean, saving: boolean, noStore: boolean): void {
+        const now = (noContact && !lost) || (saving && !busy) || (noStore && !shut)
         lost = noContact
         busy = saving
+        shut = noStore
         if (now) hide()
         render()
       },

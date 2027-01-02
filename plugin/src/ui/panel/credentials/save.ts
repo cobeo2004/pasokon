@@ -54,8 +54,15 @@ function beside(what: Credential['what']): string {
   return what.kind === 'api_key' ? JSON.stringify([what.header.toLowerCase(), what.scheme]) : ''
 }
 
+/** Whether `now` is as `opened` was in all a person set. When it was last used is not theirs. */
+export function unchanged(now: Credential, opened: Credential): boolean {
+  const set = ({ name, notes, workspace, policy, what }: Credential) =>
+    JSON.stringify([name, notes, workspace?.id ?? null, policy, what])
+  return set(now) === set(opened)
+}
+
 /** Whether `saved` is what this draft asked for. */
-function isThis(saved: Credential, draft: CredentialDraft): boolean {
+export function isThis(saved: Credential, draft: CredentialDraft): boolean {
   const asked = new Set(returned(draft.what))
   const held = new Set(returned(saved.what))
   return (

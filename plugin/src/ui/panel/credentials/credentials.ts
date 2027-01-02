@@ -38,8 +38,8 @@ export function createCredentials(surface: Surface, { say, unsay, onToggle, onCl
   let seen = { rev: 0, state: 'ok' as Vault['state'], lost: false }
   const pending = new Set<string>()
   const failed = new Map<string, string>()
-  /** The credential whose delete is being asked about. */
-  let asking: string | null = null
+  /** The credential whose delete is being asked about, and its name as asked. */
+  let asking: { id: string; name: string } | null = null
   /** The credential whose Edit opened the form, or null for New credential. */
   let formFrom: string | null = null
 
@@ -133,6 +133,8 @@ export function createCredentials(surface: Surface, { say, unsay, onToggle, onCl
     formFrom = id
     listPart.hidden = true
     form.open(saved)
+    // The state of the store may have Save off from the first.
+    update()
   }
 
   function ask(id: string): void {
@@ -155,7 +157,7 @@ export function createCredentials(surface: Surface, { say, unsay, onToggle, onCl
       () => heading.focus()
     )
     // Set afterwards: asking first answers any question still open, which clears this.
-    asking = id
+    asking = { id, name }
     update()
   }
 
@@ -197,8 +199,10 @@ export function createCredentials(surface: Surface, { say, unsay, onToggle, onCl
       locale: surface.locale,
       now: Date.now()
     })
-    // A question about a credential that went, or asked before contact was lost, is withdrawn.
-    if (asking !== null && (lost || !model.groups.some((group) => group.rows.some((row) => row.id === asking)))) confirm.cancel()
+    // A question about a credential that went or was renamed, or asked before contact was lost, is withdrawn.
+    if (asking && (lost || !model.groups.some((group) => group.rows.some((row) => row.id === asking!.id && row.name === asking!.name)))) {
+      confirm.cancel()
+    }
     note.hidden = !model.note
     setText(note, model.note ?? '')
     refused.hidden = !model.refused
@@ -208,8 +212,7 @@ export function createCredentials(surface: Surface, { say, unsay, onToggle, onCl
     groups.update(model.groups)
     add.hidden = !model.add
     turnOff(add, model.add?.disabled ?? false)
-    const editing = form.editing
-    form.update(editing !== null && list.credentials !== null && !list.credentials.some((credential) => credential.id === editing))
+    form.update(list.credentials, snapshot!.vault!.state)
   }
 
   /** `computerForm`: whether New computer's form is open; as before when not given. */

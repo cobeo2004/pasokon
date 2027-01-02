@@ -33,6 +33,7 @@ export function createSettingsRows(
   let made = 0
   let lost = false
   let busy = false
+  let shut = false
 
   function names(): void {
     rows.forEach((row, i) => {
@@ -43,7 +44,7 @@ export function createSettingsRows(
 
   function off(row: Row): void {
     row.name.readOnly(busy)
-    row.value.off(lost, busy)
+    row.value.off(lost, busy, shut)
     turnOff(row.remove, lost || busy)
   }
 
@@ -118,9 +119,10 @@ export function createSettingsRows(
       if (which === 'name') row?.name.input.focus()
       else row?.value.focus()
     },
-    off(noContact: boolean, saving: boolean): void {
+    off(noContact: boolean, saving: boolean, noStore: boolean): void {
       lost = noContact
       busy = saving
+      shut = noStore
       rows.forEach(off)
       turnOff(add, lost || busy)
     }

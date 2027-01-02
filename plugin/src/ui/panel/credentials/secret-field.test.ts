@@ -162,11 +162,11 @@ test('a setting that loses Saved keeps what was typed and drops what was saved',
 test('while it is saved the field is read only and Show is off; without contact Show is off', () => {
   const { field, input, eye } = rig.add()
   rig.type(input(), TYPED)
-  field.off(false, true)
+  field.off(false, true, false)
   assert.deepEqual([input().readOnly, off(eye)], [true, true])
-  field.off(true, false)
+  field.off(true, false, false)
   assert.deepEqual([input().readOnly, off(eye)], [false, true])
-  field.off(false, false)
+  field.off(false, false, false)
   assert.deepEqual([input().readOnly, off(eye)], [false, false])
 })
 
