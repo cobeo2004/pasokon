@@ -1,5 +1,8 @@
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
 use std::time::Duration;
 
+use pasokon::daemon::HostPorts;
 use serde_json::{Value, json};
 
 use super::support::{Desk, fast_timing, free_port, setup};
@@ -9,6 +12,21 @@ const SERVER_TAG: &str = "pasokon-dev-server";
 fn write_manifest(desk: &Desk, value: Value) {
     let bytes = serde_json::to_vec(&value).expect("manifest json");
     desk.host_write(".pasokon.json", &bytes);
+}
+
+fn allowed(dir: &Path) -> HostPorts {
+    let script = |name: &str, body: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, format!("#!/bin/sh\n{body}\n")).expect("write script");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+            .expect("chmod script");
+        path
+    };
+    HostPorts::with_limit(
+        script("lsof", "printf 'p4242\\n'\nexit 0"),
+        script("ps", "printf ' 4242 /opt/homebrew/bin/node\\n'\nexit 0"),
+        Duration::from_secs(5),
+    )
 }
 
 #[tokio::test]
@@ -22,6 +40,7 @@ async fn status_with_no_manifest_and_no_server_is_empty() {
             "manifest": "none",
             "details": [],
             "previewPort": null,
+            "hostPort": null,
             "server": null,
             "output": "",
             "truncated": false
@@ -151,6 +170,7 @@ async fn a_computer_without_a_workspace_still_answers_status() {
             "manifest": "none",
             "details": [],
             "previewPort": null,
+            "hostPort": null,
             "server": null,
             "output": "",
             "truncated": false
@@ -192,5 +212,34 @@ async fn a_list_with_a_wrong_tag_is_no_server() {
     assert_eq!(
         desk.fake.managed_state(SERVER_TAG).map(|state| state.0),
         Some(false)
+    );
+}
+
+#[tokio::test]
+async fn status_shows_the_open_host_port_and_null_when_closed() {
+    fast_timing();
+    let desk = setup().await;
+    let tools = tempfile::TempDir::new().expect("tools");
+    desk.harness.hub.set_host_ports(allowed(tools.path()));
+    assert_eq!(
+        desk.tool_ok("project_status").await["hostPort"],
+        json!(null)
+    );
+    desk.harness
+        .hub
+        .open_port(desk.id, 5173)
+        .await
+        .expect("open port");
+    let status = desk.tool_ok("project_status").await;
+    assert_eq!(status["hostPort"], json!(5173));
+    assert_eq!(status.as_object().expect("object").len(), 7);
+    desk.harness
+        .hub
+        .close_port(desk.id)
+        .await
+        .expect("close port");
+    assert_eq!(
+        desk.tool_ok("project_status").await["hostPort"],
+        json!(null)
     );
 }

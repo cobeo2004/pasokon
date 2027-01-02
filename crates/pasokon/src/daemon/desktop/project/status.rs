@@ -22,6 +22,7 @@ pub(crate) async fn project_status(
 ) -> Result<Value, CoreError> {
     let _: SyncArgs = parse_args(raw)?;
     let id = resolve_space(call, space).await?;
+    let host_port = call.hub.host_port(id);
     let (binding, synced) = call.hub.project_space_state(id)?;
     let stored = binding
         .map(|binding| binding.path)
@@ -69,6 +70,7 @@ pub(crate) async fn project_status(
             "manifest": kind,
             "details": details,
             "previewPort": preview_port,
+            "hostPort": host_port,
             "server": server_json,
             "output": output,
             "truncated": truncated,

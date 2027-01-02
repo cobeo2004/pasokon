@@ -22,7 +22,7 @@ pub enum ProjectCommand {
     /// Start the project's server and wait until it answers
     #[command(name = "start")]
     Start,
-    /// Show the project manifest, its server and the server's output
+    /// Show the project manifest, its server, its output and the open Mac port
     #[command(name = "status")]
     Status,
     /// Stop the project's server

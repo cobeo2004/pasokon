@@ -48,9 +48,9 @@ pub(super) static TOOLS: &[Tool] = &[
         info: ToolInfo {
             name: "project_status",
             category: Category::Project,
-            description: "Show the project manifest, its server and the server's output",
+            description: "Show status; hostPort is a port of the person's Mac that they opened for this computer; reach it at localhost:<port>",
             example: "await pasokon.projectStatus({})",
-            result: "{ manifest: 'none' | 'ok' | 'invalid'; details: string[]; previewPort: number | null; server: { state: 'running' | 'exited'; url: string | null; exitCode: number | null } | null; output: string; truncated: boolean }",
+            result: "{ manifest: 'none' | 'ok' | 'invalid'; details: string[]; previewPort: number | null; hostPort: number | null; server: { state: 'running' | 'exited'; url: string | null; exitCode: number | null } | null; output: string; truncated: boolean }",
             types: "",
             schema: || schemars::schema_for!(project::SyncArgs),
         },
