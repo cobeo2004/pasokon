@@ -1,7 +1,7 @@
 ---
 summary: Code Mode scripts in QuickJS: what JS sees, limits, stopping, control number, report, pasokon run and MCP
 paths: crates/pasokon/src/codemode/**, crates/pasokon/src/cli/script.rs, crates/pasokon/src/cli/args/run.rs, crates/pasokon/src/mcp/execute.rs, crates/pasokon/tests/codemode/**
-updated: d4d2c1b
+updated: 27dd63e
 ---
 
 # Code Mode
@@ -15,6 +15,9 @@ our own process in QuickJS-NG 0.18 through `rquickjs 0.15.0` with only `std`, `f
 tokio runtime, one `AsyncRuntime` and one `AsyncContext::full`, all dropped at the end. The caller waits on a oneshot;
 a drop guard cancels a run whose caller future is dropped, and a panic in the script thread becomes `backend_failed`
 "The script could not be run." (`engine.rs:35-106`, `thread.rs:16-113`).
+
+`self_check.rs` builds the same QuickJS runtime with the same heap and stack limits, without the bridge or any
+service call, and evaluates `1 + 1` for `pasokon doctor`.
 
 ## What a script sees
 

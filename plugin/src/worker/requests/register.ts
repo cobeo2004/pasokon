@@ -37,6 +37,7 @@ export type RequestParts = {
   files: Files
   clipboard: Clipboard
   recheckSetup: () => void
+  restartSidecar: () => Promise<void>
   healthChecks: () => readonly HealthCheck[]
   log: (line: string) => void
   viewerSlot: ViewerSlot
@@ -49,7 +50,8 @@ export function registerRequests(parts: RequestParts): void {
   const setup = createSetupRequests({
     recheckSetup: parts.recheckSetup,
     checks: parts.healthChecks,
-    clipboard: parts.clipboard
+    clipboard: parts.clipboard,
+    restartSidecar: parts.restartSidecar
   })
   const tab = createTabRequests({ orca, client, workspaces, publisher, files })
   const later = createLaterRequests()

@@ -75,6 +75,7 @@ export type FileKind = 'missing' | 'file' | 'dir' | 'symlink' | 'other'
 export type Files = {
   lstat(path: string): FileKind
   isExecutableFile(path: string): boolean
+  identity(path: string): string | null
   mkdir(path: string): boolean
   read(path: string): string | null
   write(path: string, content: string): boolean
@@ -138,6 +139,11 @@ export const realFiles: Files = {
       accessSync(path, constants.X_OK)
       return true
     }, false),
+  identity: (path) =>
+    tryFile(() => {
+      const stat = statSync(path)
+      return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}`
+    }, null),
   mkdir: (path) => tryFile(() => (mkdirSync(path), true), false),
   read: (path) => tryFile(() => readFileSync(path, 'utf8'), null),
   write: (path, content) =>
