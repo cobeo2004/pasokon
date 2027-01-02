@@ -14,17 +14,19 @@ export type KeyedRequest = {
 }[keyof PluginRequests]
 
 /**
- * What each carries when the page has no key, as far as its type allows: nothing, so that the worker
- * decides, or an empty string, which it refuses. The type holds the list to `KeyedRequest`: one
- * missing or one too many fails the type check.
+ * What each carries when the page has no key: null, so that the worker decides, or where the type
+ * does not allow that, an empty string, which it refuses. The type holds the list to `KeyedRequest`:
+ * one missing or one too many fails the type check.
  */
 const WITHOUT_KEY: { [K in KeyedRequest]: Held<PluginRequestInput<K>> } = {
-  'lease.take': undefined,
-  'lease.handBack': undefined,
-  'viewer.open': undefined,
-  'external.prepare': undefined,
-  'clipboard.send': undefined,
-  'clipboard.fetch': undefined,
+  'lease.take': null,
+  'lease.handBack': null,
+  'viewer.open': null,
+  'external.prepare': null,
+  'clipboard.send': null,
+  'clipboard.fetch': null,
+  'space.run': null,
+  'orphan.run': null,
   'project.run': '',
   'project.port': ''
 }
@@ -55,10 +57,7 @@ export function createPageKeyRequest({ request, readPageKey }: Pick<Bridge, 'req
   const send = request as unknown as (name: string, input: unknown) => Promise<unknown>
 
   async function keyed(name: KeyedRequest, input: unknown): Promise<unknown> {
-    const once = () => {
-      const pageKey = key ?? WITHOUT_KEY[name]
-      return send(name, pageKey === undefined ? input : { ...(input as object), pageKey })
-    }
+    const once = () => send(name, { ...(input as object), pageKey: key ?? WITHOUT_KEY[name] })
     if (reading) await reading
     const answer = await once()
     if (!notFromPage(answer)) return answer

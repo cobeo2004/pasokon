@@ -19,6 +19,8 @@ const KEYED: Record<KeyedRequest, true> = {
   'external.prepare': true,
   'clipboard.send': true,
   'clipboard.fetch': true,
+  'space.run': true,
+  'orphan.run': true,
   'project.run': true,
   'project.port': true
 }

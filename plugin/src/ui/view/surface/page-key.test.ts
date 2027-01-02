@@ -21,6 +21,8 @@ const KEYED: Record<KeyedRequest, object> = {
   'external.prepare': { spaceId: 'app' },
   'clipboard.send': { spaceId: 'app' },
   'clipboard.fetch': { spaceId: 'app' },
+  'space.run': { spaceId: 'app', op: 'delete' },
+  'orphan.run': { runtimeId: 'r1', op: 'delete' },
   'project.run': { spaceId: 'app', op: 'stop', workspaceId: null },
   'project.port': { spaceId: 'app', port: null }
 }
@@ -30,9 +32,7 @@ const OTHERS: Record<Exclude<keyof PluginRequests, KeyedRequest | `fixture.${str
   'setup.run': { check: 'image' },
   'setup.copyCommand': { check: 'sidecar' },
   'space.create': { name: 'n', workspaceId: null, source: { kind: 'docker' } },
-  'space.run': { spaceId: 'app', op: 'delete' },
   'space.logs': { spaceId: 'app' },
-  'orphan.run': { runtimeId: 'r1', op: 'delete' },
   'viewer.setProfile': { viewerId: 'v1', profile: 'tab' },
   'viewer.heartbeat': { viewerId: null, lastSeq: 0, needKey: false },
   'viewer.close': { viewerId: 'v1' },
@@ -183,7 +183,7 @@ test('a request made while the key is read again waits for it', async () => {
   assert.deepEqual(r.keys(), [['lease.take', 'first'], ['lease.take', 'second'], ['clipboard.send', 'second']])
 })
 
-test('a slow read holds only these requests, for 2 s, and then they go without the key', async () => {
+test('a slow read holds only these requests, for 2 s, and then they go with no key', async () => {
   const r = rig({ read: () => new Promise(() => {}) })
   const take = r.ask('lease.take', KEYED['lease.take'])
   const port = r.ask('project.port', KEYED['project.port'])
@@ -192,7 +192,7 @@ test('a slow read holds only these requests, for 2 s, and then they go without t
   await r.clock.advance(1999)
   assert.deepEqual(r.sent.map((call) => call.name), ['viewer.input', 'space.logs'])
   await r.clock.advance(1)
-  assert.deepEqual(r.keys().slice(2), [['lease.take', 'none'], ['project.port', 'empty']])
+  assert.deepEqual(r.keys().slice(2), [['lease.take', 'null'], ['project.port', 'empty']])
   await r.clock.advance(2000) // each refusal reads the key again, which takes as long
   assert.deepEqual([await take, await port], [REFUSED, REFUSED])
 })
@@ -203,7 +203,7 @@ for (const [how, options] of [
   ['finds an empty one', { read: async () => '' }],
   ['cannot be made, there being no secrets', { secrets: false }]
 ] as const) {
-  test(`when the read ${how}, the requests go without the key and the worker decides`, async () => {
+  test(`when the read ${how}, the requests go with no key and the worker decides`, async () => {
     const r = rig(options)
     await settle()
     // Only `project.run` and `project.port` must have one: theirs is empty, which is refused.
@@ -211,7 +211,7 @@ for (const [how, options] of [
     assert.deepEqual(r.keys(), [['project.run', 'empty'], ['project.run', 'empty']])
     r.sent.length = 0
     await r.ask('lease.take', KEYED['lease.take'])
-    assert.deepEqual(r.keys()[0], ['lease.take', 'none'])
+    assert.deepEqual(r.keys()[0], ['lease.take', 'null'])
     assert.ok(r.sent[0]!.at === 0, 'nothing is waited for')
   })
 }

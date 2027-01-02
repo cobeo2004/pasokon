@@ -2,6 +2,7 @@ import { assert, mountWorker, type TestWorker } from 'orca/testing'
 import type { PanelRequestContext } from 'orca/worker'
 import { PAGE_KEY_SECRET, type Frame } from '../../src/protocol.ts'
 import { fakeClock } from '../../src/ui/testing/fake-clock.ts'
+import type { KeylessWorker } from '../../src/ui/testing/keyless-worker.ts'
 import activate, { deactivate } from '../worker.ts'
 import { isGuarded } from './page-key.ts'
 
@@ -48,7 +49,7 @@ export async function start({ keyed = true } = {}) {
     default: (orca) => activate(keyed ? withPageKey(withPanelIds(orca)) : withPanelIds(orca), clock),
     deactivate
   })
-  const w = worker
+  const w = worker as KeylessWorker
   const frames = () => w.posts.filter((p) => p.event === 'viewer.frame').map((p) => p.payload as Frame)
   const ended = () => w.posts.filter((p) => p.event === 'viewer.ended').map((p) => p.payload as { viewerId: string; why: string })
   const state = () => w.request('state.get')

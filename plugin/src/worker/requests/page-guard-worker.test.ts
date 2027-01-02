@@ -15,6 +15,8 @@ const INPUTS: Record<GuardedName, Record<string, unknown>> = {
   'external.prepare': { spaceId: 'app' },
   'clipboard.send': { spaceId: 'app' },
   'clipboard.fetch': { spaceId: 'app' },
+  'space.run': { spaceId: 'app', op: 'delete' },
+  'orphan.run': { runtimeId: 'r1', op: 'delete' },
   'project.run': { spaceId: 'app', op: 'stop', workspaceId: null },
   'project.port': { spaceId: 'app', port: null }
 }
