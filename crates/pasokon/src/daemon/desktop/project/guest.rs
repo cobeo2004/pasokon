@@ -13,7 +13,9 @@ use crate::daemon::desktop::command::StopHandle;
 use crate::daemon::desktop::command::runner::{self, Capture, Limits, Request};
 use crate::daemon::desktop::connection::Connection;
 
-const PROGRAM: &str = include_str!("guest.py");
+mod program;
+use program::PROGRAM;
+
 const STEP_TIMEOUT: Duration = Duration::from_secs(120);
 const COMMIT_TIMEOUT: Duration = Duration::from_secs(60);
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(5);

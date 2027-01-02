@@ -6,6 +6,7 @@ mod fake_desktop;
 mod guest;
 mod guest_commit;
 mod guest_support;
+mod guest_switch;
 mod limits;
 mod links;
 mod privacy;

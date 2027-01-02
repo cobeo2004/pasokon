@@ -11,7 +11,9 @@ use serde_json::{Value, json};
 
 use super::support::sha256_hex;
 
-const PROGRAM: &str = include_str!("../../../src/daemon/desktop/project/guest.py");
+#[path = "../../../src/daemon/desktop/project/guest/program.rs"]
+mod program;
+use program::PROGRAM;
 
 pub fn run(root: &Path, request: Value) -> Value {
     let mut child = Command::new("python3")
