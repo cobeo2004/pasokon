@@ -130,6 +130,8 @@ export function createSpaceMenu(
     if (asking && (asking.spaceId !== space?.id || items.find((i) => i.id === asking!.id)?.disabled !== null)) {
       confirm.cancel()
     }
+    // A computer with nothing to offer has no button. With none on show the menu stays as it is.
+    menu.element.hidden = space !== null && items.length === 0
     menu.update(items.map((item) => ({ ...item, run: () => run(item.id) })))
     if (failed && failed.spaceId !== space?.id) failed = null
     setText(failure, failed?.message ?? '')

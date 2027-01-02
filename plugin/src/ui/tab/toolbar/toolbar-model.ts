@@ -10,4 +10,8 @@ export type Title = {
   tone: SpaceStatus['kind']
 }
 
-export const titleModel = ({ name, status }: Space): Title => ({ name, status: statusWord(status), tone: status.kind })
+export const titleModel = ({ name, status, backend }: Space): Title => ({
+  name,
+  status: statusWord(status, backend),
+  tone: status.kind
+})

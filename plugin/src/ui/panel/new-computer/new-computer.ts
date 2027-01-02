@@ -5,12 +5,14 @@ import { answered } from '../../core/result.ts'
 import { el, setText } from '../../view/elements/el.ts'
 import { onShow } from '../../view/elements/on-show.ts'
 import type { Surface } from '../../view/surface/surface.ts'
-import { CANCEL } from '../../view/words.ts'
+import { CANCEL, CONNECTING } from '../../view/words.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { createFormFields } from './form-fields.ts'
-import { firstBad, formErrors } from './form-model.ts'
+import { firstBad, formErrors, type Where } from './form-model.ts'
 
 const TOKEN_AGAIN = 'Enter the token again.'
+/** A remote computer is connected to and checked before it is added. */
+const TAKES = 'This can take up to 40 seconds.'
 
 export function createNewComputer(
   surface: Surface,
@@ -39,18 +41,21 @@ export function createNewComputer(
   const create = pressButton('Create', { class: 'pk-button pk-button--primary', target: () => 'create', run: () => void submit() })
   const cancel = pressButton(CANCEL, { target: () => 'cancel', run: leave })
   const refused = el('p', { class: 'pk-error pk-refused', hidden: true })
+  const wait = el('p', { class: 'pk-muted pk-wait', hidden: true }, TAKES)
   const form = el(
     'form',
     { class: 'pk-form', 'aria-label': 'New computer', hidden: true, noValidate: true },
     el('p', { class: 'pk-muted' }, 'Not tied to a workspace.'),
     fields.element,
     refused,
+    wait,
     el('div', { class: 'pk-actions' }, create, cancel)
   )
   const element = el('section', { class: 'pk-part pk-new', hidden: true }, open, form)
 
   let showing = false
-  let pending = false
+  /** What is being made, as the radio said at the press; null while nothing is waiting. */
+  let pending: Where | null = null
   let why = ''
   /** Counts submits and closes, so the answer to a form that was left does nothing. */
   let sent = 0
@@ -65,7 +70,8 @@ export function createNewComputer(
 
   function close(): void {
     sent++
-    showing = pending = false
+    showing = false
+    pending = null
     why = ''
     fields.reset()
     update()
@@ -93,7 +99,7 @@ export function createNewComputer(
     if (bad) return fields.focus(bad)
     const mine = ++sent
     const remote = values.where === 'remote'
-    pending = true
+    pending = values.where
     why = ''
     const came = onAsk?.()
     // The token is taken from its field in the request itself, so nothing here holds it.
@@ -103,9 +109,10 @@ export function createNewComputer(
       source: remote ? { kind: 'remote', url: values.address.trim(), token: fields.takeToken() } : { kind: 'docker' }
     })
     update()
+    if (remote) say(`${CONNECTING} ${TAKES}`)
     const result = await answered(answer)
     if (mine !== sent) return
-    pending = false
+    pending = null
     if (result.ok) {
       const active = surface.document.activeElement
       const here = active === surface.document.body || element.contains(active)
@@ -139,9 +146,10 @@ export function createNewComputer(
     open.hidden = showing
     form.hidden = !showing
     turnOff(open, lost)
-    turnOff(create, pending || !ready())
+    turnOff(create, pending !== null || !ready())
     turnOff(cancel, lost)
-    setText(create, pending ? 'Creating…' : 'Create')
+    setText(create, pending === 'remote' ? CONNECTING : pending ? 'Creating…' : 'Create')
+    wait.hidden = pending !== 'remote'
     refused.hidden = !why
     setText(refused, why)
   }

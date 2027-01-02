@@ -34,6 +34,7 @@ export const short = (e) => (e.kind === 'key' ? `${e.code}${e.down ? '+' : '-'}`
 export const LOST = 'Lost contact with pasokon. Trying again…'
 export const scenario = (name) => ({ fixture: { name: 'fixture.set', input: { name } } })
 export const fixture = (name, input) => ({ fixture: { name, input } })
+/** Only pasokon's health changes, to that scenario's: the lease and the viewer stay. */
 export const health = (page, like) => page.act({ fixture: { name: 'fixture.act', input: { do: 'health', like } } })
 export const openMenu = { click: '.pk-menu > button' }
 export const one = (selector) => `document.querySelector('${selector}')`

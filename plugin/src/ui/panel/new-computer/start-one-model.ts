@@ -37,7 +37,7 @@ export function startOneModel({
   const busy = pending.has(focused.id)
   return {
     workspace: { id: focused.id, name: focused.name },
-    label: busy ? busyText('creating') : 'Start one',
+    label: busy ? busyText('creating', 'docker') : 'Start one',
     disabled: lost || busy || !ready,
     refused: refused.get(focused.id) ?? null
   }

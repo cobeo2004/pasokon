@@ -1,10 +1,11 @@
 // What lies over the picture, and when a press takes control. Pure.
 
-import type { Snapshot, Space, SpaceStatus } from '../../../protocol.ts'
+import type { Snapshot, Space, SpaceOp } from '../../../protocol.ts'
 import type { ViewerState } from '../../core/viewer/viewer.ts'
 import {
   busyText,
   CHECKING,
+  CONNECT_AGAIN,
   FIX_IN_SIDEBAR,
   LOGS,
   LOST,
@@ -34,12 +35,8 @@ const LABELS: Record<ActionId, string> = {
   restart: RESTART,
   logs: LOGS
 }
-const PENDING: Record<Run, string> = {
-  resume: busyText('resuming'),
-  stop: busyText('stopping'),
-  start: busyText('starting'),
-  restart: busyText('restarting')
-}
+/** What a button reads until its request is answered: the words of what it asks for. */
+const PENDING: Record<Run, SpaceOp> = { resume: 'resuming', stop: 'stopping', start: 'starting', restart: 'restarting' }
 /** What lies over the picture. `text` is null when there is a live picture and nothing to say. */
 export function pictureModel({
   space,
@@ -61,24 +58,31 @@ export function pictureModel({
   pending: Run | null
   hasLogs: boolean
 }): { text: string | null; detail: string | null; actions: Action[] } {
+  const label = (id: ActionId) => {
+    if (space && id === pending) return busyText(PENDING[pending], space.backend)
+    // A remote computer is not started from here: the same request connects to it once more.
+    return id === 'start' && space?.backend === 'remote' ? CONNECT_AGAIN : LABELS[id]
+  }
   const say = (text: string | null, ids: ActionId[] = [], detail: string | null = null) => ({
     text,
     detail,
-    actions: ids.map((id) => ({ id, label: id === pending ? PENDING[pending] : LABELS[id], disabled: pending !== null }))
+    actions: ids.map((id) => ({ id, label: label(id), disabled: pending !== null }))
   })
   if (lost) return say(LOST)
   if (!space) return say(null)
   if (health === 'blocked') return say(NOT_READY, [], FIX_IN_SIDEBAR)
   if (health === 'checking') return say(CHECKING)
-  const status = statusText(space.status, idleMinutes)
-  if (status !== null) return say(status, statusActions(space.status, hasLogs))
+  const status = statusText(space, idleMinutes)
+  if (status !== null) return say(status, statusActions(space, hasLogs))
   const text = viewerText(viewer, kind)
   if (viewer.kind === 'failed') return say(text, ['tryAgain'], viewer.message)
   if (viewer.kind === 'ended' && viewer.why === 'displaced') return say(text, ['showHere'])
   return say(text)
 }
 
-function statusActions(status: SpaceStatus, hasLogs: boolean): ActionId[] {
+function statusActions({ status, backend }: Space, hasLogs: boolean): ActionId[] {
+  // A remote computer has no logs here, and no restart.
+  if (backend === 'remote' && status.kind === 'failed') return ['start']
   if (status.kind === 'suspended') return ['resume', 'stop']
   if (status.kind === 'stopped') return ['start']
   if (status.kind === 'failed') return hasLogs ? ['restart', 'logs'] : ['restart']

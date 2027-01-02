@@ -38,7 +38,7 @@ export function computersModel(snapshot: Snapshot, shown: Space | null): { runni
     id: space.id,
     name: space.name,
     tone: space.status.kind,
-    status: statusWord(space.status),
+    status: statusWord(space.status, space.backend),
     needsYou: space.lease.owner === 'agent_requested_human',
     current: space.id === shown?.id
   })

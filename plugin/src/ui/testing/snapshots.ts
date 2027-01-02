@@ -16,6 +16,12 @@ export function space(id: string, over: Partial<Space> = {}): Space {
   }
 }
 
+/** A remote computer, with what the worker says it can do. */
+export function remoteSpace(id: string, over: Partial<Space> = {}): Space {
+  const can = { teleport: false, clipboard: true, externalViewer: false, reset: false, suspend: false }
+  return space(id, { backend: 'remote', can, ...over })
+}
+
 export function agentLease(epoch = 1): Lease {
   return { owner: 'agent', epoch, agent: null }
 }

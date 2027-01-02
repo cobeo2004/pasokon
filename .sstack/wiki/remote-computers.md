@@ -1,7 +1,7 @@
 ---
 summary: Remote computers: addresses, tokens, saved secrets, checks, refusals and the plugin, and the example server
 paths: crates/pasokon/src/remote/**, crates/pasokon/src/daemon/hub/remote.rs, crates/pasokon/src/daemon/hub/remote_checks.rs, crates/pasokon/src/daemon/timers/remote.rs, crates/pasokon/src/daemon/server/operator/spaces.rs, crates/pasokon/src/daemon/server/operator/external.rs, crates/pasokon/src/daemon/process/environment.rs, crates/pasokon/src/daemon/desktop/viewer/media.rs, crates/pasokon-core/src/registry/record.rs, crates/pasokon-core/src/registry/state.rs, crates/pasokon/tests/remote/**, crates/pasokon-core/tests/registry/remote.rs, crates/pasokon/tests/live_docker/remote.rs, crates/pasokon/tests/live_docker/example_server.rs, crates/pasokon/tests/live_docker/example_server/**, crates/pasokon/tests/fixtures/example-server/**, examples/remote-docker-server/**, plugin/src/worker/remote/**, plugin/src/worker/requests/spaces.ts, plugin/orca-plugin.json
-updated: c593775
+updated: b76f501
 ---
 
 # Remote computers
@@ -98,7 +98,7 @@ and leaves it alone on failure.
 `{ kind: 'remote', url, token }` trims both, refuses either empty, needs a ready service and local workspace, and checks
 `secrets.protection` is `os-keyring`; else it answers "Orca cannot keep the token safe on this Mac, so nothing was added." It
 POSTs `/v1/operator/spaces` with `{ name, workspace, remote: { url, token } }` within 45 s (the service 40 s); the page must
-wait 60 s, which the page branch sets (Orca's default is 30 s). It passes the service's refusal through, saves the token
+wait 60 s, set in the pages' bridge (Orca's default is 30 s; see [sidebar-and-tab](sidebar-and-tab.md#remote-computers)). It passes the service's refusal through, saves the token
 in `remoteTokens` and answers `{ spaceId }`. If the save fails it POSTs `/spaces/{id}/run` `{ op: 'delete' }` in 2 s and
 answers "Orca could not save the token, so the computer was not added. Try again."; if that delete is refused too, it
 answers "Orca could not save the token. If the computer is in the list, remove it, then try again." Docker creation and

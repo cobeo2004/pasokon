@@ -16,3 +16,8 @@ test('the toolbar names the Space and says its status in words, with a tone for 
     assert.deepEqual(titleModel(space('app', { name: 'My app', status })), { name: 'My app', status: word, tone: status.kind })
   }
 })
+
+test('a remote computer that is starting reads Connecting…', () => {
+  const far = space('far', { backend: 'remote', status: { kind: 'busy', op: 'starting' } })
+  assert.equal(titleModel(far).status, 'Connecting…')
+})

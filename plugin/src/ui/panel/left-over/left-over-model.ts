@@ -24,7 +24,7 @@ function started(createdAt: number | null, locale: string): string | null {
 
 function facts({ running, backend, workspaceName, createdAt }: Orphan, locale: string): string {
   const from = workspaceName === null ? null : `From ${workspaceName}`
-  const word = statusWord({ kind: running ? 'running' : 'stopped' })
+  const word = statusWord({ kind: running ? 'running' : 'stopped' }, backend)
   return [word, backendWord(backend), from, started(createdAt, locale)].filter(Boolean).join(' · ')
 }
 

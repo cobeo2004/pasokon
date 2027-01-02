@@ -9,12 +9,16 @@ import type { Request } from '../../core/state/store.ts'
  * Where the default 30 s is too long. Input that takes this long is as good as lost, and nothing
  * more goes until it is answered. The worker gives up on an open after 8 s. A heartbeat or a
  * `state.get` that takes this long is how a worker that stopped answering is noticed.
+ *
+ * `space.create` is longer than the default: a remote computer is checked first, and the worker can
+ * take up to 55 s to answer.
  */
 const TIMEOUTS: Partial<Record<string, { timeoutMs: number }>> = {
   'state.get': { timeoutMs: 5_000 },
   'viewer.heartbeat': { timeoutMs: 5_000 },
   'viewer.input': { timeoutMs: 5_000 },
-  'viewer.open': { timeoutMs: 10_000 }
+  'viewer.open': { timeoutMs: 10_000 },
+  'space.create': { timeoutMs: 60_000 }
 }
 
 export type Bridge = ReturnType<typeof createBridge>

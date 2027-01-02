@@ -74,3 +74,9 @@ test('not ready and without contact is still setup, which says so, and keeps the
   const blocked = snapshot(1, { spaces: [found], health: { state: 'blocked', checks: [] } })
   assert.deepEqual(shownModel({ snapshot: blocked, lost: true, space: found }), { kind: 'setup', holding: 'App' })
 })
+
+test('a remote computer that is starting reads Connecting… under its name', () => {
+  const far = space('far', { backend: 'remote', status: { kind: 'busy', op: 'starting' } })
+  const model = shownModel({ snapshot: snapshot(1, { spaces: [far] }), lost: false, space: far })
+  assert.equal(model.kind === 'space' && model.meta, 'Remote · Connecting…')
+})

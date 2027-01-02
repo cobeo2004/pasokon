@@ -70,3 +70,15 @@ test('the shown Space is read with the newest lease known', () => {
 test('the heading counts what is running', () => {
   assert.equal(made([], null, { running: { count: 2, max: 3 } }).running, '2 of 3 running')
 })
+
+test('a remote computer that is starting reads Connecting… in the list', () => {
+  const starting = { kind: 'busy', op: 'starting' } as const
+  const rows = made([space('far', { backend: 'remote', status: starting }), space('near', { status: starting })]).groups[0]!.rows
+  assert.deepEqual(
+    rows.map((row) => [row.id, row.status]),
+    [
+      ['far', 'Connecting…'],
+      ['near', 'Starting…']
+    ]
+  )
+})

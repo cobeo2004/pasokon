@@ -7,7 +7,7 @@ const BACKENDS: Record<Backend, string> = { docker: 'Docker', remote: 'Remote', 
 
 export const backendWord = (backend: Backend): string => BACKENDS[backend]
 
-export function statusWord(status: SpaceStatus): string {
+export function statusWord(status: SpaceStatus, backend: Backend): string {
   switch (status.kind) {
     case 'running':
       return 'Running'
@@ -18,6 +18,6 @@ export function statusWord(status: SpaceStatus): string {
     case 'failed':
       return 'Failed'
     case 'busy':
-      return busyText(status.op)
+      return busyText(status.op, backend)
   }
 }

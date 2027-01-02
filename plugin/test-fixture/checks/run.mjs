@@ -11,6 +11,41 @@ for (const name of readdirSync(new URL('.', import.meta.url)).sort()) {
   if (name.endsWith('.check.mjs')) await import(`./${name}`)
 }
 
+/** A check that has not ended by now, its page opened and closed included, has failed. */
+const LIMIT_MS = 120_000
+
+let gaveUp = false
+
+/** Runs one check on a page of its own and closes it, all within the limit. */
+async function runOne(preview, { name, options, run }) {
+  let page
+  let late = false
+  let timer
+  const overdue = new Promise((_, failed) => {
+    timer = setTimeout(() => {
+      late = gaveUp = true
+      failed(new Error(`${name} took longer than ${LIMIT_MS / 1000} s`))
+    }, LIMIT_MS)
+  })
+  const whole = (async () => {
+    try {
+      page = await preview.open(options)
+      if (late) return
+      await run(page)
+      assert.deepEqual(page.errors, [], 'the page reported errors')
+    } finally {
+      await page?.close()
+    }
+  })()
+  try {
+    await Promise.race([whole, overdue])
+  } finally {
+    clearTimeout(timer)
+    // Given up on: its page is closed without being waited for, which also stops its worker.
+    if (late) page?.close().catch(() => {})
+  }
+}
+
 const only = process.argv[2]
 const chosen = checks.filter((c) => !only || c.name.includes(only))
 
@@ -30,16 +65,10 @@ async function runChosen() {
     let next = 0
     const lane = async () => {
       for (let i = next++; i < chosen.length && !stopped; i = next++) {
-        const { name, options, run } = chosen[i]
-        let page
         try {
-          page = await preview.open(options)
-          await run(page)
-          assert.deepEqual(page.errors, [], 'the page reported errors')
+          await runOne(preview, chosen[i])
         } catch (error) {
           failures.set(i, error)
-        } finally {
-          await page?.close()
         }
       }
     }
@@ -54,6 +83,8 @@ async function runChosen() {
   })
   console.log(`${chosen.length} checks, ${chosen.length - failures.size} passed, ${failures.size} failed`)
   if (failures.size) process.exitCode = 1
+  // What a given-up check was doing may still hold the process open. Leave once the output is out.
+  if (gaveUp) process.stdout.write('', () => process.exit())
 }
 
 if (chosen.length) await runChosen()

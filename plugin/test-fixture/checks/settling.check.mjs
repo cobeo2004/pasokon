@@ -9,8 +9,6 @@ const CHECKING = 'Checking…'
 const NOT_READY = "pasokon isn't ready yet"
 const SETUP_UP = `document.querySelector('.pk-setup')?.getClientRects().length > 0`
 
-/** Only pasokon's health changes, to that scenario's: the lease and the viewer stay. */
-
 /** Keeps everything the picture and Setup show from here, however briefly. */
 const watch = (page) =>
   page.evaluate(`(() => {
