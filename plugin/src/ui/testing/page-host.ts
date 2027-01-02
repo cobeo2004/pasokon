@@ -33,8 +33,6 @@ function withPicture(
     clearTimeout: (cancel: () => void) => void (typeof cancel === 'function' && cancel()),
     requestAnimationFrame: (run: () => void) => run(),
     createImageBitmap: async () => ({ width: 640, height: 400, close() {} }),
-    addEventListener() {},
-    removeEventListener() {},
     MutationObserver: class { observe() {} disconnect() {} },
     ...view
   })
@@ -47,6 +45,8 @@ export function pageHost(document: ReturnType<typeof fakeDocument>, first: Snaps
   const clock = fakeClock(1000)
   withPicture(document, clock, browser)
   let current = first
+  /** What else `orca.secrets` holds. */
+  const secrets = new Map<string, string>()
   const calls: [string, any][] = []
   /** The requests that came with the store's key. */
   const keyed: string[] = []
@@ -75,7 +75,12 @@ export function pageHost(document: ReturnType<typeof fakeDocument>, first: Snaps
         return { dispose: () => delete posts[event] }
       }
     },
-    secrets: { get: () => Promise.resolve(PAGE_KEY) },
+    // The page key, whatever else a test puts in the store.
+    secrets: {
+      get: (key: string) => Promise.resolve(key === 'pageKey' ? PAGE_KEY : (secrets.get(key) ?? null)),
+      set: async (key: string, text: string) => void secrets.set(key, text),
+      delete: async (key: string) => void secrets.delete(key)
+    },
     document: {
       onDidChange(changed: (next: { content: { kind: 'text'; text: string } }) => void) {
         changeFile = (text) => changed({ content: { kind: 'text', text } })
@@ -90,6 +95,7 @@ export function pageHost(document: ReturnType<typeof fakeDocument>, first: Snaps
     clock,
     calls,
     keyed,
+    secrets,
     body: document.body,
     /** Answers the oldest request still waiting, or the one that many after it. */
     async answer(value: unknown, after = 0): Promise<void> {
