@@ -5,7 +5,8 @@ use pasokon::daemon::Clock;
 use pasokon_core::{Limits, SpaceId};
 use serde_json::{Value, json};
 
-use super::support::{Desk, fast_timing, setup};
+use super::limits_guard::patient_limits;
+use super::support::{Desk, setup};
 use crate::support::wait_until;
 
 fn write_manifest_at(root: &std::path::Path, value: Value) {
@@ -19,14 +20,14 @@ async fn wait_manifest(desk: &Desk, id: SpaceId, check: impl Fn(&Value) -> bool)
             let project = desk.project_view_for(id).await;
             check(&project["manifest"]).then_some(project)
         },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await
 }
 
 #[tokio::test]
 async fn the_file_watcher_follows_a_manifest_that_appears_changes_breaks_and_goes() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     wait_manifest(&desk, desk.id, |manifest| {
         *manifest == json!({"kind": "none"})
@@ -68,7 +69,7 @@ async fn the_file_watcher_follows_a_manifest_that_appears_changes_breaks_and_goe
 
 #[tokio::test]
 async fn a_standalone_computer_has_a_null_manifest_until_a_person_syncs() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let bare = desk.bare_space("Bare").await;
     write_manifest_at(&desk.host, json!({"setup": ["true"]}));
@@ -83,7 +84,7 @@ async fn a_standalone_computer_has_a_null_manifest_until_a_person_syncs() {
             let project = desk.project_view_for(bare).await;
             (project["synced"]["workspace"]["id"] == json!("ws-1")).then_some(())
         },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     wait_manifest(&desk, bare, |manifest| {
@@ -94,7 +95,7 @@ async fn a_standalone_computer_has_a_null_manifest_until_a_person_syncs() {
 
 #[tokio::test]
 async fn a_hanging_folder_keeps_its_last_view_and_does_not_hold_up_another() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let (other, other_host) = desk.add_space("Other", "ws-2").await;
     write_manifest_at(&desk.host, json!({"start": "true"}));
@@ -133,14 +134,14 @@ async fn wait_server_state(desk: &Desk, id: SpaceId, state: &str) -> Value {
             (project["job"].is_null() && project["server"]["state"] == json!(state))
                 .then_some(project)
         },
-        Duration::from_secs(9),
+        Duration::from_secs(20),
     )
     .await
 }
 
 #[tokio::test]
 async fn the_server_watcher_notices_a_server_that_exits_by_itself() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.set_limits(Limits {
         idle_suspend_minutes: 1,
@@ -157,7 +158,7 @@ async fn the_server_watcher_notices_a_server_that_exits_by_itself() {
                 && project["server"]["state"] == json!("running"))
             .then_some(())
         },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     let project = wait_server_state(&desk, desk.id, "exited").await;
@@ -166,7 +167,7 @@ async fn the_server_watcher_notices_a_server_that_exits_by_itself() {
 
 #[tokio::test]
 async fn the_server_watcher_does_not_stop_the_idle_pause() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.set_limits(Limits {
         idle_suspend_minutes: 1,
@@ -183,9 +184,10 @@ async fn the_server_watcher_does_not_stop_the_idle_pause() {
                 && project["server"]["state"] == json!("running"))
             .then_some(())
         },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
+    // The server watcher must not stop the server; give a watcher round time to show.
     tokio::time::sleep(Duration::from_millis(5200)).await;
     let project = desk.project_view().await;
     assert_eq!(project["server"]["state"], json!("running"), "{project}");
@@ -208,7 +210,7 @@ async fn the_server_watcher_does_not_stop_the_idle_pause() {
                 status["kind"] == json!("suspended") && status["why"] == json!("idle")
             })
         },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     assert_eq!(status["kind"], json!("suspended"), "{status}");

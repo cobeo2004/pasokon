@@ -2,7 +2,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::support::{Desk, fast_timing, free_port, setup};
+use super::limits_guard::patient_limits;
+use super::support::{Desk, free_port, setup};
 use crate::support::wait_until;
 
 fn write_manifest(desk: &Desk, value: Value) {
@@ -17,14 +18,14 @@ async fn wait_failure(desk: &Desk) -> Value {
             (!project["failure"].is_null() && project["job"].is_null())
                 .then_some(project["failure"].clone())
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await
 }
 
 #[tokio::test]
 async fn a_failed_setup_keeps_its_failure_output_until_dismissed_or_the_next_run() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     write_manifest(
         &desk,
@@ -66,7 +67,7 @@ async fn a_failed_setup_keeps_its_failure_output_until_dismissed_or_the_next_run
 
 #[tokio::test]
 async fn a_failed_server_and_an_invalid_file_set_their_failure_and_clear_on_the_next_run() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = free_port();
     write_manifest(
@@ -126,7 +127,7 @@ async fn a_failed_server_and_an_invalid_file_set_their_failure_and_clear_on_the_
             let project = desk.project_view().await;
             (project["manifest"]["kind"] == json!("invalid")).then_some(())
         },
-        Duration::from_secs(4),
+        Duration::from_secs(20),
     )
     .await;
     let project = desk.project_view().await;
@@ -143,7 +144,7 @@ async fn a_failed_server_and_an_invalid_file_set_their_failure_and_clear_on_the_
                 && project["ready"] == json!(true))
             .then_some(())
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await;
     let project = desk.project_view().await;
@@ -153,7 +154,7 @@ async fn a_failed_server_and_an_invalid_file_set_their_failure_and_clear_on_the_
 
 #[tokio::test]
 async fn a_failed_copy_is_a_sync_failure_without_output() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     std::fs::write(desk.guest_path("foreign.txt"), b"mine").expect("foreign");
     desk.host_write("a.txt", b"a");

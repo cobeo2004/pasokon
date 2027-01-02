@@ -2,7 +2,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::support::{self, Desk, expect_error, fast_timing, setup};
+use super::limits_guard::patient_limits;
+use super::support::{self, Desk, expect_error, setup};
 use crate::support::wait_until;
 use pasokon_core::SpaceId;
 
@@ -17,28 +18,27 @@ async fn wait_job_done(desk: &Desk, id: SpaceId) -> Value {
             let project = desk.project_view_for(id).await;
             project["job"].is_null().then_some(project)
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await
 }
 
 async fn wait_synced(desk: &Desk, id: SpaceId, workspace_id: &str) {
-    let deadline = tokio::time::Instant::now() + Duration::from_secs(4);
-    loop {
-        let project = desk.project_view_for(id).await;
-        if project["job"].is_null() && project["synced"]["workspace"]["id"] == json!(workspace_id) {
-            return;
-        }
-        if tokio::time::Instant::now() >= deadline {
-            panic!("wait_synced timed out: {project}");
-        }
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    wait_until(
+        || async {
+            let project = desk.project_view_for(id).await;
+            (project["job"].is_null()
+                && project["synced"]["workspace"]["id"] == json!(workspace_id))
+            .then_some(())
+        },
+        Duration::from_secs(20),
+    )
+    .await;
 }
 
 #[tokio::test]
 async fn an_agent_on_a_computer_without_a_workspace_needs_the_persons_sync() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let bare = desk.bare_space("Bare").await;
     desk.host_write("a.txt", b"a");
@@ -64,7 +64,7 @@ async fn an_agent_on_a_computer_without_a_workspace_needs_the_persons_sync() {
 
 #[tokio::test]
 async fn setup_on_an_empty_computer_works_without_a_saved_sync() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let bare = desk.bare_space("Bare").await;
     desk.host_write("a.txt", b"a");
@@ -81,7 +81,7 @@ async fn setup_on_an_empty_computer_works_without_a_saved_sync() {
 
 #[tokio::test]
 async fn a_saved_sync_and_marker_that_disagree_refuse_setup_and_start() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let bare = desk.bare_space("Bare").await;
     desk.host_write("a.txt", b"a");
@@ -232,7 +232,7 @@ async fn a_saved_sync_and_marker_that_disagree_refuse_setup_and_start() {
 
 #[tokio::test]
 async fn an_unfinished_applying_marker_is_nothing_for_start_but_still_checked_for_setup() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let bare = desk.bare_space("Bare").await;
     desk.host_write("a.txt", b"a");

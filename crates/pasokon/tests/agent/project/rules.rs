@@ -1,5 +1,6 @@
 use serde_json::json;
 
+use super::limits_guard::patient_limits;
 use super::support::{self, setup};
 
 fn sorted_names(listing: &serde_json::Value) -> Vec<String> {
@@ -13,6 +14,7 @@ fn sorted_names(listing: &serde_json::Value) -> Vec<String> {
 
 #[tokio::test]
 async fn gitignore_rules_apply_with_and_without_a_git_folder() {
+    let _limits = patient_limits().await;
     for with_git in [false, true] {
         let desk = setup().await;
         desk.host_write(".gitignore", b"*.tmp\n*.log\n!keep.log\nbuild/\n");
@@ -64,6 +66,7 @@ async fn gitignore_rules_apply_with_and_without_a_git_folder() {
 
 #[tokio::test]
 async fn dot_git_as_a_file_is_never_copied() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write(".git", b"gitdir: elsewhere\n");
     desk.host_write("keep.txt", b"keep");
@@ -75,6 +78,7 @@ async fn dot_git_as_a_file_is_never_copied() {
 
 #[tokio::test]
 async fn negation_rules_never_let_secrets_or_git_through() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write(
         ".gitignore",
@@ -103,6 +107,7 @@ async fn negation_rules_never_let_secrets_or_git_through() {
 
 #[tokio::test]
 async fn ignored_secret_files_are_still_named_and_not_copied() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write(".gitignore", b".env\n.env.example\nignored/\n.ssh/\n");
     desk.host_write(".env", b"TOKEN=1");
@@ -126,6 +131,7 @@ async fn ignored_secret_files_are_still_named_and_not_copied() {
 
 #[tokio::test]
 async fn secret_names_are_reported_sorted_capped_and_left_out() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let mut expected = vec![
         ".env".to_string(),
@@ -165,6 +171,7 @@ async fn secret_names_are_reported_sorted_capped_and_left_out() {
 
 #[tokio::test]
 async fn hidden_names_and_folders_are_left_out() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("node_modules/pkg/index.js", b"module");
     desk.host_write("sub/target/out.bin", b"built");

@@ -15,6 +15,7 @@ mod guest_support;
 mod guest_switch;
 mod lifecycle;
 mod limits;
+mod limits_guard;
 mod links;
 mod person_cancel;
 mod person_run;

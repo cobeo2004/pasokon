@@ -6,6 +6,7 @@ use tempfile::TempDir;
 use super::guest_support::{
     begin_stage, file_entry, link_entry, run, synced, write_list, write_stage_file,
 };
+use super::limits_guard::patient_limits;
 
 const STAGE: &str = "abababababababab";
 
@@ -43,8 +44,9 @@ fn commit(
     )
 }
 
-#[test]
-fn a_renamed_folder_with_a_link_left_in_its_place_keeps_its_files() {
+#[tokio::test]
+async fn a_renamed_folder_with_a_link_left_in_its_place_keeps_its_files() {
+    let _limits = patient_limits().await;
     let (_temp, root) = fresh_root();
     write(&root.join("a/f.txt"), b"new");
     synced(&root, "s1", "done", &["a/f.txt"]);
@@ -62,8 +64,9 @@ fn a_renamed_folder_with_a_link_left_in_its_place_keeps_its_files() {
     );
 }
 
-#[test]
-fn old_paths_are_never_removed_through_a_link() {
+#[tokio::test]
+async fn old_paths_are_never_removed_through_a_link() {
+    let _limits = patient_limits().await;
     let (temp, root) = fresh_root();
     let outside = temp.path().join("outside");
     write(&outside.join("x/keep.txt"), b"keep");
@@ -80,8 +83,9 @@ fn old_paths_are_never_removed_through_a_link() {
     );
 }
 
-#[test]
-fn files_made_after_begin_are_not_wiped_by_a_first_commit() {
+#[tokio::test]
+async fn files_made_after_begin_are_not_wiped_by_a_first_commit() {
+    let _limits = patient_limits().await;
     let (_temp, root) = fresh_root();
     begin_stage(&root, "s1", STAGE);
     write(&root.join("tool/made.txt"), b"made");
@@ -100,8 +104,9 @@ fn files_made_after_begin_are_not_wiped_by_a_first_commit() {
     assert!(!root.join(".pasokon/synced.json").exists());
 }
 
-#[test]
-fn a_comparison_from_before_another_source_took_over_changes_nothing() {
+#[tokio::test]
+async fn a_comparison_from_before_another_source_took_over_changes_nothing() {
+    let _limits = patient_limits().await;
     let (_temp, root) = fresh_root();
     write(&root.join("theirs.txt"), b"theirs");
     synced(&root, "s2", "done", &["theirs.txt"]);

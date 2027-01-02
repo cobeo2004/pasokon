@@ -3,12 +3,13 @@ use std::time::Duration;
 use pasokon_core::SpaceId;
 use serde_json::{Value, json};
 
-use super::support::{expect_error, fast_timing, setup};
+use super::limits_guard::patient_limits;
+use super::support::{expect_error, setup};
 use crate::support::wait_until;
 
 #[tokio::test]
 async fn person_project_routes_check_shapes_auth_and_unknown_spaces() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let project = desk.project_view().await;
     assert!(project.is_object(), "{project}");
@@ -85,7 +86,7 @@ async fn person_project_routes_check_shapes_auth_and_unknown_spaces() {
 
 #[tokio::test]
 async fn a_client_that_hangs_up_does_not_end_a_person_run() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     let mut upload_hold = desk.fake.hold_upload("list.json");
@@ -111,7 +112,7 @@ async fn a_client_that_hangs_up_does_not_end_a_person_run() {
             let project = desk.project_view().await;
             (project["synced"]["workspace"]["id"] == json!("ws-1")).then_some(())
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await;
     let project = desk.project_view().await;

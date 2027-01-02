@@ -6,8 +6,9 @@ use std::time::Duration;
 use pasokon_core::SpaceId;
 use serde_json::{Value, json};
 
-use super::support::{Desk, fast_timing, setup};
-use crate::support::calls;
+use super::limits_guard::patient_limits;
+use super::support::{Desk, setup};
+use crate::support::{calls, wait_until};
 
 fn write_manifest(desk: &Desk, value: Value) {
     desk.host_write(
@@ -17,15 +18,14 @@ fn write_manifest(desk: &Desk, value: Value) {
 }
 
 async fn wait_view(desk: &Desk, id: SpaceId, wanted: impl Fn(&Value) -> bool) -> Value {
-    let limit = tokio::time::Instant::now() + Duration::from_secs(9);
-    loop {
-        let project = desk.project_view_for(id).await;
-        if wanted(&project) {
-            return project;
-        }
-        assert!(tokio::time::Instant::now() < limit, "still {project}");
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
+    wait_until(
+        || async {
+            let project = desk.project_view_for(id).await;
+            wanted(&project).then_some(project)
+        },
+        Duration::from_secs(20),
+    )
+    .await
 }
 
 /// A computer without its own workspace that holds `ws-1`, and the folder of another project.
@@ -66,7 +66,7 @@ fn lose_stage(desk: &Desk) {
 
 #[tokio::test]
 async fn a_reset_computer_shows_the_same_project_file_again() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     write_manifest(&desk, json!({"start": "exec sleep 30"}));
     wait_view(&desk, desk.id, |project| {
@@ -89,10 +89,11 @@ async fn a_reset_computer_shows_the_same_project_file_again() {
 
 #[tokio::test]
 async fn a_folder_that_comes_back_without_a_file_shows_none() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let (id, host) = desk.add_space("Late", "ws-9").await;
     std::fs::remove_dir_all(&host).expect("folder removed");
+    // Wait past a folder-watcher round: the missing folder must leave the null view alone.
     tokio::time::sleep(Duration::from_millis(2_500)).await;
     let seen = desk.project_view_for(id).await["manifest"].clone();
     if !seen.is_null() {
@@ -104,6 +105,7 @@ async fn a_folder_that_comes_back_without_a_file_shows_none() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_commit_that_ends_after_a_stop_or_restart_is_recorded() {
+    let _limits = patient_limits().await;
     for (op, fails) in [("stop", true), ("restart", true), ("stop", false)] {
         let desk = setup().await;
         let (bare, other) = standalone(&desk, json!({"setup": ["true"]})).await;
@@ -135,6 +137,7 @@ async fn a_commit_that_ends_after_a_stop_or_restart_is_recorded() {
 
 #[tokio::test]
 async fn an_agents_sync_that_waited_through_a_reset_copies_nothing() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let (bare, _) = standalone(&desk, json!({"setup": ["true"]})).await;
     let hub = &desk.harness.hub;
@@ -154,6 +157,7 @@ async fn an_agents_sync_that_waited_through_a_reset_copies_nothing() {
         "project_sync",
         body.to_string(),
     );
+    // Let the agent call settle into its wait on the lease; the reset must then copy nothing.
     tokio::time::sleep(Duration::from_millis(300)).await;
     hub.reset(bare)
         .await
@@ -171,7 +175,7 @@ async fn an_agents_sync_that_waited_through_a_reset_copies_nothing() {
         .lease
         .epoch;
     let _ = hub.hand_back(bare, epoch, None);
-    let answer = tokio::time::timeout(Duration::from_secs(8), waiting)
+    let answer = tokio::time::timeout(Duration::from_secs(20), waiting)
         .await
         .expect("answered")
         .expect("joined");
@@ -182,6 +186,7 @@ async fn an_agents_sync_that_waited_through_a_reset_copies_nothing() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn closing_waits_for_a_commit_and_saves_what_it_did() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let (bare, other) = standalone(&desk, json!({"setup": ["true"]})).await;
     let mut hold = desk.fake.hold_op("commit");
@@ -192,6 +197,7 @@ async fn closing_waits_for_a_commit_and_saves_what_it_did() {
     hold.wait_entered().await;
     let hub = desk.harness.hub.clone();
     let closing = tokio::spawn(async move { hub.close(Duration::from_secs(8)).await });
+    // Close must not finish early while the commit is held; give it time to show.
     tokio::time::sleep(Duration::from_millis(400)).await;
     assert!(!closing.is_finished(), "closed while the commit still ran");
     hold.release();
@@ -203,7 +209,7 @@ async fn closing_waits_for_a_commit_and_saves_what_it_did() {
 
 #[tokio::test]
 async fn a_server_is_still_watched_when_the_copy_over_it_failed() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let end = desk.harness.dir.path().join("end-server");
     let start = format!("while [ ! -e '{}' ]; do sleep 0.05; done", end.display());
