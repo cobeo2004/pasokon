@@ -187,3 +187,15 @@ test('a retried open counts the 2 s from when the person asked, not from the fir
   await r.clock.advance(1000)
   assert.deepEqual(r.opens(), [['app', true], ['app', false]])
 })
+
+test('a new computer is given 60 s, and what a computer is asked to do the usual time', async () => {
+  const r = rig()
+  await settle()
+  r.answers['space.create'] = () => done({ spaceId: 'far' })
+  r.answers['space.run'] = () => done(null)
+  const source = { kind: 'remote', url: 'https://box.example', token: 't' } as const
+  await r.surface.request('space.create', { name: 'Box', workspaceId: null, source })
+  await r.surface.request('space.run', { spaceId: 'app', op: 'start' })
+  const options = (name: string) => r.calls.find((call) => call.name === name)!.options
+  assert.deepEqual([options('space.create'), options('space.run')], [{ timeoutMs: 60_000 }, undefined])
+})
