@@ -1,7 +1,7 @@
 ---
 summary: Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
 paths: plugin/src/ui/core/input/**, plugin/src/ui/core/pacing.ts, plugin/src/ui/core/pacing.test.ts, plugin/src/ui/view/lease/**, plugin/src/ui/view/surface/input.ts, plugin/src/ui/view/surface/control.ts, plugin/src/ui/view/surface/focus-kept.ts, plugin/src/ui/view/screen/screen-input.ts, plugin/src/ui/core/agent/agent-model.ts, plugin/src/ui/view/screen/agent-pointer.css
-updated: b76f501
+updated: 16bbf04
 ---
 
 # Input and takeover
@@ -81,7 +81,7 @@ Keys from a Mac (`plugin/src/ui/core/input/keys.ts:33`):
 - Control+Option alone, let go, leaves the picture for Orca's own keys
   (`plugin/src/ui/core/input/keys.ts:112`).
 - Command+V pastes the computer's own clipboard, and the UI says so once per page
-  (`plugin/src/ui/view/screen/screen.ts:187`).
+  (`plugin/src/ui/view/screen/screen.ts:225`).
 - Chords that this computer or Orca would take come from the Send keys menu in the full tab
   (`plugin/src/ui/core/input/send-keys.ts:32`).
 
