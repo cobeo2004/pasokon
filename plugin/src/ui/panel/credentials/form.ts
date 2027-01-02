@@ -30,6 +30,8 @@ export function createCredentialForm(surface: Surface, host: FormHost) {
   let editing: Credential | null = null
   let saving = false
   let missing = false
+  /** A save of this form was not answered. */
+  let unsure = false
   /** Why the last save was not done. */
   let why = ''
   /** Counts forms that were left. */
@@ -61,7 +63,7 @@ export function createCredentialForm(surface: Surface, host: FormHost) {
   function reset(saved: Credential | null): void {
     turn++
     editing = saved
-    saving = missing = false
+    saving = missing = unsure = false
     if (why) host.unsay(why)
     why = ''
     fields.open(saved, surface.store.snapshot?.focused ?? null)
@@ -93,7 +95,7 @@ export function createCredentialForm(surface: Surface, host: FormHost) {
     }
     const mine = turn
     const name = form.name.trim()
-    const what = { id: editing?.id ?? null, draft: credentialDraft(form), fields: fields.changed }
+    const what = { id: editing?.id ?? null, draft: credentialDraft(form), fields: fields.changed, unsure }
     saving = true
     // Before anything is read for the draft: a saved value that is on show is taken out.
     secrets.hideAll()
@@ -102,6 +104,7 @@ export function createCredentialForm(surface: Surface, host: FormHost) {
     if (outcome.kind === 'failed' && outcome.unanswered) host.stale()
     if (mine !== turn || outcome.kind === 'left') return
     saving = false
+    if (outcome.kind === 'failed' && outcome.unanswered) unsure = true
     if (outcome.kind === 'saved') {
       close()
       return host.saved(name)

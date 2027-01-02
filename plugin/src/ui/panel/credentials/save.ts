@@ -28,6 +28,8 @@ type What = {
   draft: CredentialDraft
   /** The changed secrets, read from their fields each time a draft is written; null when none is. */
   fields: () => DraftFields | null
+  /** An earlier save of this form was not answered, so it may be there already. */
+  unsure?: boolean
 }
 
 const failed = (message: string): SaveOutcome => ({ kind: 'failed', message })
@@ -46,6 +48,12 @@ function returned(what: Credential['what']): string[] {
   return what.keys
 }
 
+/** What is used with the secret, which must be the same too. */
+function beside(what: Credential['what']): string {
+  if (what.kind === 'login') return JSON.stringify([what.username, what.totp])
+  return what.kind === 'api_key' ? JSON.stringify([what.header.toLowerCase(), what.scheme]) : ''
+}
+
 /** Whether `saved` is what this draft asked for. */
 function isThis(saved: Credential, draft: CredentialDraft): boolean {
   const asked = new Set(returned(draft.what))
@@ -56,18 +64,20 @@ function isThis(saved: Credential, draft: CredentialDraft): boolean {
     (saved.workspace?.id ?? null) === draft.workspaceId &&
     saved.policy === draft.policy &&
     saved.notes === draft.notes &&
+    beside(saved.what) === beside(draft.what) &&
     asked.size === held.size &&
     [...asked].every((line) => held.has(line))
   )
 }
 
-export async function saveCredential(host: SaveHost, { id, draft, fields }: What, left: () => boolean): Promise<SaveOutcome> {
+export async function saveCredential(host: SaveHost, { id, draft, fields, unsure = false }: What, left: () => boolean): Promise<SaveOutcome> {
   /** Read and written at once, so nothing here holds what was typed. Null: no secret changed. */
   function write(): Promise<string | null> | null {
     const changed = fields()
     return changed && host.vault.putDraft(changed)
   }
 
+  let to = id
   for (let again = false; ; again = true) {
     let secretsId: string | null = null
     const writing = write()
@@ -85,7 +95,7 @@ export async function saveCredential(host: SaveHost, { id, draft, fields }: What
       return { kind: 'left' }
     }
     // The surface adds the page key.
-    const answer = await host.request('credential.save', { id, draft, secretsId }).catch(() => null)
+    const answer = await host.request('credential.save', { id: to, draft, secretsId }).catch(() => null)
     if (!answer) {
       drop()
       return { kind: 'failed', message: UNANSWERED, unanswered: true }
@@ -95,9 +105,14 @@ export async function saveCredential(host: SaveHost, { id, draft, fields }: What
     const { code, message } = answer.error
     // Another window wrote over the draft, or the worker started again.
     if (code === 'draft_gone' && !again && secretsId && !left()) continue
-    // The first try may have saved it and only its answer been lost.
-    if (code === 'credential_name_taken' && again && id === null) {
-      if ((await host.list())?.some((saved) => isThis(saved, draft))) return { kind: 'saved' }
+    // An earlier try may have saved it and only its answer been lost. What is typed now is saved into
+    // that one: the list can't tell whether its secret is the same.
+    if (code === 'credential_name_taken' && (again || unsure) && to === null) {
+      const same = (await host.list())?.find((saved) => isThis(saved, draft))
+      if (same && !left()) {
+        to = same.id
+        continue
+      }
     }
     return failed(message)
   }

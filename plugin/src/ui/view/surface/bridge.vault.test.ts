@@ -77,3 +77,20 @@ test('the surface offers the vault: a draft carries the wall clock and a random 
   assert.ok((await r.surface.vault.putDraft({ kind: 'api_key', token: 'made-up-token' })) !== id, 'another id each time')
   r.surface.dispose()
 })
+
+test('a write that works after it was given up says so once, and one in time does not', async () => {
+  let land = () => {}
+  const { bridge, clock } = setUp({ set: () => new Promise<void>((resolve) => (land = resolve)) })
+  let late = 0
+  const first = why(bridge.writeSecret('draft:0', 'made-up-secret-text', () => late++))
+  await clock.advance(5_000)
+  assert.deepEqual([await first, late], ["Orca's secret store did not answer.", 0])
+  land()
+  await settle()
+  assert.equal(late, 1)
+  const second = bridge.writeSecret('draft:0', 'made-up-secret-text', () => late++)
+  await settle()
+  land()
+  await second
+  assert.equal(late, 1)
+})

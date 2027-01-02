@@ -3,6 +3,7 @@
 
 import { assert, test } from 'orca/testing'
 import { DRAFT_SECRETS, DRAFT_STALE_MS, type DraftFields, type SecretFields, type StoredDraft } from '../../../protocol.ts'
+import { settle } from '../../testing/fake-clock.ts'
 import { vaultStore } from '../../testing/vault-store.ts'
 import { createVaultSecrets } from './vault-secrets.ts'
 
@@ -151,4 +152,19 @@ test('dropping a draft never throws', async () => {
     store.fail(what)
     await vault.dropDraft(otherId(1))
   }
+})
+
+test('a write that lands after it was given up is taken out again', async () => {
+  const store = vaultStore()
+  let land = () => {}
+  const writeSecret = (key: string, text: string, late?: () => void) => {
+    land = () => (store.kept.set(key, text), late?.())
+    return Promise.reject(new Error('given up'))
+  }
+  const vault = createVaultSecrets({ ...store, writeSecret }, () => NOW, (bytes) => void bytes.fill(7))
+  await assert.rejects(vault.putDraft({ kind: 'api_key', token: 'made-up-key' }))
+  await settle()
+  land()
+  await settle()
+  assert.equal(store.kept.size, 0)
 })

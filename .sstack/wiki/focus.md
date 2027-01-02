@@ -1,7 +1,7 @@
 ---
 summary: Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms
 paths: plugin/src/ui/view/elements/computer-change.ts, plugin/src/ui/view/elements/menu.ts, plugin/src/ui/view/elements/confirm.ts, plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**, plugin/src/ui/view/screen/screen.ts
-updated: 08697e7
+updated: cd34d14
 ---
 
 # Focus when something changes by itself
@@ -73,8 +73,8 @@ and another computer coming on show. Left over and the fixes row, as they go, gi
 ## Credentials
 
 - Opening the view puts the focus on its heading, opening the form on Name, and Cancel or Escape on
-  what opened the form; a saved form puts it on the heading
-  (`plugin/src/ui/panel/credentials/credentials.ts:98`).
+  what opened the form. After a save or a delete the heading takes a focus that nothing has; one that
+  went elsewhere meanwhile stays (`plugin/src/ui/panel/credentials/credentials.ts:85`).
 - A row is kept by its credential's id, so a new list leaves the focus where it was; a row that goes
   gives it to the heading (`plugin/src/ui/panel/credentials/groups.ts`). The same after a delete.
 - Close gives it back to the button, as for the logs. A view that closes by itself rests it below.

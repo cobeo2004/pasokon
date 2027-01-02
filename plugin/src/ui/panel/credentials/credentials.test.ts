@@ -200,3 +200,14 @@ test('logs and the view are never open together', async () => {
   openLogs()
   assert.deepEqual([on.part('pk-credentials'), on.part('pk-logs') !== undefined, password.value], [undefined, true, ''])
 })
+
+test('a store that was unavailable and is ok again is asked, though its rev is the same', async () => {
+  const on = await credentialsPage(page.document, { vault: vault({ state: 'starting' }) })
+  press(on.opener())
+  await on.answer({ ok: false, error: { code: 'not_ready', message: 'Made-up not ready.', details: [], output: false } })
+  await on.next({ vault: vault({ state: 'unavailable' }) })
+  await on.next({ vault: vault() })
+  assert.equal(on.sent('credential.list').length, 2)
+  await on.answer(listOf(credential()))
+  assert.deepEqual(on.rowNames(), ['Staging login'])
+})

@@ -44,16 +44,20 @@ export function createBridge(orca: OrcaFrameApi, setTimer: (run: () => void, ms:
   }
   const request = ((name: string, input?: unknown) => plugin.request(name, input, TIMEOUTS[name])) as Request
 
-  /** One call of the secret store, within `SECRET_MS`, which rejects only with `SECRETS_FAILED`. */
-  function secret<T>(call: () => Promise<T>): Promise<T> {
+  /**
+   * One call of the secret store, within `SECRET_MS`, which rejects only with `SECRETS_FAILED`.
+   * `late`: it was given up, and then it worked.
+   */
+  function secret<T>(call: () => Promise<T>, late?: () => void): Promise<T> {
     return new Promise((resolve, reject) => {
+      let over = false
       const failed = () => reject(new Error(SECRETS_FAILED))
-      const cancel = setTimer(failed, SECRET_MS)
+      const cancel = setTimer(() => ((over = true), failed()), SECRET_MS)
       // Behind a `then`, so that a frame with no secrets fails the call and not the surface.
       Promise.resolve()
         .then(call)
         .then(
-          (value) => (cancel(), resolve(value)),
+          (value) => (over ? late?.() : (cancel(), resolve(value))),
           () => (cancel(), failed())
         )
     })
@@ -63,7 +67,7 @@ export function createBridge(orca: OrcaFrameApi, setTimer: (run: () => void, ms:
     request,
     // A saved credential's secrets: Show reads one, and a save writes and drops a draft.
     readSecret: (key: string) => secret(() => orca.secrets.get(key)),
-    writeSecret: (key: string, text: string) => secret(() => orca.secrets.set(key, text)),
+    writeSecret: (key: string, text: string, late?: () => void) => secret(() => orca.secrets.set(key, text), late),
     deleteSecret: (key: string) => secret(() => orca.secrets.delete(key)),
     /** The page key. Null when there is none, the read fails or it takes too long. */
     readPageKey(): Promise<string | null> {

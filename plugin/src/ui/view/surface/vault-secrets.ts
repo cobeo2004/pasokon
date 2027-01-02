@@ -81,7 +81,7 @@ export function createVaultSecrets(
           const held = await Promise.all(DRAFT_SECRETS.map(readSecret))
           const key = DRAFT_SECRETS[held.findIndex(free)]
           if (!key) return null
-          await writeSecret(key, JSON.stringify({ v: 1, id, at: now(), fields } satisfies StoredDraft))
+          await writeSecret(key, JSON.stringify({ v: 1, id, at: now(), fields } satisfies StoredDraft), () => void dropDraft(id))
           if (draftIn(await readSecret(key))?.id === id) return id
         }
         return null

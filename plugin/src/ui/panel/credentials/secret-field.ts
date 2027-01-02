@@ -147,7 +147,8 @@ export function createSecretFields({ document, say }: SecretHost) {
       disarm()
       status = 'hidden'
       own = ''
-      forget()
+      fetched = false
+      parts.renew()
     }
 
     function takeAway(): void {
