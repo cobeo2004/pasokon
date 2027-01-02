@@ -25,7 +25,8 @@ const RUNS_IN: Record<Exclude<MoreId, 'logs'>, readonly SpaceStatus['kind'][]> =
 }
 
 /**
- * `remove: false` leaves Delete out, for a surface that offers it somewhere else. `onLogs` is given by
+ * A remote computer has no logs here, and is not restarted or stopped from here, so its menu can be
+ * empty. `remove: false` leaves Delete out, for a surface that offers it somewhere else. `onLogs` is given by
  * a surface that can show the logs; without it there is no such item. While contact with pasokon is
  * `lost`, or pasokon is not `ready`, a press cannot work, so no item can run.
  */
@@ -44,6 +45,7 @@ export function moreItems(
     status.kind === 'busy' ? busyText(status.op, space.backend) : RUNS_IN[id].includes(status.kind) ? null : NOT_RUNNING
   const item = (id: Exclude<MoreId, 'logs'>, label: string): MoreItem => ({ id, label, detail: null, disabled: refusal(id) })
 
+  const local = space.backend !== 'remote'
   const items: MoreItem[] = []
   if (can.externalViewer) {
     const waiting = external.kind === 'ready' ? null : external.kind === 'failed' ? external.message : PREPARING
@@ -54,12 +56,12 @@ export function moreItems(
     })
   }
   // Logs are not read from the desktop, so they can be asked for in every status.
-  if (onLogs) items.push({ id: 'logs', label: LOGS, detail: null, disabled: null })
-  items.push(item('restart', RESTART))
+  if (onLogs && local) items.push({ id: 'logs', label: LOGS, detail: null, disabled: null })
+  if (local) items.push(item('restart', RESTART))
   // A paused Space keeps Resume whatever `can.suspend` says: it has to be able to come back.
   if (status.kind === 'suspended') items.push(item('resume', RESUME))
   else if (can.suspend) items.push(item('suspend', SUSPEND))
-  items.push(item('stop', `${STOP}…`))
+  if (local) items.push(item('stop', `${STOP}…`))
   if (can.reset) items.push(item('reset', `${RESET}…`))
   if (remove) items.push(item('delete', removeLabel(space.backend)))
   const none = lost ? LOST_CONTACT : ready ? null : NOT_READY_WHY

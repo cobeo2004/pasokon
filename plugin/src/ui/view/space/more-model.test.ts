@@ -1,6 +1,6 @@
 import { assert, test } from 'orca/testing'
 import type { Space, SpaceStatus } from '../../../protocol.ts'
-import { space } from '../../testing/snapshots.ts'
+import { remoteSpace, space } from '../../testing/snapshots.ts'
 import { moreItems, type External } from './more-model.ts'
 
 const ready: External = { kind: 'ready' }
@@ -139,4 +139,26 @@ test('while pasokon is not ready every item says so, and lost contact is said be
 test('while a remote computer is starting, the reason says Connecting…', () => {
   const starting = { status: { kind: 'busy', op: 'starting' }, backend: 'remote' } as const
   assert.deepEqual([...new Set(items(starting).map((item) => item.disabled))], ['Connecting…'])
+})
+
+const STATES: SpaceStatus[] = [
+  { kind: 'running' },
+  { kind: 'busy', op: 'starting' },
+  { kind: 'failed', message: 'The computer is not answering.' }
+]
+
+test('a remote Space has only Remove… where that is offered, and no item where it is not', () => {
+  const onLogs = () => {}
+  for (const status of STATES) {
+    const far = remoteSpace('far', { status })
+    assert.deepEqual(moreItems(far, ready, { onLogs }).map((item) => item.label), ['Remove…'], status.kind)
+    assert.deepEqual(moreItems(far, ready, { remove: false }), [], status.kind)
+  }
+})
+
+test('what a remote Space can do still decides the external viewer, Suspend and Reset', () => {
+  assert.deepEqual(
+    moreItems(space('far', { backend: 'remote' }), ready, { onLogs: () => {} }).map((item) => item.id),
+    ['external', 'suspend', 'reset', 'delete']
+  )
 })

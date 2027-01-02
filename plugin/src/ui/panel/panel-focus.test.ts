@@ -5,7 +5,7 @@ import type { Space } from '../../protocol.ts'
 import { useFakeDocument, type FakeElement } from '../testing/fake-dom.ts'
 import { press, withClass } from '../testing/fake-surface.ts'
 import { panelPage } from '../testing/panel-page.ts'
-import { agentLease, askingLease, snapshot, space } from '../testing/snapshots.ts'
+import { agentLease, askingLease, remoteSpace, snapshot, space } from '../testing/snapshots.ts'
 
 let fake: ReturnType<typeof useFakeDocument>
 beforeEach(() => void (fake = useFakeDocument()))
@@ -130,4 +130,16 @@ test('the question about a removed workspace’s computer, withdrawn, leaves the
   press(page.button('Delete…', page.part('pk-removed')))
   await page.next({ spaces: [app, { ...gone, removedWorkspace: null }] })
   assert.ok(focus() === withClass(page.part('pk-computers'), 'pk-part-heading')[0])
+})
+
+test('a focus on More goes to the name as the workspace changes to a remote computer', async () => {
+  const far = remoteSpace('far', { workspace: { id: 'ws-docs', name: 'docs' } })
+  const page = await on([app, far])
+  page.button('More').focus()
+  await page.next({ focused: DOCS })
+  assert.equal(page.shown(), 'far')
+  assert.ok(focus() === heading(page))
+  press(page.button('More'))
+  assert.ok(page.button('Remove…'))
+  assert.equal(page.calls.filter(([name]) => name === 'external.prepare').length, 0)
 })
