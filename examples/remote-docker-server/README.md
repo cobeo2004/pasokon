@@ -11,7 +11,7 @@ flowchart LR
 ## Before you start
 
 - A Linux VM with at least 2 CPUs, 6 GB memory and 20 GB disk.
-- Docker Engine with the Compose plugin.
+- Docker Engine 28 or newer with the Compose plugin and its default iptables firewall. With an older version the desktop may not find names after `firewall.sh` when the VM's own DNS server has a private address, as on most clouds.
 - A domain name that points to the VM's address (this guide uses `computer.example.com`; use your own domain in its place).
 - Ports 80 and 443 open in your cloud firewall, port 22 only for you, and nothing else.
 - Copy this folder (for example `examples/remote-docker-server/` from the pasokon repository) to `/opt/pasokon-remote` on the VM and run the commands below there.
@@ -27,9 +27,11 @@ openssl rand -hex 32
 Edit `.env`: set `DOMAIN` to your domain and `CUA_ENV_TOKEN` to the token printed by `openssl rand -hex 32`.
 
 ```sh
-docker compose up -d
 sudo sh firewall.sh
+docker compose up -d
 ```
+
+The firewall comes first, so the desktop never runs without it.
 
 ## Keep the firewall after a reboot
 
@@ -38,7 +40,8 @@ Create `/etc/systemd/system/pasokon-firewall.service`:
 ```ini
 [Unit]
 Description=Pasokon remote desktop firewall
-After=docker.service
+After=ufw.service firewalld.service nftables.service netfilter-persistent.service
+Before=docker.service
 
 [Service]
 Type=oneshot
@@ -49,7 +52,7 @@ RemainAfterExit=yes
 WantedBy=multi-user.target
 ```
 
-Then enable it:
+It runs before Docker, because Docker starts the desktop again while it starts itself. Then enable it:
 
 ```sh
 sudo systemctl daemon-reload
@@ -80,7 +83,7 @@ docker compose pull
 docker compose up -d
 ```
 
-To restart without pulling, run `docker compose up -d`.
+To restart without pulling, run `docker compose restart`.
 
 ## Change the token
 

@@ -148,10 +148,12 @@ async fn check_config(server: &Server) {
         .collect();
     targets.sort_unstable();
     assert_eq!(targets, vec![443, 8080]);
-    assert!(
-        config["networks"]["desktop"].get("driver_opts").is_none(),
-        "test override keeps the fixed bridge name"
-    );
+    for network in ["edge", "desktop"] {
+        assert!(
+            config["networks"][network].get("driver_opts").is_none(),
+            "test override keeps the fixed bridge name of {network}"
+        );
+    }
     let volumes = config["services"]["caddy"]["volumes"]
         .as_array()
         .expect("caddy volumes");

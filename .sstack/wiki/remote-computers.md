@@ -122,8 +122,9 @@ service re-executes itself it sets `NO_PROXY` to the existing `NO_PROXY` (or els
 `.env.example`, `firewall.sh` and a short README; the live test is
 `crates/pasokon/tests/live_docker/example_server.rs`, with its override and test Caddyfile in
 `crates/pasokon/tests/fixtures/example-server/`. It has three networks: `web` for Caddy's public ports, `edge`
-(internal) between Caddy and the desktop so only Caddy reaches port 3211, and `desktop` (bridge `pasokon-desk`)
-for the desktop's outbound traffic and to match the firewall rules. Caddy's log filter deletes `request>headers`
+(internal, bridge `pasokon-edge`) between Caddy and the desktop so only Caddy reaches port 3211, and `desktop`
+(bridge `pasokon-desk`) for the desktop's outbound traffic. An internal network still has an address on the VM, so
+`firewall.sh` closes the VM to both bridges. It runs before Docker, which starts the desktop while it starts itself. Caddy's log filter deletes `request>headers`
 and `request>uri` because Caddy hides `Authorization` itself but not `x-cua-env-authorization`, and media
 tickets are in the address; there is no access log. Not tested: a real public certificate and live video over
 it, Tailscale Serve or Cloudflare Tunnel, and `firewall.sh` on a real VM (it was tested only in a throwaway

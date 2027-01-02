@@ -10,5 +10,7 @@ services:
       - caddy-config:/config
 
 networks:
+  edge:
+    driver_opts: !override {}
   desktop:
     driver_opts: !override {}
