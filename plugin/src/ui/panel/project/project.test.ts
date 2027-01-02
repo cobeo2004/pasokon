@@ -52,6 +52,7 @@ test('Sync sends the workspace it showed, once, however often it is pressed', as
   assert.deepEqual([page.labels(), off(page.button('Syncing…'))], [['Syncing…'], true])
   page.press('Syncing…')
   assert.deepEqual(page.calls, [ran('sync', 'ws-docs')])
+  assert.deepEqual(page.keyed, ['project.run'], 'with the page’s key')
 })
 
 test('each button sends its op with its workspace', async () => {

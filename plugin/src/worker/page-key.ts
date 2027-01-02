@@ -6,8 +6,8 @@ import { PAGE_KEY_SECRET } from '../protocol.ts'
 import { realClock, type Clock } from './deps.ts'
 import { LIMIT_MS, within } from './within.ts'
 
-// true once the pages send the key.
-export const PAGE_KEY_REQUIRED = false
+/** A request only a person may make is refused without the key, wherever Orca can keep one. */
+export const PAGE_KEY_REQUIRED = true
 
 export type PageKeyState = 'ok' | 'missing' | 'wrong' | 'unavailable'
 

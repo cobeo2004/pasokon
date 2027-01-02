@@ -47,10 +47,10 @@ export async function openPage(browser, origin, {
 
   /** Requests whose answer is being kept back, by name. */
   const held = new Map(hold.map((name) => [name, []]))
-  async function answer({ id, name, input }) {
+  async function answer({ id, name, input, secret, key, value: kept }) {
     if (held.has(name)) return void held.get(name).push({ id, name, input })
     try {
-      const value = await worker.request(name, input)
+      const value = secret ? await worker.secrets(secret, key, kept) : await worker.request(name, input)
       if (!closed) deliver('reply', id, true, value)
     } catch ({ code = 'action_failed', message, retryAfterMs }) {
       if (!closed) deliver('reply', id, false, { code, message, retryAfterMs })

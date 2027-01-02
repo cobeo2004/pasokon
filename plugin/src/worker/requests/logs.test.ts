@@ -61,7 +61,10 @@ test('space.logs answers backend_failed for a body that is not lines and truncat
 test('space.logs checks its input at the edge and sends nothing for bad input', async () => {
   const r = await start()
   const before = r.requests().length
-  for (const input of [null, {}, { spaceId: '' }, { spaceId: 1 }]) {
+  // Nothing to carry the page key, which is asked for before the input is looked at.
+  const keyless = await r.worker.request('space.logs', null as never)
+  assert.equal(!keyless.ok && keyless.error.code, 'not_from_page')
+  for (const input of [{}, { spaceId: '' }, { spaceId: 1 }]) {
     const answer = await r.worker.request('space.logs', input as never)
     assert.deepEqual(
       answer,

@@ -1,4 +1,5 @@
 import { assert, test } from 'orca/testing'
+import { errorText } from '../../ui/core/result.ts'
 import { PAGE_KEY_REQUIRED, type PageKey, type PageKeyState } from '../page-key.ts'
 import {
   createPageKeyGuard,
@@ -11,6 +12,10 @@ import {
 
 const SOFT: GuardedName = 'lease.take'
 const STRICT: GuardedName = 'project.port'
+
+test('the page says a refused key in the words the worker sends', () => {
+  assert.equal(errorText('not_from_page'), NOT_FROM_PAGE_MESSAGE)
+})
 
 function fakeKey(state: PageKeyState, events?: string[], held = true): PageKey {
   return {
@@ -32,6 +37,15 @@ const refused = {
   error: { code: 'not_from_page', message: NOT_FROM_PAGE_MESSAGE }
 }
 
+/** A strict request on a Mac that cannot encrypt: the page shows this and repeats nothing. */
+const needsSecrets = {
+  ok: false,
+  error: {
+    code: 'not_supported',
+    message: "This needs Orca to keep secrets safely on this Mac, and it can't right now."
+  }
+}
+
 function allowed(kind: GuardKind, state: PageKeyState, required: boolean): boolean {
   if (state === 'ok') return true
   if (kind === 'strict') return false
@@ -48,6 +62,10 @@ test('the guarded list names every guarded request and whether it is soft or str
     'external.prepare': 'soft',
     'clipboard.send': 'soft',
     'clipboard.fetch': 'soft',
+    'space.run': 'soft',
+    'orphan.run': 'soft',
+    'space.create': 'soft',
+    'space.logs': 'soft',
     'project.run': 'strict',
     'project.port': 'strict'
   })
@@ -67,7 +85,8 @@ test('soft and strict allow and refuse each key state, including PAGE_KEY_REQUIR
         if (allowed(kind, state, required)) {
           assert.equal(answer, null, label)
         } else {
-          assert.deepEqual(answer, refused, label)
+          const strictWithoutStore = kind === 'strict' && state === 'unavailable'
+          assert.deepEqual(answer, strictWithoutStore ? needsSecrets : refused, label)
         }
       }
     }
@@ -75,15 +94,12 @@ test('soft and strict allow and refuse each key state, including PAGE_KEY_REQUIR
 })
 
 test('the guard uses PAGE_KEY_REQUIRED by default and waits before checking the key', async () => {
-  assert.equal(PAGE_KEY_REQUIRED, false)
+  assert.equal(PAGE_KEY_REQUIRED, true)
   const events: string[] = []
   const guard = createPageKeyGuard(fakeKey('missing', events))
-  assert.equal(await guard(SOFT, { spaceId: 'app' }), null)
+  assert.deepEqual(await guard(SOFT, { spaceId: 'app' }), refused)
   assert.deepEqual(events, ['wait', 'check'])
-  assert.deepEqual(
-    await createPageKeyGuard(fakeKey('missing'), true)(SOFT, { spaceId: 'app' }),
-    refused
-  )
+  assert.equal(await createPageKeyGuard(fakeKey('missing'), false)(SOFT, { spaceId: 'app' }), null)
 })
 
 test('the guard reads only the pageKey of a record and treats absent or null as missing', async () => {

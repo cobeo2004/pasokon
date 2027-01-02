@@ -9,6 +9,9 @@ import type { fakeDocument } from './fake-dom.ts'
 /** What a test has the page's browser do otherwise: parts of its view, and the canvas's 2D context. */
 export type Browser = { view?: object; context?: () => unknown }
 
+/** The key a page's store holds in these tests. */
+export const PAGE_KEY = 'test-page-key'
+
 /** What a canvas is asked for, and a page's view, over what the fake DOM has. */
 function withPicture(
   document: ReturnType<typeof fakeDocument>,
@@ -45,6 +48,8 @@ export function pageHost(document: ReturnType<typeof fakeDocument>, first: Snaps
   withPicture(document, clock, browser)
   let current = first
   const calls: [string, any][] = []
+  /** The requests that came with the store's key. */
+  const keyed: string[] = []
   const waiting: ((answer: unknown) => void)[] = []
   const posts: Record<string, (payload: unknown) => void> = {}
   /** While true every request fails, heartbeats included. */
@@ -59,7 +64,10 @@ export function pageHost(document: ReturnType<typeof fakeDocument>, first: Snaps
         if (name === 'state.get') return Promise.resolve(current)
         if (name === 'viewer.heartbeat') return Promise.resolve({ rev: current.rev, viewer: 'live' })
         if (name.startsWith('viewer.')) return Promise.resolve(done({ viewerId: 'v1' }))
-        calls.push([name, input])
+        // The right key is noted apart and left out of the input, so no failed assertion prints it.
+        const { pageKey, ...said } = (input ?? {}) as { pageKey?: unknown }
+        if (pageKey === PAGE_KEY) keyed.push(name)
+        calls.push([name, pageKey === PAGE_KEY ? said : input])
         return new Promise((resolve) => waiting.push(resolve))
       },
       on(event: string, handler: (payload: unknown) => void) {
@@ -67,6 +75,7 @@ export function pageHost(document: ReturnType<typeof fakeDocument>, first: Snaps
         return { dispose: () => delete posts[event] }
       }
     },
+    secrets: { get: () => Promise.resolve(PAGE_KEY) },
     document: {
       onDidChange(changed: (next: { content: { kind: 'text'; text: string } }) => void) {
         changeFile = (text) => changed({ content: { kind: 'text', text } })
@@ -80,6 +89,7 @@ export function pageHost(document: ReturnType<typeof fakeDocument>, first: Snaps
     orca: orca as never,
     clock,
     calls,
+    keyed,
     body: document.body,
     /** Answers the oldest request still waiting, or the one that many after it. */
     async answer(value: unknown, after = 0): Promise<void> {

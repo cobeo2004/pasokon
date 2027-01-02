@@ -62,6 +62,14 @@ export function seen(node: FakeElement): boolean {
 export const buttons = (root: FakeElement, label: string) =>
   root.all((node) => node.tagName === 'button' && node.textContent === label && seen(node))
 
+/** True when any element under this one, or this one, still holds the text anywhere. */
+export function holds(node: FakeElement, text: string): boolean {
+  const own = Object.entries(node)
+    .filter(([key]) => key !== 'parent' && key !== 'ownerDocument' && key !== 'children')
+    .flatMap(([, value]) => (value instanceof Map ? [...value.values()] : value && typeof value === 'object' ? Object.values(value) : [value]))
+  return own.some((value) => typeof value === 'string' && value.includes(text)) || node.children.some((child) => holds(child, text))
+}
+
 export const off = (node: FakeElement) => node.getAttribute('aria-disabled') === 'true'
 
 /** Everything with this class that is on show. */

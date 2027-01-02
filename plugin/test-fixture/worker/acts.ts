@@ -27,6 +27,10 @@ export type Act =
   | { do: 'agent'; actions: Told[]; apartMs?: number }
   | { do: 'rate_limited'; times?: number; retryAfterMs?: number }
   | { do: 'stale_lease'; times?: number }
+  /** A new page key, as a restart of the worker writes. */
+  | { do: 'page_key' }
+  /** A Mac that cannot encrypt: every read of the key fails, and none is asked for. */
+  | { do: 'no_secrets' }
   | ScriptedAct
   | ProjectAct
   /** pasokon's health becomes that scenario's, and nothing else changes. */
@@ -69,6 +73,10 @@ export function registerActs(
   orca.panels.handle('fixture.act', (act) => {
     if (act.do === 'refuse' || act.do === 'logs' || act.do === 'connect') {
       state.script.set(act)
+    } else if (act.do === 'page_key') {
+      requests.pageKey.renew()
+    } else if (act.do === 'no_secrets') {
+      requests.pageKey.cannotKeep()
     } else if (act.do === 'project' || act.do === 'job') {
       return projectAct(state, act)
     } else if (act.do === 'stall' || act.do === 'resume') {

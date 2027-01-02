@@ -15,10 +15,11 @@ export const PROTOCOL_VERSION = 1
  * The `orca.secrets` key holding the page key. The worker writes a fresh random `pageKey` there
  * at each start and the pages read it there, because a request can also come from
  * `orca plugin dev request`. A missing, empty or wrong `pageKey` is `not_from_page`, and the page
- * then reads the secret once more and repeats the request once. The six older requests
- * (`lease.take`, `lease.handBack`, `viewer.open`, `external.prepare`, `clipboard.send`,
- * `clipboard.fetch`) accept a missing key until the pages send it, and go on without a key where
- * Orca cannot encrypt its store, because a person must always be able to take control.
+ * then reads the secret once more and repeats the request once. Where Orca cannot encrypt its
+ * store, `lease.take`, `lease.handBack`, `viewer.open`, `external.prepare`, `clipboard.send`,
+ * `clipboard.fetch`, `space.run`, `orphan.run`, `space.create` and `space.logs` go on without a
+ * key, because a person must always be able to use them, and `project.run` and `project.port`
+ * answer `not_supported`.
  */
 export const PAGE_KEY_SECRET = 'pageKey'
 
@@ -273,34 +274,39 @@ declare module 'orca' {
     /** The worker copies its own command text, so the UI never supplies a string to copy. */
     'setup.copyCommand': { input: { check: CheckId }; output: Result }
 
-    /** The token goes straight to `orca.secrets` and is never echoed or logged. */
+    /** The token goes straight to `orca.secrets` and is never echoed or logged.
+     *  `pageKey` is asked for as at `lease.take`: it adds a computer. */
     'space.create': {
       input: {
         name: string
         workspaceId: string | null
         source: { kind: 'docker' } | { kind: 'remote'; url: string; token: string }
+        pageKey: string | null
       }
       output: Result<{ spaceId: string }>
     }
     /** `stop` keeps files, closes apps and frees memory. `suspend` keeps apps open and frees none.
-     *  `keep` clears `removedWorkspace` and leaves the Space standalone; safe to call twice. */
+     *  `keep` clears `removedWorkspace` and leaves the Space standalone; safe to call twice.
+     *  `pageKey` is asked for as at `lease.take`: delete and reset lose files and work. */
     'space.run': {
-      input: { spaceId: string; op: 'start' | 'restart' | 'suspend' | 'resume' | 'stop' | 'reset' | 'delete' | 'keep' }
+      input: { spaceId: string; op: 'start' | 'restart' | 'suspend' | 'resume' | 'stop' | 'reset' | 'delete' | 'keep'; pageKey: string | null }
       output: Result
     }
-    'space.logs': { input: { spaceId: string }; output: Result<{ lines: string[]; truncated: boolean }> }
+    /** `pageKey` is asked for as at `lease.take`: the lines are the computer's console. */
+    'space.logs': { input: { spaceId: string; pageKey: string | null }; output: Result<{ lines: string[]; truncated: boolean }> }
     'orphan.run': {
-      input: { runtimeId: string; op: 'reattach' | 'stop' | 'delete' }
+      input: { runtimeId: string; op: 'reattach' | 'stop' | 'delete'; pageKey: string | null }
       output: Result<{ spaceId: string | null }>
     }
 
     /**
      * Answers once the backend holds the lease for the person. Safe to call twice.
-     * `pageKey` is optional on `lease.take`, `lease.handBack`, `viewer.open`, `external.prepare`,
-     * `clipboard.send` and `clipboard.fetch` until the pages send it, then required.
+     * `pageKey` on `lease.take`, `lease.handBack`, `viewer.open`, `external.prepare`,
+     * `clipboard.send`, `clipboard.fetch`, `space.run`, `orphan.run`, `space.create` and
+     * `space.logs` is the key the page read, or null where it has none.
      */
     'lease.take': {
-      input: { spaceId: string; pageKey?: string }
+      input: { spaceId: string; pageKey: string | null }
       /**
        * Taking a paused Space also starts it. `startError` says why that start was refused; the
        * person has control all the same.
@@ -308,13 +314,13 @@ declare module 'orca' {
       output: Result<{ lease: Lease; startError?: Failure }>
     }
     /** Also releases every held key and button first. Allowed from `agent_requested_human` too. */
-    'lease.handBack': { input: { spaceId: string; epoch: number; note: string; pageKey?: string }; output: Result<{ lease: Lease }> }
+    'lease.handBack': { input: { spaceId: string; epoch: number; note: string; pageKey: string | null }; output: Result<{ lease: Lease }> }
 
     /** One viewer streams at a time in the whole plugin. With `takeOver` (a person asked) opening one ends the
      *  other as `displaced`; without it (the UI reconnecting) a live viewer elsewhere refuses this one. An open always replaces
      *  a viewer from its own surface (`context.panel.id`), whatever `takeOver` says. */
     'viewer.open': {
-      input: { spaceId: string; profile: Profile; codecs: FrameCodec[]; takeOver: boolean; pageKey?: string }
+      input: { spaceId: string; profile: Profile; codecs: FrameCodec[]; takeOver: boolean; pageKey: string | null }
       output: Result<{ viewerId: string }>
     }
     'viewer.setProfile': { input: { viewerId: string; profile: Profile }; output: Result }
@@ -333,11 +339,11 @@ declare module 'orca' {
     /** Opens the Space's full tab through `editor.open`. */
     'tab.open': { input: { spaceId: string }; output: Result }
     /** A single-use loopback http URL. View only unless the person holds the lease. Hand back cuts it off. */
-    'external.prepare': { input: { spaceId: string; pageKey?: string }; output: Result<{ url: string; expiresAt: number }> }
+    'external.prepare': { input: { spaceId: string; pageKey: string | null }; output: Result<{ url: string; expiresAt: number }> }
 
     /** The contents stay in the worker and the Space; the UI only learns the size. */
-    'clipboard.send': { input: { spaceId: string; pageKey?: string }; output: Result<{ bytes: number }> }
-    'clipboard.fetch': { input: { spaceId: string; pageKey?: string }; output: Result<{ bytes: number }> }
+    'clipboard.send': { input: { spaceId: string; pageKey: string | null }; output: Result<{ bytes: number }> }
+    'clipboard.fetch': { input: { spaceId: string; pageKey: string | null }; output: Result<{ bytes: number }> }
 
     'teleport.apps': { input: { spaceId: string }; output: Result<{ apps: TeleportApp[] }> }
     'teleport.plan': { input: { spaceId: string; appId: string }; output: Result<TeleportPlan> }
@@ -351,7 +357,8 @@ declare module 'orca' {
      * `workspaceId` is a non-empty string for `sync` and `setup`, and null for `start`, `stop`,
      * `cancel` and `dismiss`; anything else is `invalid_input`. `pageKey` is checked before the
      * rest: a missing, empty or wrong key is `not_from_page`, and the page then reads the secret
-     * once more and repeats the request once. Answers once accepted, in under 5 s; the rest comes
+     * once more and repeats the request once. Where Orca cannot encrypt its store the answer is
+     * `not_supported` instead, and the page shows it. Answers once accepted, in under 5 s; the rest comes
      * with the Snapshot. While the person has control, `sync`, `setup` and `start` are refused
      * with `human_in_control`, while `stop`, `cancel`, `dismiss` and `project.port` still work.
      * Take Control cancels a running job with `human_in_control`; the old `/workspace` stays unless
@@ -371,8 +378,8 @@ declare module 'orca' {
     /**
      * Allows this one Mac port (1024 to 49151), or clears it with null. Docker only. `pageKey` is
      * checked before the rest: a missing, empty or wrong key is `not_from_page`, and the page then
-     * reads the secret once more and repeats the request once; `project.port` still works while the
-     * person has control.
+     * reads the secret once more and repeats the request once; where Orca cannot encrypt its store
+     * the answer is `not_supported` instead. `project.port` still works while the person has control.
      */
     'project.port': { input: { spaceId: string; port: number | null; pageKey: string }; output: Result }
   }

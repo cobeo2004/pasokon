@@ -24,7 +24,7 @@ async function start(options: Parameters<typeof startWorker>[0] = {}): Promise<R
 const createRequests = (r: Rig) =>
   r.requests().filter((request) => request.method === 'POST' && request.path === '/v1/operator/spaces')
 
-const remoteInput: PluginRequestInput<'space.create'> = {
+const remoteInput: Omit<PluginRequestInput<'space.create'>, 'pageKey'> = {
   name: 'Box',
   workspaceId: 'ws-local',
   source: { kind: 'remote', url: '  https://box.example  ', token: `  ${TOKEN}  ` }

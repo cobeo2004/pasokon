@@ -38,7 +38,7 @@ function fakeOrca(options: FakeOptions = {}) {
 }
 
 test('start asks protection, writes a fresh 32-byte hex key, and check tells each state', async () => {
-  assert.equal(PAGE_KEY_REQUIRED, false)
+  assert.equal(PAGE_KEY_REQUIRED, true)
   const { orca, state } = fakeOrca()
   const key = createPageKey({ orca, clock: fakeClock() })
   assert.equal(key.check('anything'), 'unavailable')
