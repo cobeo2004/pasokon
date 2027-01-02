@@ -58,7 +58,8 @@ WebSocket class adds an `onclose` accessor pair: the setter wraps a function han
 the getter returns `super.onclose`, and the constructor's `close` listener (count, hide, ask) still runs first. Cua closes a session's input with its
 socket, so a page attaching to that session again can only watch; 4401 makes it call OpenMedia and open a new media session. Reloading the page was
 rejected (it loses what the person set in the page and can loop), as was refusing a second socket in the proxy (the browser only sees 1006 and would
-retry the same ticket until it expires). Decided, no change: while the session lives and the page connects again, the old picture shows dimmed under
+retry the same ticket until it expires). The daemon
+closes the old media session when its socket ends, because one without a socket keeps encoding (16 of them cost about 430 MiB and half a core). Decided, no change: while the session lives and the page connects again, the old picture shows dimmed under
 Cua's "Reconnecting…"; it is hidden only until the service says the session lives.
 
 ## Whose key is whose

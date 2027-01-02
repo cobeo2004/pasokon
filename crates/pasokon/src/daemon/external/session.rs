@@ -159,13 +159,17 @@ impl Session {
         evicted
     }
 
-    pub(crate) fn media_ticket_matches(&self, candidate: &str) -> bool {
+    /// Returns the id of the media session a socket ticket belongs to.
+    pub(crate) fn media_of_ticket(&self, candidate: &str) -> Option<String> {
         let media = self.lock_media();
-        media.iter().any(|entry| {
-            entry.ticket.as_ref().is_some_and(|ticket| {
-                bool::from(ticket.expose().as_bytes().ct_eq(candidate.as_bytes()))
+        media
+            .iter()
+            .find(|entry| {
+                entry.ticket.as_ref().is_some_and(|ticket| {
+                    bool::from(ticket.expose().as_bytes().ct_eq(candidate.as_bytes()))
+                })
             })
-        })
+            .map(|entry| entry.id.clone())
     }
 
     pub(crate) fn has_media(&self, id: &str) -> bool {

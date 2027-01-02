@@ -98,6 +98,18 @@ pub(crate) fn spawn_close_media(client: SpacesdClient, id: String) {
     });
 }
 
+/// Closes the media session of a socket that ended. Its id stays known until the
+/// Space has answered, so a hand back meanwhile still waits for it.
+pub(crate) fn spawn_close_left_media(session: Arc<Session>, id: String) {
+    session.drop_ticket(&id);
+    tokio::spawn(async move {
+        let close = close_media_request(session.client().clone(), id.clone());
+        if matches!(tokio::time::timeout(BACKGROUND_WAIT, close).await, Ok(true)) {
+            session.remove_media(&id);
+        }
+    });
+}
+
 async fn close_all_media(items: Vec<(SpacesdClient, String)>) {
     let mut handles = Vec::with_capacity(items.len());
     for (client, id) in items {
@@ -108,11 +120,12 @@ async fn close_all_media(items: Vec<(SpacesdClient, String)>) {
     let _ = tokio::time::timeout(CLOSE_WAIT, futures_util::future::join_all(handles)).await;
 }
 
-async fn close_media_request(client: SpacesdClient, id: String) {
+async fn close_media_request(client: SpacesdClient, id: String) -> bool {
     let mut stream = client.stream();
-    let _ = stream
+    stream
         .close_media(pb::CloseMediaRequest {
             media_session_id: id,
         })
-        .await;
+        .await
+        .is_ok()
 }
