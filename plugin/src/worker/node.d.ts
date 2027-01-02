@@ -16,7 +16,15 @@ declare var Buffer: {
 }
 
 declare module 'node:fs' {
-  export type Stats = { isFile(): boolean; isDirectory(): boolean; isSymbolicLink(): boolean }
+  export type Stats = {
+    dev: number
+    ino: number
+    size: number
+    mtimeMs: number
+    isFile(): boolean
+    isDirectory(): boolean
+    isSymbolicLink(): boolean
+  }
   export function readFileSync(path: URL): Uint8Array<ArrayBuffer>
   export function readFileSync(path: string, encoding: 'utf8'): string
   export function writeFileSync(path: string, data: string, options?: { encoding?: string }): void

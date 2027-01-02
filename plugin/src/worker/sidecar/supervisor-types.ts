@@ -24,7 +24,10 @@ export type SupervisorOptions = {
 export type Supervisor = {
   start(): void
   recheck(): Promise<void>
+  restart(): Promise<void>
   stop(): Promise<void>
   connection(): Connection | null
   sidecar(): SidecarState
+  updated(): boolean
+  program(): string | null
 }
