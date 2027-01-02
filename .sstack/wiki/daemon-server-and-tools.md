@@ -1,7 +1,7 @@
 ---
 summary: The daemon process, its two HTTP doors, the Mac port route, the /x viewer surface, request checks and safe errors
 paths: crates/pasokon/src/daemon/auth/**, crates/pasokon/src/daemon/log.rs, crates/pasokon/src/daemon/process/**, crates/pasokon/src/daemon/project_watch/**, crates/pasokon/src/daemon/server/*.rs, crates/pasokon/src/daemon/server/operator/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/wire/**, crates/pasokon/tests/process/**, crates/pasokon/tests/server/**, crates/pasokon/tests/external/**
-updated: ac0babd
+updated: d7235ed
 ---
 
 # Daemon and server
