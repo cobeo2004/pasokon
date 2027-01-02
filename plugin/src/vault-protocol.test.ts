@@ -1,7 +1,13 @@
 // The numbers and the store keys of the saved logins and keys, held so that a change is seen.
 
 import { assert, test } from 'orca/testing'
-import { CREDENTIAL_SECRET_PREFIX, DRAFT_SECRETS, DRAFT_STALE_MS, VAULT_LIMITS } from './protocol.ts'
+import {
+  CREDENTIAL_SECRET_PREFIX,
+  DRAFT_SECRETS,
+  DRAFT_STALE_MS,
+  NO_ROOM_MESSAGE,
+  VAULT_LIMITS
+} from './protocol.ts'
 
 test('the limits of a credential', () => {
   assert.deepEqual(VAULT_LIMITS, {
@@ -19,8 +25,16 @@ test('the limits of a credential', () => {
     agentLabelChars: 64,
     totpSecretMinChars: 16,
     totpSecretMaxChars: 128,
-    hiddenValueMinChars: 6
+    hiddenValueMinChars: 6,
+    usernameChars: 256,
+    originChars: 300,
+    hostChars: 300,
+    storeBytes: 4_194_304
   })
+})
+
+test('the words for a full store', () => {
+  assert.equal(NO_ROOM_MESSAGE, 'There is no room for this. Delete a credential first.')
 })
 
 test('the keys in orca.secrets, and when a draft is stale', () => {

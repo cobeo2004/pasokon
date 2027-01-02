@@ -105,3 +105,11 @@ test('a store that refuses the key counts as a Mac that cannot encrypt', async (
   assert.equal(key.refusal('lease.take', null), null)
   key.cannotKeep() // its failed delete is no unhandled rejection either
 })
+
+test('page_key on a Mac that cannot encrypt gives no key and asks for none', async () => {
+  const f = await bare()
+  for (const act of ['no_secrets', 'page_key'] as const) assert.ok((await f.w.request('fixture.act', { do: act })).ok)
+  assert.ok(f.key() === undefined, 'there is no key to read')
+  assert.ok(codeOf(await f.ask('lease.take')) !== 'not_from_page')
+  assert.deepEqual(await f.ask('project.port', ''), { ok: false, error: { code: 'not_supported', message: NEEDS_SECRETS } })
+})

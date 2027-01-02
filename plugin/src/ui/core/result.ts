@@ -38,7 +38,8 @@ const TEXT: Record<ErrorCode, string> = {
   credential_name_taken: 'Another credential already has that name.',
   credential_approval_denied: "You didn't allow that credential.",
   credential_approval_timeout: "Nobody answered in time, so the credential wasn't used.",
-  origin_mismatch: "That credential isn't allowed on that address."
+  origin_mismatch: "That credential isn't allowed on that address.",
+  draft_gone: 'Try again in a moment.'
 }
 
 export function errorText(code: ErrorCode): string {

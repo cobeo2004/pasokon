@@ -31,7 +31,8 @@ const CODES: Record<ErrorCode, true> = {
   credential_name_taken: true,
   credential_approval_denied: true,
   credential_approval_timeout: true,
-  origin_mismatch: true
+  origin_mismatch: true,
+  draft_gone: true
 }
 
 test('done wraps a value', () => {
@@ -53,7 +54,8 @@ test('the words for a credential', () => {
     credential_name_taken: 'Another credential already has that name.',
     credential_approval_denied: "You didn't allow that credential.",
     credential_approval_timeout: "Nobody answered in time, so the credential wasn't used.",
-    origin_mismatch: "That credential isn't allowed on that address."
+    origin_mismatch: "That credential isn't allowed on that address.",
+    draft_gone: 'Try again in a moment.'
   }
   for (const [code, text] of Object.entries(words)) assert.equal(errorText(code as ErrorCode), text)
 })

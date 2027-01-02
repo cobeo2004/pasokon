@@ -25,7 +25,8 @@ export const PROTOCOL_VERSION = 1
  * `clipboard.fetch`, `space.run`, `orphan.run`, `space.create`, `space.logs` and
  * `credential.list` go on without a key, because a person must always be able to use them, and
  * `project.run`, `project.port`, `credential.save`, `credential.delete`, `credential.answer` and
- * `credential.leftOver` answer `not_supported`.
+ * `credential.leftOver` answer `not_supported`, as they also do when the store stopped working
+ * after the start.
  */
 export const PAGE_KEY_SECRET = 'pageKey'
 
@@ -89,6 +90,7 @@ export type ErrorCode =
   | 'credential_approval_denied'
   | 'credential_approval_timeout'
   | 'origin_mismatch'
+  | 'draft_gone' // no draft key holds that `secretsId`: write a new draft and save once more
 
 export type Failure = {
   code: ErrorCode

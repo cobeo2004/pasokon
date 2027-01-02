@@ -73,10 +73,12 @@ export function createPageKeyGuard(pageKey: PageKey, required: boolean = PAGE_KE
     const state = pageKey.check(keyOf(raw))
     if (state === 'ok') return null
     if (state === 'unavailable') return kind === 'strict' ? needsSecrets() : null
-    // A store that stopped working since the start gives the page no key, so pressing again cannot help.
-    if (kind === 'strict') return (await pageKey.held()) ? notFromPage() : needsSecrets()
-    if (state === 'missing' && !required) return null
-    // A store that stopped working since the start gives the page no key: never refuse the person for it.
-    return (await pageKey.held()) ? notFromPage() : null
+    if (kind === 'soft' && state === 'missing' && !required) return null
+    const read = await pageKey.held()
+    // A store that fails gives the page no key, so pressing again cannot help. One that is only
+    // slow may well answer the page's next read.
+    if (kind === 'strict') return read === 'failed' ? needsSecrets() : notFromPage()
+    // Never refuse the person for a store that is slow or failing.
+    return read === 'held' ? notFromPage() : null
   }
 }
