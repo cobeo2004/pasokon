@@ -204,3 +204,11 @@ export async function waitHealth(rig: Rig, expected: 'ok' | 'blocked' | 'checkin
     (snapshot) => snapshot.health.state === expected
   )
 }
+
+/** Waits until the vault has answered its first start attempt (ok or unavailable). */
+export async function waitVault(rig: Rig) {
+  return until(
+    () => rig.worker.request('state.get'),
+    (snapshot) => snapshot.vault !== null && snapshot.vault.state !== 'starting'
+  )
+}

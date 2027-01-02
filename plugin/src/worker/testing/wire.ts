@@ -111,6 +111,7 @@ export function parts(over: Partial<PublisherParts> = {}): PublisherParts {
     orphans: [],
     focused: null,
     running: { count: 0, max: 3 },
+    vault: { state: 'ok', rev: 0, approvals: [], grants: 0, leftOver: [] },
     ...over
   }
 }

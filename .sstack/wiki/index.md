@@ -4,7 +4,7 @@
 
 - [agent-browser](agent-browser.md) — The agent browser: our own Chromium in the desktop, the embedded Python CDP helper, five tools, privacy and survival
 - [agent-tools](agent-tools.md) — The one tool table and catalog, tool route, cached connection, input turn, time limits, commands and files
-- [architecture](architecture.md) — Parts of pasokon, who talks to whom, the two keys, the Mac port preview, what is in main and where to start a change
+- [architecture](architecture.md) — Parts of pasokon, who talks to whom, the two keys, the Mac port preview, what is in main and where to start a change [stale]
 - [cli-and-client](cli-and-client.md) — The pasokon CLI and shared daemon client: token, Space, retries, limits, exit codes, takeover waiting and run
 - [codemode](codemode.md) — Code Mode scripts in QuickJS: what JS sees, limits, stopping, control number, report, pasokon run and MCP
 - [control-and-limits](control-and-limits.md) — Core rules: takeover lease, limits and start gate, Space lookup, saved state, the idle pause and Mac port rules
@@ -13,18 +13,19 @@
 - [daemon-server-and-tools](daemon-server-and-tools.md) — The daemon process, its two HTTP doors, the Mac port route, the /x viewer surface, request checks and safe errors
 - [daemon-viewer-and-input](daemon-viewer-and-input.md) — The daemon's live picture, agent pointer, person input and clipboard: routes, one viewer, gate, stills and release
 - [external-viewer](external-viewer.md) — The external viewer: /x routes, page sessions, whose key is whose, closing order, pinned files and limits
-- [focus](focus.md) — Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms
+- [focus](focus.md) — Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms [stale]
 - [input-and-takeover-ui](input-and-takeover-ui.md) — Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
+- [macos-image](macos-image.md) — Cua's macOS image and gateway download: pins, resumable hashed parts, progress, cancel and tests [stale]
 - [mcp](mcp.md) — The pasokon mcp stdio server: mcp.json and --mode, code and direct tools, child scripts, limits, stopping and privacy
 - [orca-worker](orca-worker.md) — The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention [stale]
-- [plugin-testing](plugin-testing.md) — UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
-- [port-preview](port-preview.md) — One Mac port for a Docker computer: core rules, route, snapshot, Cua backend, hub lifecycle, logs, limits and tests [stale]
+- [plugin-testing](plugin-testing.md) — UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each [stale]
+- [port-preview](port-preview.md) — One Mac port for a Docker computer: core rules, route, snapshot, Cua backend, hub lifecycle, logs, limits and tests
 - [project-setup](project-setup.md) — Project section and menu: what shows when, which workspace, the question, the port, why a button is off
 - [project-setup-service](project-setup-service.md) — The .pasokon.json file, project setup and start, the dev server, ready checks, limits and errors
 - [project-sync](project-sync.md) — Copying the workspace project into /workspace: what is left out, steps, limits, errors and tests
 - [remote-computers](remote-computers.md) — Remote computers: addresses, tokens, saved secrets, checks, refusals and the plugin, and the example server
 - [setup-and-doctor](setup-and-doctor.md) — What pasokon needs on this Mac, the doctor command, and the panel's update, restart and doctor rows
-- [sidebar-and-tab](sidebar-and-tab.md) — Sidebar and full tab: shown computer, approval card, no-room list, setup, .pasokon, small tabs, external viewer
-- [ui-architecture](ui-architecture.md) — UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
-- [vault](vault.md) — Saved logins and keys: where secrets live, the view and form, the approval card, Revoke, removed workspaces
+- [sidebar-and-tab](sidebar-and-tab.md) — Sidebar and full tab: shown computer, approval card, no-room list, setup, .pasokon, small tabs, external viewer [stale]
+- [ui-architecture](ui-architecture.md) — UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change [stale]
+- [vault](vault.md) — Saved logins and keys: stored index and steps, view and form, drafts, approval card, Revoke, removed workspaces [stale]
 - [viewer-and-video](viewer-and-video.md) — The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time
