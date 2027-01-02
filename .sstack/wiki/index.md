@@ -12,7 +12,7 @@
 - [daemon-hub](daemon-hub.md) — The hub: one operation per Space, state and reconciliation, pause ownership, call gate and close
 - [daemon-server-and-tools](daemon-server-and-tools.md) — The daemon process, its two HTTP doors, the /x viewer surface, request checks and safe errors [stale]
 - [daemon-viewer-and-input](daemon-viewer-and-input.md) — The daemon's live picture, agent pointer, person input and clipboard: routes, one viewer, gate, stills and release
-- [external-viewer](external-viewer.md) — The external viewer: /x routes, page sessions, whose key is whose, closing order, pinned files and limits [stale]
+- [external-viewer](external-viewer.md) — The external viewer: /x routes, page sessions, whose key is whose, closing order, pinned files and limits
 - [focus](focus.md) — Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms
 - [input-and-takeover-ui](input-and-takeover-ui.md) — Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
 - [mcp](mcp.md) — The pasokon mcp stdio server: mcp.json and --mode, code and direct tools, child scripts, limits, stopping and privacy
