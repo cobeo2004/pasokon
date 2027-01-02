@@ -4,12 +4,14 @@
 import type { Space } from '../../../protocol.ts'
 import { createConfirm } from '../../view/elements/confirm.ts'
 import { el, setChildren, setText } from '../../view/elements/el.ts'
+import { timerOn } from '../../view/elements/timer.ts'
 import { projectModel, type ProjectButton, type ProjectModel, type ProjectOp } from '../../view/project/project-model.ts'
 import { createProjectRequests } from '../../view/project/project-requests.ts'
 import type { Surface } from '../../view/surface/surface.ts'
 import { keepingFocus } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { createFailure } from './failure.ts'
+import { guardNewButtons } from './new-buttons.ts'
 import { portModel } from './port-model.ts'
 import { createPort } from './port.ts'
 
@@ -91,6 +93,7 @@ export function createProject(
     about,
     port.element
   )
+  const look = guardNewButtons(element, timerOn(surface.document.defaultView!))
 
   function press(op: ProjectOp, opener: HTMLButtonElement): void {
     const found = model?.buttons.find((button) => button.op === op)
@@ -105,6 +108,7 @@ export function createProject(
           asking = null
           // Back on show before the focus returns to what asked.
           actions.hidden = false
+          look(space?.id ?? null)
           if (yes) send(found)
         }
       },
@@ -177,6 +181,7 @@ export function createProject(
     const had = element.contains(surface.document.activeElement)
     keepingFocus(element, heading, draw)
     if (had && !model) rest()
+    look(space?.id ?? null)
   }
 
   return {

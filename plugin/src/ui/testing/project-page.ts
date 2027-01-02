@@ -2,6 +2,7 @@
 
 import type { Project, Snapshot, Space } from '../../protocol.ts'
 import { done, fail } from '../core/result.ts'
+import { SETTLE_MS } from '../panel/project/new-buttons.ts'
 import { personInput } from '../view/project/person-request.ts'
 import type { fakeDocument } from './fake-dom.ts'
 import { buttons, press, read, seen } from './fake-surface.ts'
@@ -41,6 +42,8 @@ export const ran = (op: string, workspaceId: string | null = null) => [
 export async function projectPage(document: ReturnType<typeof fakeDocument>, first: Space = bot(), over: Partial<Snapshot> = {}) {
   const page = await panelPage(document, snapshot(1, { spaces: [first, web], focused: { ...DOCS, local: true }, ...over }))
   page.pick('bot')
+  // A button that has just appeared takes no press.
+  await page.clock.advance(SETTLE_MS)
   const section = () => page.body.all((node) => node.tagName === 'section' && node.className.split(' ').includes('pk-project'))[0]!
   const one = (name: string) => read(section(), name)[0] ?? ''
   return {
@@ -61,8 +64,15 @@ export async function projectPage(document: ReturnType<typeof fakeDocument>, fir
     /** What the sidebar's live region holds. */
     said: () => page.part('pk-news').textContent,
     press: (label: string) => press(buttons(section(), label)[0]!),
-    /** The worker posts `bot` as it is now. */
-    becomes: (next: Space) => page.next({ spaces: [next, web] }),
+    /** The worker posts `bot` as it is now, and its new buttons have been there long enough. */
+    becomes: async (next: Space) => {
+      await page.next({ spaces: [next, web] })
+      await page.clock.advance(SETTLE_MS)
+    },
+    /** Long enough for a button that has just appeared to take a press. */
+    later: () => page.clock.advance(SETTLE_MS),
+    /** The same, with its new buttons just appeared. */
+    arrives: (next: Space) => page.next({ spaces: [next, web] }),
     accept: () => page.answer(done(null)),
     refuse: (message: string) => page.answer(fail('backend_failed', message))
   }

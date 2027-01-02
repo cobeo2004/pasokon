@@ -12,7 +12,7 @@ import { useFakeDocument, type FakeElement } from './testing/fake-dom.ts'
 import { buttons, fakeSurface, press, read } from './testing/fake-surface.ts'
 import { frame } from './testing/frames.ts'
 import { panelPage } from './testing/panel-page.ts'
-import { snapshot, space } from './testing/snapshots.ts'
+import { project, snapshot, space } from './testing/snapshots.ts'
 import { fakeWebCodecs } from './testing/webcodecs.ts'
 import { createPlayer, type PlayerDeps } from './view/screen/player.ts'
 import type { Surface } from './view/surface/surface.ts'
@@ -173,37 +173,39 @@ test('a token typed and submitted is afterwards in no field, console line or sto
   }
 })
 
-test('log lines are in no element, console line or storage once the view is closed', async () => {
-  const fake = useFakeDocument()
-  try {
-    const host = fakeSurface(fake.document)
-    host.store.snapshot = { ...host.store.snapshot!, spaces: [space('app')] }
-    const saved: string[] = []
-    const surface = Object.assign(host.surface as object, {
-      saveFile: ({ data }: { data: string }) => (saved.push(data), Promise.reject(new Error(`no: ${data}`)))
-    }) as unknown as Surface
-    const lines = await written(async () => {
-      const logs = createLogs(surface, { say: (text) => assert.ok(!text.includes(LOG_LINE)), onToggle() {}, onClosed() {} })
-      const element = logs.element as unknown as FakeElement
-      fake.document.body.append(element)
-      logs.open('app')
-      await host.answer(done({ lines: [LOG_LINE], truncated: true }))
-      assert.equal(holds(fake.document.body, LOG_LINE), true)
-      press(buttons(element, 'Save…')[0]!)
-      await settle()
-      press(buttons(element, 'Refresh')[0]!)
-      press(buttons(element, 'Close')[0]!)
-      assert.equal(holds(fake.document.body, LOG_LINE), false)
-      // What was still on its way comes in after the view has gone.
-      await host.answer(done({ lines: [LOG_LINE], truncated: false }))
-      assert.equal(holds(fake.document.body, LOG_LINE), false)
-    })
-    assert.equal(saved.length, 1)
-    assert.deepEqual(lines, [])
-  } finally {
-    fake.restore()
-  }
-})
+for (const source of ['logs', 'output'] as const) {
+  test(`${source} lines are in no element, console line or storage once the view is closed`, async () => {
+    const fake = useFakeDocument()
+    try {
+      const host = fakeSurface(fake.document)
+      host.store.snapshot = { ...host.store.snapshot!, spaces: [space('app')] }
+      const saved: string[] = []
+      const surface = Object.assign(host.surface as object, {
+        saveFile: ({ data }: { data: string }) => (saved.push(data), Promise.reject(new Error(`no: ${data}`)))
+      }) as unknown as Surface
+      const lines = await written(async () => {
+        const logs = createLogs(surface, { say: (text) => assert.ok(!text.includes(LOG_LINE)), onToggle() {}, onClosed() {} })
+        const element = logs.element as unknown as FakeElement
+        fake.document.body.append(element)
+        logs.open('app', source)
+        await host.answer(done({ lines: [LOG_LINE], truncated: true }))
+        assert.equal(holds(fake.document.body, LOG_LINE), true)
+        press(buttons(element, 'Save…')[0]!)
+        await settle()
+        press(buttons(element, 'Refresh')[0]!)
+        press(buttons(element, 'Close')[0]!)
+        assert.equal(holds(fake.document.body, LOG_LINE), false)
+        // What was still on its way comes in after the view has gone.
+        await host.answer(done({ lines: [LOG_LINE], truncated: false }))
+        assert.equal(holds(fake.document.body, LOG_LINE), false)
+      })
+      assert.equal(saved.length, 1)
+      assert.deepEqual(lines, [])
+    } finally {
+      fake.restore()
+    }
+  })
+}
 
 test("what the agent typed, were it in a post of its actions, reaches no element, console line or storage", async () => {
   const fake = useFakeDocument()
@@ -234,4 +236,14 @@ test("what the agent typed, were it in a post of its actions, reaches no element
   } finally {
     fake.restore()
   }
+})
+
+test('a failure’s details are on show, and reach no console line, storage or error', async () => {
+  const fake = useFakeDocument()
+  const failure = { code: 'setup_failed' as const, message: 'Broke.', details: [TYPED], output: false }
+  const lines = await written(async () => {
+    await panelPage(fake.document, snapshot(1, { spaces: [space('app', { project: project({ failure }) })] }))
+    assert.equal(holds(fake.document.body, TYPED), true)
+  }).finally(fake.restore)
+  assert.deepEqual(lines, [])
 })

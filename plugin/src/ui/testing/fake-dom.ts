@@ -27,6 +27,8 @@ export class FakeElement {
   private own = ''
   private attributes = new Map<string, string>()
   private listeners = new Map<string, Set<Listener>>()
+  /** Those that hear an event on its way down. */
+  private capturing = new Map<string, Set<Listener>>()
 
   constructor(tagName: string, ownerDocument: ReturnType<typeof fakeDocument>) {
     this.tagName = tagName
@@ -92,13 +94,17 @@ export class FakeElement {
     this.attributes.delete(name)
   }
 
-  addEventListener(type: string, listener: Listener): void {
-    this.listeners.set(type, (this.listeners.get(type) ?? new Set()).add(listener))
+  addEventListener(type: string, listener: Listener, capture?: boolean): void {
+    const kept = capture ? this.capturing : this.listeners
+    kept.set(type, (kept.get(type) ?? new Set()).add(listener))
   }
-  removeEventListener(type: string, listener: Listener): void {
-    this.listeners.get(type)?.delete(listener)
+  removeEventListener(type: string, listener: Listener, capture?: boolean): void {
+    ;(capture ? this.capturing : this.listeners).get(type)?.delete(listener)
   }
-  /** Runs the listeners here and then on each parent, as a click or a key does, and answers the event. */
+  /**
+   * As a click or a key goes: to the capturing listeners from the top down to here, then to the others
+   * here and on each parent. Answers the event.
+   */
   dispatch(type: string, init: Record<string, unknown> = {}): FakeEvent {
     let stopped = false
     const event: FakeEvent = {
@@ -109,8 +115,13 @@ export class FakeElement {
       preventDefault: () => void (event.defaultPrevented = true),
       stopPropagation: () => void (stopped = true)
     }
-    for (let node: FakeElement | null = this; node && !stopped; node = node.parent) {
-      for (const listener of node.listeners.get(type) ?? []) listener(event)
+    const path: FakeElement[] = []
+    for (let node: FakeElement | null = this; node; node = node.parent) path.push(node)
+    for (const node of [...path].reverse()) {
+      if (!stopped) for (const listener of node.capturing.get(type) ?? []) listener(event)
+    }
+    for (const node of path) {
+      if (!stopped) for (const listener of node.listeners.get(type) ?? []) listener(event)
     }
     return event
   }
