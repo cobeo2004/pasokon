@@ -1,11 +1,12 @@
 import { afterEach, assert, mountWorker, test, type TestWorker } from 'orca/testing'
 import activate, { deactivate } from './worker.ts'
+import { withPageKey } from './worker/rig.ts'
 
 let worker: TestWorker | undefined
 afterEach(() => worker?.deactivate())
 
 async function start(scenario = 'bot-suspended') {
-  worker = await mountWorker({ default: (orca) => activate(orca), deactivate })
+  worker = await mountWorker({ default: (orca) => activate(withPageKey(orca)), deactivate })
   const w = worker
   await w.request('fixture.set', { name: scenario })
   const bot = async () => (await w.request('state.get')).spaces[0]!

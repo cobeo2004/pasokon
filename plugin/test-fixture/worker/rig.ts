@@ -1,8 +1,9 @@
 import { assert, mountWorker, type TestWorker } from 'orca/testing'
 import type { PanelRequestContext } from 'orca/worker'
-import type { Frame } from '../../src/protocol.ts'
+import { PAGE_KEY_SECRET, type Frame } from '../../src/protocol.ts'
 import { fakeClock } from '../../src/ui/testing/fake-clock.ts'
 import activate, { deactivate } from '../worker.ts'
+import { isGuarded } from './page-key.ts'
 
 let worker: TestWorker | undefined
 
@@ -22,9 +23,31 @@ export function withPanelIds(orca: Orca): Orca {
   return { ...orca, panels: { post: orca.panels.post, handle: handle as Orca['panels']['handle'] } }
 }
 
-export async function start() {
+/** As a page does, what a test asks by hand goes with the key the stand-in wrote last. */
+export function withPageKey(orca: Orca): Orca {
+  let key: unknown
+  const handle = (name: string, run: (input: unknown, context: PanelRequestContext) => unknown) =>
+    orca.panels.handle(name as 'x', (input, context) =>
+      run(isGuarded(name) ? { ...(input as object), pageKey: key } : input, context)
+    )
+  const secrets: Orca['secrets'] = {
+    get: (name) => orca.secrets.get(name),
+    set: (name, value) => {
+      if (name === PAGE_KEY_SECRET) key = value
+      return orca.secrets.set(name, value)
+    },
+    delete: (name) => orca.secrets.delete(name)
+  }
+  return { ...orca, secrets, panels: { post: orca.panels.post, handle: handle as Orca['panels']['handle'] } }
+}
+
+/** `keyed: false` asks as a shell would: nothing is added to what a test writes. */
+export async function start({ keyed = true } = {}) {
   const clock = fakeClock(1_000_000)
-  worker = await mountWorker({ default: (orca) => activate(withPanelIds(orca), clock), deactivate })
+  worker = await mountWorker({
+    default: (orca) => activate(keyed ? withPageKey(withPanelIds(orca)) : withPanelIds(orca), clock),
+    deactivate
+  })
   const w = worker
   const frames = () => w.posts.filter((p) => p.event === 'viewer.frame').map((p) => p.payload as Frame)
   const ended = () => w.posts.filter((p) => p.event === 'viewer.ended').map((p) => p.payload as { viewerId: string; why: string })

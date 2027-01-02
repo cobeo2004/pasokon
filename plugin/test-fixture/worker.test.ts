@@ -24,7 +24,7 @@ test('fixture.calls lists what the UI sent, in order, until cleared', async () =
   await f.w.request('lease.take', { spaceId: 'app' })
   assert.deepEqual(await f.w.request('fixture.calls'), [
     { name: 'state.get', input: null },
-    { name: 'lease.take', input: { spaceId: 'app' } }
+    { name: 'lease.take', input: { spaceId: 'app' }, keyed: true }
   ])
   await f.w.request('fixture.clear')
   assert.deepEqual(await f.w.request('fixture.calls'), [])

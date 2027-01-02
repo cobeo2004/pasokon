@@ -1,13 +1,27 @@
 // What a whole surface runs against in a test: the canvas and window it touches, and a worker with one
 // Space, which a test can cut off, rate limit, make fail or set busy. Its Space holds what reaches it,
-// and lets go when the lease or the viewer moves on, as the backend does.
+// and lets go when the lease or the viewer moves on, as the backend does. It asks its page key of the
+// requests only a person may make.
 
 import type { InputEvent, Snapshot, Space } from '../../protocol.ts'
-import { done, fail } from '../core/result.ts'
+import { done, errorText, fail } from '../core/result.ts'
+import type { KeyedRequest } from '../view/surface/page-key.ts'
 import type { fakeClock } from './fake-clock.ts'
 import { settle } from './fake-clock.ts'
 import { frame } from './frames.ts'
 import { agentLease, humanLease, snapshot, space } from './snapshots.ts'
+
+// The type holds the list to the requests whose input has `pageKey`.
+const KEYED: Record<KeyedRequest, true> = {
+  'lease.take': true,
+  'lease.handBack': true,
+  'viewer.open': true,
+  'external.prepare': true,
+  'clipboard.send': true,
+  'clipboard.fetch': true,
+  'project.run': true,
+  'project.port': true
+}
 
 export function fakeHost(
   clock: ReturnType<typeof fakeClock>,
@@ -24,6 +38,9 @@ export function fakeHost(
   let offlineCode = 'timeout'
   const onSpace = new Set<string>()
   let health: Snapshot['health']['state'] = 'ok'
+  /** The key in the store and the one asked for. Null on a Mac that cannot encrypt. */
+  let key: string | null = 'host-key-1'
+  let keys = 1
   const current = () => snapshot(rev, { spaces: [app], health: { state: health, checks: [] } })
   const posts: Record<string, (payload: any) => void> = {}
   let hear: (name: string, input: any) => void = () => {}
@@ -77,6 +94,9 @@ export function fakeHost(
     if (clock.now() < until.offline) return refuse(name === 'state.get' ? offlineCode : 'timeout', 500)
     if (name === 'state.get') return Promise.resolve(current())
     if (name === 'viewer.heartbeat') return Promise.resolve({ rev, viewer: 'live' })
+    if (Object.hasOwn(KEYED, name) && key !== null && asked?.pageKey !== key) {
+      return Promise.resolve(fail('not_from_page', errorText('not_from_page')))
+    }
     if (name === 'viewer.input') return input(asked)
     if (name === 'lease.handBack') return handBack(asked)
     if (name === 'lease.take') {
@@ -126,8 +146,14 @@ export function fakeHost(
     createImageBitmap: async () => ({ width: 640, height: 400, close() {} })
   }
   const document = { ...events, visibilityState: 'visible', defaultView: view, createElement: () => canvas, body: {}, activeElement: null, hasFocus: () => true }
+  const secrets = {
+    get: (_name: string) => (key === null ? Promise.reject(new Error('no secrets')) : Promise.resolve(key)),
+    set: async () => {},
+    delete: async () => {}
+  }
   const orca = {
     locale: 'en-AU',
+    secrets,
     plugin: {
       request,
       on(event: string, handler: (payload: any) => void) {
@@ -160,6 +186,14 @@ export function fakeHost(
     /** Hears every request as the UI makes it. */
     listen(listener: typeof hear): void {
       hear = listener
+    },
+    /** A new page key, as a restart of the worker writes. */
+    rekey(): void {
+      key = `host-key-${++keys}`
+    },
+    /** A Mac that cannot encrypt: every read fails and no key is asked for. */
+    noSecrets(): void {
+      key = null
     },
     /** Every request fails from now; a `state.get` with `code`. */
     cutOff(ms: number, code: 'timeout' | 'rate_limited'): void {
