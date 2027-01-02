@@ -14,8 +14,11 @@ export const PROTOCOL_VERSION = 1
 /**
  * The `orca.secrets` key holding the page key. The worker writes a fresh random `pageKey` there
  * at each start and the pages read it there, because a request can also come from
- * `orca plugin dev request`. Where a request requires it, a missing, empty or non-string `pageKey` is
- * `invalid_input`; a wrong one is `not_from_page`: the page reads the secret again and repeats once.
+ * `orca plugin dev request`. A missing, empty or wrong `pageKey` is `not_from_page`, and the page
+ * then reads the secret once more and repeats the request once. The six older requests
+ * (`lease.take`, `lease.handBack`, `viewer.open`, `external.prepare`, `clipboard.send`,
+ * `clipboard.fetch`) accept a missing key until the pages send it, and go on without a key where
+ * Orca cannot encrypt its store, because a person must always be able to take control.
  */
 export const PAGE_KEY_SECRET = 'pageKey'
 
@@ -346,11 +349,13 @@ declare module 'orca' {
      * in focus; `setup` is sync, setup commands, start and wait for the ready address, and takes
      * the computer's workspace or the one last synced there; `start` is only the last two.
      * `workspaceId` is a non-empty string for `sync` and `setup`, and null for `start`, `stop`,
-     * `cancel` and `dismiss`; anything else is `invalid_input`. `pageKey` must be a non-empty
-     * string. Answers once accepted, in under 5 s; the rest comes with the Snapshot. While the
-     * person has control, `sync`, `setup` and `start` are refused with `human_in_control`, while
-     * `stop`, `cancel`, `dismiss` and `project.port` still work. Take Control cancels a running job with
-     * `human_in_control`; the old `/workspace` stays unless the copy's short last step had begun.
+     * `cancel` and `dismiss`; anything else is `invalid_input`. `pageKey` is checked before the
+     * rest: a missing, empty or wrong key is `not_from_page`, and the page then reads the secret
+     * once more and repeats the request once. Answers once accepted, in under 5 s; the rest comes
+     * with the Snapshot. While the person has control, `sync`, `setup` and `start` are refused
+     * with `human_in_control`, while `stop`, `cancel`, `dismiss` and `project.port` still work.
+     * Take Control cancels a running job with `human_in_control`; the old `/workspace` stays unless
+     * the copy's short last step had begun.
      */
     'project.run': {
       input: {
@@ -364,8 +369,10 @@ declare module 'orca' {
     /** The output of the last failed setup or server run, as plain lines; never logged. */
     'project.output': { input: { spaceId: string }; output: Result<{ lines: string[]; truncated: boolean }> }
     /**
-     * Allows this one Mac port (1024 to 49151), or clears it with null. Docker only. `pageKey` must
-     * be a non-empty string; `project.port` still works while the person has control.
+     * Allows this one Mac port (1024 to 49151), or clears it with null. Docker only. `pageKey` is
+     * checked before the rest: a missing, empty or wrong key is `not_from_page`, and the page then
+     * reads the secret once more and repeats the request once; `project.port` still works while the
+     * person has control.
      */
     'project.port': { input: { spaceId: string; port: number | null; pageKey: string }; output: Result }
   }

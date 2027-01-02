@@ -6,6 +6,7 @@ import type { HealthCheck } from '../../protocol.ts'
 import type { Client } from '../daemon/client.ts'
 import { backendFailed } from '../daemon/errors.ts'
 import type { Clipboard, Files } from '../deps.ts'
+import type { PageKey } from '../page-key.ts'
 import type { TokenStore } from '../remote/store.ts'
 import type { RemoteTokens } from '../remote/tokens.ts'
 import type { Publisher } from '../state/publisher.ts'
@@ -17,6 +18,7 @@ import { createExternalRequests } from './external.ts'
 import { createLaterRequests } from './later.ts'
 import { createLeaseRequests } from './lease.ts'
 import { createLogsRequests } from './logs.ts'
+import { createPageKeyGuard, isGuarded } from './page-guard.ts'
 import { createProjectRequests } from './project.ts'
 import { createSetupRequests } from './setup.ts'
 import { createSpaceRequests } from './spaces.ts'
@@ -46,10 +48,12 @@ export type RequestParts = {
   viewerSlot: ViewerSlot
   tokenStore: TokenStore
   remoteTokens: RemoteTokens
+  pageKey: PageKey
 }
 
 export function registerRequests(parts: RequestParts): void {
   const { orca, client, workspaces, publisher, files } = parts
+  const checkPageKey = createPageKeyGuard(parts.pageKey)
   const spaces = createSpaceRequests({
     client,
     workspaces,
@@ -108,6 +112,10 @@ export function registerRequests(parts: RequestParts): void {
   for (const name of Object.keys(handlers) as ContractKey[]) {
     register(String(name), async (input: unknown, context: PanelRequestContext) => {
       try {
+        if (isGuarded(name)) {
+          const refused = await checkPageKey(name, input)
+          if (refused !== null) return refused
+        }
         return await handlers[name](input, context)
       } catch {
         parts.log(`request ${String(name)} failed`)
