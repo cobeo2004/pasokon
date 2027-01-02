@@ -22,11 +22,19 @@ const TIMEOUTS: Partial<Record<string, { timeoutMs: number }>> = {
   // Each answers once accepted, in under 5 s; the rest comes with the Snapshot.
   'project.run': { timeoutMs: 10_000 },
   'project.output': { timeoutMs: 10_000 },
-  'project.port': { timeoutMs: 10_000 }
+  'project.port': { timeoutMs: 10_000 },
+  'credential.list': { timeoutMs: 10_000 },
+  'credential.save': { timeoutMs: 10_000 },
+  'credential.delete': { timeoutMs: 10_000 }
 }
 
 /** A read of the page key that takes longer is given up: the request it holds goes without one. */
 const KEY_READ_MS = 2_000
+
+/** A call of the secret store for a saved credential that takes longer than this is given up. */
+const SECRET_MS = 5_000
+/** All a failed one says. Orca's words may name the key or quote what it holds. */
+const SECRETS_FAILED = "Orca's secret store did not answer."
 
 export type Bridge = ReturnType<typeof createBridge>
 
@@ -36,8 +44,27 @@ export function createBridge(orca: OrcaFrameApi, setTimer: (run: () => void, ms:
   }
   const request = ((name: string, input?: unknown) => plugin.request(name, input, TIMEOUTS[name])) as Request
 
+  /** One call of the secret store, within `SECRET_MS`, which rejects only with `SECRETS_FAILED`. */
+  function secret<T>(call: () => Promise<T>): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const failed = () => reject(new Error(SECRETS_FAILED))
+      const cancel = setTimer(failed, SECRET_MS)
+      // Behind a `then`, so that a frame with no secrets fails the call and not the surface.
+      Promise.resolve()
+        .then(call)
+        .then(
+          (value) => (cancel(), resolve(value)),
+          () => (cancel(), failed())
+        )
+    })
+  }
+
   return {
     request,
+    // A saved credential's secrets: Show reads one, and a save writes and drops a draft.
+    readSecret: (key: string) => secret(() => orca.secrets.get(key)),
+    writeSecret: (key: string, text: string) => secret(() => orca.secrets.set(key, text)),
+    deleteSecret: (key: string) => secret(() => orca.secrets.delete(key)),
     /** The page key. Null when there is none, the read fails or it takes too long. */
     readPageKey(): Promise<string | null> {
       return new Promise((resolve) => {
