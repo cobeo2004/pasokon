@@ -312,6 +312,7 @@ fn notes_survive_a_save_and_load() {
         lease,
         created_at: 1,
         last_active_at: 2,
+        remote_address: None,
     };
     let mut state = State::new();
     state.add(record).unwrap();

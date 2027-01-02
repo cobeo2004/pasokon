@@ -22,6 +22,7 @@ fn record(id: SpaceId) -> SpaceRecord {
         lease: Lease::new(0),
         created_at: 0,
         last_active_at: 0,
+        remote_address: None,
     }
 }
 

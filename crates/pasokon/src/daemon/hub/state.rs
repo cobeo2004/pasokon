@@ -10,6 +10,7 @@ use crate::backend::{CreateProgress, SpaceBackend, SpaceRuntime, live_spaces};
 use crate::daemon::clock::Clock;
 use crate::daemon::store::Store;
 use crate::mcp::Mode;
+use crate::remote::Remotes;
 
 use super::types::{Operation, OperationHandle, daemon_not_running_error, save_failed};
 
@@ -63,6 +64,8 @@ pub(crate) struct Inner {
     pub(crate) last_save_at: u64,
     pub(crate) last_refresh_at: Option<u64>,
     pub(crate) refresh_running: bool,
+    pub(crate) last_remote_check_at: Option<u64>,
+    pub(crate) remote_round_running: bool,
     pub(crate) listed_once: bool,
     pub(crate) closing: bool,
 }
@@ -75,6 +78,7 @@ pub struct Hub {
     pub(crate) inner: Mutex<Inner>,
     pub(crate) start_gate: tokio::sync::Mutex<StartGate>,
     pub(crate) changes: watch::Sender<u64>,
+    pub(crate) remotes: Remotes,
 }
 
 /// How a watched operation task ended.

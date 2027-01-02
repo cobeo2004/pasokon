@@ -20,6 +20,7 @@ impl Hub {
             self.spawn_pause_runner(id, serial, sender);
         }
         self.schedule_refresh(now);
+        self.schedule_remote_checks(now);
         self.late_save(now);
     }
 

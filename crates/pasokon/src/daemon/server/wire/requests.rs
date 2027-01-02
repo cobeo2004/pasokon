@@ -19,6 +19,56 @@ pub(crate) struct CreateSpaceBody {
     pub name: String,
     #[serde(deserialize_with = "de_nullable")]
     pub workspace: Option<WorkspaceInput>,
+    #[serde(default, deserialize_with = "de_nullable")]
+    pub remote: Option<RemoteInput>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RemoteInput {
+    pub url: String,
+    pub token: String,
+}
+
+pub(crate) struct SetTokenBody {
+    pub token: Option<String>,
+}
+
+impl<'de> Deserialize<'de> for SetTokenBody {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        struct BodyVisitor;
+        impl<'de> serde::de::Visitor<'de> for BodyVisitor {
+            type Value = SetTokenBody;
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("an object with a token field")
+            }
+            fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+            where
+                A: serde::de::MapAccess<'de>,
+            {
+                let mut token: Option<String> = None;
+                let mut seen = false;
+                while let Some(key) = map.next_key::<String>()? {
+                    if key != "token" {
+                        return Err(serde::de::Error::unknown_field(&key, &["token"]));
+                    }
+                    if seen {
+                        return Err(serde::de::Error::duplicate_field("token"));
+                    }
+                    seen = true;
+                    token = map.next_value::<Option<String>>()?;
+                }
+                if !seen {
+                    return Err(serde::de::Error::missing_field("token"));
+                }
+                Ok(SetTokenBody { token })
+            }
+        }
+        deserializer.deserialize_map(BodyVisitor)
+    }
 }
 
 #[derive(Deserialize)]

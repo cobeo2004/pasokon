@@ -4,6 +4,7 @@ use pasokon_core::{CoreError, ErrorCode, SpaceId};
 
 use crate::backend::SpaceLogs;
 
+use super::remote::refuse_remote_logs;
 use super::state::{Hub, ensure_open};
 use super::types::space_not_found_error;
 
@@ -17,6 +18,7 @@ impl Hub {
             if !inner.state.spaces.contains_key(&id) {
                 return Err(space_not_found_error());
             }
+            refuse_remote_logs(&inner, id)?;
         }
         match self.backend.logs(id).await {
             Ok(logs) => Ok(logs),

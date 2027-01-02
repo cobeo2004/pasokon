@@ -15,6 +15,7 @@ fn record(number: u64, name: &str) -> SpaceRecord {
         lease: Lease::new(1_000),
         created_at: 100,
         last_active_at: 200,
+        remote_address: None,
     }
 }
 

@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
 paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/src/codemode/**, crates/pasokon/src/mcp/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, crates/pasokon/tests/codemode/**, crates/pasokon/tests/mcp/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: 857a080
+updated: 51dc87f
 ---
 
 # Architecture
@@ -92,8 +92,11 @@ Missing from `main`:
   its two operator routes move text for a person and only its size reaches the page
   ([daemon-viewer-and-input](daemon-viewer-and-input.md)). The external viewer is in
   ([external-viewer](external-viewer.md)).
-- **Other backends.** Only Docker is implemented; `Remote` and `Lume` are enum values
-  without a backend (`crates/pasokon-core/src/registry/record.rs:8-17`). The command, five file tools and five browser
+- **Remote computers.** Saved Spaces with a normalized address and an in-memory token are driven through the same
+  desktop client and viewer as Docker Spaces; see [remote-computers](remote-computers.md).
+- **Other backends.** Docker and `Remote` are implemented (remote computers in the service and hub; the plugin part
+  is not here yet, see [remote-computers](remote-computers.md)); `Lume` is an enum value without a backend
+  (`crates/pasokon-core/src/registry/record.rs:8-17`). The command, five file tools and five browser
   tools are in the tool table (`crates/pasokon/src/daemon/server/agent/tools/`); the browser is
   described in [agent-browser](agent-browser.md).
 
@@ -113,6 +116,7 @@ Missing from `main`:
 | Orca worker, manifest and requests | [orca-worker](orca-worker.md) |
 | UI wiring and worker protocol | [ui-architecture](ui-architecture.md) |
 | Live picture, profiles and reopening | [viewer-and-video](viewer-and-video.md) |
+| Remote computers, addresses, tokens and checks | [remote-computers](remote-computers.md) |
 | Daemon viewer routes and person input | [daemon-viewer-and-input](daemon-viewer-and-input.md) |
 | External viewer pages, keys and closing | [external-viewer](external-viewer.md) |
 | Takeover strip, input queue and held keys | [input-and-takeover-ui](input-and-takeover-ui.md) |
