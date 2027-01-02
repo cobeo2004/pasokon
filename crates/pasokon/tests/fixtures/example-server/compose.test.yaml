@@ -1,0 +1,14 @@
+services:
+  caddy:
+    ports: !override
+      - "127.0.0.1::443"
+      - "127.0.0.1::8080"
+    volumes: !override
+      - ../../crates/pasokon/tests/fixtures/example-server/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./routes.caddy:/etc/caddy/routes.caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+networks:
+  desktop:
+    driver_opts: !override {}
