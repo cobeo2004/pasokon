@@ -8,6 +8,7 @@ import { createConfirm } from '../elements/confirm.ts'
 import { el, setChildren, setText } from '../elements/el.ts'
 import { onShow } from '../elements/on-show.ts'
 import { onPress } from '../elements/press.ts'
+import { timerOn } from '../elements/timer.ts'
 import type { Surface } from '../surface/surface.ts'
 import { confirmText, DESKTOP_HELD_LABEL, DESKTOP_LABEL, DESKTOP_TAKE_LABEL, LEAVE_HINT, pasteNotice, TAKE_HINT } from '../words.ts'
 import { createAgentPointer } from './agent-pointer.ts'
@@ -17,6 +18,9 @@ import { canTake, pictureModel, type Action, type ActionId, type Run } from './s
 export type SpaceRun = PluginRequestInput<'space.run'>['op']
 /** Offered each refusal of `space.run`. True means the surface shows it itself. */
 export type Refused = (spaceId: string, op: SpaceRun, error: Failure) => boolean
+
+/** A refused connection is busy too briefly to be drawn, so the press is shown for at least this long. */
+const PRESS_SEEN_MS = 1000
 
 /** The Command+V notice is shown once for each page. */
 let pasteSaid = false
@@ -65,6 +69,9 @@ export function createScreen(
   /** The request in flight, and why the last one failed, for each Space. */
   const pending = new Map<string, Run>()
   const failed = new Map<string, { status: string; message: string }>()
+  /** Remote computers whose start was pressed less than that long ago, each with what ends its timer. */
+  const justPressed = new Map<string, () => void>()
+  const setTimer = timerOn(surface.document.defaultView!)
   let confirming: { spaceId: string; status: string } | null = null
   /** The epoch in which this screen showed the paste notice. */
   let pastedAt: number | null = null
@@ -75,6 +82,9 @@ export function createScreen(
     const status = surface.space?.status.kind ?? ''
     pending.set(spaceId, op)
     failed.delete(spaceId)
+    if (op === 'start' && surface.space?.backend === 'remote') {
+      justPressed.set(spaceId, setTimer(() => (justPressed.delete(spaceId), render()), PRESS_SEEN_MS))
+    }
     render()
     const result = await answered(surface.request('space.run', { spaceId, op }))
     pending.delete(spaceId)
@@ -136,7 +146,15 @@ export function createScreen(
     })
   }
 
+  const statusOf = (spaceId: string) => surface.store.snapshot?.spaces.find((found) => found.id === spaceId)?.status
+
   function render(): void {
+    // A Snapshot that shows it busy, running or gone says more than the press does.
+    for (const [spaceId, cancel] of justPressed) {
+      if (statusOf(spaceId)?.kind === 'failed') continue
+      cancel()
+      justPressed.delete(spaceId)
+    }
     const space = surface.space
     const at = surface.document.activeElement
     const focused = drawn === (space?.id ?? null) ? [...made.values()].find((node) => node === at) : undefined
@@ -151,7 +169,7 @@ export function createScreen(
       health: surface.settling ? 'checking' : health(),
       kind: surface.kind,
       idleMinutes: surface.idleMinutes,
-      pending: (space && pending.get(space.id)) ?? null,
+      pending: space ? (pending.get(space.id) ?? (justPressed.has(space.id) ? 'start' : null)) : null,
       hasLogs: onLogs !== undefined
     })
     overlay.hidden = model.text === null
@@ -201,6 +219,7 @@ export function createScreen(
       unsubscribe()
       input.dispose()
       pointer.dispose()
+      for (const cancel of justPressed.values()) cancel()
       confirm.cancel()
     }
   }
