@@ -5,13 +5,13 @@ import type { InputEvent } from '../../../protocol.ts'
 import { done, fail } from '../../core/result.ts'
 import { settle } from '../../testing/fake-clock.ts'
 import { humanLease } from '../../testing/snapshots.ts'
-import { keysSent, press, rateLimit, rig } from '../../testing/surface-rig.ts'
+import { keysSent, keyPress, rateLimit, rig } from '../../testing/surface-rig.ts'
 
 test('typing lost because a hand back failed after a long rate limit is said, and stays said', async () => {
   const r = rig()
   await r.control()
   r.answers['viewer.input'] = rateLimit(5000)
-  r.surface.keyDown(press('KeyA'))
+  r.surface.keyDown(keyPress('KeyA'))
   await r.clock.advance(100)
   r.answers['lease.handBack'] = () => fail('backend_failed', 'The computer did not answer.')
   const back = r.surface.handBack('')
@@ -23,7 +23,7 @@ test('typing lost because a hand back failed after a long rate limit is said, an
   await r.clock.advance(2000)
   assert.deepEqual(keysSent(r).slice(-1), ['KeyA-'], 'what is owed went')
   assert.equal(r.surface.inputError, 'Something went wrong with this computer.', 'and a release getting through says nothing')
-  r.surface.keyDown(press('KeyB'))
+  r.surface.keyDown(keyPress('KeyB'))
   await r.clock.advance(500)
   assert.equal(r.surface.inputError, null, 'until something the person does gets there')
 })
@@ -31,7 +31,7 @@ test('typing lost because a hand back failed after a long rate limit is said, an
 test('a failed hand back that lost no typing says nothing of input', async () => {
   const r = rig()
   await r.control()
-  r.surface.keyDown(press('ShiftLeft'))
+  r.surface.keyDown(keyPress('ShiftLeft'))
   await r.clock.advance(500)
   r.answers['lease.handBack'] = () => fail('backend_failed', 'The computer did not answer.')
   await r.surface.handBack('')
@@ -47,7 +47,7 @@ test('a move lost after typing was lost keeps the message, and a move that gets 
   await r.control()
   let broken = true
   r.answers['viewer.input'] = () => (broken ? unanswered() : done(null))
-  r.surface.keyDown(press('KeyA'))
+  r.surface.keyDown(keyPress('KeyA'))
   await r.clock.advance(100) // the typing fails, and so do the releases it owes
   broken = false
   await r.clock.advance(5000)
@@ -69,7 +69,7 @@ test('a hand back that fails having dropped typing says so through a move, thoug
   await r.clock.advance(100)
   assert.equal(r.surface.inputError, 'The computer did not answer.')
   r.answers['viewer.input'] = rateLimit(5000)
-  r.surface.keyDown(press('KeyA'))
+  r.surface.keyDown(keyPress('KeyA'))
   await r.clock.advance(200)
   r.answers['lease.handBack'] = unanswered
   const back = r.surface.handBack('') // the key has not drained when it is dropped
@@ -89,8 +89,8 @@ const fine = () => done(null)
 /** Types `code`, and answers once its batch and whatever follows at once have been answered. */
 async function type(r: ReturnType<typeof rig>, code: string, answer: () => unknown) {
   r.answers['viewer.input'] = answer
-  r.surface.keyDown(press(code))
-  r.surface.keyUp(press(code))
+  r.surface.keyDown(keyPress(code))
+  r.surface.keyUp(keyPress(code))
   await settle()
   r.answers['viewer.input'] = fine
   await r.clock.advance(100)
@@ -142,11 +142,11 @@ test('typing dropped by a hand back that fails starts the 3 s again', async () =
   const r = await lostOne()
   await type(r, 'KeyB', fine)
   r.answers['viewer.input'] = rateLimit(5000)
-  r.surface.keyDown(press('KeyC'))
+  r.surface.keyDown(keyPress('KeyC'))
   await settle()
   r.answers['viewer.input'] = fine
   r.answers['lease.handBack'] = broken
-  r.surface.keyDown(press('KeyD')) // waits behind the refusal, and is dropped
+  r.surface.keyDown(keyPress('KeyD')) // waits behind the refusal, and is dropped
   const back = r.surface.handBack('')
   await r.clock.advance(2000) // given up on within 3 s of the first loss, so dropped and said
   assert.equal((await back).ok, false)

@@ -6,6 +6,7 @@ import { selectSpace } from '../core/state/selection.ts'
 import { createSurface } from '../view/surface/surface.ts'
 import { fakeClock, settle } from './fake-clock.ts'
 import { fakeHost } from './fake-host.ts'
+import { short } from './fake-space.ts'
 
 export const key = (name: string, code: string) => ({
   key: name,
@@ -34,7 +35,7 @@ export async function rig() {
     if (name === 'lease.take') takes++
     if (name !== 'viewer.input') return
     for (const event of input.events as InputEvent[]) {
-      sent.push(event.kind === 'key' ? `${event.code}${event.down ? '+' : '-'}` : event.kind === 'button' ? `${event.button}${event.down ? '+' : '-'}` : event.kind)
+      sent.push(short(event))
     }
   })
   const surface = createSurface({
