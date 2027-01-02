@@ -1,7 +1,7 @@
 ---
 summary: Sidebar and full tab: shown computer, approval card, no-room list, setup, .pasokon, small tabs, external viewer
 paths: plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**, plugin/src/ui/view/approval/**
-updated: 2a7b246
+updated: 9f2a2fc
 ---
 
 # Sidebar and full tab

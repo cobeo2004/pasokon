@@ -1,7 +1,7 @@
 ---
 summary: Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms
 paths: plugin/src/ui/view/elements/computer-change.ts, plugin/src/ui/view/elements/menu.ts, plugin/src/ui/view/elements/confirm.ts, plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**, plugin/src/ui/view/screen/screen.ts, plugin/src/ui/view/approval/**
-updated: 2a7b246
+updated: 9f2a2fc
 ---
 
 # Focus when something changes by itself
@@ -66,7 +66,7 @@ strip and picture) goes to the new one's name, or stays on the strip's words whi
 
 - It never takes the focus by itself. If the focus was in it when it goes or changes to another
   question, it goes to the next card's title, or where the page rests it: never to a button
-  (`plugin/src/ui/view/approval/approval.ts:129`).
+  (`plugin/src/ui/view/approval/approval.ts:145`).
 - So a person who controls the picture keeps typing into it while a card comes.
 - Its buttons wait out a press that was meant for what stood there ([vault](vault.md#the-approval-card)).
 

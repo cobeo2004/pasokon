@@ -1,7 +1,7 @@
 ---
 summary: UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
 paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/picture.ts, plugin/src/ui/view/surface/settling.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/page-key.ts, plugin/src/ui/view/surface/agent-posts.ts, plugin/src/ui/view/surface/selected-space.ts, plugin/src/ui/view/surface/follow.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/approval/**, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css, plugin/src/worker/main.ts
-updated: 6efc199
+updated: 9f2a2fc
 ---
 
 # UI architecture
@@ -73,7 +73,7 @@ leaves `ok`, then the parts draw what is true
 
 ## A request only a person may make
 
-Seventeen requests carry `pageKey`: those that take or give back control, open a viewer of either kind, use the clipboard, add a computer or read its console, run a computer or a leftover, run a project or allow its port, and list, change or answer for a [saved credential](vault.md). No caller sees it. `view/surface/page-key.ts` wraps the bridge's `request`, adds the key the surface read from `orca.secrets` when it was made, and on `not_from_page` reads once more and repeats once (`plugin/src/ui/view/surface/page-key.ts:50`). Only these wait for a read, for 2 s at most (`plugin/src/ui/view/surface/bridge.ts:35`), so input keeps its order. A `viewer.open` asks `still` after each wait, so one that waited too long is never sent late. Give a new request `pageKey` in `protocol.ts` and the type check names the lists that miss it. Why, and what it does not stop: [orca-worker](orca-worker.md#who-may-act-as-the-person).
+Seventeen requests carry `pageKey`: those that take or give back control, open a viewer of either kind, use the clipboard, add a computer or read its console, run a computer or a leftover, run a project or allow its port, and list, change or answer for a [saved credential](vault.md). No caller sees it. `view/surface/page-key.ts` wraps the bridge's `request`, adds the key the surface read from `orca.secrets` when it was made, and on `not_from_page` reads once more and repeats once (`plugin/src/ui/view/surface/page-key.ts:50`). Only these wait for a read, for 2 s at most (`plugin/src/ui/view/surface/bridge.ts:35`), so input keeps its order. A `viewer.open` asks `still` after each wait, so one that waited too long is never sent late. Keep and Delete of a removed workspace's credentials ask it too, and go only while the count on show is the same (`plugin/src/ui/panel/credentials/left-overs.ts:83`). Give a new request `pageKey` in `protocol.ts` and the type check names the lists that miss it. Why, and what it does not stop: [orca-worker](orca-worker.md#who-may-act-as-the-person).
 
 ## The contract
 
