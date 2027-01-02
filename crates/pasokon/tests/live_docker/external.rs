@@ -143,6 +143,32 @@ async fn page_call(port: u16, page: &Page, call_path: &str, body: &[u8]) -> crat
     .await
 }
 
+async fn open_control_media(port: u16, page: &Page) -> pb::OpenMediaResponse {
+    let request = pb::OpenMediaRequest {
+        target: Some(pb::MediaTarget {
+            target: Some(pb::media_target::Target::DisplayId("primary".into())),
+        }),
+        codecs: vec![pb::MediaCodec::H264 as i32],
+        max_fps: 15,
+        max_dimension: 960,
+        policy: pb::SessionPolicy::AllowActivation as i32,
+        ..Default::default()
+    };
+    let open = page_call(
+        port,
+        page,
+        "/cua.env.v1.StreamService/OpenMedia",
+        &frame(&request.encode_to_vec()),
+    )
+    .await;
+    assert_eq!(open.status, 200, "OpenMedia: {}", open.text());
+    let payload = first_data(&open.body).expect("OpenMedia data frame");
+    let media = pb::OpenMediaResponse::decode(payload).expect("decode OpenMediaResponse");
+    assert!(!media.media_session_id.is_empty());
+    assert!(media.ws_path.contains("ticket="));
+    media
+}
+
 async fn connect_media(
     port: u16,
     page: &Page,
@@ -328,29 +354,7 @@ async fn live_external_viewer_works() {
             assert_eq!(sha256_hex(&response.body), expected, "{name} hash");
         }
 
-        let request = pb::OpenMediaRequest {
-            target: Some(pb::MediaTarget {
-                target: Some(pb::media_target::Target::DisplayId("primary".into())),
-            }),
-            codecs: vec![pb::MediaCodec::H264 as i32],
-            max_fps: 15,
-            max_dimension: 960,
-            policy: pb::SessionPolicy::AllowActivation as i32,
-            ..Default::default()
-        };
-        let open = page_call(
-            deploy.port,
-            &page,
-            "/cua.env.v1.StreamService/OpenMedia",
-            &frame(&request.encode_to_vec()),
-        )
-        .await;
-        assert_eq!(open.status, 200, "OpenMedia: {}", open.text());
-        let payload = first_data(&open.body).expect("OpenMedia data frame");
-        let media =
-            pb::OpenMediaResponse::decode(payload).expect("decode OpenMediaResponse");
-        assert!(!media.media_session_id.is_empty());
-        assert!(media.ws_path.contains("ticket="));
+        let media = open_control_media(deploy.port, &page).await;
         let ticket = media.ticket.clone();
         let mut socket = connect_media(deploy.port, &page, &ticket).await;
         first_video_packet(&mut socket).await;
@@ -423,6 +427,62 @@ async fn live_external_viewer_works() {
             let _ = socket.close(None).await;
             panic!("media ticket was still accepted after hand back");
         }
+
+        let base = last_entry(&raw).await;
+        let epoch = take_epoch(deploy.port, &deploy.operator, id).await;
+        let page = open_page(deploy.port, &deploy.operator, id).await;
+        let media = open_control_media(deploy.port, &page).await;
+        let mut socket = connect_media(deploy.port, &page, &media.ticket).await;
+        first_video_packet(&mut socket).await;
+        send_input(
+            &mut socket,
+            &media.media_session_id,
+            1,
+            json!([{"kind":"text_commit","text":"one"}]),
+        )
+        .await;
+        let noted = Instant::now();
+        wait_entry(&raw, &format!("{base}one")).await;
+
+        let hand_back = op(
+            deploy.port,
+            &deploy.operator,
+            "POST",
+            &format!("/v1/operator/spaces/{id}/hand-back"),
+            json!({"epoch": epoch, "note": ""}),
+        )
+        .await;
+        assert_eq!(hand_back.status, 200, "hand back: {}", hand_back.text());
+        assert_eq!(hand_back.json()["lease"]["owner"], "agent");
+
+        let epoch = take_epoch(deploy.port, &deploy.operator, id).await;
+        let page = open_page(deploy.port, &deploy.operator, id).await;
+        let media = open_control_media(deploy.port, &page).await;
+        let mut socket = connect_media(deploy.port, &page, &media.ticket).await;
+        first_video_packet(&mut socket).await;
+        assert!(
+            noted.elapsed() < Duration::from_secs(4),
+            "too slow to prove anything about Cua's 5 s hold"
+        );
+        send_input(
+            &mut socket,
+            &media.media_session_id,
+            1,
+            json!([{"kind":"text_commit","text":"two"}]),
+        )
+        .await;
+        wait_entry(&raw, &format!("{base}onetwo")).await;
+
+        let hand_back = op(
+            deploy.port,
+            &deploy.operator,
+            "POST",
+            &format!("/v1/operator/spaces/{id}/hand-back"),
+            json!({"epoch": epoch, "note": ""}),
+        )
+        .await;
+        assert_eq!(hand_back.status, 200, "hand back: {}", hand_back.text());
+        assert_eq!(hand_back.json()["lease"]["owner"], "agent");
 
         let epoch = take_epoch(deploy.port, &deploy.operator, id).await;
         let page = open_page(deploy.port, &deploy.operator, id).await;

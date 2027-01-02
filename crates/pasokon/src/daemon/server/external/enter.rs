@@ -17,6 +17,8 @@ use crate::daemon::desktop::connection::Connection;
 use crate::daemon::external::{PageError, Session, spawn_watch};
 
 const TICKET_SECONDS: i64 = 12 * 60 * 60;
+// Cua keeps input for one identity until 5 s after its last key; one fixed identity lets a person's next page in at once.
+const PERSON_ID: &str = "pasokon-person";
 
 pub(crate) async fn enter(State(state): State<AppState>, Path(token): Path<String>) -> Response {
     let external = state.connections.external();
@@ -99,7 +101,10 @@ async fn create_ticket(connection: &Connection, human: bool) -> Result<String, (
         clipboard: false,
         files_root: String::new(),
         audio_uplink: false,
-        principal: None,
+        principal: human.then(|| pb::Principal {
+            id: PERSON_ID.to_string(),
+            ..Default::default()
+        }),
     };
     if let Some(ttl) = request.ttl.as_mut() {
         ttl.seconds = TICKET_SECONDS;

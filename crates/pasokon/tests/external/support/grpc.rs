@@ -29,6 +29,7 @@ pub async fn serve(state: &Arc<SpaceState>, stream: &mut TcpStream, request: &Re
             clipboard: parsed.clipboard,
             files_root: parsed.files_root.clone(),
             audio_uplink: parsed.audio_uplink,
+            principal_id: parsed.principal.map(|principal| principal.id),
         });
         let marker = state.ticket_marker();
         let number = state.next_number();
