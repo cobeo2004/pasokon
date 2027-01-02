@@ -1,7 +1,7 @@
 ---
 summary: The agent browser: our Chromium, the embedded CDP helper, five tools, login filling, privacy and survival
 paths: crates/pasokon/src/daemon/desktop/browser/**, crates/pasokon/src/daemon/desktop/command/runner.rs, crates/pasokon/tests/agent/browser/**, crates/pasokon/tests/live_docker/browser/**
-updated: 7314b42
+updated: 9140eac
 ---
 
 # Agent browser

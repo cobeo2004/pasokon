@@ -1,7 +1,7 @@
 ---
 summary: Saved logins and keys: stored index and steps, view and form, drafts, approval card, Revoke, removed workspaces
 paths: plugin/src/vault-protocol.ts, plugin/src/worker/vault/**, plugin/src/worker/requests/vault.ts, plugin/src/ui/panel/credentials/**, plugin/src/ui/view/approval/**, plugin/src/ui/view/surface/vault-secrets.ts, plugin/test-fixture/worker/vault.ts, plugin/test-fixture/worker/approvals.ts, plugin/test-fixture/vault-scenarios.ts, plugin/test-fixture/approval-scenarios.ts, crates/pasokon-core/src/vault/**, crates/pasokon-core/tests/vault/**
-updated: 9f2a2fc
+updated: 9140eac
 ---
 
 # Vault (saved logins and keys)
