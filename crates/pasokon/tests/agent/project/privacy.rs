@@ -1,8 +1,10 @@
 use std::process::Command;
+use std::time::Duration;
 
 use serde_json::json;
 
 use super::support::{fast_timing, free_port, setup};
+use crate::support::wait_until;
 
 const SECRET: &str = "s3cr3t-sync-marker";
 const COMMAND: &str = "PRIVATE_COMMAND_MARKER_73a1";
@@ -100,4 +102,77 @@ async fn child_body() {
     let status = desk.tool_ok("project_status").await;
     assert_eq!(status["manifest"], json!("invalid"));
     assert!(status["details"].to_string().contains(FIELD));
+
+    let failing = serde_json::to_vec(&json!({
+        "setup": [format!("echo {OUTPUT}; echo {COMMAND}; exit 1")]
+    }))
+    .expect("failing manifest");
+    desk.host_write(".pasokon.json", &failing);
+    let response = desk.project_run("setup", desk.workspace_json()).await;
+    assert_eq!(response.status, 200, "{}", response.text());
+    wait_until(
+        || async {
+            let project = desk.project_view().await;
+            (!project["failure"].is_null() && project["job"].is_null()).then_some(())
+        },
+        Duration::from_secs(6),
+    )
+    .await;
+    let project = desk.project_view().await;
+    assert_eq!(project["failure"]["code"], json!("setup_failed"));
+    assert_eq!(project["failure"]["output"], json!(true));
+    let output = desk.project_output().await;
+    assert!(
+        output.json()["lines"].to_string().contains(OUTPUT),
+        "{}",
+        output.text()
+    );
+
+    let valid = serde_json::to_vec(&json!({
+        "start": format!("echo {SERVER_OUTPUT}; exec sleep 0.6"),
+        "readyUrl": format!("http://127.0.0.1:{port}/{URL}?q={URL}"),
+        "previewPort": 4173,
+        "credentials": [CREDENTIAL]
+    }))
+    .expect("valid manifest");
+    desk.host_write(".pasokon.json", &valid);
+    wait_until(
+        || async {
+            let project = desk.project_view().await;
+            (project["manifest"]["kind"] == json!("ok")
+                && project["manifest"]["start"] == json!(true))
+            .then_some(())
+        },
+        Duration::from_secs(4),
+    )
+    .await;
+    desk.host_write(".pasokon.json", &bad);
+    wait_until(
+        || async {
+            let project = desk.project_view().await;
+            (project["manifest"]["kind"] == json!("invalid")
+                && project["manifest"]["details"].to_string().contains(FIELD))
+            .then_some(())
+        },
+        Duration::from_secs(4),
+    )
+    .await;
+
+    let watcher_manifest = serde_json::to_vec(&json!({
+        "start": format!("echo {SERVER_OUTPUT}; exec sleep 0.6"),
+        "readyUrl": format!("http://127.0.0.1:{port}/")
+    }))
+    .expect("watcher manifest");
+    desk.host_write(".pasokon.json", &watcher_manifest);
+    let response = desk.project_run("setup", desk.workspace_json()).await;
+    assert_eq!(response.status, 200, "{}", response.text());
+    wait_until(
+        || async {
+            let project = desk.project_view().await;
+            (project["job"].is_null() && project["server"]["state"] == json!("exited"))
+                .then_some(())
+        },
+        Duration::from_secs(9),
+    )
+    .await;
 }

@@ -9,6 +9,7 @@ mod gate;
 mod hub;
 pub mod log;
 pub mod process;
+mod project_watch;
 pub mod server;
 mod store;
 mod timers;

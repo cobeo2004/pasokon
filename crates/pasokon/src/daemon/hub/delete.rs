@@ -119,6 +119,7 @@ impl Hub {
         inner.runtime.remove(&id);
         inner.failures.remove(&id);
         inner.cancel_errors.remove(&id);
+        inner.projects.remove(&id);
         inner
             .orphans
             .retain(|orphan| SpaceId::from_container_name(&orphan.runtime.name) != Some(id));
@@ -138,6 +139,7 @@ impl Hub {
             Ok(limits) => limits,
             Err(end) => return end,
         };
+        self.project_clear_all(id);
         self.cancel_and_wait(id, space_not_running_error(), Duration::from_millis(500))
             .await;
         match self.backend.delete(id).await {

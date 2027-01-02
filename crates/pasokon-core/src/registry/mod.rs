@@ -8,6 +8,6 @@ mod state;
 mod workspaces;
 
 pub use reconcile::{Reconciled, Runtime, reconcile};
-pub use record::{Backend, Binding, Guest, SpaceRecord};
+pub use record::{Backend, Binding, Guest, SpaceRecord, Synced};
 pub use space_id::SpaceId;
 pub use state::{STATE_VERSION, State};

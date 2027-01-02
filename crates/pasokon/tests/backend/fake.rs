@@ -41,6 +41,7 @@ fn record(space: SpaceId, name: &str) -> SpaceRecord {
         created_at: 0,
         last_active_at: 0,
         remote_address: None,
+        synced: None,
     }
 }
 

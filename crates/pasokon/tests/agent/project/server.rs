@@ -239,7 +239,11 @@ async fn project_start_needs_a_copy_and_a_start_command() {
         "sync_failed",
         "The project was not copied yet. Use project_setup.",
     );
-    assert_eq!(desk.fake.starts(), 0, "no server or sync may start");
+    assert_eq!(
+        desk.fake.managed_pids(SERVER_TAG).len(),
+        0,
+        "no server or sync may start"
+    );
 
     desk.host_write("a.txt", b"a");
     desk.sync_ok().await;

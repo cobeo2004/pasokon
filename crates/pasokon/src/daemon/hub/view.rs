@@ -148,6 +148,7 @@ impl Hub {
                     .get(id)
                     .map_or(inner.limits.memory_mb, |runtime| runtime.memory_mb)
             };
+            let project = super::project_view::snapshot(&inner, *id, record);
             spaces.push(SpaceView {
                 id: *id,
                 name: record.name.clone(),
@@ -159,6 +160,7 @@ impl Hub {
                 status,
                 last_active_at: record.last_active_at,
                 memory_mb,
+                project,
             });
         }
         let orphans = inner

@@ -229,12 +229,14 @@ impl Hub {
         self.cancel_and_wait(id, space_not_running_error(), Duration::from_millis(500))
             .await;
         self.backend.stop(id).await?;
-        let mut inner = self.lock();
-        if let Some(runtime) = inner.runtime.get_mut(&id) {
-            runtime.runtime.power = Power::Stopped;
+        {
+            let mut inner = self.lock();
+            if let Some(runtime) = inner.runtime.get_mut(&id) {
+                runtime.runtime.power = Power::Stopped;
+            }
+            touch_op_version(&mut inner, id);
         }
-        touch_op_version(&mut inner, id);
-        drop(inner);
+        self.project_clear_server(id);
         Ok(())
     }
 }

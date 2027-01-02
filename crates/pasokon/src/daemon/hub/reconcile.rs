@@ -44,6 +44,7 @@ impl Hub {
                 ops: BTreeMap::new(),
                 op_versions: BTreeMap::new(),
                 failures: BTreeMap::new(),
+                projects: BTreeMap::new(),
                 calls: BTreeMap::new(),
                 next_call_id: 0,
                 next_op_serial: 0,

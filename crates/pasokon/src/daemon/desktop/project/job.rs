@@ -4,17 +4,21 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use pasokon_core::{Limits, SpaceId};
+use pasokon_core::{Binding, Limits, SpaceId};
 use tokio_util::sync::CancellationToken;
 
 use super::busy;
+use super::sync::SyncJob;
+use crate::daemon::Hub;
 use crate::daemon::desktop::command::StopHandle;
 use crate::daemon::desktop::connection::Connection;
 
 pub(crate) struct Job {
     pub(crate) id: SpaceId,
+    pub(crate) hub: Arc<Hub>,
     pub(crate) connection: Connection,
     pub(crate) root: PathBuf,
+    pub(crate) workspace: Binding,
     pub(crate) source: String,
     pub(crate) limits: Limits,
     pub(crate) busy: Arc<busy::Guard>,
@@ -23,4 +27,30 @@ pub(crate) struct Job {
     pub(crate) ready: Arc<AtomicBool>,
     pub(crate) caller_gone: CancellationToken,
     pub(crate) cancelled: CancellationToken,
+    pub(crate) person: bool,
+}
+
+impl std::fmt::Debug for Job {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Job")
+            .field("id", &self.id)
+            .field("root", &"[private]")
+            .field("workspace", &"[private]")
+            .field("source", &self.source)
+            .field("person", &self.person)
+            .finish_non_exhaustive()
+    }
+}
+
+impl std::fmt::Debug for SyncJob {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SyncJob")
+            .field("id", &self.id)
+            .field("root", &"[private]")
+            .field("workspace", &"[private]")
+            .field("source", &self.source)
+            .field("replace", &self.replace)
+            .field("person", &self.person)
+            .finish_non_exhaustive()
+    }
 }

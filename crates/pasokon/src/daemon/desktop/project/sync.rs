@@ -1,25 +1,29 @@
 //! The steps of one project sync, with one retry when the Mac changes.
 
-use pasokon_core::{CoreError, Limits, SpaceId, check_project_size};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use pasokon_core::{Binding, CoreError, Limits, SpaceId, check_project_size};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::path::PathBuf;
-use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
 use super::busy;
 use super::cleanup::StageGuard;
+use super::entry;
 use super::errors::{self, StepError};
 use super::guest::Guest;
 use super::listing::{self, Listing};
 use super::pack::Packer;
+use super::run::JobEnv;
 use super::scan;
-use crate::daemon::desktop::call::{Call, Turn};
-use crate::daemon::desktop::command::{StopHandle, stop_handle, stop_process};
+use super::workspace;
+use crate::daemon::desktop::call::Call;
+use crate::daemon::desktop::command::{StopHandle, stop_handle};
 use crate::daemon::desktop::connection::Connection;
-use crate::daemon::desktop::files::host_path;
 use crate::daemon::desktop::files::transfer;
+use crate::daemon::hub::{Hub, JobStep};
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 #[derive(Deserialize, JsonSchema)]
@@ -29,14 +33,18 @@ pub(crate) struct SyncArgs {}
 /// One sync run with its already held busy guard, connection and stop handle.
 pub(crate) struct SyncJob {
     pub(crate) id: SpaceId,
+    pub(crate) hub: Arc<Hub>,
     pub(crate) connection: Connection,
     pub(crate) root: PathBuf,
+    pub(crate) workspace: Binding,
     pub(crate) source: String,
     pub(crate) limits: Limits,
     pub(crate) busy: Arc<busy::Guard>,
     pub(crate) shared: StopHandle,
     pub(crate) caller_gone: CancellationToken,
-    pub(crate) cancelled: CancellationToken,
+    pub(crate) gate_cancelled: CancellationToken,
+    pub(crate) replace: bool,
+    pub(crate) person: bool,
 }
 
 pub(crate) async fn sync_with(job: SyncJob) -> Result<Value, CoreError> {
@@ -61,43 +69,11 @@ pub(crate) async fn project_sync(
 ) -> Result<Value, CoreError> {
     let _args: SyncArgs = parse_args(raw)?;
     let id = resolve_space(call, space).await?;
-    let stored = call
-        .hub
-        .workspace_path(id)
-        .ok_or_else(errors::no_workspace)?;
-    let workspace_id = call.hub.workspace_id(id).ok_or_else(errors::no_workspace)?;
-    let root = tokio::task::spawn_blocking(move || host_path::workspace_root(Some(stored)))
-        .await
-        .map_err(|_| errors::desktop_failed())??;
-    let source = listing::sha256_hex(workspace_id.as_bytes());
+    let resolved = workspace::resolve_agent(&call.hub, id).await?;
     let limits = call.hub.lock().limits;
     let busy = busy::acquire(id)?;
-    let shared = stop_handle();
-    let release_shared = Arc::clone(&shared);
-    let release = async move {
-        stop_process(&release_shared).await;
-    };
-    let caller_gone = call.caller_gone.clone();
-    call.change_with_release_ctx(
-        id,
-        Turn::Skip,
-        move |connection, cancelled| async move {
-            let job = SyncJob {
-                id,
-                connection,
-                root,
-                source,
-                limits,
-                busy,
-                shared,
-                caller_gone,
-                cancelled,
-            };
-            run_job(&job).await
-        },
-        release,
-    )
-    .await
+    let env = JobEnv::agent(call, id);
+    entry::run_sync(env, resolved, true, busy, limits).await
 }
 
 async fn run_job(job: &SyncJob) -> Result<Value, CoreError> {
@@ -113,6 +89,7 @@ async fn run_job(job: &SyncJob) -> Result<Value, CoreError> {
 }
 
 async fn attempt_once(job: &SyncJob) -> Result<Value, StepError> {
+    job.hub.project_step(job.id, JobStep::Checking);
     let root = job.root.clone();
     let scan = tokio::task::spawn_blocking(move || scan::scan(&root))
         .await
@@ -127,16 +104,19 @@ async fn attempt_once(job: &SyncJob) -> Result<Value, StepError> {
     check_caller(&job.caller_gone)?;
     let stage = format!("{:016x}", getrandom::u64().unwrap_or_default());
     let mut guard = StageGuard::new(&stage, &job.connection, job.id);
-    let guest = Guest::new(&job.connection, job.shared.clone(), &job.caller_gone);
+    let guest = Guest::new(
+        &job.connection,
+        job.shared.clone(),
+        &job.caller_gone,
+        job.person,
+    );
     guest
-        .begin(&job.source, &stage)
+        .begin(&job.source, &stage, job.replace)
         .await
         .map_err(StepError::Failed)?;
     check_caller(&job.caller_gone)?;
     let list = listing::list_json(&job.source, &listing).map_err(StepError::Failed)?;
-    transfer::upload(&job.connection, &stage_path(&stage, "list.json"), list)
-        .await
-        .map_err(StepError::Failed)?;
+    upload(job, &stage_path(&stage, "list.json"), list).await?;
     check_caller(&job.caller_gone)?;
     let need = guest
         .compare(&stage, listing.files.len())
@@ -144,6 +124,7 @@ async fn attempt_once(job: &SyncJob) -> Result<Value, StepError> {
         .map_err(StepError::Failed)?;
     check_caller(&job.caller_gone)?;
     if !need.is_empty() {
+        job.hub.project_copying(job.id, need.len() as u64);
         pack_and_upload(job, &listing, &need, &stage).await?;
         guest
             .unpack(&stage, &need)
@@ -151,10 +132,7 @@ async fn attempt_once(job: &SyncJob) -> Result<Value, StepError> {
             .map_err(StepError::Failed)?;
         check_caller(&job.caller_gone)?;
     }
-    if job.caller_gone.is_cancelled() {
-        return Err(StepError::Failed(errors::caller_gone_error()));
-    }
-    if job.cancelled.is_cancelled() {
+    if job.gate_cancelled.is_cancelled() {
         std::future::pending::<()>().await;
     }
     let busy_guard = Arc::clone(&job.busy);
@@ -163,16 +141,47 @@ async fn attempt_once(job: &SyncJob) -> Result<Value, StepError> {
     let source = job.source.clone();
     let commit_stage = stage.clone();
     let commit_need = need.clone();
+    let hub = Arc::clone(&job.hub);
+    let workspace = job.workspace.clone();
+    let workspace_id = job.workspace.workspace_id.clone();
+    let failed_workspace_id = workspace_id.clone();
+    let id = job.id;
+    let replace = job.replace;
+    let person = job.person;
+    let files = listing.files.len() as u64;
+    let bytes = listing.bytes;
     let handle = tokio::spawn(async move {
         let _busy = busy_guard;
         let stop = stop_handle();
         let never = CancellationToken::new();
-        let guest = Guest::new(&connection, stop, &never);
-        guest.commit(&source, &commit_stage, &commit_need).await
+        let guest = Guest::new(&connection, stop, &never, person);
+        match guest
+            .commit(&source, &commit_stage, &commit_need, replace)
+            .await
+        {
+            Ok(result) => {
+                hub.project_commit_success(
+                    id,
+                    workspace,
+                    files,
+                    bytes,
+                    result.changed,
+                    result.removed,
+                );
+                Ok(result)
+            }
+            Err(error) => {
+                hub.project_commit_failed(id, &workspace_id);
+                Err(error)
+            }
+        }
     });
     let commit = match handle.await {
         Ok(result) => result,
-        Err(_) => Err(errors::desktop_failed()),
+        Err(_) => {
+            job.hub.project_commit_failed(job.id, &failed_workspace_id);
+            Err(errors::desktop_failed())
+        }
     }
     .map_err(StepError::Failed)?;
     Ok(json!({
@@ -186,12 +195,24 @@ async fn attempt_once(job: &SyncJob) -> Result<Value, StepError> {
     }))
 }
 
+async fn upload(job: &SyncJob, path: &str, bytes: Vec<u8>) -> Result<(), StepError> {
+    let send = transfer::upload(&job.connection, path, bytes);
+    tokio::pin!(send);
+    let outcome = tokio::select! {
+        biased;
+        _ = job.caller_gone.cancelled() => return Err(StepError::Failed(errors::caller_gone_error())),
+        outcome = &mut send => outcome,
+    };
+    outcome.map(|_| ()).map_err(StepError::Failed)
+}
+
 async fn pack_and_upload(
     job: &SyncJob,
     listing: &Listing,
     need: &[usize],
     stage: &str,
 ) -> Result<(), StepError> {
+    let total = need.len() as u64;
     let mut packer =
         Some(Packer::new(job.root.clone(), &listing.files, need).map_err(StepError::Failed)?);
     let mut number = 0u32;
@@ -210,10 +231,10 @@ async fn pack_and_upload(
         match next? {
             Some(bytes) => {
                 let path = stage_path(stage, &format!("parts/{number:04}"));
-                transfer::upload(&job.connection, &path, bytes)
-                    .await
-                    .map_err(StepError::Failed)?;
+                upload(job, &path, bytes).await?;
                 number = number.saturating_add(1);
+                let done = packer.as_ref().map_or(0, |packer| packer.files_done()) as u64;
+                job.hub.project_copy_progress(job.id, done, total);
             }
             None => return Ok(()),
         }

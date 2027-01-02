@@ -1,5 +1,7 @@
 //! Showing a project's manifest and server, and stopping the server.
 
+use std::sync::Arc;
+
 use pasokon_core::CoreError;
 use serde_json::{Value, json};
 
@@ -10,6 +12,7 @@ use super::server;
 use super::sync::SyncArgs;
 use crate::daemon::desktop::call::{Call, Turn};
 use crate::daemon::desktop::files::host_path;
+use crate::daemon::hub::ServerView;
 use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 
 pub(crate) async fn project_status(
@@ -19,7 +22,11 @@ pub(crate) async fn project_status(
 ) -> Result<Value, CoreError> {
     let _: SyncArgs = parse_args(raw)?;
     let id = resolve_space(call, space).await?;
-    let root = match call.hub.workspace_path(id) {
+    let (binding, synced) = call.hub.project_space_state(id)?;
+    let stored = binding
+        .map(|binding| binding.path)
+        .or_else(|| synced.map(|synced| synced.workspace.path));
+    let root = match stored {
         Some(stored) => {
             let resolved =
                 tokio::task::spawn_blocking(move || host_path::workspace_root(Some(stored))).await;
@@ -78,9 +85,18 @@ pub(crate) async fn project_stop(
     let _: SyncArgs = parse_args(raw)?;
     let id = resolve_space(call, space).await?;
     let busy = busy::acquire(id)?;
+    let hub = Arc::clone(&call.hub);
     call.change(id, Turn::Skip, move |connection| async move {
         let _busy = busy;
         let stopped = server::stop(&connection).await?;
+        let (_, url) = hub.project_manifest_live(id);
+        hub.project_set_server(
+            id,
+            stopped.then_some(ServerView {
+                running: false,
+                url,
+            }),
+        );
         Ok(json!({"stopped": stopped}))
     })
     .await
