@@ -50,6 +50,7 @@ export type StartOptions = {
   stream?: Stream
   workspaceList?: unknown
   settings?: Record<string, JsonValue>
+  secrets?: Record<string, string>
   hostResults?: Record<string, unknown>
   spawner?: FakeSpawner
   spawnBehavior?: FakeBehavior
@@ -118,8 +119,9 @@ export async function startWorker(options: StartOptions = {}): Promise<Rig> {
     }
   }
   const host = mockHost({
-    capabilities: ['workspace:read', 'workspace:write', 'notifications:show', 'settings:own'],
+    capabilities: ['workspace:read', 'workspace:write', 'notifications:show', 'settings:own', 'secrets:own'],
     settings: options.settings ?? { idleSuspendMinutes: 30, mcpMode: 'codemode' },
+    ...(options.secrets !== undefined ? { secrets: options.secrets } : {}),
     results: {
       'workspace.list': options.workspaceList ?? DEFAULT_WORKSPACE_LIST,
       'notifications.show': { delivered: true },
