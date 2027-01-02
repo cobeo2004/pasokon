@@ -1,7 +1,7 @@
 ---
 summary: UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
 paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/picture.ts, plugin/src/ui/view/surface/settling.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/agent-posts.ts, plugin/src/ui/view/surface/shown-space.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css, plugin/src/worker/main.ts
-updated: 5f33918
+updated: 526868f
 ---
 
 # UI architecture
@@ -56,7 +56,7 @@ flowchart TD
 Video frames skip all of this: they go from the bridge to the viewer client and the player
 (`plugin/src/ui/view/surface/surface.ts:171`). The first paint is the exception: the player tells
 the client, the state turns `live`, so `bind` runs and the parts redraw
-(`plugin/src/ui/view/surface/picture.ts:27`, `plugin/src/ui/view/surface/surface.ts:129-132`).
+(`plugin/src/ui/view/surface/picture.ts:28`, `plugin/src/ui/view/surface/surface.ts:129-132`).
 `viewer.agent` skips it too: `view/surface/agent-posts.ts` hands it to `onAgent`
 (`plugin/src/ui/view/surface/surface.ts:208`), and `view/screen/agent-pointer.ts` draws it, with its
 pure parts in `core/agent/`: what to show, where the word goes and how a post plays.
