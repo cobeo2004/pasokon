@@ -18,3 +18,21 @@
 .pk-project .pk-confirm {
   text-align: center;
 }
+.pk-port {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding-top: 4px;
+}
+.pk-port-row {
+  display: flex;
+  gap: 6px;
+  max-width: 100%;
+}
+.pk-port-row .pk-input {
+  width: 7em;
+}
+.pk-port-row .pk-button {
+  flex: none;
+}

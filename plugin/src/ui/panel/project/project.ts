@@ -10,6 +10,8 @@ import type { Surface } from '../../view/surface/surface.ts'
 import { keepingFocus } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { createFailure } from './failure.ts'
+import { portModel } from './port-model.ts'
+import { createPort } from './port.ts'
 
 export function createProject(
   surface: Surface,
@@ -65,6 +67,16 @@ export function createProject(
     onDismiss: () => model?.failure && send(model.failure.dismiss)
   })
 
+  const port = createPort({
+    send: (to) => {
+      if (space) void requests.port(space, to)
+    },
+    forget: () => {
+      requests.forgetRefusal()
+      render()
+    }
+  })
+
   const element = el(
     'section',
     { class: 'pk-part pk-project', hidden: true, 'aria-labelledby': heading.id },
@@ -76,7 +88,8 @@ export function createProject(
     confirm.element,
     reason,
     refused,
-    about
+    about,
+    port.element
   )
 
   function press(op: ProjectOp, opener: HTMLButtonElement): void {
@@ -112,8 +125,22 @@ export function createProject(
     return node
   }
 
+  function drawPort(): void {
+    const id = space?.id ?? null
+    const found =
+      model &&
+      portModel({
+        space: space!,
+        lost: surface.store.lost,
+        ready: surface.ready,
+        pending: requests.pendingPort(space!.id)
+      })
+    port.update(id, found, id === null ? null : requests.portRefusal(id))
+  }
+
   function draw(): void {
     element.hidden = !model
+    drawPort()
     if (!model) return
     setText(synced, model.synced)
     doing.hidden = !model.doing
