@@ -63,6 +63,25 @@ globalThis.WebSocket = class extends WebSocket {
       void ask()
     })
   }
+
+  // Cua closes a session's input with its socket, so a page that attaches to
+  // the same session again can only watch. 4401 makes Cua open a new one.
+  get onclose() {
+    return super.onclose
+  }
+
+  set onclose(handler) {
+    if (typeof handler !== 'function') {
+      super.onclose = handler
+      return
+    }
+    super.onclose = function (event) {
+      const code = [1000, 4400, 4401, 4404, 4410, 4429, 4500].includes(event?.code)
+        ? event.code
+        : 4401
+      handler.call(this, { code })
+    }
+  }
 }
 
 watch()
