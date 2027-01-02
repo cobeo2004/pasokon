@@ -135,6 +135,11 @@ export class FakeElement {
   blur(): void {
     if (this.ownerDocument.activeElement === this) this.ownerDocument.activeElement = this.ownerDocument.body
   }
+  /** As a field's own: puts `text` in place of what is selected. */
+  setRangeText(text: string, start: number, end: number): void {
+    const value = this.value as string
+    this.value = value.slice(0, start) + text + value.slice(end)
+  }
   /** Nothing here has a place to be scrolled to. */
   scrollIntoView(): void {}
   getBoundingClientRect(): { left: number; top: number; width: number; height: number } {
@@ -144,6 +149,22 @@ export class FakeElement {
   /** Every element under this one that passes. */
   all(test: (node: FakeElement) => boolean): FakeElement[] {
     return this.children.flatMap((child) => [...(test(child) ? [child] : []), ...child.all(test)])
+  }
+}
+
+/** What a document or a window listens for, which a test fires by name. */
+function heard() {
+  const listeners = new Map<string, Set<() => void>>()
+  return {
+    addEventListener(type: string, listener: () => void): void {
+      listeners.set(type, (listeners.get(type) ?? new Set()).add(listener))
+    },
+    removeEventListener(type: string, listener: () => void): void {
+      listeners.get(type)?.delete(listener)
+    },
+    fire(type: string): void {
+      for (const listener of listeners.get(type) ?? []) listener()
+    }
   }
 }
 
@@ -158,9 +179,11 @@ export function fakeDocument() {
       node.textContent = text
       return node
     },
-    addEventListener() {},
-    removeEventListener() {},
+    ...heard(),
+    visibilityState: 'visible' as 'visible' | 'hidden',
+    hasFocus: () => true,
     defaultView: {
+      ...heard(),
       setTimeout: (run: () => void, ms: number) => setTimeout(run, ms),
       clearTimeout: (timer: number) => clearTimeout(timer),
       /** Motion is wanted, unless a test says otherwise. */
