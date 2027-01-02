@@ -1,16 +1,17 @@
 // The page key on the real pages: a key that changed, a Mac that cannot encrypt, and a request that
-// did not come from the page.
+// did not come from the page. Only the sidebar adds a computer or shows its log.
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, control, HELD, LIVE, reads, went, YOURS } from './harness.mjs'
+import { check, control, HELD, LIVE, reads, shown, went, YOURS } from './harness.mjs'
+import { click, openLogs } from './sidebar-steps.mjs'
 
 const act = (input) => ({ fixture: { name: 'fixture.act', input } })
 const strip = (page) => page.evaluate(`document.querySelector('.pk-strip-text').textContent`)
 
-/** Each move of the lease that was asked, and whether the worker's key came with it. */
-const asked = async (page) =>
-  (await page.calls()).filter((call) => call.name.startsWith('lease.')).map((call) => [call.name, call.keyed === true])
+/** Each request of these that was asked, and whether the worker's key came with it. */
+const asked = async (page, of = 'lease.') =>
+  (await page.calls()).filter((call) => call.name.startsWith(of)).map((call) => [call.name, call.keyed === true])
 
 async function take(page) {
   await page.clearCalls()
@@ -70,3 +71,49 @@ for (const kind of ['panel', 'tab']) {
     await typeAndHandBack(page)
   })
 }
+
+/** One computer running, so there is room for another. */
+const ROOM = { page: 'panel', scenario: 'status-running' }
+
+/** Makes a computer from the New computer form, and sees that there is one of it and no form. */
+async function add(page) {
+  await click(page, '.pk-new', 'New computer')
+  await page.waitFor(`document.activeElement.id === 'pk-new-name'`, { what: 'focus on Name' })
+  await page.act({ type: 'Scratch' })
+  await page.clearCalls()
+  await click(page, '.pk-form', 'Create')
+  await reads(page, '.pk-heading', 'Scratch')
+  await sleep(300)
+  const made = `[...document.querySelectorAll('.pk-computer')].filter((n) => n.textContent.includes('Scratch')).length`
+  assert.deepEqual([await page.evaluate(made), await shown(page, '.pk-form')], [1, false])
+}
+
+async function readLog(page) {
+  await page.clearCalls()
+  await openLogs(page)
+  await sleep(300)
+  assert.deepEqual(
+    [await page.evaluate(`document.querySelector('.pk-logs .pk-part-heading').textContent`), await shown(page, '.pk-logs .pk-refused')],
+    ['Logs for Scratch', false]
+  )
+}
+
+check('page key: a computer is added and its log opened right after the key changed (panel)', ROOM, async (page) => {
+  await page.waitFor(LIVE)
+  await page.act(act({ do: 'page_key' }))
+  await add(page)
+  assert.deepEqual(await asked(page, 'space.'), [['space.create', false], ['space.create', true]], 'refused once, then made')
+  await page.act(act({ do: 'page_key' }))
+  await readLog(page)
+  assert.deepEqual(await asked(page, 'space.'), [['space.logs', false], ['space.logs', true]])
+})
+
+check('page key: a computer is added and its log opened on a Mac that cannot encrypt (panel)', ROOM, async (page) => {
+  await page.waitFor(LIVE)
+  await page.act(act({ do: 'no_secrets' }))
+  await openAgain(page)
+  await add(page)
+  assert.deepEqual(await asked(page, 'space.'), [['space.create', false]], 'asked once')
+  await readLog(page)
+  assert.deepEqual(await asked(page, 'space.'), [['space.logs', false]], 'asked once')
+})
