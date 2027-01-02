@@ -64,7 +64,7 @@ async fn free_port() -> u16 {
 async fn host_ports_nobody_listening_is_ok_for_lsof_exit_zero_or_one_empty() {
     let root = TempDir::new().expect("temp");
     for (name, body) in [("one", "exit 1"), ("zero", "exit 0")] {
-        let ports = tools(root.path(), name, body, "exit 2", Duration::from_secs(5),);
+        let ports = tools(root.path(), name, body, "exit 2", Duration::from_secs(5));
         let port = free_port().await;
         assert_eq!(ports.check(port).await, Ok(()), "{name}");
     }
@@ -83,7 +83,7 @@ async fn host_ports_allows_an_ordinary_owner_and_passes_exact_tool_arguments() {
         "printf '%s\\n' \"$*\" > '{}'\nprintf ' 4242 /opt/homebrew/bin/node\\n'\nexit 0",
         ps_log.display()
     );
-    let ports = tools(root.path(), "args", &lsof, &ps, Duration::from_secs(5),);
+    let ports = tools(root.path(), "args", &lsof, &ps, Duration::from_secs(5));
     assert_eq!(ports.check(5173).await, Ok(()));
     assert_eq!(
         std::fs::read_to_string(lsof_log).expect("lsof log"),
@@ -162,7 +162,7 @@ async fn host_ports_fail_when_lsof_is_missing_bad_or_too_slow_or_ps_has_no_row()
     assert_eq!(error.message, "The port could not be checked.");
 
     for (name, lsof) in [("exit2", "exit 2"), ("garbage", "echo nope\nexit 0")] {
-        let ports = tools(root.path(), name, lsof, "exit 2", Duration::from_secs(5),);
+        let ports = tools(root.path(), name, lsof, "exit 2", Duration::from_secs(5));
         let error = ports.check(5173).await.expect_err(name);
         assert_eq!(error.code, ErrorCode::BackendFailed);
         assert_eq!(error.message, "The port could not be checked.");
