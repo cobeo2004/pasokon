@@ -144,3 +144,7 @@ and exit 130 or 143; a second signal exits at once (`script.rs:129-166`). When t
 on stderr after the report, using the same `note_line` helper in `crates/pasokon/src/cli/run.rs:149-158`; stdout and
 exit codes do not change. The script engine, limits and report are in [codemode](codemode.md). The help says other
 programs of this user can see arguments, so put secrets in a file or stdin, and shows one example.
+
+## `pasokon doctor`
+
+`pasokon doctor [--json]` checks the program, PATH, service, Docker, memory, desktop image and script engine without a running service, Cua object, writes or files; see [setup-and-doctor](setup-and-doctor.md).

@@ -16,6 +16,9 @@ tokio runtime, one `AsyncRuntime` and one `AsyncContext::full`, all dropped at t
 a drop guard cancels a run whose caller future is dropped, and a panic in the script thread becomes `backend_failed`
 "The script could not be run." (`engine.rs:35-106`, `thread.rs:16-113`).
 
+`self_check.rs` builds the same QuickJS runtime with the same heap and stack limits, without the bridge or any
+service call, and evaluates `1 + 1` for `pasokon doctor`.
+
 ## What a script sees
 
 `prelude.js` builds `pasokon`, `console` and `sleep` inside one closure and defines them as non-writable,

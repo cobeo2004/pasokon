@@ -87,7 +87,12 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
   workspace with a bound Space gets `PASOKON_SPACE_ID` and a cleaned `PASOKON_AGENT_LABEL` (at most 80
   characters, no control characters), and the command is never changed. One `notifications.show` per
   Space request epoch uses the Space's name only, never the reason, and the status bar changes to
-  "Pasokon: needs you" until no Space waits.
+  "Pasokon: needs you" until no Space waits. It covers only agents launched in an Orca terminal; other
+  agents find their computer by folder.
+- **Updates, restart and doctor.** A newly installed `pasokon` program shows on the `sidecar` row with
+  a "Restart service" action while `health.state` stays ok; `setup.run` starts `supervisor.restart()`,
+  which waits for the old child to end before a new attempt. `pasokon doctor --json` supplies the
+  `memory` and `image` rows after Docker; see [setup-and-doctor](setup-and-doctor.md).
 - **The clipboard.** `clipboard.send` and `clipboard.fetch` check `spaceId`, answer `not_ready` before
   the daemon is ready, else post `{}` to `/spaces/<id>/clipboard/send` or `/fetch` with a 30 s limit.
   Only a whole `bytes` of 0 or more is accepted, else `backend_failed`; only `{ bytes }` is returned,
