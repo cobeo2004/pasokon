@@ -8,7 +8,6 @@ import { choose, listed, open, press, questionShown, row } from './tab-page.mjs'
 const BLOCKED = "pasokon isn't ready yet"
 const NOT_READY = "pasokon isn't ready"
 
-/** Only pasokon's health changes, to that scenario's: the lease and the viewer stay. */
 const inDocument = (selector) => `document.querySelector('${selector}')`
 const off = (page, selector) => page.evaluate(`${inDocument(selector)}.getAttribute('aria-disabled')`)
 

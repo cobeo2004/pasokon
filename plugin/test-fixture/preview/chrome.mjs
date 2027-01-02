@@ -39,6 +39,8 @@ async function connect(url) {
     listeners,
     send(method, params = {}, sessionId) {
       return new Promise((ready, failed) => {
+        // A closed socket drops what is sent without a word, and the answer would be waited for.
+        if (socket.readyState !== WebSocket.OPEN) return failed(new Error('Chrome closed.'))
         const id = ++next
         const timer = setTimeout(() => {
           waiting.delete(id)
