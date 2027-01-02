@@ -1,4 +1,5 @@
-// The logs view: its words, its buttons and the name a saved file gets (plan section 8). Pure.
+// The logs view, which also shows a project's output: its words, its buttons and the name a saved
+// file gets. Pure.
 
 import { LOADING } from '../../view/words.ts'
 
@@ -17,9 +18,19 @@ export type LogsModel = {
   close: { disabled: boolean }
 }
 
-export const SAVE_STATUS = { saved: 'Saved', failed: "Couldn't save the logs." } as const
+export type LogsSource = 'logs' | 'output'
+
+const WORDS = {
+  logs: { title: 'Logs for', empty: 'No logs yet.', failed: "Couldn't save the logs." },
+  output: { title: 'Output on', empty: 'No output yet.', failed: "Couldn't save the output." }
+} as const
+
+/** How a save went, in words. */
+export const saveText = (how: 'saved' | 'failed', source: LogsSource): string =>
+  how === 'saved' ? 'Saved' : WORDS[source].failed
 
 export function logsModel({
+  source = 'logs',
   name,
   lines,
   truncated,
@@ -27,24 +38,26 @@ export function logsModel({
   saved,
   lost
 }: {
+  source?: LogsSource
   name: string
   /** Null until they have arrived. */
   lines: readonly string[] | null
   truncated: boolean
   /** Why they could not be fetched. */
   refused: string | null
-  saved: keyof typeof SAVE_STATUS | null
+  saved: 'saved' | 'failed' | null
   lost: boolean
 }): LogsModel {
   /** Nothing but blank lines is no log at all. */
   const blank = lines !== null && lines.every((line) => line.trim() === '')
+  const words = WORDS[source]
   return {
-    title: `Logs for ${name}`,
+    title: `${words.title} ${name}`,
     text: blank ? '' : (lines?.join('\n') ?? ''),
     note: truncated && !blank ? 'Only the last lines are shown.' : null,
-    empty: lines === null ? (refused ? null : LOADING) : blank ? 'No logs yet.' : null,
+    empty: lines === null ? (refused ? null : LOADING) : blank ? words.empty : null,
     refused,
-    status: saved && SAVE_STATUS[saved],
+    status: saved && saveText(saved, source),
     refresh: { disabled: lost },
     save: { disabled: lost || lines === null || blank },
     close: { disabled: lost }
@@ -52,5 +65,5 @@ export function logsModel({
 }
 
 /** Anything a file system might not take, direction marks included, becomes a dash. */
-export const fileName = (name: string): string =>
-  `${name.normalize('NFC').replace(/[^\p{L}\p{M}\p{Nd} ._-]/gu, '-')}-logs.txt`
+export const fileName = (name: string, source: LogsSource = 'logs'): string =>
+  `${name.normalize('NFC').replace(/[^\p{L}\p{M}\p{Nd} ._-]/gu, '-')}-${source}.txt`

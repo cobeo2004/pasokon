@@ -5,6 +5,8 @@ import { done, fail } from '../../core/result.ts'
 import { useFakeDocument } from '../../testing/fake-dom.ts'
 import { off, press, read, seen } from '../../testing/fake-surface.ts'
 import { formPage } from '../../testing/form-page.ts'
+import { panelPage } from '../../testing/panel-page.ts'
+import { snapshot } from '../../testing/snapshots.ts'
 
 let fake: ReturnType<typeof useFakeDocument>
 beforeEach(() => void (fake = useFakeDocument()))
@@ -65,7 +67,7 @@ test('while a remote one is added: Connecting…, the line above the buttons, an
     assert.deepEqual([r.calls.length, r.said], [1, [SAID]])
     await r.answer(answer)
     assert.deepEqual(r.waits(), [])
-    if (answer.ok) assert.deepEqual(r.said, [SAID, ''])
+    if (answer.ok) assert.deepEqual([r.said, r.unsaid], [[SAID], [SAID]])
     else {
       assert.equal(off(r.button('Create')), false)
       assert.deepEqual(r.said, [SAID, 'The computer is not answering. Enter the token again.'])
@@ -104,7 +106,7 @@ test('Cancel leaves a form that is waiting: the late answer changes nothing and 
     elsewhere.focus()
     await r.answer(answer)
     assert.ok(fake.document.activeElement === elsewhere)
-    assert.deepEqual([r.started, r.refusals, r.said, seen(r.form())], [[], [], [SAID, ''], false])
+    assert.deepEqual([r.started, r.refusals, r.said, r.unsaid, seen(r.form())], [[], [], [SAID], [SAID], false])
     r.open()
     assert.deepEqual([off(r.button('Create')), r.waits(), r.refusal()], [false, [], []])
   }
@@ -116,7 +118,7 @@ test('the words leave the live region as a waiting form is cancelled, by button 
     press(r.button('Create'))
     if (cancel === 'button') press(r.button('Cancel'))
     else r.key('Escape', r.name())
-    assert.deepEqual(r.said, [SAID, ''], cancel)
+    assert.deepEqual([r.said, r.unsaid], [[SAID], [SAID]], cancel)
   }
 })
 
@@ -127,12 +129,12 @@ test('nothing is taken out for a Docker one, nor as a form that was refused is c
   const left = filled('docker')
   press(left.button('Create'))
   press(left.button('Cancel'))
-  assert.deepEqual([made.said, left.said], [[], []])
+  assert.deepEqual([made.said, left.said, made.unsaid, left.unsaid], [[], [], [], []])
   const refused = filled('remote')
   press(refused.button('Create'))
   await refused.answer(fail('backend_failed', 'No.'))
   press(refused.button('Cancel'))
-  assert.deepEqual(refused.said, [SAID, 'No. Enter the token again.'])
+  assert.deepEqual([refused.said, refused.unsaid], [[SAID, 'No. Enter the token again.'], []])
 })
 
 const ASKS_AGAIN: [string, (r: ReturnType<typeof filled>) => void, string][] = [
@@ -148,5 +150,26 @@ for (const [when, since, reads] of ASKS_AGAIN) {
     since(r)
     await r.answer(fail('backend_failed', 'No.'))
     assert.deepEqual([r.refusal(), r.said.at(-1)], [[reads], reads])
+  })
+}
+
+for (const cancel of ['button', 'Escape']) {
+  test(`cancelled by ${cancel}, the form leaves what another part has said since in the live region`, async () => {
+    const page = await panelPage(fake.document, snapshot(1))
+    const news = () => page.part('pk-news').textContent
+    press(page.button('New computer'))
+    for (const id of ['docker', 'remote']) page.field(`pk-where-${id}`).checked = id === 'remote'
+    page.field('pk-where-remote').dispatch('change')
+    for (const [id, value] of [['name', 'Box'], ['address', 'https://box.example'], ['token', 'sk-1']] as const) {
+      page.field(`pk-new-${id}`).value = value
+    }
+    press(page.button('Create'))
+    assert.equal(news(), SAID)
+    const failing = { id: 'path' as const, title: 'PATH', status: 'failed' as const, detail: 'Not on PATH.', fix: null, progress: null }
+    await page.next({ health: { state: 'ok', checks: [failing] } })
+    assert.equal(news(), '1 thing needs fixing')
+    if (cancel === 'button') press(page.button('Cancel', page.part('pk-new')))
+    else page.field('pk-new-name').dispatch('keydown', { key: 'Escape' })
+    assert.equal(news(), '1 thing needs fixing')
   })
 }

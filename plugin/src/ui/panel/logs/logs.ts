@@ -1,17 +1,19 @@
-// The logs of one computer, in the computers' place. Its lines are kept only while it is open.
+// The logs of one computer, or its project's output, in the computers' place. Its lines are kept only
+// while it is open.
 
 import { answered } from '../../core/result.ts'
 import { el, setText } from '../../view/elements/el.ts'
 import type { Surface } from '../../view/surface/surface.ts'
 import { focusBack, type Opened } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
-import { fileName, logsModel, SAVE_STATUS } from './logs-model.ts'
+import { fileName, logsModel, saveText, type LogsSource } from './logs-model.ts'
 
 /** How long "Saved" stays. */
 const SAVED_MS = 4_000
 
 type View = {
   spaceId: string
+  source: LogsSource
   name: string
   lines: string[] | null
   truncated: boolean
@@ -69,7 +71,8 @@ export function createLogs(
     const mine = ++asked
     of.refused = null
     update()
-    const result = await answered(surface.request('space.logs', { spaceId: of.spaceId }))
+    const request = of.source === 'output' ? 'project.output' : 'space.logs'
+    const result = await answered(surface.request(request, { spaceId: of.spaceId }))
     if (view !== of || mine !== asked) return
     if (!result.ok) {
       of.refused = result.error.message
@@ -87,7 +90,7 @@ export function createLogs(
   function saved(of: View, how: NonNullable<View['saved']>): void {
     if (view !== of) return
     of.saved = how
-    say(SAVE_STATUS[how])
+    say(saveText(how, of.source))
     if (how === 'saved') timer = window.setTimeout(() => ((of.saved = null), update()), SAVED_MS)
     update()
   }
@@ -99,7 +102,7 @@ export function createLogs(
     of.saved = null
     // In the press itself: Orca refuses a save that does not come from one.
     const data = `${of.lines.join('\n')}\n`
-    const answer = surface.saveFile({ suggestedName: fileName(of.name), mimeType: 'text/plain', data })
+    const answer = surface.saveFile({ suggestedName: fileName(of.name, of.source), mimeType: 'text/plain', data })
     update()
     answer.then(
       (result) => result.status === 'saved' && saved(of, 'saved'),
@@ -158,13 +161,14 @@ export function createLogs(
     focus(): void {
       heading.focus()
     },
-    open(spaceId: string): void {
+    open(spaceId: string, source: LogsSource = 'logs'): void {
       if (surface.store.lost) return
-      if (view?.spaceId === spaceId) return heading.focus()
+      // Output is asked for again: another run may have failed since.
+      if (source === 'logs' && view?.spaceId === spaceId && view.source === source) return heading.focus()
       opened = { opener: surface.document.activeElement as HTMLElement | null, shown: surface.space?.id ?? null }
       window.clearTimeout(timer)
       if (view) view.lines = null
-      view = { spaceId, name: '', lines: null, truncated: false, refused: null, saved: null }
+      view = { spaceId, source, name: '', lines: null, truncated: false, refused: null, saved: null }
       update()
       if (!view) return
       onToggle()

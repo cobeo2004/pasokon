@@ -1,7 +1,7 @@
 ---
 summary: Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
 paths: plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**
-updated: efa8aae
+updated: 0ddcdfc
 ---
 
 # Sidebar and full tab
@@ -13,17 +13,17 @@ itself is in [focus](focus.md).
 
 ## How they differ
 
-| | Sidebar (`plugin/src/ui/panel/panel.ts:29`) | Full tab (`plugin/src/ui/tab/tab.ts:18`) |
+| | Sidebar (`plugin/src/ui/panel/panel.ts:30`) | Full tab (`plugin/src/ui/tab/tab.ts:19`) |
 |---|---|---|
-| Computer shown | Chosen by rules below | The one its file names (`plugin/src/ui/tab/tab.ts:25`) |
+| Computer shown | Chosen by rules below | The one its file names (`plugin/src/ui/tab/tab.ts:26`) |
 | Picture, at most | 960 px, 12 fps | 1600 px, 15 fps (`plugin/src/protocol.ts:40`) |
-| Actions | Open Full Tab; More with Logs and Delete (remote: Remove… only) | Toolbar: Clipboard, Send keys, More without Logs or Delete (`plugin/src/ui/tab/tab.ts:39`); a remote one has no More |
+| Actions | Open Full Tab; More with Logs and Delete (remote: Remove… only); [Project](project-setup.md), with the port | Toolbar: Project, Clipboard, Send keys, More without Logs or Delete (`plugin/src/ui/tab/tab.ts:41`); a remote one has no More |
 | Not ready | After 3 s, Setup stands where the computer was | Says "Checking…"; after 3 s, to open the sidebar once health is `blocked` (`plugin/src/ui/view/screen/screen-model.ts:73`) |
 
 `panel.ts` also connects the parts: a refusal in one opens the no-room list, a new computer
-asks to be shown, and the logs stand where the list of computers does. Its live regions sit
+asks to be shown, and the logs or a project's output stand where the list does. Its live regions sit
 outside everything that gets hidden, or their first words go unheard
-(`plugin/src/ui/panel/panel.ts:105`).
+(`plugin/src/ui/panel/panel.ts:110`).
 
 ## Remote computers
 
@@ -32,7 +32,7 @@ More drops Logs, Restart and Stop, which the service refuses for it, and what `c
 only Remove… is left (`plugin/src/ui/view/space/more-model.ts:48`). A failed one offers just Connect
 again (`plugin/src/ui/view/screen/screen-model.ts:83`), and one starting reads Connecting…
 (`plugin/src/ui/view/words.ts:72`). The form says it takes Linux computers only and, while it waits,
-that this can take up to a minute (`plugin/src/ui/panel/new-computer/new-computer.ts:156`).
+that this can take up to a minute (`plugin/src/ui/panel/new-computer/new-computer.ts:160`).
 
 ## Which computer the sidebar shows
 
@@ -67,8 +67,8 @@ A start refused for `space_limit_reached` or `not_enough_memory`
   Connect again. Reset stays Reset and asks again (`plugin/src/ui/panel/no-room/no-room-model.ts:32`).
 - A New computer form refused for room gets the note "Then press Create again.", Docker's too
   (`plugin/src/ui/panel/no-room/no-room-model.ts:155`). A refused remote form, if still remote with no
-  token typed since, says "Enter the token again." (`plugin/src/ui/panel/new-computer/new-computer.ts:128`):
-  the form never keeps it (`plugin/src/ui/panel/new-computer/new-computer.ts:107`).
+  token typed since, says "Enter the token again." (`plugin/src/ui/panel/new-computer/new-computer.ts:132`):
+  the form never keeps it (`plugin/src/ui/panel/new-computer/new-computer.ts:111`).
 - The list closes itself when what was refused no longer needs room
   (`plugin/src/ui/panel/no-room/no-room-model.ts:76`).
 - A late failure never reopens a closed list. It only goes to the screen-reader live region
@@ -79,7 +79,7 @@ A start refused for `space_limit_reached` or `not_enough_memory`
   (`plugin/src/ui/panel/no-room/no-room.ts:203`, commit 614aa5b).
 
 A refusal of the start that comes with Take Control opens the list without taking focus: the
-picture may have it, or the person may be typing elsewhere (`plugin/src/ui/panel/panel.ts:37`).
+picture may have it, or the person may be typing elsewhere (`plugin/src/ui/panel/panel.ts:38`).
 
 ## Setup
 
@@ -90,7 +90,7 @@ it or an agent asks for them, so it can still be handed back
 
 A restart of the service takes health through `blocked` and `checking` back to `ok` within about
 2.5 s, so for those 3 s only the drawing holds back. The picture dims and says "Checking…"
-(`plugin/src/ui/view/screen/screen.ts:189`) and the name stays. Setup stays away, and an open list
+(`plugin/src/ui/view/screen/screen.ts:191`) and the name stays. Setup stays away, and an open list
 of fixes keeps its rows and words with every button off: both are drawn from the Snapshot last
 seen while not settling, with contact taken as lost (`plugin/src/ui/panel/setup/setup.ts:69-72`,
 `plugin/src/ui/panel/setup/fixes.ts:44`). So a button pressed in the list, such as "Restart
@@ -103,9 +103,9 @@ It never opens by itself, so a usable sidebar does not rearrange under the perso
 once nothing is left to fix (`plugin/src/ui/panel/setup/fixes.ts:54`).
 
 A Snapshot never closes an open New computer form, ready or not
-(`plugin/src/ui/panel/new-computer/new-computer.ts:148`).
+(`plugin/src/ui/panel/new-computer/new-computer.ts:152`).
 
-Create does nothing while pasokon is not ready (`plugin/src/ui/panel/new-computer/new-computer.ts:96`).
+Create does nothing while pasokon is not ready (`plugin/src/ui/panel/new-computer/new-computer.ts:100`).
 A computer asked for while it was ready is still made if the answer comes after; where the focus
 goes as that form closes is in [focus](focus.md#lists-and-forms).
 
@@ -138,7 +138,7 @@ first line.
 ## External viewer and clipboard
 
 Orca refuses a link that is not opened straight from a press, so the address is asked for when
-More opens and the item waits for it (`plugin/src/ui/view/space/space-menu.ts:140`). The link
+More opens and the item waits for it (`plugin/src/ui/view/space/space-menu.ts:144`). The link
 works once. The external viewer is view only unless the person holds the lease, and hand back
 cuts it off (`plugin/src/protocol.ts:332`), which the note box says if the UI opened one
 (`plugin/src/ui/view/lease/lease-strip.ts:120`). The worker's `external.prepare` asks the daemon for

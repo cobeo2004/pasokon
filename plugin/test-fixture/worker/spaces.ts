@@ -4,6 +4,7 @@ import type { Failure, Space } from '../../src/protocol.ts'
 import { done, errorText, fail } from '../../src/ui/core/result.ts'
 import { SCENARIOS } from '../scenarios.ts'
 import { REMOTE_CAN } from '../sidebar-scenarios.ts'
+import { projectPortOff, projectTaken } from './project.ts'
 import type { Answer } from './requests.ts'
 import { AT_LIMIT, isUp, stale, unknown, type State, type Time } from './state.ts'
 import type { Streams } from './stream.ts'
@@ -84,6 +85,7 @@ export function registerSpaces(answer: Answer, state: State, streams: Streams, t
     if (remote && op === 'start' && space.status.kind === 'busy') return fail('space_busy', errorText('space_busy'))
     if ((op === 'start' || op === 'resume' || op === 'restart' || op === 'reset') && !isUp(space) && state.full(space.backend))
       return fail('space_limit_reached', AT_LIMIT)
+    if (op === 'stop' || op === 'restart' || op === 'delete') projectPortOff(space)
     if (op === 'delete') state.remove(space)
     else if (op === 'keep') space.removedWorkspace = null
     else if (op === 'suspend') space.status = { kind: 'suspended', why: 'person' }
@@ -131,6 +133,7 @@ export function registerSpaces(answer: Answer, state: State, streams: Streams, t
           ? { agentLabel: lease.agent.label, reason: lease.reason, waiting: true }
           : null
       space.lease = { owner: 'human', epoch: lease.epoch + 1, since: time.now(), request }
+      projectTaken(state, space)
       state.publish()
     }
     // Taking a paused computer also starts it. A refused start leaves the person in control of it.
