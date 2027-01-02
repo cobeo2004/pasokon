@@ -25,7 +25,7 @@ async fn empty_query_lists_categories_with_camel_case_names() {
         "command: exec\n",
         "browser: browserOpen, browserState, browserClick, browserType, browserEval\n",
         "files: fsRead, fsWrite, fsCopyIn, fsCopyOut, fsList\n",
-        "project: projectSync\n",
+        "project: projectSync, projectSetup, projectStart, projectStatus, projectStop\n",
         "Search for a name to see its arguments."
     );
     assert_eq!(text(&response), expected);

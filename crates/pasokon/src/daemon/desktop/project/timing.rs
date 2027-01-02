@@ -2,6 +2,38 @@
 
 use std::time::Duration;
 
+/// The millisecond limits of project setup and the dev server.
+#[derive(Clone, Copy)]
+pub struct ProjectTiming {
+    pub command_each_ms: u64,
+    pub command_all_ms: u64,
+    pub ready_ms: u64,
+    pub ready_runner_ms: u64,
+    pub no_ready_ms: u64,
+    pub watch_ms: u64,
+    pub attach_ms: u64,
+    pub stop_term_ms: u64,
+    pub stop_kill_ms: u64,
+    pub stop_poll_ms: u64,
+}
+
+impl Default for ProjectTiming {
+    fn default() -> Self {
+        Self {
+            command_each_ms: 600_000,
+            command_all_ms: 1_200_000,
+            ready_ms: 120_000,
+            ready_runner_ms: 130_000,
+            no_ready_ms: 3_000,
+            watch_ms: 1_000,
+            attach_ms: 3_000,
+            stop_term_ms: 5_000,
+            stop_kill_ms: 2_000,
+            stop_poll_ms: 200,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Timing {
     pub(crate) command_each: Duration,
@@ -16,19 +48,19 @@ pub(crate) struct Timing {
     pub(crate) stop_poll: Duration,
 }
 
-impl Timing {
-    fn real() -> Self {
+impl From<ProjectTiming> for Timing {
+    fn from(limits: ProjectTiming) -> Self {
         Self {
-            command_each: Duration::from_secs(600),
-            command_all: Duration::from_secs(1_200),
-            ready_seconds_ms: 120_000,
-            ready_runner: Duration::from_secs(130),
-            no_ready_wait: Duration::from_secs(3),
-            watch_interval: Duration::from_secs(1),
-            attach_timeout: Duration::from_secs(3),
-            stop_term_wait: Duration::from_secs(5),
-            stop_kill_wait: Duration::from_secs(2),
-            stop_poll: Duration::from_millis(200),
+            command_each: Duration::from_millis(limits.command_each_ms),
+            command_all: Duration::from_millis(limits.command_all_ms),
+            ready_seconds_ms: limits.ready_ms,
+            ready_runner: Duration::from_millis(limits.ready_runner_ms),
+            no_ready_wait: Duration::from_millis(limits.no_ready_ms),
+            watch_interval: Duration::from_millis(limits.watch_ms),
+            attach_timeout: Duration::from_millis(limits.attach_ms),
+            stop_term_wait: Duration::from_millis(limits.stop_term_ms),
+            stop_kill_wait: Duration::from_millis(limits.stop_kill_ms),
+            stop_poll: Duration::from_millis(limits.stop_poll_ms),
         }
     }
 }
@@ -37,35 +69,12 @@ impl Timing {
 static OVERRIDE: std::sync::Mutex<Option<Timing>> = std::sync::Mutex::new(None);
 
 #[cfg(feature = "testing")]
-pub(crate) fn set(
-    command_each_ms: u64,
-    command_all_ms: u64,
-    ready_ms: u64,
-    ready_runner_ms: u64,
-    no_ready_ms: u64,
-    watch_ms: u64,
-    attach_ms: u64,
-    stop_term_ms: u64,
-    stop_kill_ms: u64,
-    stop_poll_ms: u64,
-) {
-    let timing = Timing {
-        command_each: Duration::from_millis(command_each_ms),
-        command_all: Duration::from_millis(command_all_ms),
-        ready_seconds_ms: ready_ms,
-        ready_runner: Duration::from_millis(ready_runner_ms),
-        no_ready_wait: Duration::from_millis(no_ready_ms),
-        watch_interval: Duration::from_millis(watch_ms),
-        attach_timeout: Duration::from_millis(attach_ms),
-        stop_term_wait: Duration::from_millis(stop_term_ms),
-        stop_kill_wait: Duration::from_millis(stop_kill_ms),
-        stop_poll: Duration::from_millis(stop_poll_ms),
-    };
+pub(crate) fn set(limits: ProjectTiming) {
     let mut slot = match OVERRIDE.lock() {
         Ok(guard) => guard,
         Err(poisoned) => poisoned.into_inner(),
     };
-    *slot = Some(timing);
+    *slot = Some(limits.into());
 }
 
 pub(crate) fn current() -> Timing {
@@ -79,5 +88,5 @@ pub(crate) fn current() -> Timing {
             return timing;
         }
     }
-    Timing::real()
+    ProjectTiming::default().into()
 }

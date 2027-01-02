@@ -38,10 +38,16 @@ fn a_good_file_with_every_field_is_read() {
     assert_eq!(url.path, "/app?x=1");
     assert_eq!(url.text(), "http://localhost:3000/app?x=1");
     assert_eq!(manifest.preview_port, Some(4173));
-    assert_eq!(manifest.credentials, vec!["API_KEY", "db.password-1", "A B"]);
+    assert_eq!(
+        manifest.credentials,
+        vec!["API_KEY", "db.password-1", "A B"]
+    );
     let debug = format!("{manifest:?}");
     for marker in ["npm install", "npm run dev", "localhost", "API_KEY"] {
-        assert!(!debug.contains(marker), "manifest debug leaked {marker}: {debug}");
+        assert!(
+            !debug.contains(marker),
+            "manifest debug leaked {marker}: {debug}"
+        );
     }
 }
 
@@ -59,11 +65,17 @@ fn an_empty_object_has_no_fields() {
 fn broken_json_and_non_objects_are_reported() {
     let error = parse_manifest(b"{").expect_err("broken json");
     assert_eq!(error.len(), 1);
-    assert!(error[0].starts_with("The file is not valid JSON (line "), "{error:?}");
+    assert!(
+        error[0].starts_with("The file is not valid JSON (line "),
+        "{error:?}"
+    );
     assert!(error[0].contains(", column "), "{error:?}");
     let error = parse_manifest(&[0xff, 0xfe, 0xfd]).expect_err("not utf8");
     assert_eq!(error.len(), 1);
-    assert!(error[0].starts_with("The file is not valid JSON (line "), "{error:?}");
+    assert!(
+        error[0].starts_with("The file is not valid JSON (line "),
+        "{error:?}"
+    );
     assert_eq!(
         errors(json!([])),
         vec!["The file must hold one JSON object."]
@@ -147,7 +159,10 @@ fn every_field_rule_has_its_sentence() {
         errors(json!({"previewPort": "3000"})),
         vec!["previewPort must be a whole number from 1024 to 49151."]
     );
-    assert!(parse(json!({"previewPort": 1024})).is_ok(), "boundary is valid");
+    assert!(
+        parse(json!({"previewPort": 1024})).is_ok(),
+        "boundary is valid"
+    );
     assert!(parse(json!({"previewPort": 49151})).is_ok());
     let many: Vec<String> = (0..21).map(|index| format!("name{index}")).collect();
     let too_long = "x".repeat(65);
@@ -229,7 +244,14 @@ fn no_value_of_the_file_is_repeated_in_a_sentence() {
 #[test]
 fn good_ready_urls_are_accepted_and_written_back() {
     let cases = [
-        ("http://localhost", false, "localhost", 80, "/", "http://localhost/"),
+        (
+            "http://localhost",
+            false,
+            "localhost",
+            80,
+            "/",
+            "http://localhost/",
+        ),
         (
             "https://localhost:8443/x?y=1",
             true,
@@ -238,9 +260,30 @@ fn good_ready_urls_are_accepted_and_written_back() {
             "/x?y=1",
             "https://localhost:8443/x?y=1",
         ),
-        ("HTTP://LOCALHOST:80", false, "localhost", 80, "/", "http://localhost/"),
-        ("http://127.0.0.1:8080", false, "127.0.0.1", 8080, "/", "http://127.0.0.1:8080/"),
-        ("https://127.0.0.1:443/p", true, "127.0.0.1", 443, "/p", "https://127.0.0.1/p"),
+        (
+            "HTTP://LOCALHOST:80",
+            false,
+            "localhost",
+            80,
+            "/",
+            "http://localhost/",
+        ),
+        (
+            "http://127.0.0.1:8080",
+            false,
+            "127.0.0.1",
+            8080,
+            "/",
+            "http://127.0.0.1:8080/",
+        ),
+        (
+            "https://127.0.0.1:443/p",
+            true,
+            "127.0.0.1",
+            443,
+            "/p",
+            "https://127.0.0.1/p",
+        ),
         (
             "http://localhost:3000?query=1",
             false,
@@ -257,10 +300,38 @@ fn good_ready_urls_are_accepted_and_written_back() {
             "/PaTh?X=Y",
             "http://localhost:3000/PaTh?X=Y",
         ),
-        ("http://localhost:1", false, "localhost", 1, "/", "http://localhost:1/"),
-        ("http://localhost:65535", false, "localhost", 65535, "/", "http://localhost:65535/"),
-        ("http://localhost/", false, "localhost", 80, "/", "http://localhost/"),
-        ("http://localhost?x=1", false, "localhost", 80, "/?x=1", "http://localhost/?x=1"),
+        (
+            "http://localhost:1",
+            false,
+            "localhost",
+            1,
+            "/",
+            "http://localhost:1/",
+        ),
+        (
+            "http://localhost:65535",
+            false,
+            "localhost",
+            65535,
+            "/",
+            "http://localhost:65535/",
+        ),
+        (
+            "http://localhost/",
+            false,
+            "localhost",
+            80,
+            "/",
+            "http://localhost/",
+        ),
+        (
+            "http://localhost?x=1",
+            false,
+            "localhost",
+            80,
+            "/?x=1",
+            "http://localhost/?x=1",
+        ),
     ];
     for (input, https, host, port, path, text) in cases {
         let url = ready_url(input).unwrap_or_else(|errors| panic!("{input}: {errors:?}"));

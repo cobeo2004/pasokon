@@ -88,10 +88,7 @@ pub(crate) async fn find_info(connection: &Connection) -> Result<Option<Found>, 
     find_with(connection, limit).await
 }
 
-async fn find_with(
-    connection: &Connection,
-    limit: Duration,
-) -> Result<Option<Found>, CoreError> {
+async fn find_with(connection: &Connection, limit: Duration) -> Result<Option<Found>, CoreError> {
     let client = connection.client().clone();
     let list = connection
         .request(limit, || async move { client.list_processes(true).await })
@@ -100,8 +97,8 @@ async fn find_with(
         if info.tag != TAG {
             continue;
         }
-        let running = pb::ProcessState::try_from(info.state).ok()
-            == Some(pb::ProcessState::Running);
+        let running =
+            pb::ProcessState::try_from(info.state).ok() == Some(pb::ProcessState::Running);
         let exit_code = if running {
             None
         } else {
@@ -174,7 +171,9 @@ pub(crate) async fn output(connection: &Connection, found: &Found) -> (String, b
     let selector = ProcessRef::Tag(TAG.to_string());
     let attached = connection
         .request(limit, || async move {
-            client.attach(selector, Replay::LastBytes(REPLAY_BYTES)).await
+            client
+                .attach(selector, Replay::LastBytes(REPLAY_BYTES))
+                .await
         })
         .await;
     let Ok(mut handle) = attached else {
@@ -183,10 +182,9 @@ pub(crate) async fn output(connection: &Connection, found: &Found) -> (String, b
     let mut captured = Captured::new(REPLAY_BYTES as usize);
     let target = found.output_end_offset;
     let deadline = tokio::time::Instant::now() + timing::current().attach_timeout;
-    let mut read_any = false;
     loop {
         let offset = handle.output_offset();
-        if offset >= target && (target == 0 || offset <= target || read_any) {
+        if offset >= target {
             break;
         }
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
@@ -199,7 +197,6 @@ pub(crate) async fn output(connection: &Connection, found: &Found) -> (String, b
             | Ok(Ok(Some(ProcessEvent::Stderr { data, .. })))
             | Ok(Ok(Some(ProcessEvent::Pty { data, .. }))) => {
                 captured.push(&data);
-                read_any = true;
             }
             Ok(Ok(Some(ProcessEvent::Exit(_)))) => break,
             _ => break,

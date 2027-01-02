@@ -79,12 +79,9 @@ pub fn parse_manifest(bytes: &[u8]) -> Result<Manifest, Vec<String>> {
     let mut setup = Vec::new();
     match map.get("setup") {
         None => {}
-        Some(Value::String(_)) => validate_command(
-            map.get("setup"),
-            "setup",
-            &mut setup,
-            &mut errors,
-        ),
+        Some(Value::String(_)) => {
+            validate_command(map.get("setup"), "setup", &mut setup, &mut errors)
+        }
         Some(Value::Array(items)) if (1..=MAX_SETUP_COMMANDS).contains(&items.len()) => {
             for (index, item) in items.iter().enumerate() {
                 let field = format!("setup[{index}]");
@@ -116,7 +113,10 @@ pub fn parse_manifest(bytes: &[u8]) -> Result<Manifest, Vec<String>> {
     let mut preview_port = None;
     if let Some(value) = map.get("previewPort") {
         match value.as_u64() {
-            Some(port) if (u64::from(MAX_PREVIEW_PORT_MIN)..=u64::from(MAX_PREVIEW_PORT_MAX)).contains(&port) => {
+            Some(port)
+                if (u64::from(MAX_PREVIEW_PORT_MIN)..=u64::from(MAX_PREVIEW_PORT_MAX))
+                    .contains(&port) =>
+            {
                 preview_port = Some(port as u16);
             }
             _ => push(&mut errors, PORT_ERROR.to_string()),

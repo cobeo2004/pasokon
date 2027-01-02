@@ -1,8 +1,8 @@
 //! The state of one setup or start job.
 
 use std::path::PathBuf;
-use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 use pasokon_core::{Limits, SpaceId};
 use tokio_util::sync::CancellationToken;

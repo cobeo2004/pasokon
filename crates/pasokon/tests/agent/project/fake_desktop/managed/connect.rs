@@ -1,21 +1,16 @@
 //! Attaching to a long-running process in the fake desktop.
 
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use tokio::net::tcp::OwnedWriteHalf;
 
-use super::{Chunk, EndInfo, SubMsg};
 use super::super::{Inner, http};
+use super::{Chunk, EndInfo, SubMsg};
 use crate::support::grpc_web::{field_bytes, field_msg, field_varint};
 
-pub(super) fn start_event(
-    pid: u32,
-    tag: &str,
-    scrollback_start: u64,
-    output_end: u64,
-) -> Vec<u8> {
+pub(super) fn start_event(pid: u32, tag: &str, scrollback_start: u64, output_end: u64) -> Vec<u8> {
     let mut start = Vec::new();
     field_varint(&mut start, 1, u64::from(pid));
     if !tag.is_empty() {
@@ -103,15 +98,20 @@ pub(crate) async fn connect(
         };
         let mut chunks = Vec::new();
         for chunk in &state.chunks {
-            if chunk.offset + chunk.data.len() as u64 > start_offset
-                && chunk.offset < output_end
-            {
+            if chunk.offset + chunk.data.len() as u64 > start_offset && chunk.offset < output_end {
                 chunks.push(chunk.clone());
             }
         }
         let end = state.end.clone();
         let running = state.running;
-        (start_offset, output_end, scrollback_start, chunks, end, running)
+        (
+            start_offset,
+            output_end,
+            scrollback_start,
+            chunks,
+            end,
+            running,
+        )
     };
     let (start_offset, output_end, scrollback_start, chunks, end, running) = snapshot;
     http::stream_headers(&mut write).await?;

@@ -22,6 +22,9 @@ mod sync;
 mod test_limits;
 mod timing;
 
+#[cfg(feature = "testing")]
+pub use timing::ProjectTiming;
+
 pub(crate) use setup::{project_setup, project_start};
 pub(crate) use status::{project_status, project_stop};
 pub(crate) use sync::{SyncArgs, project_sync};

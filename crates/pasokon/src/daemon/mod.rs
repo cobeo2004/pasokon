@@ -13,6 +13,8 @@ pub mod server;
 mod store;
 mod timers;
 
+#[cfg(feature = "testing")]
+pub use self::desktop::project::{ProjectTiming, set_test_limits as set_project_test_limits};
 pub use clock::{Clock, SystemClock};
 pub use gate::CallContext;
 pub use hub::{
@@ -22,5 +24,3 @@ pub use hub::{
 pub use server::RunningServer;
 pub use store::{Loaded, Store};
 pub use timers::run_timers;
-#[cfg(feature = "testing")]
-pub use self::desktop::project::set_test_limits as set_project_test_limits;

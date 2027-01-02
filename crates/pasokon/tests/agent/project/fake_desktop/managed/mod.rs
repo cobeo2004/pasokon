@@ -125,7 +125,6 @@ impl Proc {
         state.subscribers.push(tx.clone());
         (tx, rx)
     }
-
 }
 
 pub(crate) struct Registry {
@@ -170,7 +169,7 @@ impl Registry {
             Ok(guard) => guard.clone(),
             Err(poisoned) => poisoned.into_inner().clone(),
         };
-        procs.sort_by(|a, b| b.seq.cmp(&a.seq));
+        procs.sort_by_key(|proc| std::cmp::Reverse(proc.seq));
         procs
     }
 
@@ -206,10 +205,7 @@ impl super::FakeDesktop {
     }
 
     pub fn hang_attach(&self, hang: bool) {
-        self.inner
-            .managed
-            .hang_attach
-            .store(hang, Ordering::SeqCst);
+        self.inner.managed.hang_attach.store(hang, Ordering::SeqCst);
     }
 
     pub fn managed_events(&self) -> Vec<String> {
@@ -223,7 +219,10 @@ impl super::FakeDesktop {
         let procs = self.inner.managed.all();
         let proc = procs.into_iter().find(|proc| proc.tag == tag)?;
         let state = proc.lock();
-        Some((state.running, state.end.as_ref().and_then(|end| end.exit_code)))
+        Some((
+            state.running,
+            state.end.as_ref().and_then(|end| end.exit_code),
+        ))
     }
 
     pub fn active_processes(&self) -> usize {
@@ -295,4 +294,3 @@ pub(super) fn signal_name(signal: i32) -> &'static str {
         _ => "",
     }
 }
-

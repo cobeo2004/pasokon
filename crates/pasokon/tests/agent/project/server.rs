@@ -117,7 +117,10 @@ async fn a_server_that_never_answers_is_stopped_and_answers_failed() {
     assert_eq!(result["ok"], json!(false), "{result}");
     assert_eq!(result["failed"], json!("server"));
     assert_eq!(result["server"]["state"], json!("exited"));
-    assert_eq!(result["server"]["url"], json!(format!("http://127.0.0.1:{port}/")));
+    assert_eq!(
+        result["server"]["url"],
+        json!(format!("http://127.0.0.1:{port}/"))
+    );
     assert!(started.elapsed() < Duration::from_secs(4));
     crate::support::wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
@@ -147,10 +150,7 @@ async fn a_server_that_answers_500_then_200_becomes_ready() {
     assert_eq!(result["ok"], json!(true), "{result}");
     assert_eq!(result["server"]["state"], json!("running"));
     assert_eq!(support::http_status(port, "/"), Some(200));
-    assert_eq!(
-        desk.tool_ok("project_stop").await["stopped"],
-        json!(true)
-    );
+    assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(true));
 }
 
 #[tokio::test]
@@ -170,10 +170,7 @@ async fn a_redirect_is_ready() {
     assert_eq!(result["ok"], json!(true), "{result}");
     assert_eq!(result["server"]["state"], json!("running"));
     assert_eq!(support::http_status(port, "/"), Some(302));
-    assert_eq!(
-        desk.tool_ok("project_stop").await["stopped"],
-        json!(true)
-    );
+    assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(true));
 }
 
 #[tokio::test]
@@ -188,11 +185,13 @@ async fn without_a_ready_url_the_server_is_ready_when_it_still_runs() {
     assert_eq!(result["server"]["exitCode"], json!(null));
     let status = desk.tool_ok("project_status").await;
     assert_eq!(status["server"]["state"], json!("running"));
-    assert!(status["output"].as_str().expect("output").contains("stable"));
-    assert_eq!(
-        desk.tool_ok("project_stop").await["stopped"],
-        json!(true)
+    assert!(
+        status["output"]
+            .as_str()
+            .expect("output")
+            .contains("stable")
     );
+    assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(true));
 }
 
 #[tokio::test]
@@ -218,10 +217,7 @@ async fn take_control_after_ready_leaves_the_server_running() {
         Some(true)
     );
     hand_back(&desk);
-    assert_eq!(
-        desk.tool_ok("project_stop").await["stopped"],
-        json!(true)
-    );
+    assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(true));
 }
 
 #[tokio::test]
@@ -274,10 +270,7 @@ async fn project_start_starts_without_syncing_and_answers_no_sync() {
     );
     let setup_result = desk.tool_ok("project_setup").await;
     assert_eq!(setup_result["ok"], json!(true), "{setup_result}");
-    assert_eq!(
-        desk.tool_ok("project_stop").await["stopped"],
-        json!(true)
-    );
+    assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(true));
     let started = desk.tool_ok("project_start").await;
     assert_eq!(started["ok"], json!(true), "{started}");
     assert_eq!(started["failed"], json!(null));
@@ -286,10 +279,7 @@ async fn project_start_starts_without_syncing_and_answers_no_sync() {
     assert_eq!(started["server"]["state"], json!("running"));
     assert_eq!(started["missingCredentials"], json!(["KEY"]));
     assert_eq!(support::http_status(port, "/"), Some(200));
-    assert_eq!(
-        desk.tool_ok("project_stop").await["stopped"],
-        json!(true)
-    );
+    assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(true));
 }
 
 #[tokio::test]
@@ -313,8 +303,18 @@ async fn project_stop_kills_a_server_that_ignores_term_after_the_wait() {
     assert_eq!(stopped["stopped"], json!(true));
     assert!(started.elapsed() >= Duration::from_millis(250));
     let events = desk.fake.managed_events();
-    assert!(events.iter().any(|event| event == &format!("signal:{pid}:15")), "{events:?}");
-    assert!(events.iter().any(|event| event == &format!("signal:{pid}:9")), "{events:?}");
+    assert!(
+        events
+            .iter()
+            .any(|event| event == &format!("signal:{pid}:15")),
+        "{events:?}"
+    );
+    assert!(
+        events
+            .iter()
+            .any(|event| event == &format!("signal:{pid}:9")),
+        "{events:?}"
+    );
     crate::support::wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
         Duration::from_secs(5),
@@ -330,6 +330,62 @@ async fn project_stop_with_no_server_answers_false() {
     let stopped = desk.tool_ok("project_stop").await;
     assert_eq!(stopped["stopped"], json!(false));
     assert!(desk.fake.managed_events().is_empty());
+}
+
+#[tokio::test]
+async fn project_start_does_not_follow_a_link_for_the_synced_marker() {
+    fast_timing();
+    let desk = setup().await;
+    let port = free_port();
+    write_manifest(
+        &desk,
+        json!({
+            "start": http_start(port),
+            "readyUrl": format!("http://127.0.0.1:{port}/")
+        }),
+    );
+    desk.host_write("a.txt", b"a");
+    desk.sync_ok().await;
+    let synced = desk.guest_path(".pasokon/synced.json");
+    let real = desk.guest_path(".pasokon/real.json");
+    std::fs::rename(&synced, &real).expect("rename synced marker");
+    std::os::unix::fs::symlink("real.json", &synced).expect("link synced marker");
+    let response = desk.tool("project_start").await;
+    expect_error(
+        &response,
+        500,
+        "sync_failed",
+        "The project was not copied yet. Use project_setup.",
+    );
+    assert_eq!(desk.fake.managed_pids(SERVER_TAG).len(), 0);
+}
+
+#[tokio::test]
+async fn project_start_does_not_follow_a_link_for_the_pasokon_folder() {
+    fast_timing();
+    let desk = setup().await;
+    let port = free_port();
+    write_manifest(
+        &desk,
+        json!({
+            "start": http_start(port),
+            "readyUrl": format!("http://127.0.0.1:{port}/")
+        }),
+    );
+    desk.host_write("a.txt", b"a");
+    desk.sync_ok().await;
+    let pasokon = desk.guest_path(".pasokon");
+    let real = desk.guest_path(".pasokon-real");
+    std::fs::rename(&pasokon, &real).expect("rename pasokon folder");
+    std::os::unix::fs::symlink(".pasokon-real", &pasokon).expect("link pasokon folder");
+    let response = desk.tool("project_start").await;
+    expect_error(
+        &response,
+        500,
+        "sync_failed",
+        "The project was not copied yet. Use project_setup.",
+    );
+    assert_eq!(desk.fake.managed_pids(SERVER_TAG).len(), 0);
 }
 
 #[tokio::test]
@@ -349,10 +405,7 @@ async fn endless_output_stays_bounded_and_returns_promptly() {
     assert!(output.len() <= 20_000, "output is {} bytes", output.len());
     assert_eq!(status["truncated"], json!(true));
     assert!(status["output"].is_string());
-    assert_eq!(
-        desk.tool_ok("project_stop").await["stopped"],
-        json!(true)
-    );
+    assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(true));
     crate::support::wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
         Duration::from_secs(5),
@@ -375,10 +428,7 @@ async fn an_attach_that_never_ends_returns_within_the_limit() {
     assert_eq!(status["server"]["state"], json!("running"));
     assert!(status["output"].is_string());
     desk.fake.hang_attach(false);
-    assert_eq!(
-        desk.tool_ok("project_stop").await["stopped"],
-        json!(true)
-    );
+    assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(true));
     crate::support::wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
         Duration::from_secs(5),

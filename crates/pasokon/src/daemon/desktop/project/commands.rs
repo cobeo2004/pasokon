@@ -59,10 +59,8 @@ impl Job {
                     status.signal_number,
                 )
             };
-            let failed = code != Some(0)
-                || signal.is_some()
-                || signal_number.is_some()
-                || timed_out;
+            let failed =
+                code != Some(0) || signal.is_some() || signal_number.is_some() || timed_out;
             out.push(answer::command_json(
                 index,
                 code,

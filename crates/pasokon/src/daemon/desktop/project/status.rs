@@ -22,8 +22,7 @@ pub(crate) async fn project_status(
     let root = match call.hub.workspace_path(id) {
         Some(stored) => {
             let resolved =
-                tokio::task::spawn_blocking(move || host_path::workspace_root(Some(stored)))
-                    .await;
+                tokio::task::spawn_blocking(move || host_path::workspace_root(Some(stored))).await;
             match resolved {
                 Ok(Ok(root)) => Some(root),
                 _ => None,
@@ -55,11 +54,7 @@ pub(crate) async fn project_status(
         let (server_json, output, truncated) = match server::find_info(&connection).await? {
             Some(found) => {
                 let (text, truncated) = server::output(&connection, &found).await;
-                (
-                    Some(answer::server_json(found.state, url)),
-                    text,
-                    truncated,
-                )
+                (Some(answer::server_json(found.state, url)), text, truncated)
             }
             None => (None, String::new(), false),
         };

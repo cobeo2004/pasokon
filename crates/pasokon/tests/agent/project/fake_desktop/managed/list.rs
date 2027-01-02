@@ -2,8 +2,8 @@
 
 use std::sync::atomic::Ordering;
 
-use super::{Control, process_info};
 use super::super::{Inner, http};
+use super::{Control, process_info};
 use crate::support::grpc_web::field_msg;
 
 pub(crate) fn list(inner: &Inner, payload: &[u8]) -> Vec<u8> {
@@ -43,9 +43,7 @@ pub(crate) fn signal(inner: &Inner, payload: &[u8]) -> bool {
         return false;
     };
     let signal = http::value_varint(&fields, 2).unwrap_or(9) as i32;
-    inner
-        .managed
-        .event(format!("signal:{}:{signal}", proc.pid));
+    inner.managed.event(format!("signal:{}:{signal}", proc.pid));
     if signal == 15 && inner.managed.ignore_term.load(Ordering::SeqCst) {
         return true;
     }

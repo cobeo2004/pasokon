@@ -66,18 +66,15 @@ pub(crate) fn parse_ready_url(text: &str) -> Option<ReadyUrl> {
     };
     let (host, after) = if rest.len() >= 9 && rest[..9].eq_ignore_ascii_case("localhost") {
         ("localhost", &rest[9..])
-    } else if let Some(after) = rest.strip_prefix("127.0.0.1") {
-        ("127.0.0.1", after)
     } else {
-        return None;
+        let after = rest.strip_prefix("127.0.0.1")?;
+        ("127.0.0.1", after)
     };
     let default_port = if https { 443 } else { 80 };
     let (port, tail) = if after.is_empty() {
         (default_port, "")
     } else if let Some(port_rest) = after.strip_prefix(':') {
-        let end = port_rest
-            .find(|c| c == '/' || c == '?')
-            .unwrap_or(port_rest.len());
+        let end = port_rest.find(['/', '?']).unwrap_or(port_rest.len());
         let digits = &port_rest[..end];
         if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
             return None;

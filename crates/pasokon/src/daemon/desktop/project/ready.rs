@@ -40,7 +40,10 @@ pub(crate) async fn wait(
         "seconds": timing.ready_seconds_ms as f64 / 1000.0,
     });
     let stdin = serde_json::to_vec(&request).map_err(|_| errors::desktop_failed())?;
-    let command = Command::new("python3").arg("-I").arg("-c").arg(READY_PROGRAM);
+    let command = Command::new("python3")
+        .arg("-I")
+        .arg("-c")
+        .arg(READY_PROGRAM);
     let request = Request {
         command,
         limits: Limits {

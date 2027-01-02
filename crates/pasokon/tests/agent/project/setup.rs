@@ -179,10 +179,7 @@ async fn a_second_setup_stops_the_old_server_before_starting_the_new_one() {
     assert!(stop_old < start_new, "{events:?}");
     assert_eq!(support::http_status(port, "/"), Some(200));
     assert_eq!(desk.guest_read("two.txt"), b"two\n");
-    assert_eq!(
-        desk.tool_ok("project_stop").await["stopped"],
-        json!(true)
-    );
+    assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(true));
 }
 
 #[tokio::test]
@@ -208,9 +205,15 @@ async fn missing_broken_link_folder_and_large_manifests_copy_nothing() {
 
     desk.host_write(".pasokon.json", b"{");
     let response = desk.tool("project_setup").await;
-    expect_invalid_prefix(&response, ".pasokon.json is not valid: The file is not valid JSON (line ");
+    expect_invalid_prefix(
+        &response,
+        ".pasokon.json is not valid: The file is not valid JSON (line ",
+    );
     let response = desk.tool("project_start").await;
-    expect_invalid_prefix(&response, ".pasokon.json is not valid: The file is not valid JSON (line ");
+    expect_invalid_prefix(
+        &response,
+        ".pasokon.json is not valid: The file is not valid JSON (line ",
+    );
 
     write_manifest(&desk, json!({"setup": []}));
     let response = desk.tool("project_setup").await;
@@ -230,9 +233,23 @@ async fn missing_broken_link_folder_and_large_manifests_copy_nothing() {
         "manifest_invalid",
         "The .pasokon.json of this project could not be read.",
     );
+    let response = desk.tool("project_start").await;
+    expect_error(
+        &response,
+        400,
+        "manifest_invalid",
+        "The .pasokon.json of this project could not be read.",
+    );
     desk.host_remove(".pasokon.json");
 
     std::fs::create_dir(desk.host.join(".pasokon.json")).expect("folder manifest");
+    let response = desk.tool("project_setup").await;
+    expect_error(
+        &response,
+        400,
+        "manifest_invalid",
+        "The .pasokon.json of this project could not be read.",
+    );
     let response = desk.tool("project_start").await;
     expect_error(
         &response,
@@ -253,8 +270,120 @@ async fn missing_broken_link_folder_and_large_manifests_copy_nothing() {
         "manifest_invalid",
         "The .pasokon.json of this project could not be read.",
     );
+    let response = desk.tool("project_start").await;
+    expect_error(
+        &response,
+        400,
+        "manifest_invalid",
+        "The .pasokon.json of this project could not be read.",
+    );
     assert_eq!(desk.fake.starts(), 0, "nothing may be copied or run");
     assert!(!desk.guest_exists("a.txt"));
+}
+
+#[tokio::test]
+async fn setup_without_start_stops_a_server_left_from_before() {
+    fast_timing();
+    let desk = setup().await;
+    let port = support::free_port();
+    write_manifest(
+        &desk,
+        json!({
+            "start": http_start(port),
+            "readyUrl": format!("http://127.0.0.1:{port}/")
+        }),
+    );
+    let first = desk.tool_ok("project_setup").await;
+    assert_eq!(first["ok"], json!(true), "{first}");
+    assert_eq!(
+        desk.fake.managed_state(SERVER_TAG).map(|state| state.0),
+        Some(true)
+    );
+    write_manifest(&desk, json!({"setup": ["true"]}));
+    let second = desk.tool_ok("project_setup").await;
+    assert_eq!(second["ok"], json!(true), "{second}");
+    assert_eq!(second["server"], json!(null));
+    assert_eq!(
+        desk.fake.managed_state(SERVER_TAG).map(|state| state.0),
+        Some(false)
+    );
+    assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(false));
+    crate::support::wait_until(
+        || async { (desk.fake.active_processes() == 0).then_some(()) },
+        Duration::from_secs(5),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn every_end_releases_the_computer_for_the_next_job() {
+    fast_timing();
+    let desk = setup().await;
+    desk.host_write("a.txt", b"a");
+
+    write_manifest(&desk, json!({"setup": ["false"]}));
+    let result = desk.tool_ok("project_setup").await;
+    assert_eq!(result["failed"], json!("setup"), "{result}");
+    desk.sync_ok().await;
+
+    write_manifest(&desk, json!({"start": "exit 4"}));
+    let result = desk.tool_ok("project_setup").await;
+    assert_eq!(result["failed"], json!("server"), "{result}");
+    desk.sync_ok().await;
+
+    desk.host_write(".pasokon.json", b"{");
+    let response = desk.tool("project_setup").await;
+    expect_invalid_prefix(
+        &response,
+        ".pasokon.json is not valid: The file is not valid JSON (line ",
+    );
+    desk.sync_ok().await;
+
+    desk.host_remove(".pasokon.json");
+    let response = desk.tool("project_setup").await;
+    expect_error(
+        &response,
+        400,
+        "manifest_invalid",
+        "This project has no .pasokon.json, so there is nothing to set up. project_sync copies it without one.",
+    );
+    desk.sync_ok().await;
+
+    assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(false));
+    write_manifest(&desk, json!({"setup": ["true"]}));
+    let result = desk.tool_ok("project_setup").await;
+    assert_eq!(result["ok"], json!(true), "{result}");
+}
+
+#[tokio::test]
+async fn take_control_during_the_server_start_kills_it() {
+    fast_timing();
+    let desk = setup().await;
+    let port = support::free_port();
+    write_manifest(
+        &desk,
+        json!({
+            "start": http_start(port),
+            "readyUrl": format!("http://127.0.0.1:{port}/")
+        }),
+    );
+    let mut hold = desk.fake.hold_start(SERVER_TAG);
+    let task = desk.spawn_tool("project_setup", "agent-a");
+    hold.wait_entered().await;
+    let take = desk.take().await;
+    assert_eq!(take.status, 200, "take: {}", take.text());
+    let response = task.await.expect("setup task");
+    expect_error(&response, 409, "human_in_control", "Human is in control.");
+    hold.release();
+    crate::support::wait_until(
+        || async { (desk.fake.active_processes() == 0).then_some(()) },
+        Duration::from_secs(5),
+    )
+    .await;
+    assert_eq!(
+        desk.fake.managed_state(SERVER_TAG).map(|state| state.0),
+        Some(false)
+    );
 }
 
 #[tokio::test]
@@ -407,10 +536,7 @@ async fn two_jobs_at_once_are_space_busy_in_both_directions() {
     hold.release();
     let response = task.await.expect("sync task");
     assert_eq!(response.status, 200, "body: {}", response.text());
-    assert_eq!(
-        desk.tool_ok("project_stop").await["stopped"],
-        json!(false)
-    );
+    assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(false));
 
     desk.host_write("b.txt", b"b");
     let mut hold = desk.fake.hold_op("compare");
@@ -426,8 +552,5 @@ async fn two_jobs_at_once_are_space_busy_in_both_directions() {
     let response = task.await.expect("setup task");
     assert_eq!(response.status, 200, "body: {}", response.text());
     assert_eq!(response.json()["result"]["ok"], json!(true));
-    assert_eq!(
-        desk.tool_ok("project_stop").await["stopped"],
-        json!(false)
-    );
+    assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(false));
 }

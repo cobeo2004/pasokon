@@ -1,10 +1,10 @@
 //! Setting up and starting a project's server.
 
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use cua_spacesd_client::{Error as ClientError, pb};
+use cua_spacesd_client::{Error as ClientError, FileAccess, pb};
 use pasokon_core::{CoreError, Limits, Manifest, ReadyUrl, SpaceId};
 
 use super::answer;
@@ -31,7 +31,10 @@ struct Prepared {
 
 async fn prepare(call: &Call, space: &SpaceSpec) -> Result<Prepared, CoreError> {
     let id = resolve_space(call, space).await?;
-    let stored = call.hub.workspace_path(id).ok_or_else(errors::no_workspace)?;
+    let stored = call
+        .hub
+        .workspace_path(id)
+        .ok_or_else(errors::no_workspace)?;
     let workspace_id = call.hub.workspace_id(id).ok_or_else(errors::no_workspace)?;
     let root = tokio::task::spawn_blocking(move || host_path::workspace_root(Some(stored)))
         .await
@@ -172,19 +175,20 @@ impl Job {
         if let Some((output, truncated)) = self.run_commands(&manifest.setup, &mut commands).await?
         {
             return Ok(answer::failed(
-                "setup",
-                sync,
-                commands,
-                None,
-                output,
-                truncated,
-                missing,
+                "setup", sync, commands, None, output, truncated, missing,
             ));
         }
         if let Some(start) = manifest.start.as_deref() {
             let url = manifest.ready_url.as_ref().map(ReadyUrl::text);
-            self.finish_start(sync, commands, start, manifest.ready_url.as_ref(), url, missing)
-                .await
+            self.finish_start(
+                sync,
+                commands,
+                start,
+                manifest.ready_url.as_ref(),
+                url,
+                missing,
+            )
+            .await
         } else {
             server::stop(&self.connection).await?;
             Ok(answer::ok(sync, commands, None, missing))
@@ -204,16 +208,32 @@ impl Job {
 }
 
 async fn synced(connection: &Connection) -> Result<bool, CoreError> {
+    for (path, kind) in [
+        ("/workspace", pb::FileType::Directory),
+        ("/workspace/.pasokon", pb::FileType::Directory),
+        ("/workspace/.pasokon/synced.json", pb::FileType::File),
+    ] {
+        if path_kind(connection, path).await? != Some(kind) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+async fn path_kind(
+    connection: &Connection,
+    path: &'static str,
+) -> Result<Option<pb::FileType>, CoreError> {
     let client = connection.client().clone();
     let limit = connection.timeouts().request;
-    let entry = connection
+    let result = connection
         .request_client(limit, || async move {
-            client.stat("/workspace/.pasokon/synced.json").await
+            client.stat_with(path, true, &FileAccess::default()).await
         })
         .await;
-    match entry {
-        Ok(entry) => Ok(pb::FileType::try_from(entry.r#type).ok() == Some(pb::FileType::File)),
-        Err(ClientError::PathNotFound(_)) => Ok(false),
+    match result {
+        Ok(entry) => Ok(pb::FileType::try_from(entry.r#type).ok()),
+        Err(ClientError::PathNotFound(_)) => Ok(None),
         Err(error) => Err(connection.fail(error)),
     }
 }

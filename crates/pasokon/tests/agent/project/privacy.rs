@@ -13,7 +13,15 @@ const FIELD: &str = "PRIVATE_FIELD_MARKER_73a1";
 const CREDENTIAL: &str = "PRIVATE_CREDENTIAL_MARKER_73a1";
 
 fn markers() -> [&'static str; 7] {
-    [SECRET, COMMAND, OUTPUT, SERVER_OUTPUT, URL, FIELD, CREDENTIAL]
+    [
+        SECRET,
+        COMMAND,
+        OUTPUT,
+        SERVER_OUTPUT,
+        URL,
+        FIELD,
+        CREDENTIAL,
+    ]
 }
 
 #[test]
@@ -91,9 +99,5 @@ async fn child_body() {
     desk.host_write(".pasokon.json", &bad);
     let status = desk.tool_ok("project_status").await;
     assert_eq!(status["manifest"], json!("invalid"));
-    assert!(
-        status["details"]
-            .to_string()
-            .contains(FIELD)
-    );
+    assert!(status["details"].to_string().contains(FIELD));
 }

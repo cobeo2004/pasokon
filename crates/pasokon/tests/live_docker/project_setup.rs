@@ -65,7 +65,10 @@ async fn live_project_setup_starts_a_python_server_and_stops_it() {
         wait_space(&deploy, id, "running").await;
 
         let port = 8123;
-        write_file(&workspace.join("index.html"), b"<h1>hello live project</h1>\n");
+        write_file(
+            &workspace.join("index.html"),
+            b"<h1>hello live project</h1>\n",
+        );
         write_file(
             &workspace.join(".pasokon.json"),
             serde_json::to_vec(&json!({

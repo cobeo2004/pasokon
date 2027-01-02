@@ -27,7 +27,9 @@ impl Problem {
 }
 
 pub(crate) async fn read(root: &Path) -> Result<Option<Manifest>, CoreError> {
-    read_detailed(root).await.map_err(|problem| problem.core_error())
+    read_detailed(root)
+        .await
+        .map_err(|problem| problem.core_error())
 }
 
 pub(crate) async fn read_detailed(root: &Path) -> Result<Option<Manifest>, Problem> {

@@ -95,10 +95,7 @@ async fn status_with_a_running_server_shows_its_url_and_output() {
     assert_eq!(status["server"]["exitCode"], json!(null));
     assert!(status["output"].is_string());
     assert_eq!(status["truncated"], json!(false));
-    assert_eq!(
-        desk.tool_ok("project_stop").await["stopped"],
-        json!(true)
-    );
+    assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(true));
 }
 
 #[tokio::test]
@@ -135,10 +132,7 @@ async fn status_answers_while_another_agent_holds_the_pen() {
     hold.release();
     let response = task.await.expect("setup task");
     assert_eq!(response.status, 200, "body: {}", response.text());
-    assert_eq!(
-        desk.tool_ok("project_stop").await["stopped"],
-        json!(false)
-    );
+    assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(false));
 }
 
 #[tokio::test]
@@ -189,10 +183,7 @@ async fn a_list_with_a_wrong_tag_is_no_server() {
     desk.fake.wrong_list_tag(false);
     let status = desk.tool_ok("project_status").await;
     assert_eq!(status["server"]["state"], json!("running"));
-    assert_eq!(
-        desk.tool_ok("project_stop").await["stopped"],
-        json!(true)
-    );
+    assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(true));
     crate::support::wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
         Duration::from_secs(5),

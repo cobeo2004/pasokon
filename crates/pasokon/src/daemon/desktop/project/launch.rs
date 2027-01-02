@@ -79,13 +79,7 @@ impl Job {
     async fn wait_ready(&self, ready_url: Option<&ReadyUrl>) -> Result<ReadyOutcome, CoreError> {
         let ready = match ready_url {
             Some(url) => {
-                ready::wait(
-                    &self.connection,
-                    url,
-                    self.step.clone(),
-                    &self.caller_gone,
-                )
-                .await?
+                ready::wait(&self.connection, url, self.step.clone(), &self.caller_gone).await?
             }
             None => self.wait_stable().await?,
         };
@@ -149,5 +143,4 @@ impl Job {
             truncated,
         })
     }
-
 }

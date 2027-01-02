@@ -10,9 +10,9 @@ use tokio::net::tcp::OwnedWriteHalf;
 use tokio::process::{Child, Command};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
+use super::super::{HoldWhen, Inner, http};
 use super::connect::{data_msg, end_msg, start_event};
 use super::{Control, EndInfo, Proc, ProcState, SubMsg};
-use super::super::{HoldWhen, Inner, http};
 
 enum OutMsg {
     Data(u8, Vec<u8>),
@@ -131,9 +131,12 @@ pub(crate) async fn start(
     while let Some(message) = sub_rx.recv().await {
         match message {
             SubMsg::Data(chunk) => {
-                if http::stream_message(&mut write, &data_msg(chunk.offset, chunk.kind, &chunk.data))
-                    .await
-                    .is_err()
+                if http::stream_message(
+                    &mut write,
+                    &data_msg(chunk.offset, chunk.kind, &chunk.data),
+                )
+                .await
+                .is_err()
                 {
                     if kill_on_disconnect {
                         let _ = proc.control.send(Control::Signal(9));
@@ -151,11 +154,7 @@ pub(crate) async fn start(
     Ok(())
 }
 
-async fn run_process(
-    proc: Arc<Proc>,
-    mut child: Child,
-    mut control: UnboundedReceiver<Control>,
-) {
+async fn run_process(proc: Arc<Proc>, mut child: Child, mut control: UnboundedReceiver<Control>) {
     let (out_tx, mut out_rx) = mpsc::unbounded_channel();
     if let Some(stdout) = child.stdout.take() {
         spawn_reader(stdout, 0, out_tx.clone());
