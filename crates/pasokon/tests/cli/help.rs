@@ -45,6 +45,7 @@ fn command_help_is_one_sentence_and_names_secret_safe_stdin() {
     let output = env.run(&["--help"], &[], None);
     let root = stdout_text(&output);
     for name in [
+        "doctor",
         "space-list",
         "space-info",
         "request-human-takeover",
@@ -115,6 +116,11 @@ fn command_help_is_one_sentence_and_names_secret_safe_stdin() {
     let takeover = stdout_text(&env.run(&["request-human-takeover", "--help"], &[], None));
     assert!(takeover.contains("killed"), "{takeover}");
     assert!(takeover.contains("takeover-status"), "{takeover}");
+    let doctor = stdout_text(&env.run(&["doctor", "--help"], &[], None));
+    assert!(
+        doctor.contains("Check what pasokon needs on this Mac."),
+        "{doctor}"
+    );
 }
 
 #[test]
