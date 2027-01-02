@@ -15,6 +15,7 @@ mod limits;
 mod native;
 mod notes;
 mod pictures;
+mod self_check;
 mod support;
 #[path = "../support/wait.rs"]
 mod wait;

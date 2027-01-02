@@ -1,7 +1,7 @@
 ---
 summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
-updated: 7516c54
+updated: 526868f
 ---
 
 # Plugin testing
@@ -38,6 +38,8 @@ For a moment rather than a state, such as a lost frame, a stall, lost contact or
 requests the UI made, the last 5,000 of them (`plugin/test-fixture/worker/requests.ts:8`).
 Its `do: 'agent'` posts `viewer.agent` to the live viewer's page: the actions without `seq` and
 `at`, which the stand-in adds, `at` rising by `apartMs` (`plugin/test-fixture/worker/stream.ts:159`).
+While `offline` the stand-in posts nothing, neither pictures nor these
+(`plugin/test-fixture/worker/stream.ts:160-161`).
 
 ## Adding a unit test
 
@@ -55,10 +57,13 @@ Its `do: 'agent'` posts `viewer.agent` to the live viewer's page: the actions wi
 - A frame is not a picture: a viewer is `live` only once painted. `viewer-rig.ts` paints what it
   sends, and `surface-rig.ts` runs animation frames at once unless a test holds them with
   `holdPaint` and runs them with `paint` (`plugin/src/ui/testing/surface-rig.ts:153-154`). A bare
-  `createViewerClient` needs `painted()` from its `onFrame`.
+  `createViewerClient` needs `decoded()` and `painted()` from its `onFrame`, as `viewer-rig.ts` and
+  `plugin/test-fixture/worker/surfaces.ts` have: without the first, 10 s of frames fail the viewer.
+- `pageHost` and `panelPage` take a `Browser`, to give a page a window with `VideoDecoder` or a
+  canvas with no 2D context (`plugin/src/ui/testing/page-host.ts:10`).
 - `privacy.test.ts` holds the rule that typed text, tokens and log lines reach no log,
   storage or error (`plugin/src/ui/privacy.test.ts:53`), nor an element what an agent's post carries
-  beyond its own fields (`plugin/src/ui/privacy.test.ts:207`).
+  beyond its own fields (`plugin/src/ui/privacy.test.ts:208`).
 
 ## Adding a page check and taking shots
 
@@ -105,7 +110,7 @@ requests in order found no drift in PR #14.
 ## Traps
 
 - To measure a moving mark at a known point, hold it through `document.getAnimations()` instead of
-  sleeping (`plugin/test-fixture/checks/agent-pointer.check.mjs:154`).
+  sleeping (`plugin/test-fixture/checks/agent-pointer.check.mjs:27`).
 - `test command | grep` returns grep's exit code. A failing test was committed that way. In
   zsh, read `${pipestatus[1]}`.
 - `test-fixture/.build` is a copy made by `build.mjs` (`plugin/test-fixture/build.mjs:12`).

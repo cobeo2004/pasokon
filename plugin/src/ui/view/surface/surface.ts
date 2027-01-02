@@ -141,10 +141,10 @@ export function createSurface({
   const input = createInput({ request, now, setTimer, store, client, shownSpace: shown.space, handing, bind, changed })
   const control = createControl({ request, store, shown, input, canvas, document, onStartRefused, changed, update, isDisposed })
   const idle = createIdleSetting(bridge, { changed, isDisposed })
-  const agentPosts = createAgentPosts({ viewerId: () => client.viewerId, document })
 
   const seen = () => client.setVisible(document.visibilityState !== 'hidden')
   const used = () => client.activity()
+  const agentPosts = createAgentPosts({ viewerId: () => client.viewerId, document, used })
 
   const allowHeldKeys = stopHeldKeys(document)
 

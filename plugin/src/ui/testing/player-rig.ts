@@ -24,6 +24,7 @@ export function rig(over: Partial<PlayerDeps> = {}) {
     now: clock.now,
     onNeedKey: () => events.push('needKey'),
     onJpegOnly: () => events.push('jpegOnly'),
+    onDecoded: () => {},
     onPainted: () => events.push('painted'),
     ...over
   })

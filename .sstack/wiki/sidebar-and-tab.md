@@ -1,7 +1,7 @@
 ---
 summary: Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
 paths: plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**
-updated: e39bd32
+updated: 526868f
 ---
 
 # Sidebar and full tab
@@ -79,9 +79,11 @@ it or an agent asks for them, so it can still be handed back
 
 A restart of the service takes health through `blocked` and `checking` back to `ok` within about
 2.5 s, so for those 3 s only the drawing holds back. The picture dims and says "Checking…"
-(`plugin/src/ui/view/screen/screen.ts:131`), the name stays, Setup and an open list of fixes are
-left as they are (`plugin/src/ui/panel/setup/setup.ts:125`,
-`plugin/src/ui/panel/setup/fixes.ts:44`). New computer stays, and so does Start one, disabled
+(`plugin/src/ui/view/screen/screen.ts:131`) and the name stays. Setup stays away, and an open list
+of fixes keeps its rows and words with every button off: both are drawn from the Snapshot last
+seen while not settling, with contact taken as lost (`plugin/src/ui/panel/setup/setup.ts:69-72`,
+`plugin/src/ui/panel/setup/fixes.ts:44`). So a button pressed in the list, such as "Restart
+service", cannot send twice. New computer stays, and so does Start one, disabled
 (`plugin/src/ui/panel/new-computer/start-one-model.ts:34-35`). Control does not wait: input stops
 at once. A page that has never been `ok` gets Setup at once.
 
@@ -133,4 +135,5 @@ the one-time address; the daemon serves the page through `/x` ([external-viewer]
 
 The clipboard's text never enters the page: the UI asks the worker to move it and learns only
 its size (`plugin/src/protocol.ts:276`). The items work only while the person has control with
-a live picture (`plugin/src/ui/tab/menus/reason.ts:12`).
+a live picture (`plugin/src/ui/tab/menus/reason.ts:12`). A send that worked also says that the text
+stays on that computer's clipboard after hand back (`plugin/src/ui/tab/menus/clipboard-model.ts:14`).

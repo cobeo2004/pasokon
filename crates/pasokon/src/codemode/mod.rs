@@ -11,6 +11,7 @@ mod issued;
 mod json;
 pub mod limits;
 mod report;
+mod self_check;
 mod session;
 mod stop;
 mod takeover;
@@ -20,3 +21,4 @@ mod watch;
 
 pub use engine::{run, run_with};
 pub use report::{Image, Report, ScriptError};
+pub use self_check::self_check;

@@ -11,7 +11,7 @@ const WORKING = 'Working…'
 const ITEMS: Record<ClipboardOp, { label: string; done: string; empty: string }> = {
   send: {
     label: 'Send my clipboard to this computer',
-    done: 'Sent',
+    done: "Sent. It stays on that computer's clipboard after you hand back.",
     empty: 'Your clipboard has no text'
   },
   fetch: {

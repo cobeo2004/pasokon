@@ -6,14 +6,21 @@ import { done } from '../core/result.ts'
 import { fakeClock, settle } from './fake-clock.ts'
 import type { fakeDocument } from './fake-dom.ts'
 
+/** What a test has the page's browser do otherwise: parts of its view, and the canvas's 2D context. */
+export type Browser = { view?: object; context?: () => unknown }
+
 /** What a canvas is asked for, and a page's view, over what the fake DOM has. */
-function withPicture(document: ReturnType<typeof fakeDocument>, clock: ReturnType<typeof fakeClock>): void {
+function withPicture(
+  document: ReturnType<typeof fakeDocument>,
+  clock: ReturnType<typeof fakeClock>,
+  { view, context = () => ({ drawImage() {} }) }: Browser
+): void {
   const create = document.createElement
   document.createElement = (tag) => {
     const node = create(tag)
     node.style = {}
     if (tag === 'canvas') {
-      Object.assign(node, { width: 0, height: 0, getContext: () => ({ drawImage() {} }), setPointerCapture() {} })
+      Object.assign(node, { width: 0, height: 0, getContext: context, setPointerCapture() {} })
     }
     return node
   }
@@ -25,16 +32,17 @@ function withPicture(document: ReturnType<typeof fakeDocument>, clock: ReturnTyp
     createImageBitmap: async () => ({ width: 640, height: 400, close() {} }),
     addEventListener() {},
     removeEventListener() {},
-    MutationObserver: class { observe() {} }
+    MutationObserver: class { observe() {} disconnect() {} },
+    ...view
   })
   Object.assign(document, { visibilityState: 'visible', hasFocus: () => true })
   // Nothing here has a size to watch.
   Object.assign(globalThis, { ResizeObserver: class { observe() {} } })
 }
 
-export function pageHost(document: ReturnType<typeof fakeDocument>, first: Snapshot) {
+export function pageHost(document: ReturnType<typeof fakeDocument>, first: Snapshot, browser: Browser = {}) {
   const clock = fakeClock(1000)
-  withPicture(document, clock)
+  withPicture(document, clock, browser)
   let current = first
   const calls: [string, any][] = []
   const waiting: ((answer: unknown) => void)[] = []

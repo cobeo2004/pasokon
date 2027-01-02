@@ -102,6 +102,7 @@ test('typed text and screen content are never logged, stored or put in an error'
       now: clock.now,
       onNeedKey() {},
       onJpegOnly() {},
+      onDecoded() {},
       onPainted() {}
     })
     for (let seq = 1; seq <= 4; seq++) {

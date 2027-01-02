@@ -52,7 +52,7 @@ test('a computer with no clipboard has no items, and neither has no computer', (
 
 test('every result has its words', () => {
   const said = (op: 'send' | 'fetch', result: Parameters<typeof clipboardOutcome>[1]) => clipboardOutcome(op, result)
-  assert.deepEqual(said('send', done({ bytes: 12 })), { text: 'Sent', failed: false })
+  assert.deepEqual(said('send', done({ bytes: 12 })), { text: "Sent. It stays on that computer's clipboard after you hand back.", failed: false })
   assert.deepEqual(said('fetch', done({ bytes: 1 })), { text: 'Copied', failed: false })
   assert.deepEqual(said('send', done({ bytes: 0 })), { text: 'Your clipboard has no text', failed: false })
   assert.deepEqual(said('fetch', done({ bytes: 0 })), { text: "That computer's clipboard has no text", failed: false })
