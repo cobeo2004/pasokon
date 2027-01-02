@@ -1,7 +1,7 @@
 ---
 summary: Core rules: takeover lease, limits and start gate, Space lookup, saved state and the idle pause
 paths: crates/pasokon-core/src/**, crates/pasokon-core/tests/**, crates/pasokon/src/daemon/gate/run.rs, crates/pasokon/src/daemon/hub/takeover.rs
-updated: d46123b
+updated: 51b1018
 ---
 
 # Control and limits
@@ -84,7 +84,8 @@ canonicalizes existing paths and rejects a relative agent `cwd` before calling c
 
 ## Limits and the start gate
 
-Defaults are `max_running` 3, `memory_mb` 2048, `idle_suspend_minutes` 30, and `max_file_bytes` 10 MiB; each has a fixed
+Defaults are `max_running` 3, `memory_mb` 2048, `idle_suspend_minutes` 30, `max_file_bytes` 10 MiB, `sync_max_bytes`
+104_857_600 (1_048_576 to 1_073_741_824) and `sync_max_files` 5_000 (1 to 50_000); each has a fixed
 allowed range (`crates/pasokon-core/src/limits/settings.rs:23-56`). The daemon validates limits on open and on each
 change (`crates/pasokon/src/daemon/hub/reconcile.rs:26`, `crates/pasokon/src/daemon/hub/settings.rs:22-44`).
 
@@ -99,7 +100,8 @@ others' use minus active Space memory (counted once per id) minus reservations a
 (`crates/pasokon-core/src/limits/start_gate.rs:10`, `crates/pasokon-core/src/limits/start_gate.rs:106-137`). Without a
 memory total the check is skipped. `release` removes the reservation
 (`crates/pasokon-core/src/limits/start_gate.rs:145-147`). `check_file_size` refuses a transfer over `max_file_bytes`
-with `file_too_large` (`crates/pasokon-core/src/limits/files.rs:7-15`). The hub resolves and reserves Spaces; see
+with `file_too_large` (`crates/pasokon-core/src/limits/files.rs:7-15`), and `check_project_size` refuses a project over
+the sync limits with `sync_too_large` (`crates/pasokon-core/src/project/size.rs`). The hub resolves and reserves Spaces; see
 [daemon-hub](daemon-hub.md).
 
 ## Activity and the idle pause

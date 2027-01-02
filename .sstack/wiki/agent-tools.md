@@ -1,38 +1,28 @@
 ---
 summary: The one tool table and catalog, tool route, cached connection, input turn, time limits, commands and files
 paths: crates/pasokon/src/catalog/**, crates/pasokon/src/daemon/desktop/**, crates/pasokon/src/daemon/server/agent/**, crates/pasokon/tests/agent/**, crates/pasokon/tests/catalog/**
-updated: d46123b
+updated: 51b1018
 ---
 
 # Agent tools
 
-The tool route, cached connection, input rules, commands and desktop files are here. The daemon process, two doors, request checks and errors are in
-[daemon-server-and-tools](daemon-server-and-tools.md); core rules are in [control-and-limits](control-and-limits.md); real desktop traps are in
-[cua-gotchas](cua-gotchas.md). The `pasokon` CLI calls these tools through the shared client; see [cli-and-client](cli-and-client.md).
+The tool route, cached connection, input rules, commands and desktop files are here. The daemon process, two doors, request checks and errors are in [daemon-server-and-tools](daemon-server-and-tools.md); core rules are in [control-and-limits](control-and-limits.md); real desktop traps are in [cua-gotchas](cua-gotchas.md). The `pasokon` CLI calls these tools through the shared client; see [cli-and-client](cli-and-client.md).
 
 ## One tool table and catalog
 
-Thirty tools sit in one table over seven category files in `crates/pasokon/src/daemon/server/agent/tools/` (`control`, `look`, `apps`, `input`, `command`, `browser`, `files`). `tools/mod.rs` gives `all()` in table order and `find(name)`, and `dispatch.rs` finds an entry and runs it, else `unknown_tool()`, so a tool cannot exist in two places (`crates/pasokon/src/daemon/server/agent/dispatch.rs:20-30`). Each entry holds name, category, description, example, result type, extra TypeScript types, a `schema` that calls `schemars::schema_for!` on the handler's argument struct, and `run`. Argument structs derive `JsonSchema` with a doc line on every field and `range`/`length` limits matching the handler's checks; fixed strings are lowercase enums; none implement `Debug`. `src/catalog/` cleans the schemas, writes the TypeScript signature line and answers `list`, `search` and `describe` for the CLI and MCP; `pasokon mcp` shows them as `search` and `execute` or directly ([mcp](mcp.md)) (`crates/pasokon/src/catalog/search.rs:64-126`).
+Thirty-one tools sit in one table over eight category files in `crates/pasokon/src/daemon/server/agent/tools/` (`control`, `look`, `apps`, `input`, `command`, `browser`, `files`, `project`). `tools/mod.rs` gives `all()` in table order and `find(name)`, and `dispatch.rs` finds an entry and runs it, else `unknown_tool()`, so a tool cannot exist in two places (`crates/pasokon/src/daemon/server/agent/dispatch.rs:20-30`). Each entry holds name, category, description, example, result type, extra TypeScript types, a `schema` that calls `schemars::schema_for!` on the handler's argument struct, and `run`. Argument structs derive `JsonSchema` with a doc line on every field and `range`/`length` limits matching the handler's checks; fixed strings are lowercase enums; none implement `Debug`. `src/catalog/` cleans the schemas, writes the TypeScript signature line and answers `list`, `search` and `describe` for the CLI and MCP; `pasokon mcp` shows them as `search` and `execute` or directly ([mcp](mcp.md)) (`crates/pasokon/src/catalog/search.rs:64-126`).
 
 To add a tool: write its argument struct and handler with `Deserialize, JsonSchema` and field docs, add one entry to the right category file, then add its CLI request, help test and catalog tests; its name then exists in the table, search, describe and `dispatch::run` together.
 
-`POST /v1/agent/tools/{name}` dispatches those 30 tools, with `type_text` taking 1 to 10,000 characters and `press_key` 1 to 50 repeats (`crates/pasokon/src/daemon/desktop/input/keyboard.rs:17-20`, `keyboard.rs:51-54`, `keyboard.rs:83-87`; [agent-browser](agent-browser.md)).
+`POST /v1/agent/tools/{name}` dispatches those 31 tools, with `type_text` taking 1 to 10,000 characters and `press_key` 1 to 50 repeats (`crates/pasokon/src/daemon/desktop/input/keyboard.rs:17-20`, `keyboard.rs:51-54`, `keyboard.rs:83-87`; [agent-browser](agent-browser.md)).
 
 A tool body is parsed by `ToolJsonBody`, capped at 6 MiB + 256 KiB because 1 MiB of content can take six bytes per byte as `\u00XX` escapes in JSON; every other route keeps the 256 KiB `JsonBody` (`crates/pasokon/src/daemon/server/body.rs:13-14`, `body.rs:19-57`). The key guard is middleware on the agent routes, so a wrong key is refused without reading the body (`crates/pasokon/src/daemon/server/router.rs:73-78`, `crates/pasokon/tests/agent/body.rs:106-127`).
 
-Tool work runs in its own task while a drop guard cancels the caller token if the HTTP caller leaves; read and change calls check that token after
-acquiring a connection, `Hands` checks it every step, and a waiting takeover returns without taking notes for a departed caller
-(`crates/pasokon/src/daemon/server/agent/request.rs:83-132`, `crates/pasokon/src/daemon/desktop/call.rs:31-69`, `call.rs:85-119`,
-`crates/pasokon/src/daemon/desktop/input/hands.rs:48-79`, `crates/pasokon/src/daemon/server/agent/takeover.rs:71-78`). The four daemon-side tools
-skip the gate; they read a snapshot or call hub methods directly (`crates/pasokon/src/daemon/server/agent/spaces.rs:29-54`, `takeover.rs:29-69`).
-After a successful tool except `takeover_status`, `request_human_takeover` and `space_list`, the route resolves the Space again and adds `noteWaiting: true` when a note waits for this agent, omits it when false, treats a vanished Space as false and keeps errors as they were (`crates/pasokon/src/daemon/server/agent/request.rs:21-26`, `request.rs:103-110`, `request.rs:134-143`; `crates/pasokon/tests/agent/note_waiting.rs:20-138`).
-The note's text never travels there; the hub reads `Lease::has_note_for` under the lock (`crates/pasokon/src/daemon/hub/takeover.rs:23-31`, `crates/pasokon-core/src/lease/control.rs:154-157`).
+Tool work runs in its own task while a drop guard cancels the caller token if the HTTP caller leaves; read and change calls check that token after acquiring a connection, `Hands` checks it every step, and a waiting takeover returns without taking notes for a departed caller (`crates/pasokon/src/daemon/server/agent/request.rs:83-132`, `crates/pasokon/src/daemon/desktop/call.rs:31-69`, `call.rs:85-119`, `crates/pasokon/src/daemon/desktop/input/hands.rs:48-79`, `crates/pasokon/src/daemon/server/agent/takeover.rs:71-78`). The four daemon-side tools skip the gate; they read a snapshot or call hub methods directly (`crates/pasokon/src/daemon/server/agent/spaces.rs:29-54`, `takeover.rs:29-69`). After a successful tool except `takeover_status`, `request_human_takeover` and `space_list`, the route resolves the Space again and adds `noteWaiting: true` when a note waits for this agent, omits it when false, treats a vanished Space as false and keeps errors as they were (`crates/pasokon/src/daemon/server/agent/request.rs:21-26`, `request.rs:103-110`, `request.rs:134-143`; `crates/pasokon/tests/agent/note_waiting.rs:20-138`). The note's text never travels there; the hub reads `Lease::has_note_for` under the lock (`crates/pasokon/src/daemon/hub/takeover.rs:23-31`, `crates/pasokon-core/src/lease/control.rs:154-157`).
 
 ## Cached connection and time limits
 
-One `SpacesdClient` is cached per Space with the hub's power version as its key; a power change or a dropped connection makes the next call connect
-again, and each new connection starts with a reset mark that its calls share (`crates/pasokon/src/daemon/desktop/connections.rs:92-109`,
-`connections.rs:119-127`). A failure drops the cached entry only when the error means the connection is gone and it is still the cached one, so a
+One `SpacesdClient` is cached per Space with the hub's power version as its key; a power change or a dropped connection makes the next call connect again, and each new connection starts with a reset mark that its calls share (`crates/pasokon/src/daemon/desktop/connections.rs:92-109`, `connections.rs:119-127`). A failure drops the cached entry only when the error means the connection is gone and it is still the cached one, so a
 late failure cannot evict a newer connection (`connections.rs:129-137`, `crates/pasokon/src/daemon/desktop/connection.rs:49-62`,
 `errors.rs:103-111`, `crates/pasokon/tests/agent/connections.rs:68-121`); a timeout drops it too (`connection.rs:64-67`, `connection.rs:101-117`).
 
@@ -118,6 +108,15 @@ through `check_file_size` before content is sent and answers `file_too_large` (`
 download asks for the limit plus one byte, never zero, so a file that grew within the limit arrives whole and one that grew past it is
 `file_too_large` (`files/transfer.rs:8-33`, `crates/pasokon/tests/agent/copy_held.rs:75-128`, `crates/pasokon/tests/agent/copy_out.rs:31-144`).
 An upload is never sent twice: on native gRPC the content is sent once because `UploadOptions.resumable` is `Some(false)`, so a lost reply is `backend_failed` and nothing is sent again; over gRPC-Web the client may ask for the commit of an upload twice after a lost reply, but it does not write the content twice (`files/transfer.rs:35-55`, `crates/pasokon/tests/agent/copy_reply.rs:24-114`, [cua-gotchas](cua-gotchas.md)).
+
+## Project sync
+
+`project_sync` (category `project`, Change, no turn) copies the workspace folder into `/workspace` on the computer and
+leaves secret files out. Its only argument is an empty object (unknown fields are refused) and it answers `{ path, files,
+bytes, changed, removed, skippedSecrets, skippedLinks }`; it runs a Python guest program through the command runner,
+holds the pen, ships 8 MiB zlib parts, checks the sync limits, retries once when the Mac changes during the copy, and
+has 720 s on the shared client (`crates/pasokon/src/client/limit.rs`). Errors are `sync_failed` with fixed sentences, or
+`sync_too_large`, `space_busy` and `path_not_allowed`; steps, folders and tests are in [project-sync](project-sync.md).
 
 ## Copies and this Mac
 

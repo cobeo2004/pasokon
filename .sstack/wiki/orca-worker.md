@@ -1,15 +1,12 @@
 ---
 summary: The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention
 paths: plugin/orca-plugin.json, plugin/src/worker/**, plugin/src/ui/panel/index.html, plugin/src/ui/tab/index.html
-updated: 18619b7
+updated: 51b1018
 ---
 
 # Orca worker
 
-The real plugin lives at `plugin/`: `plugin/orca-plugin.json` and `plugin/src/worker/`. It starts the
-`pasokon daemon` as a child, holds its operator token in memory, maps the daemon's snapshot to the
-contract, and answers the UI's requests. The four real pages are `plugin/src/ui/panel/index.html` and
-`plugin/src/ui/tab/index.html` with their `main.ts`; the UI contract stays in `plugin/src/protocol.ts`.
+The real plugin lives at `plugin/`: `plugin/orca-plugin.json` and `plugin/src/worker/`. It starts the `pasokon daemon` as a child, holds its operator token in memory, maps the daemon's snapshot to the contract, and answers the UI's requests. The four real pages are `plugin/src/ui/panel/index.html` and `plugin/src/ui/tab/index.html` with their `main.ts`; the UI contract stays in `plugin/src/protocol.ts`.
 
 ## Parts
 
@@ -40,27 +37,15 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
 ## What the code does not show
 
 - **Why a status bar item.** Orca stops an idle plugin worker when nothing is waiting for it. With a
-  status bar item in the manifest, Orca keeps the worker running while the plugin is enabled, and the
-  worker holds the daemon that agents are using. Without it the daemon would stop under them. The
-  item is also the place the person sees that an agent needs them.
+  status bar item in the manifest, Orca keeps the worker running while the plugin is enabled, and the worker holds the daemon that agents are using. Without it the daemon would stop under them. The item is also the place the person sees that an agent needs them.
 - **The empty-list rule.** `POST /workspaces/sync` carries `complete` only when Orca's `workspace.list`
-  answer is not truncated **and has at least one row in the whole answer**. Orca may answer while it
-  is still loading; a wrong `complete: true` makes the daemon mark every Space's workspace as removed.
-  A failed list sends nothing, and the last good list is sent again whenever the daemon becomes ready.
-  An older list answer is dropped and syncs go one at a time, because a complete sync without a
-  workspace takes its computer's binding away for good.
+  answer is not truncated **and has at least one row in the whole answer**. Orca may answer while it is still loading; a wrong `complete: true` makes the daemon mark every Space's workspace as removed. A failed list sends nothing, and the last good list is sent again whenever the daemon becomes ready. An older list answer is dropped and syncs go one at a time, because a complete sync without a workspace takes its computer's binding away for good.
 - **No signal on stop.** On deactivate the worker closes the daemon's stdin and waits up to 35 s. It
-  never calls `kill`: a second signal during shutdown exits the daemon at once, and that can drop a
-  desktop that is being created or lose saved state. The stdin EOF is the daemon's own ordered close.
-  Orca may stop waiting after 2 s, but the close request has already been delivered.
+  never calls `kill`: a second signal during shutdown exits the daemon at once, and that can drop a desktop that is being created or lose saved state. The stdin EOF is the daemon's own ordered close. Orca may stop waiting after 2 s, but the close request has already been delivered.
 - **`workspace.open` first.** `editor.open` on a workspace that is not showing answers `{opened:
-  true}` and loads nothing. `tab.open` therefore writes the `.pasokon` file, opens the workspace, and
-  only then asks the editor to open the relative path `.pasokon/<id>.pasokon`.
+  true}` and loads nothing. `tab.open` therefore writes the `.pasokon` file, opens the workspace, and only then asks the editor to open the relative path `.pasokon/<id>.pasokon`.
 - **The daemon child.** The first stdout line must arrive within 60 s and be at most 64 KiB; stderr is
-  always drained (or a full pipe blocks the daemon) with at most 20 lines per 10 s reaching `orca.log`.
-  A wrong protocol or version stops the child and is not restarted by itself; `setup.recheck` tries
-  once more. A missing binary is looked for every 30 s. Lost runs retry after 1, 2, 5, 10, 30, 30 s;
-  being ready for 60 s resets that to 1 s. Each start has a new run number, so late lines, polls and
+  always drained (or a full pipe blocks the daemon) with at most 20 lines per 10 s reaching `orca.log`. A wrong protocol or version stops the child and is not restarted by itself; `setup.recheck` tries once more. A missing binary is looked for every 30 s. Lost runs retry after 1, 2, 5, 10, 30, 30 s; being ready for 60 s resets that to 1 s. Each start has a new run number, so late lines, polls and
   answers of an old run are dropped. A start that never gets a first line (exit, timeout, broken
   line, bad port or token, or a spawn that throws) becomes `failed` with
   "The pasokon service did not start." instead of staying `checking`.
