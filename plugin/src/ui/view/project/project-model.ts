@@ -8,6 +8,7 @@ import {
   DISMISS,
   doingText,
   HAND_BACK_FIRST,
+  MISTAKE,
   moreText,
   OPEN_WORKSPACE_FIRST,
   PENDING,
@@ -44,6 +45,8 @@ export type ProjectButton = {
   /** What goes with the press: the workspace the button showed, or null. */
   workspaceId: string | null
   off: boolean
+  /** Why it is off, for where each one says its own. Null while it is on, or only waits. */
+  why: string | null
   /** Asked before the press goes. */
   question: { question: string; yes: string } | null
 }
@@ -70,8 +73,8 @@ export type ProjectModel = {
   failure: ProjectFailure | null
   /** The manifest's mistake, where no failure stands. */
   mistake: Listed | null
-  /** The manifest has a mistake, so no setup can be run. */
-  invalid: boolean
+  /** Run setup, off, while the manifest has a mistake: for a surface that keeps it in its place. */
+  mistakenSetup: ProjectButton | null
   /** What a sync does. */
   about: string
 }
@@ -108,8 +111,10 @@ export function projectModel(input: ProjectInput): ProjectModel | null {
 
   function button(op: ProjectOp, label: string, workspaceId: string | null = null): ProjectButton {
     const words = op === pending && op !== 'dismiss' ? PENDING[op] : label
-    const off = allOff || (held && HELD_BACK.includes(op)) || (op === 'sync' && !forSync)
-    return { op, label: words, workspaceId, off, question: null }
+    const holds = held && HELD_BACK.includes(op)
+    const unopened = op === 'sync' && !forSync
+    const why = group ?? (holds ? HAND_BACK_FIRST : unopened ? OPEN_WORKSPACE_FIRST : null)
+    return { op, label: words, workspaceId, off: allOff || holds || unopened, why, question: null }
   }
 
   function sync(): ProjectButton {
@@ -153,7 +158,9 @@ export function projectModel(input: ProjectInput): ProjectModel | null {
       dismiss: button('dismiss', DISMISS)
     },
     mistake: invalid && !failed && manifest.kind === 'invalid' ? listed(manifest.details) : null,
-    invalid,
+    mistakenSetup: invalid
+      ? { ...button('setup', project.ready ? RUN_SETUP_AGAIN : RUN_SETUP), off: true, why: group ?? MISTAKE }
+      : null,
     about: first ? `${REPLACES}${agentsMaySync(forSync.name)}` : REPLACES
   }
 }

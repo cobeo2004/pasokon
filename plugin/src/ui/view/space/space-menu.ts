@@ -24,13 +24,16 @@ export function createSpaceMenu(
     remove,
     rest,
     onRefused,
-    onLogs
+    onLogs,
+    onAsk
   }: {
     remove: boolean
     /** Puts the focus on the name of the computer on show, as a question withdrawn by itself does. */
     rest: () => void
     onRefused?: Refused
     onLogs?: (spaceId: string) => void
+    /** A question is about to be asked here, so any other one on the surface goes. */
+    onAsk?: () => void
   }
 ) {
   const view = surface.document.defaultView!
@@ -106,6 +109,7 @@ export function createSpaceMenu(
     if (id === 'logs') return onLogs?.(on.id)
     const go = () => void press(on.id, surface.request('space.run', { spaceId: on.id, op: id }), id)
     if (id !== 'stop' && id !== 'reset' && id !== 'delete') return go()
+    onAsk?.()
     confirm.ask(
       {
         ...confirmText(id, on),
@@ -152,6 +156,7 @@ export function createSpaceMenu(
     question: confirm.element,
     failure,
     press,
+    cancelQuestion: (): void => confirm.cancel(),
     update(next: Space | null): void {
       // The address leads to the desktop that was running: one that stops comes back somewhere else.
       if (next?.id !== space?.id || next?.status.kind !== 'running') external.forget()

@@ -217,12 +217,12 @@ test('a failure: its message, five details and how many more, Show output and Di
 test('a manifest with a mistake stands where Run setup would, unless a failure or a job is there', () => {
   const invalid = { kind: 'invalid' as const, details: seven }
   const found = model({ manifest: invalid, synced: synced() })
-  assert.deepEqual([found.mistake, found.invalid], [{ details: seven.slice(0, 5), more: 'and 2 more' }, true])
+  assert.deepEqual([found.mistake, found.mistakenSetup?.off], [{ details: seven.slice(0, 5), more: 'and 2 more' }, true])
   assert.deepEqual(drawn(found), ['Sync docs again'])
   const failed = model({ manifest: invalid, failure: failure([]) })
-  assert.deepEqual([failed.mistake, failed.invalid], [null, true])
+  assert.deepEqual([failed.mistake, failed.mistakenSetup?.label], [null, 'Run setup'])
   const busy = model({ manifest: invalid, job: job('checking') })
-  assert.deepEqual([busy.mistake, busy.invalid], [null, false])
+  assert.deepEqual([busy.mistake, busy.mistakenSetup], [null, null])
   assert.equal(model({ manifest: OK() }).mistake, null)
 })
 
@@ -234,3 +234,17 @@ test('the text under the section, and what a standalone computer’s first sync 
   assert.equal(model({}, { of: { workspace: APP } }).about, about)
   assert.equal(model({}, { focused: null }).about, about)
 })
+
+test('each button that is off says why on its own', () => {
+  const held = model({ server: running(), synced: synced() }, { of: { lease: humanLease() } })
+  assert.deepEqual(held.buttons.map((b) => [b.op, b.why]), [['sync', 'Hand back first'], ['stop', null]])
+  assert.equal(model({}, { focused: null }).buttons[0]!.why, 'Open a workspace on this Mac first')
+  assert.equal(model({}, { lost: true, focused: null }).buttons[0]!.why, 'Lost contact')
+  assert.equal(model({}, { pending: 'sync' }).buttons[0]!.why, null)
+  // Run setup under a mistake says so, unless something comes before it.
+  const invalid = { manifest: { kind: 'invalid' as const, details: [] } }
+  assert.deepEqual([model(invalid).mistakenSetup!.why, model({ ...invalid, ready: true }).mistakenSetup!.label], ['.pasokon.json has a mistake', 'Run setup again'])
+  assert.equal(model(invalid, { ready: false }).mistakenSetup!.why, "pasokon isn't ready")
+  assert.equal(model(invalid, { of: { lease: humanLease() } }).mistakenSetup!.why, '.pasokon.json has a mistake')
+})
+
