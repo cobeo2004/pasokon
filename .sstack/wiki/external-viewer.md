@@ -43,16 +43,18 @@ Proxied calls keep only status, `content-type`, `grpc-status` and `grpc-message`
 its own fixed page.
 
 The index is ours because reloading it is what stops Cua's script: it loads Cua's `index.css` and
-`viewer.js` plus `pasokon.js`, which asks `GET /x/{sid}/watch` once a second. The picture hides when a
-stream's socket closes and returns with the next 204 watch answer. When the session has ended the
-watch answers 401, `pasokon.js` calls `location.replace(location.pathname)` and the daemon serves
-the fixed closed page (`This viewer is closed. Open it again from Orca.`, with no picture and no
-fragment to keep the key in the address). If two asks in a row fail, as when the service has
-stopped, it replaces the body with one paragraph holding that same sentence and takes the fragment
-out of the address; it does not navigate, because the browser would show its own error page. The
-watch must never be a waiting request: a browser keeps six HTTP connections to the daemon for all
-viewer tabs together, so six waiting watches would stop a seventh page and every call of the others.
-The route uses no call slot, touches no lease, activity or Space, and logs no 204.
+`viewer.js` plus `pasokon.js`, which asks `GET /x/{sid}/watch` once a second. The picture hides with
+opacity, not visibility, because Chrome takes the focus away from a hidden field when a stream's
+socket closes; it returns with the next 204 watch answer, and a watch answer asked for before the
+socket closed is ignored. When the session has ended the watch answers 401, `pasokon.js` calls
+`location.replace(location.pathname)` and the daemon serves the fixed closed page (`This viewer is
+closed. Open it again from Orca.`, with no picture and no fragment to keep the key in the address). If
+two asks in a row fail, as when the service has stopped, it replaces the body with one paragraph
+holding that same sentence and takes the fragment out of the address; it does not navigate, because
+the browser would show its own error page. The watch must never be a waiting request: a browser keeps
+six HTTP connections to the daemon for all viewer tabs together, so six waiting watches would stop a
+seventh page and every call of the others. The route uses no call slot, touches no lease, activity or
+Space, and logs no 204.
 
 ## Whose key is whose
 

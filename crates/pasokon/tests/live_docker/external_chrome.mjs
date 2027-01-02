@@ -76,9 +76,11 @@ try {
     await evaluate(`(async () => {
       const app = document.getElementById('app')
       if (!app) throw new Error('the viewer has no app')
+      const focused = document.activeElement
+      if (!focused || focused === document.body) throw new Error('the viewer has no focus')
       const seen = []
       const observer = new MutationObserver(() => {
-        seen.push(app.style.visibility)
+        seen.push(app.style.opacity)
       })
       observer.observe(app, { attributes: true, attributeFilter: ['style'] })
       const target = new URL('../media?ticket=none', location.href)
@@ -87,8 +89,11 @@ try {
       try {
         const deadline = Date.now() + 3000
         while (Date.now() < deadline) {
-          const hidden = seen.indexOf('hidden')
-          if (hidden >= 0 && seen.slice(hidden + 1).includes('')) return
+          const hidden = seen.indexOf('0')
+          if (hidden >= 0 && seen.slice(hidden + 1).includes('')) {
+            if (document.activeElement !== focused) throw new Error('the picture came back without the focus')
+            return
+          }
           await new Promise((resolve) => setTimeout(resolve, 25))
         }
         throw new Error('the picture did not hide and come back: ' + JSON.stringify(seen))
