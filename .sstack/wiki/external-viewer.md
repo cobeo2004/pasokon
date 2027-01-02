@@ -1,7 +1,7 @@
 ---
 summary: The external viewer: /x routes, page sessions, whose key is whose, closing order, pinned files and limits
 paths: crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/src/daemon/server/operator/external.rs, crates/pasokon/src/daemon/hub/person.rs, crates/pasokon/src/daemon/desktop/connections.rs, crates/pasokon/tests/external/**, crates/pasokon/tests/live_docker/external.rs, crates/pasokon/tests/live_docker/external_chrome.mjs, plugin/src/worker/requests/external.ts
-updated: 0869acc
+updated: 857a080
 ---
 
 # External viewer
@@ -16,8 +16,9 @@ closes it before the lease moves. The internal Orca viewer is separate; see
 | Route | What it does |
 |---|---|
 | `POST /v1/operator/spaces/{id}/external` | Operator guard; body `{}`; `hub.viewer_admit` first; no call to the Space; answers `{"url":"http://127.0.0.1:<port>/x/<nonce>","expiresAt":<ms>}` |
-| `GET /x/{nonce}` | Takes the nonce out first, always; checks expiry and lease epoch; fetches the page files; mints a Cua viewer ticket; installs a session; `303` to `/x/{sid}/viewer/#ticket=<key>&view_only=1&clipboard=off` (no `view_only=1` for a person) |
-| `GET /x/{sid}/viewer/` and `/x/{sid}/viewer/{file}` | The five pinned files, nothing else; bare `/viewer/` is `index.html` |
+| `GET /x/{nonce}` | Takes the nonce out first, always; checks expiry and lease epoch; fetches the page files; mints a Cua viewer ticket; installs a session; `303` to `/x/{sid}/viewer/#ticket=<key>&clipboard=0&audio=off` (with `&view_only=1` for a view-only page) |
+| `GET /x/{sid}/viewer/` and `/x/{sid}/viewer/{file}` | Our `index.html` (also bare `/viewer/`) and `pasokon.js`, plus Cua's `index.css`, `viewer.js`, `audioWorklet.js` and `captureWorklet.js`; nothing else |
+| `GET /x/{sid}/watch` | Answers at once: 204 (empty) while the session lives, 401 when there is none or it has closed. It never waits |
 | `POST /x/{sid}/{service}/{method}` | Exactly six paths: `SystemService/GetCapabilities` and `StreamService/{ListTargets,OpenMedia,CloseMedia,SetPreferences,RequestKeyframe}`; anything else is 404 and never sent on |
 | `GET /x/{sid}/media?ticket=<media ticket>` | WebSocket upgrade; query holds only `ticket`; the ticket must be one OpenMedia gave this session |
 
@@ -41,17 +42,32 @@ Proxied calls keep only status, `content-type`, `grpc-status` and `grpc-message`
 `default-src 'none'; style-src 'unsafe-inline'` and no script; a wrong page hash answers 502 with
 its own fixed page.
 
+The index is ours because reloading it is what stops Cua's script: it loads Cua's `index.css` and
+`viewer.js` plus `pasokon.js`, which asks `GET /x/{sid}/watch` once a second. When the session has
+ended the watch answers 401, `pasokon.js` calls `location.replace(location.pathname)` and the daemon
+serves the fixed closed page (`This viewer is closed. Open it again from Orca.`, with no picture and
+no fragment to keep the key in the address). If two asks in a row fail, as when the service has
+stopped, it replaces the body with one paragraph holding that same sentence and takes the fragment
+out of the address; it does not navigate, because the browser would show its own error page. The
+watch must never be a waiting request: a browser keeps six HTTP connections to the daemon for all
+viewer tabs together, so six waiting watches would stop a seventh page and every call of the others.
+The route uses no call slot, touches no lease, activity or Space, and logs no 204.
+
 ## Whose key is whose
 
 - **Operator token**: only on the `POST .../external` route from the worker. Never in the URL.
 - **Nonce**: a one-time 64-hex `Token` in the browser URL, good for 60 s, at most 32 in the daemon
   (the oldest goes); it remembers the Space and its lease epoch.
 - **Page key (`sid` + `key`)**: `sid` names the session in `/x/{sid}/...`; `key` is in the URL
-  fragment (`#ticket=<key>...`) and sent by the page as
-  `x-cua-env-authorization: Bearer <key>` on the six calls. The key is never sent to the Space.
+  fragment (`#ticket=<key>&clipboard=0&audio=off`, with `&view_only=1` for a view-only page) and
+  sent by the page as `x-cua-env-authorization: Bearer <key>` on the six calls. The key is never
+  sent to the Space. `clipboard=0` hides Cua's clipboard button, and `audio=off` starts Cua's page
+  muted with a "Sound off" button a person can press.
 - **Cua viewer ticket**: minted by the daemon on the Space (`CreateViewerTicket`, 12 h, clipboard
-  off, no files, no audio; `AllowActivation` only when the owner is `Human`, else `ViewOnly`) and
-  used only by the daemon upstream in `x-cua-env-authorization`.
+  off, no files, `audio_uplink` off; `AllowActivation` only when the owner is `Human`, else
+  `ViewOnly`) and used only by the daemon upstream in `x-cua-env-authorization`. The ticket only
+  refuses sound going in (the microphone); the computer's desktop sound still reaches the page,
+  which starts muted because of `audio=off`.
 - **Media ticket**: comes out of OpenMedia's `ws_path`; the page puts it in
   `/x/{sid}/media?ticket=<media ticket>`. The proxy never forwards cookies, `Origin` or our key,
   only Host, `upgrade`, `connection` and `sec-websocket-*`; the answer 101 carries only the same
@@ -73,7 +89,8 @@ sockets. OpenMedia answers are read as a 5-byte gRPC-Web frame header and the fi
 decoded with prost (`crates/pasokon/src/daemon/external/open_media.rs:19`); the media id and ticket
 are noted before the page gets the answer, and a cut during OpenMedia sends CloseMedia and answers
 401. CloseMedia, SetPreferences and RequestKeyframe are only allowed for a media id of this
-session.
+session. A paste into a controlled page is typed into the computer, and Cua's page logs one
+harmless refused `PresenceService/Join`.
 
 Closing order (`crates/pasokon/src/daemon/external/close.rs:32`): under the registry lock bar the
 Space, take its nonces and sessions out and fire every cut token; wait up to 1 s for sockets and
@@ -105,9 +122,11 @@ shutdown, or 12 h. Taking control does not close a view-only page.
 | `audioWorklet.js` | `055d517c0328fdfe6899dfa502ca7e60fd750e02adca860f500a85d97769fe4f` |
 | `captureWorklet.js` | `9cdafdbe7bb59622a9d0cdd63bfd4d9e87644c65210a9b7050e80aef2c4062b0` |
 
-Nothing is copied into this repo (Cua's files are FSL): in-process tests serve their own tiny files
-through the testing-only `start_with_viewer_hashes` seam, and a normal server refuses them with the
-502 page. When Cua is updated, update the expected hashes in
+None of Cua's files is copied into this repo (they are FSL); our own `index.html` and `pasokon.js`
+are in `crates/pasokon/src/daemon/server/external/page/`. Cua's five files are still fetched and
+hash-checked, `index.html` too, so a changed Cua page still answers the 502 page. In-process tests
+serve their own tiny files through the testing-only `start_with_viewer_hashes` seam, and a normal
+server refuses them with the 502 page. When Cua is updated, update the expected hashes in
 `crates/pasokon/src/daemon/external/page.rs` and the mirrors in
 `crates/pasokon/tests/live_docker/external.rs`, then run the in-process external tests and the
 ignored live external test (including its headless Chrome half). Until all hashes match, opening an

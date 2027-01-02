@@ -9,19 +9,16 @@ use prost::Message as _;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_util::sync::CancellationToken;
 
 use crate::setup;
 use crate::tools::{op, start_daemon, wait_space};
 use crate::viewer_support::{form_log, form_window, wait_entry};
 
-const HASHES: [(&str, &str); 5] = [
-    (
-        "index.html",
-        "6373b22307c629bbb6811e3baaf046bcdcd0074fb87245a6ef79f5d3f0913228",
-    ),
+const HASHES: [(&str, &str); 4] = [
     (
         "index.css",
         "e4753e6ac86c2142a1912b79823c5edb2149dde8a69272d899df2b7713da921b",
@@ -39,6 +36,11 @@ const HASHES: [(&str, &str); 5] = [
         "9cdafdbe7bb59622a9d0cdd63bfd4d9e87644c65210a9b7050e80aef2c4062b0",
     ),
 ];
+
+const OUR_INDEX: &str = include_str!("../../src/daemon/server/external/page/index.html");
+const OUR_SCRIPT: &str = include_str!("../../src/daemon/server/external/page/pasokon.js");
+const STUB_CSS: &[u8] = b"/* pasokon test viewer */\n";
+const STUB_VIEWER_JS: &[u8] = b"// pasokon test viewer\n";
 
 struct Page {
     sid: String,
@@ -297,6 +299,22 @@ async fn live_external_viewer_works() {
         let epoch = take_epoch(deploy.port, &deploy.operator, id).await;
         let page = open_page(deploy.port, &deploy.operator, id).await;
         let host = format!("127.0.0.1:{}", deploy.port);
+        for (name, expected) in [
+            ("", OUR_INDEX),
+            ("index.html", OUR_INDEX),
+            ("pasokon.js", OUR_SCRIPT),
+        ] {
+            let response = crate::http::request(
+                deploy.port,
+                "GET",
+                &format!("/x/{}/viewer/{name}", page.sid),
+                &[("Host".to_string(), host.clone())],
+                b"",
+            )
+            .await;
+            assert_eq!(response.status, 200, "{name}: {}", response.text());
+            assert_eq!(response.body, expected.as_bytes(), "{name} body");
+        }
         for (name, expected) in HASHES {
             let response = crate::http::request(
                 deploy.port,
@@ -409,27 +427,32 @@ async fn live_external_viewer_works() {
         let epoch = take_epoch(deploy.port, &deploy.operator, id).await;
         let page = open_page(deploy.port, &deploy.operator, id).await;
         let url = format!(
-            "http://127.0.0.1:{}/x/{}/viewer/#ticket={}&clipboard=off",
+            "http://127.0.0.1:{}/x/{}/viewer/#ticket={}&clipboard=0&audio=off",
             deploy.port, page.sid, page.key
         );
         let script = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests/live_docker/external_chrome.mjs");
         run_chrome(deploy.port, &deploy.operator, id, epoch, &url, &script).await;
+        run_failed_fetch_chrome(&script).await;
     })
     .await;
 }
 
-async fn run_chrome(
-    port: u16,
-    operator: &str,
-    id: SpaceId,
-    epoch: u64,
-    url: &str,
+struct ChromeRun {
+    child: tokio::process::Child,
+    lines: tokio::io::Lines<BufReader<tokio::process::ChildStdout>>,
+    stderr: tokio::task::JoinHandle<String>,
+}
+
+async fn start_chrome(
     script: &std::path::Path,
-) {
+    url: &str,
+    mode: &str,
+) -> Option<(ChromeRun, String)> {
     let mut child = match tokio::process::Command::new("node")
         .arg(script)
         .arg(url)
+        .arg(mode)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
@@ -437,13 +460,12 @@ async fn run_chrome(
         Ok(child) => child,
         Err(_) => {
             println!("node is not here; skipping the Chrome external viewer check");
-            return;
+            return None;
         }
     };
     let stdout = child.stdout.take().expect("stdout");
     let stderr_pipe = child.stderr.take();
     let stderr_task = tokio::spawn(async move {
-        use tokio::io::AsyncReadExt;
         let mut text = String::new();
         if let Some(mut pipe) = stderr_pipe {
             let _ = pipe.read_to_string(&mut text).await;
@@ -459,8 +481,54 @@ async fn run_chrome(
     if first.starts_with("SKIP") {
         println!("{first}");
         let _ = child.wait().await;
-        return;
+        let _ = stderr_task.await;
+        return None;
     }
+    Some((
+        ChromeRun {
+            child,
+            lines,
+            stderr: stderr_task,
+        },
+        first,
+    ))
+}
+
+async fn assert_chrome_ok(mut run: ChromeRun, mut rest: String, label: &str) {
+    let tail = tokio::time::timeout(Duration::from_secs(20), async {
+        let mut tail = String::new();
+        while let Ok(Some(line)) = run.lines.next_line().await {
+            tail.push_str(&line);
+            tail.push('\n');
+        }
+        tail
+    })
+    .await
+    .unwrap_or_default();
+    rest.push_str(&tail);
+    let output = tokio::time::timeout(Duration::from_secs(20), run.child.wait())
+        .await
+        .expect("Chrome script wait timeout")
+        .expect("Chrome script wait");
+    let stderr = run.stderr.await.unwrap_or_default();
+    assert!(
+        output.success(),
+        "{label} Chrome page check failed: status {:?} stdout {rest:?} stderr {stderr:?}",
+        output.code()
+    );
+}
+
+async fn run_chrome(
+    port: u16,
+    operator: &str,
+    id: SpaceId,
+    epoch: u64,
+    url: &str,
+    script: &std::path::Path,
+) {
+    let Some((run, first)) = start_chrome(script, url, "hand-back").await else {
+        return;
+    };
     assert_eq!(first, "STREAMING", "Chrome script said: {first}");
     let hand_back = op(
         port,
@@ -471,24 +539,123 @@ async fn run_chrome(
     )
     .await;
     assert_eq!(hand_back.status, 200, "hand back: {}", hand_back.text());
-    let rest = tokio::time::timeout(Duration::from_secs(20), async {
-        let mut rest = String::new();
-        while let Ok(Some(line)) = lines.next_line().await {
-            rest.push_str(&line);
-            rest.push('\n');
-        }
-        rest
-    })
-    .await
-    .unwrap_or_default();
-    let output = tokio::time::timeout(Duration::from_secs(20), child.wait())
-        .await
-        .expect("Chrome script wait timeout")
-        .expect("Chrome script wait");
-    let stderr = stderr_task.await.unwrap_or_default();
-    assert!(
-        output.success(),
-        "Chrome page check failed: status {:?} stdout {rest:?} stderr {stderr:?}",
-        output.code()
+    assert_chrome_ok(run, String::new(), "hand back").await;
+}
+
+async fn run_failed_fetch_chrome(script: &std::path::Path) {
+    let server = TinyPageServer::start().await;
+    let url = format!(
+        "http://127.0.0.1:{}/x/{}/viewer/",
+        server.port,
+        "c".repeat(64)
     );
+    let started = start_chrome(script, &url, "failed-fetch").await;
+    let Some((run, first)) = started else {
+        server.stop().await;
+        return;
+    };
+    assert_eq!(first, "OPEN", "Chrome script said: {first}");
+    server.stop().await;
+    assert_chrome_ok(run, String::new(), "failed fetch").await;
+}
+
+struct TinyPageServer {
+    port: u16,
+    accept: tokio::task::JoinHandle<()>,
+    stop: CancellationToken,
+}
+
+impl TinyPageServer {
+    async fn start() -> Self {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .expect("bind tiny page server");
+        let port = listener
+            .local_addr()
+            .expect("tiny page server address")
+            .port();
+        let stop = CancellationToken::new();
+        let accept_stop = stop.clone();
+        let accept = tokio::spawn(async move {
+            loop {
+                let (stream, _) = tokio::select! {
+                    biased;
+                    _ = accept_stop.cancelled() => return,
+                    result = listener.accept() => match result {
+                        Ok(pair) => pair,
+                        Err(_) => return,
+                    },
+                };
+                let stop = accept_stop.clone();
+                tokio::spawn(async move { tiny_page(stream, stop).await });
+            }
+        });
+        Self { port, accept, stop }
+    }
+
+    async fn stop(self) {
+        self.accept.abort();
+        let _ = self.accept.await;
+        self.stop.cancel();
+    }
+}
+
+async fn tiny_page(mut stream: tokio::net::TcpStream, stop: CancellationToken) {
+    let Some(request_line) = tiny_request_line(&mut stream).await else {
+        return;
+    };
+    let mut parts = request_line.split_whitespace();
+    let method = parts.next().unwrap_or("");
+    let target = parts.next().unwrap_or("");
+    if method != "GET" {
+        return;
+    }
+    let path = target.split('?').next().unwrap_or(target);
+    if path.ends_with("/watch") {
+        stop.cancelled().await;
+        return;
+    }
+    let (content_type, body): (&str, &[u8]) =
+        if path.ends_with("/viewer/") || path.ends_with("/viewer/index.html") {
+            ("text/html; charset=utf-8", OUR_INDEX.as_bytes())
+        } else if path.ends_with("/viewer/pasokon.js") {
+            ("text/javascript; charset=utf-8", OUR_SCRIPT.as_bytes())
+        } else if path.ends_with("/viewer/index.css") {
+            ("text/css; charset=utf-8", STUB_CSS)
+        } else if path.ends_with("/viewer/viewer.js")
+            || path.ends_with("/viewer/audioWorklet.js")
+            || path.ends_with("/viewer/captureWorklet.js")
+        {
+            ("text/javascript; charset=utf-8", STUB_VIEWER_JS)
+        } else {
+            ("text/plain; charset=utf-8", b"not found")
+        };
+    let head = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    if stream.write_all(head.as_bytes()).await.is_err() {
+        return;
+    }
+    let _ = stream.write_all(body).await;
+    let _ = stream.flush().await;
+}
+
+async fn tiny_request_line(stream: &mut tokio::net::TcpStream) -> Option<String> {
+    let mut raw = Vec::new();
+    let mut buffer = [0u8; 4096];
+    loop {
+        let count = stream.read(&mut buffer).await.ok()?;
+        if count == 0 {
+            return None;
+        }
+        raw.extend_from_slice(&buffer[..count]);
+        if let Some(end) = raw.windows(4).position(|window| window == b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&raw[..end]);
+            return head.lines().next().map(str::to_string);
+        }
+        if raw.len() > 16 * 1024 {
+            return None;
+        }
+    }
 }

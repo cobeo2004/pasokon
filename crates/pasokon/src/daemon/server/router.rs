@@ -88,6 +88,7 @@ pub(super) fn build_router(
         .route_layer(middleware::from_fn_with_state(agent_guard, guard::guard));
     let external_routes: Router<AppState> = Router::new()
         .route("/{first}", get(external::enter))
+        .route("/{sid}/watch", get(external::watch))
         .route("/{sid}/viewer/", get(external::index))
         .route("/{sid}/viewer/{file}", get(external::file))
         .route("/{sid}/media", get(external::connect))
