@@ -34,6 +34,7 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         }
         Command::Doctor => return crate::doctor::run(cli.json),
         Command::ScriptWorker => return crate::mcp::script_worker(),
+        Command::Project(_) => request::sync_args(),
         Command::Tool(tool) => match request::prepare(tool, cli.json) {
             Ok(prepared) => prepared,
             Err(PrepareError::Usage(message)) => return output::usage_error(&message),

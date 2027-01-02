@@ -120,6 +120,7 @@ async fn run(
             stderr: KEEP_BYTES,
         },
         stdin: None,
+        kill_on_disconnect: true,
     };
     let output = runner::run(request, connection, shared, caller_gone).await?;
     let (stdout, stdout_cut) = output.stdout.finish();

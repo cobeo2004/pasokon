@@ -14,6 +14,7 @@ pub(crate) mod input;
 pub(crate) mod look;
 pub(crate) mod manage;
 pub(crate) mod person;
+pub(crate) mod project;
 pub(crate) mod viewer;
 mod window_id;
 

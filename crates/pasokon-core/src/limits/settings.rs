@@ -18,6 +18,10 @@ pub struct Limits {
     pub human_wait_s: u32,
     /// Maximum file transfer size, in bytes.
     pub max_file_bytes: u64,
+    /// Maximum project sync size, in bytes.
+    pub sync_max_bytes: u64,
+    /// Maximum number of files in a project sync.
+    pub sync_max_files: u64,
 }
 
 impl Default for Limits {
@@ -29,6 +33,8 @@ impl Default for Limits {
             takeover_timeout_s: 900,
             human_wait_s: 10,
             max_file_bytes: 10_485_760,
+            sync_max_bytes: 104_857_600,
+            sync_max_files: 5_000,
         }
     }
 }
@@ -52,6 +58,13 @@ impl Limits {
         )?;
         ensure_range("human_wait_s", u64::from(self.human_wait_s), 0, 60)?;
         ensure_range("max_file_bytes", self.max_file_bytes, 1, 104_857_600)?;
+        ensure_range(
+            "sync_max_bytes",
+            self.sync_max_bytes,
+            1_048_576,
+            1_073_741_824,
+        )?;
+        ensure_range("sync_max_files", self.sync_max_files, 1, 50_000)?;
         Ok(())
     }
 }

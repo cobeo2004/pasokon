@@ -6,6 +6,7 @@ mod control;
 mod desktop;
 mod files;
 mod mcp;
+mod project;
 mod run;
 mod tools;
 

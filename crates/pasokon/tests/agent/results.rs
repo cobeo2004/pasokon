@@ -1,7 +1,7 @@
 use serde_json::Value;
 
 /// Every tool whose successful answer is checked against the catalog result type.
-const CHECKED: [&str; 29] = [
+const CHECKED: [&str; 30] = [
     "space_list",
     "space_info",
     "takeover_status",
@@ -31,6 +31,7 @@ const CHECKED: [&str; 29] = [
     "fs_copy_in",
     "fs_copy_out",
     "fs_list",
+    "project_sync",
 ];
 
 pub fn check_result(tool: &str, value: &Value) {

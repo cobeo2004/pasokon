@@ -216,6 +216,12 @@ pub(super) fn cases(cwd: &str) -> Vec<Case> {
             args: &["--wait-seconds", "5"],
             expected: json!({"waitSeconds": 5}),
         },
+        Case {
+            command: "project",
+            tool: "project_sync",
+            args: &["sync"],
+            expected: json!({}),
+        },
     ];
     all.extend(super::browser_cases::browser_cases());
     all

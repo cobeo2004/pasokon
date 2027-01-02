@@ -15,12 +15,14 @@ fn every_error_code_serializes_to_its_contract_name() {
         (ErrorCode::InvalidInput, "invalid_input"),
         (ErrorCode::StaleLease, "stale_lease"),
         (ErrorCode::FileTooLarge, "file_too_large"),
+        (ErrorCode::SyncTooLarge, "sync_too_large"),
+        (ErrorCode::SyncFailed, "sync_failed"),
         (ErrorCode::PathNotAllowed, "path_not_allowed"),
         (ErrorCode::DaemonNotRunning, "daemon_not_running"),
         (ErrorCode::VersionMismatch, "version_mismatch"),
         (ErrorCode::BackendFailed, "backend_failed"),
     ];
-    assert_eq!(cases.len(), 14);
+    assert_eq!(cases.len(), 16);
     for (code, name) in cases {
         assert_eq!(serde_json::to_value(code).unwrap(), json!(name));
         let back: ErrorCode = serde_json::from_value(json!(name)).unwrap();

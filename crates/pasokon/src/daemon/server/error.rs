@@ -170,7 +170,9 @@ fn status_for(code: ErrorCode) -> StatusCode {
         ErrorCode::PathNotAllowed => StatusCode::FORBIDDEN,
         ErrorCode::SpaceNotFound => StatusCode::NOT_FOUND,
         ErrorCode::FileTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
+        ErrorCode::SyncTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
         ErrorCode::BackendFailed => StatusCode::INTERNAL_SERVER_ERROR,
+        ErrorCode::SyncFailed => StatusCode::INTERNAL_SERVER_ERROR,
         _ => StatusCode::CONFLICT,
     }
 }

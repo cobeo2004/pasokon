@@ -85,15 +85,9 @@ fn split_last(parts: &[OsString]) -> Result<(&OsString, &[OsString]), CoreError>
     }
 }
 
-/// Reads a regular file inside the workspace, at most the limit plus one byte.
-pub(crate) fn read_file(
-    root: &Path,
-    parts: &[OsString],
-    limits: Limits,
-) -> Result<Vec<u8>, CoreError> {
+/// Opens a regular file inside the workspace without following any link.
+pub(crate) fn open_file(root: &Path, parts: &[OsString]) -> Result<(File, u64, bool), CoreError> {
     let (last, dirs) = split_last(parts)?;
-    #[cfg(feature = "testing")]
-    host_hook::on_read(&joined(root, parts));
     let dir = open_required(root, dirs)?;
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
     let fd = openat(&dir, last.as_os_str(), flags, Mode::empty()).map_err(|errno| match errno {
@@ -108,8 +102,21 @@ pub(crate) fn read_file(
         Ok(size) => size,
         Err(_) => return Err(errors::local_io()),
     };
+    let exec = stat.st_mode & 0o100 != 0;
+    Ok((File::from(fd), size, exec))
+}
+
+/// Reads a regular file inside the workspace, at most the limit plus one byte.
+pub(crate) fn read_file(
+    root: &Path,
+    parts: &[OsString],
+    limits: Limits,
+) -> Result<Vec<u8>, CoreError> {
+    let (_last, _dirs) = split_last(parts)?;
+    #[cfg(feature = "testing")]
+    host_hook::on_read(&joined(root, parts));
+    let (file, size, _exec) = open_file(root, parts)?;
     check_file_size(size, &limits)?;
-    let file = File::from(fd);
     let cap = limits.max_file_bytes.saturating_add(1);
     let mut bytes = Vec::new();
     file.take(cap)

@@ -56,7 +56,7 @@ async fn pasokon_console_sleep_and_globals_are_frozen() {
         json!([false, false, false, false]),
         "{value}"
     );
-    assert_eq!(result["count"], json!(31), "{value}");
+    assert_eq!(result["count"], json!(32), "{value}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -74,7 +74,7 @@ async fn changed_prototypes_give_no_other_tool_and_no_crash() {
         assert_eq!(value["ok"], json!(true), "{script}: {value}");
         assert_eq!(
             value["result"],
-            json!([31, desk.id.to_string()]),
+            json!([32, desk.id.to_string()]),
             "{script}: {value}"
         );
         assert_eq!(value["callsMade"], json!(1), "{script}: {value}");
