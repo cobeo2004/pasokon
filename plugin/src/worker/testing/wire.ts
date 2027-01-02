@@ -49,6 +49,10 @@ export function daemonSpace(id: string, over: Partial<DaemonSpace> = {}): Daemon
   }
 }
 
+export function remoteSpace(id: string, over: Partial<DaemonSpace> = {}): DaemonSpace {
+  return daemonSpace(id, { backend: 'remote', memoryMb: 0, ...over })
+}
+
 export function daemonOrphan(runtimeId: string, over: Partial<DaemonOrphan> = {}): DaemonOrphan {
   return {
     runtimeId,

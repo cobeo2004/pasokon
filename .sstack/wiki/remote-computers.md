@@ -1,14 +1,15 @@
 ---
-summary: Remote computers: addresses, tokens, saved state, checks, refusals and what is not here yet
-paths: crates/pasokon/src/remote/**, crates/pasokon/src/daemon/hub/remote.rs, crates/pasokon/src/daemon/hub/remote_checks.rs, crates/pasokon/src/daemon/timers/remote.rs, crates/pasokon/src/daemon/server/operator/spaces.rs, crates/pasokon/src/daemon/server/operator/external.rs, crates/pasokon/src/daemon/process/environment.rs, crates/pasokon/src/daemon/desktop/viewer/media.rs, crates/pasokon-core/src/registry/record.rs, crates/pasokon-core/src/registry/state.rs, crates/pasokon/tests/remote/**, crates/pasokon-core/tests/registry/remote.rs, crates/pasokon/tests/live_docker/remote.rs
-updated: 51dc87f
+summary: Remote computers: addresses, tokens, saved secrets, checks, refusals and the plugin, and the example server
+paths: crates/pasokon/src/remote/**, crates/pasokon/src/daemon/hub/remote.rs, crates/pasokon/src/daemon/hub/remote_checks.rs, crates/pasokon/src/daemon/timers/remote.rs, crates/pasokon/src/daemon/server/operator/spaces.rs, crates/pasokon/src/daemon/server/operator/external.rs, crates/pasokon/src/daemon/process/environment.rs, crates/pasokon/src/daemon/desktop/viewer/media.rs, crates/pasokon-core/src/registry/record.rs, crates/pasokon-core/src/registry/state.rs, crates/pasokon/tests/remote/**, crates/pasokon-core/tests/registry/remote.rs, crates/pasokon/tests/live_docker/remote.rs, crates/pasokon/tests/live_docker/example_server.rs, crates/pasokon/tests/live_docker/example_server/**, crates/pasokon/tests/fixtures/example-server/**, examples/remote-docker-server/**, plugin/src/worker/remote/**, plugin/src/worker/requests/spaces.ts, plugin/orca-plugin.json
+updated: c593775
 ---
 
 # Remote computers
 
 The service can hold, watch and drive a computer reached by address and token: a running `cua-spacesd` on
-another machine, next to its Docker computers. The plugin part is not here yet; the service, hub, HTTP routes,
-checks and tests are. Core rules are in [control-and-limits](control-and-limits.md), the hub in
+another machine, next to its Docker computers. The Orca plugin can add one from its New computer form: the
+worker sends the address and token to the service, keeps the token in Orca's encrypted secrets and gives it
+back after each service start. Core rules are in [control-and-limits](control-and-limits.md), the hub in
 [daemon-hub](daemon-hub.md), HTTP in [daemon-server-and-tools](daemon-server-and-tools.md), the viewer in
 [daemon-viewer-and-input](daemon-viewer-and-input.md), and the Cua client traps in
 [cua-gotchas](cua-gotchas.md).
@@ -51,10 +52,12 @@ never enter a message or log.
 
 ## Where the address and token live
 
-`state.json` holds the address as plain text in `remote_address`; it never holds the token. The token lives only
-in memory in the `Remotes` entry, so reopening the hub shows "Waiting for its token." until a token is set
-again. A token is never in `daemon.json`, a snapshot, an agent answer, an error or a log line. The snapshot has
-no address field.
+`state.json` holds the address as plain text in `remote_address`; it never holds the token. In the service the
+token lives only in memory in the `Remotes` entry, so reopening the hub shows "Waiting for its token." until a
+token is set again. The Orca plugin keeps it in Orca's encrypted secrets, under the one key `remoteTokens` as a
+JSON object of Space id to token (`plugin/src/worker/remote/store.ts`), and gives it to the service after each
+service run (`plugin/src/worker/remote/tokens.ts`). A token is never in `daemon.json`, a snapshot, an agent
+answer, an error or a log line. The snapshot has no address field.
 
 ## Creating, connecting and power
 
@@ -89,6 +92,24 @@ and without a runtime the status is `Failed` with the trouble's text (not "Docke
 "This desktop is missing."). Docker's refresh preserves every remote record's `inner.runtime` entry on success
 and leaves it alone on failure.
 
+## The plugin part
+
+`plugin/orca-plugin.json` adds `secrets:own` to its four older capabilities so the worker can use Orca's secrets. `space.create` with `source:`
+`{ kind: 'remote', url, token }` trims both, refuses either empty, needs a ready service and local workspace, and checks
+`secrets.protection` is `os-keyring`; else it answers "Orca cannot keep the token safe on this Mac, so nothing was added." It
+POSTs `/v1/operator/spaces` with `{ name, workspace, remote: { url, token } }` within 45 s (the service 40 s); the page must
+wait 60 s, which the page branch sets (Orca's default is 30 s). It passes the service's refusal through, saves the token
+in `remoteTokens` and answers `{ spaceId }`. If the save fails it POSTs `/spaces/{id}/run` `{ op: 'delete' }` in 2 s and
+answers "Orca could not save the token, so the computer was not added. Try again."; if that delete is refused too, it
+answers "Orca could not save the token. If the computer is in the list, remove it, then try again." Docker creation and
+its body are unchanged. After each service start the worker sends every remote Space's saved token once (or null when
+none is saved, not during a create); failed answers retry at the next snapshot. A created id counts as sent and fresh, so
+cleanup does not drop it until a snapshot shows it; a new service run forgets fresh ids, so a computer deleted before any
+snapshot showed it loses its token then. Cleanup removes remote ids no longer in the snapshot, starts only when the
+wanted ids changed (and again after each service run or create), and deletes the secret when empty; it is skipped during a
+create, and `stateSetAside` protects the tokens only in the run that set the file aside. A token is never in an answer, a
+log line, a post, a snapshot or an error. In mapped Spaces `can.clipboard` is true while teleport, external viewer, reset and suspend are false; see [orca-worker](orca-worker.md).
+
 ## Checks
 
 A timer step in `crates/pasokon/src/daemon/timers/remote.rs` runs every 15 s, one round at a time, separate from
@@ -119,11 +140,26 @@ service re-executes itself it sets `NO_PROXY` to the existing `NO_PROXY` (or els
 `127.0.0.1,localhost,::1`, without repeats; an existing `*` stays as it is
 (`crates/pasokon/src/daemon/process/environment.rs`).
 
+## Example server
+
+`examples/remote-docker-server/` has Compose (desktop and Caddy on ports 80 and 443), Caddy routes,
+`.env.example`, `firewall.sh` and a short README; the live test is
+`crates/pasokon/tests/live_docker/example_server.rs`, with its override and test Caddyfile in
+`crates/pasokon/tests/fixtures/example-server/`. It has three networks: `web` for Caddy's public ports, `edge`
+(internal, bridge `pasokon-edge`) between Caddy and the desktop so only Caddy reaches port 3211, and `desktop`
+(bridge `pasokon-desk`) for the desktop's outbound traffic. An internal network still has an address on the VM, so
+`firewall.sh` closes the VM to both bridges. It runs before Docker, which starts the desktop while it starts itself. Caddy's log filter deletes `request>headers`
+and `request>uri` because Caddy hides `Authorization` itself but not `x-cua-env-authorization`, and media
+tickets are in the address; there is no access log. Not tested: a real public certificate and live video over
+it, Tailscale Serve or Cloudflare Tunnel, and `firewall.sh` on a real VM (it was tested only in a throwaway
+container). The test compares the desktop image in `compose.yaml` with `DESKTOP_IMAGE`, so a new desktop image
+means changing both.
+
 ## What does not work, and why
 
 - Pause, stop, restart, reset, logs and the browser external view are refused for remote records: those
   operations and routes belong to this Mac's Docker desktop or to Cua's own viewer page.
 - Relay addresses are refused, and plain `http://` only works for loopback addresses, so a token is never sent
   unencrypted over a network.
-- The token is not saved, so a reopened daemon waits for it again; there is no address-editing route.
-- The plugin part is not here yet: no Orca worker request or UI adds a remote computer or sets its token.
+- The service itself does not save the token, so a reopened daemon waits until the plugin or another operator
+  sets it again; there is no route or UI to edit an address.

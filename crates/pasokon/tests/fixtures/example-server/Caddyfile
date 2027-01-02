@@ -1,0 +1,28 @@
+{
+	admin off
+	servers {
+		protocols h1 h2
+	}
+	# Caddy hides Authorization by itself, but not x-cua-env-authorization,
+	# and media tickets are in the address.
+	log default {
+		level ERROR
+		format filter {
+			wrap json
+			fields {
+				request>headers delete
+				request>uri delete
+			}
+		}
+	}
+	skip_install_trust
+}
+
+localhost {
+	tls internal
+	import /etc/caddy/routes.caddy
+}
+
+http://127.0.0.1:8080 {
+	import /etc/caddy/routes.caddy
+}

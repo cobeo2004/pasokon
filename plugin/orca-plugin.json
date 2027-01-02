@@ -12,7 +12,8 @@
     { "kind": "workspace:read" },
     { "kind": "workspace:write" },
     { "kind": "notifications:show" },
-    { "kind": "settings:own" }
+    { "kind": "settings:own" },
+    { "kind": "secrets:own" }
   ],
   "contributes": {
     "events": [

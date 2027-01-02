@@ -9,8 +9,13 @@ import { realDeps, type Deps } from './deps.ts'
 import { registerLaunchHook } from './launch-hook.ts'
 import { createPosts } from './posts.ts'
 import { createRecheck, type Recheck } from './recheck.ts'
+import { createTokenStore } from './remote/store.ts'
+import { createRemoteTokens } from './remote/tokens.ts'
 import { registerRequests } from './requests/register.ts'
-import { DEFAULT_SETTINGS, readSettings, watchSettings, type SettingsWatcher, type WorkerSettings } from './settings.ts'
+import {
+  createPendingSettings, DEFAULT_SETTINGS, readSettings, watchSettings,
+  type SettingsWatcher, type WorkerSettings
+} from './settings.ts'
 import { checkPathCommand } from './sidecar/find.ts'
 import { createSupervisor, type Connection, type Supervisor } from './sidecar/supervisor.ts'
 import { createDoctor, type DoctorRunner } from './sidecar/doctor.ts'
@@ -40,10 +45,13 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
   let initialSettings: WorkerSettings = DEFAULT_SETTINGS
   let healthTimer: (() => void) | null = null
   let pathGen = 0
-  let pendingSettings: WorkerSettings | null = null
+  let remoteTokens!: ReturnType<typeof createRemoteTokens>
   let update: UpdateWatcher | null = null, doctor: DoctorRunner | null = null
 
   const posts = createPosts({ orca, clock: deps.clock })
+  const pendingSettings = createPendingSettings(
+    (settings) => void client.put('/settings', settings, TIMEOUTS.change)
+  )
   const publisher = createPublisher({
     deps, post: (snapshot) => posts.state(snapshot), mayPostNow: () => posts.mayPostNow(),
     initial: { health: healthOf(health), spaces: [], orphans: [], focused: null, running: { count: 0, max: 0 } }
@@ -86,6 +94,7 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
       return
     }
     spaces = mapped.spaces; orphans = mapped.orphans; running = mapped.running
+    remoteTokens.snapshot(wire)
     health = applyHealth(health, { type: 'snapshot', backendError: mapped.backendError }, deps.clock.now())
     if (hadDockerError && mapped.backendError === null) doctor?.wish()
     attention.update(spaces); render()
@@ -119,12 +128,10 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
     render()
     update?.ready()
     doctor?.wish()
+    remoteTokens.ready()
     startWatchNow()
     follow.syncLast()
-    if (pendingSettings !== null) {
-      void client.put('/settings', pendingSettings, TIMEOUTS.change)
-      pendingSettings = null
-    }
+    pendingSettings.ready()
   }
 
   function onLost(): void {
@@ -138,6 +145,8 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
     deps, getSettings: () => settingsWatch?.settings() ?? initialSettings, log, onSidecar, onReady, onLost
   })
   client = createClient({ deps, connection: () => supervisor.connection() })
+  const tokenStore = createTokenStore(orca, deps.clock)
+  remoteTokens = createRemoteTokens({ client, store: tokenStore })
   viewerSlot = createViewerSlot({
     deps, client, connection: () => supervisor.connection(), spaces: () => publisher.peek().spaces, posts
   })
@@ -190,17 +199,15 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
         restartSidecar: () => supervisor.restart(),
         healthChecks: (): readonly HealthCheck[] => health.checks,
         log,
-        viewerSlot
+        viewerSlot,
+        tokenStore,
+        remoteTokens
       })
       registerLaunchHook(orca, { workspaces, spaces: () => spaces })
       initialSettings = await readSettings(orca)
       settingsWatch = watchSettings(orca, initialSettings, (settings) => {
         if (stopped) return
-        if (!client.ready()) {
-          pendingSettings = settings
-          return
-        }
-        void client.put('/settings', settings, TIMEOUTS.change)
+        pendingSettings.changed(client.ready(), settings)
       })
       runPathCheck()
       update?.start()
@@ -212,6 +219,7 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
       if (stopped) return
       stopped = true
       viewerSlot.deactivate()
+      remoteTokens.stop()
       stopWatch()
       recheck?.stop()
       update?.stop()

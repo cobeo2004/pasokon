@@ -21,6 +21,31 @@ export const DEFAULT_SETTINGS: WorkerSettings = {
   mcpMode: DEFAULT_MCP_MODE
 }
 
+export type PendingSettings = {
+  changed(ready: boolean, settings: WorkerSettings): void
+  ready(): void
+}
+
+/** Holds the newest settings while the daemon is away, and sends them when it is ready. */
+export function createPendingSettings(send: (settings: WorkerSettings) => void): PendingSettings {
+  let pending: WorkerSettings | null = null
+  return {
+    changed(ready, settings) {
+      if (!ready) {
+        pending = settings
+        return
+      }
+      send(settings)
+    },
+    ready() {
+      if (pending === null) return
+      const settings = pending
+      pending = null
+      send(settings)
+    }
+  }
+}
+
 export function normalizeIdleMinutes(value: unknown): number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1
     ? Math.min(value, MAX_IDLE_MINUTES)

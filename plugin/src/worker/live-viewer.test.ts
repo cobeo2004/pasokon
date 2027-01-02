@@ -52,7 +52,7 @@ test('the live viewer streams a tab, takes input, hands back, goes idle, pauses 
   const hostValue = process.env.DOCKER_HOST ?? dockerHost
   if (hostValue) env.DOCKER_HOST = hostValue
   const host = mockHost({
-    capabilities: ['workspace:read', 'workspace:write', 'notifications:show', 'settings:own'],
+    capabilities: ['workspace:read', 'workspace:write', 'notifications:show', 'settings:own', 'secrets:own'],
     settings: { idleSuspendMinutes: 30, mcpMode: 'codemode' },
     results: {
       'workspace.list': { workspaces: [], truncated: false },

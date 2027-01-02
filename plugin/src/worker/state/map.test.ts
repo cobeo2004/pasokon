@@ -194,3 +194,30 @@ test('orphans, can flags, workspaces, running and backendError map', () => {
     }
   ])
 })
+
+test('can flags follow the backend: remote cannot teleport, view outside, reset or suspend', () => {
+  const mapped = mapSnapshot(
+    daemonSnapshot({
+      spaces: [
+        daemonSpace('docker', { backend: 'docker' }),
+        daemonSpace('remote', { backend: 'remote' })
+      ]
+    })
+  )
+  assert.equal(mapped.spaces[0]!.backend, 'docker')
+  assert.deepEqual(mapped.spaces[0]!.can, {
+    teleport: false,
+    clipboard: true,
+    externalViewer: true,
+    reset: true,
+    suspend: true
+  })
+  assert.equal(mapped.spaces[1]!.backend, 'remote')
+  assert.deepEqual(mapped.spaces[1]!.can, {
+    teleport: false,
+    clipboard: true,
+    externalViewer: false,
+    reset: false,
+    suspend: false
+  })
+})
