@@ -1,7 +1,7 @@
 ---
 summary: Project section and menu: what shows when, which workspace, the question, the port, why a button is off
 paths: plugin/src/ui/view/project/**, plugin/src/ui/panel/project/**, plugin/src/ui/view/elements/new-buttons.ts, plugin/src/ui/tab/menus/project.ts, plugin/test-fixture/worker/project.ts, plugin/test-fixture/project-scenarios.ts
-updated: 2a7b246
+updated: c9b7dfc
 ---
 
 # Project: sync, setup, server and port
