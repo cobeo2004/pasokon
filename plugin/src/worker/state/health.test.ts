@@ -47,8 +47,14 @@ test('a missing or wrong sidecar is blocked with its message and fix', () => {
     0
   )
   assert.equal(wrong.state, 'blocked')
-  assert.equal(wrong.checks.find((check) => check.id === 'sidecar')!.detail, 'The wrong version.')
-  assert.equal(wrong.checks.find((check) => check.id === 'sidecar')!.fix, null)
+  assert.equal(
+    wrong.checks.find((check) => check.id === 'sidecar')!.detail,
+    'The pasokon service is the wrong version. This plugin needs version 0.1.0. In the pasokon repository, run this command.'
+  )
+  assert.deepEqual(wrong.checks.find((check) => check.id === 'sidecar')!.fix, {
+    kind: 'command',
+    command: MISSING_FIX
+  })
 
   const failed = applyHealth(
     initialHealth(0),
