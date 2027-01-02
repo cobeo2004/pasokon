@@ -142,6 +142,7 @@ impl Hub {
                 return OpEnd::Finish(Err(error));
             }
         }
+        let mut stopped = false;
         {
             let mut inner = self.lock();
             inner.drop_stopped_port(id);
@@ -150,7 +151,11 @@ impl Hub {
                     runtime.runtime.power = Power::Stopped;
                 }
                 touch_op_version(&mut inner, id);
+                stopped = true;
             }
+        }
+        if stopped {
+            self.project_clear_server(id);
         }
         let started = self.backend.start(id).await;
         self.release_start(id).await;

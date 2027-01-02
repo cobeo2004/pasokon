@@ -48,6 +48,7 @@ impl Hub {
             },
             last_active_at: now,
             remote_address: None,
+            synced: None,
         };
         let previous = inner.state.clone();
         inner.state.add(record)?;

@@ -12,6 +12,12 @@ pub(crate) mod person;
 mod port;
 mod port_support;
 mod power;
+mod project;
+mod project_live;
+mod project_route;
+mod project_saved;
+mod project_types;
+mod project_view;
 mod reconcile;
 mod remote;
 mod remote_checks;
@@ -23,6 +29,13 @@ mod types;
 mod view;
 mod workspaces;
 
+pub(crate) use project_route::PersonWorkspaceNeed;
+pub(crate) use project_saved::CommitReport;
+pub(crate) use project_types::NO_WORKSPACE_MESSAGE;
+pub use project_types::{
+    FailureView, JobBy, JobStep, JobView, ManifestView, OutputView, ServerView,
+};
+pub use project_view::{FailureSnapshot, ProjectSnapshot, SyncedView};
 pub use state::Hub;
 pub use types::{
     BindingView, HubSnapshot, LeaseView, Operation, OperationHandle, SpaceStatus, SpaceView,

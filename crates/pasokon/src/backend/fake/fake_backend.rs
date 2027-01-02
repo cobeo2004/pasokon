@@ -153,6 +153,13 @@ impl SpaceBackend for FakeBackend {
     }
 
     async fn start(&self, id: SpaceId) -> Result<(), CoreError> {
+        let delay = {
+            let mut state = self.lock();
+            std::mem::take(&mut state.start_delay_ms)
+        };
+        if delay > 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+        }
         self.begin(Op::Start, Some(id))?;
         self.lock().transition(id, |_| Ok(Power::Running))
     }

@@ -91,3 +91,15 @@ pub enum CallKind {
     /// A call that changes the Space.
     Change,
 }
+
+/// The reserved agent id a person's run uses while holding the writer pen.
+pub const PERSON_AGENT_ID: &str = "pasokon:person";
+
+/// Who makes a call through the daemon gate.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Actor {
+    /// An agent identified by its reference.
+    Agent(AgentRef),
+    /// A person through an operator route.
+    Person,
+}

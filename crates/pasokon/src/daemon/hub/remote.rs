@@ -184,6 +184,7 @@ fn record(
         created_at: now,
         last_active_at: now,
         remote_address: Some(Private::new(saved)),
+        synced: None,
     }
 }
 
