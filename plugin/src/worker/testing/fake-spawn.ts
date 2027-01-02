@@ -43,9 +43,15 @@ export class FakeChild implements ChildLike {
       on: (event: string, listener: Listener): void => stdinEvents.on(event, listener)
     }
     const stdoutEvents = this.stdoutEvents
-    this.stdout = { on: (event, listener) => stdoutEvents.on(event, listener), setEncoding: (): void => {} }
+    this.stdout = {
+      on: (event: string, listener: Listener) => stdoutEvents.on(event, listener),
+      setEncoding: (): void => {}
+    }
     const stderrEvents = this.stderrEvents
-    this.stderr = { on: (event, listener) => stderrEvents.on(event, listener), setEncoding: (): void => {} }
+    this.stderr = {
+      on: (event: string, listener: Listener) => stderrEvents.on(event, listener),
+      setEncoding: (): void => {}
+    }
   }
 
   on(event: string, listener: Listener): void {
