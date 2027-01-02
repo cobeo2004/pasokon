@@ -32,6 +32,7 @@ impl Hub {
             lease: Lease::new(now),
             created_at: now,
             last_active_at: now,
+            remote_address: None,
         };
         let (handle, sender) = self.op_channel(id);
         let (verdict_sender, verdict_receiver) = oneshot::channel();
@@ -66,7 +67,7 @@ impl Hub {
         }
     }
 
-    fn generate_id(&self) -> Result<SpaceId, CoreError> {
+    pub(crate) fn generate_id(&self) -> Result<SpaceId, CoreError> {
         for _ in 0..16 {
             let value = match getrandom::u64() {
                 Ok(value) => value,

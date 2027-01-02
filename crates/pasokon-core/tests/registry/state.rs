@@ -97,9 +97,9 @@ fn state_new_and_json_round_trip_preserves_records_and_leases() {
     state
         .add(with_binding(docker, "ws-1", "Workspace", "/work/one"))
         .unwrap();
-    state
-        .add(record(2, "Remote desk", Backend::Remote))
-        .unwrap();
+    let mut remote = record(2, "Remote desk", Backend::Remote);
+    remote.remote_address = Some(pasokon_core::Private::new("https://remote.example"));
+    state.add(remote).unwrap();
     let json = state.to_json().unwrap();
     let loaded = State::load(&json).unwrap();
     assert_eq!(loaded, state);

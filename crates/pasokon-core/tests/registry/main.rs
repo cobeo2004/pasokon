@@ -16,6 +16,7 @@ fn record(number: u64, name: &str, backend: Backend) -> SpaceRecord {
         lease: Lease::new(1_000),
         created_at: 100,
         last_active_at: 200,
+        remote_address: None,
     }
 }
 
@@ -61,6 +62,7 @@ fn state_with(records: Vec<SpaceRecord>) -> State {
 mod ids;
 mod rebind;
 mod reconcile;
+mod remote;
 mod resolve;
 mod state;
 mod workspaces;

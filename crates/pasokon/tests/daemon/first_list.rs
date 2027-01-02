@@ -21,6 +21,7 @@ fn saved_desk(dir: &tempfile::TempDir) -> SpaceId {
         lease: Lease::new(1_000),
         created_at: 1_000,
         last_active_at: 1_000,
+        remote_address: None,
     };
     let mut state = State::new();
     state.add(record).expect("saved record");

@@ -2,6 +2,7 @@
 
 use super::SpaceId;
 use crate::lease::Lease;
+use crate::shared::Private;
 use serde::{Deserialize, Serialize};
 
 /// The backend that runs a Space.
@@ -64,4 +65,7 @@ pub struct SpaceRecord {
     pub created_at: u64,
     /// When the Space last had activity, in milliseconds since 1970.
     pub last_active_at: u64,
+    /// The remote computer's normalized address, for remote Spaces only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub remote_address: Option<Private>,
 }

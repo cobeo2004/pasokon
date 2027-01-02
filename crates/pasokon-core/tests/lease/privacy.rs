@@ -28,6 +28,7 @@ fn record_with_lease(id: SpaceId, lease: Lease) -> SpaceRecord {
         lease,
         created_at: 1,
         last_active_at: 2,
+        remote_address: None,
     }
 }
 
