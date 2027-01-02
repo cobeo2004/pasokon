@@ -35,7 +35,7 @@ pub fn left_out(name: &str, is_dir: bool) -> Option<Left> {
     {
         return Some(Left::Secret);
     }
-    if lower == ".netrc" {
+    if lower == ".netrc" || lower == ".envrc" {
         return Some(Left::Secret);
     }
     if is_dir && matches!(lower.as_str(), ".ssh" | ".gnupg" | ".aws") {

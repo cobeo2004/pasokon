@@ -22,7 +22,7 @@ SHA-256 of the workspace id, never a path.
 
 `crates/pasokon-core/src/project/exclude.rs` compares names in lower case, as files or folders: hidden are `.git` and
 `.pasokon` (either), `node_modules` and `target` (folders only); secret are `.env`, `.env.*`, `*.pem`, `*.key`, `*.p12`,
-`*.pfx`, names starting `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`, `.netrc`, and folders `.ssh`, `.gnupg`, `.aws`.
+`*.pfx`, names starting `id_rsa`, `id_dsa`, `id_ecdsa`, `id_ed25519`, `.netrc`, `.envrc`, and folders `.ssh`, `.gnupg`, `.aws`.
 A name that is not UTF-8 is left out as hidden.
 
 `scan.rs` walks with `ignore` 0.4.35's `WalkBuilder`, all its own filters off, links not followed, one thread, and asks

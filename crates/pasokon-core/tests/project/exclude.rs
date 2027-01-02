@@ -64,6 +64,9 @@ fn secret_names_are_left_out_in_every_letter_case() {
             "ID_ED25519",
             ".netrc",
             ".NETRC",
+            ".envrc",
+            ".ENVRC",
+            ".Envrc",
         ] {
             secret(name, is_dir);
         }
@@ -87,7 +90,6 @@ fn ordinary_names_and_others_are_kept() {
         for name in [
             ".gitignore",
             ".gitattributes",
-            ".envrc",
             "environment",
             "env",
             "target.txt",
