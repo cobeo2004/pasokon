@@ -4,7 +4,7 @@
 import { afterEach, assert, test } from 'orca/testing'
 import { PAGE_KEY_SECRET, type Result } from '../src/protocol.ts'
 import type { KeyedRequest } from '../src/ui/view/surface/page-key.ts'
-import { GUARDED, NEEDS_SECRETS } from './worker/page-key.ts'
+import { createPageKey, GUARDED, NEEDS_SECRETS } from './worker/page-key.ts'
 import { start, stopWorker } from './worker/rig.ts'
 
 afterEach(stopWorker)
@@ -21,7 +21,12 @@ const INPUTS: Record<KeyedRequest, object> = {
   'space.create': { name: 'n', workspaceId: null, source: { kind: 'docker' } },
   'space.logs': { spaceId: 'app' },
   'project.run': { spaceId: 'app', op: 'stop', workspaceId: null },
-  'project.port': { spaceId: 'app', port: null }
+  'project.port': { spaceId: 'app', port: null },
+  'credential.list': {},
+  'credential.save': { id: null, draft: {}, secretsId: null },
+  'credential.delete': { id: 'c1' },
+  'credential.answer': { approvalId: 'a1', answer: 'deny' },
+  'credential.leftOver': { workspaceId: 'ws', op: 'keep' }
 }
 const names = Object.keys(INPUTS) as KeyedRequest[]
 const codeOf = (answer: Result<unknown>) => (answer.ok ? 'ok' : answer.error.code)
@@ -80,7 +85,7 @@ test('page_key gives a new key, as a restart does: the old one is refused', asyn
   assert.equal(codeOf(await f.ask('lease.take', f.key())), 'ok')
 })
 
-test('no_secrets is a Mac that cannot encrypt: no key to read, none asked for, the strict two say why', async () => {
+test('no_secrets is a Mac that cannot encrypt: no key to read, none asked for, the strict ones say why', async () => {
   const f = await bare()
   assert.ok((await f.w.request('fixture.act', { do: 'no_secrets' })).ok)
   assert.ok(f.key() === undefined, 'there is no key to read')
@@ -91,4 +96,20 @@ test('no_secrets is a Mac that cannot encrypt: no key to read, none asked for, t
     const answer = await f.ask(name, '')
     assert.deepEqual(answer, { ok: false, error: { code: 'not_supported', message: NEEDS_SECRETS } }, name)
   }
+})
+
+test('a store that refuses the key counts as a Mac that cannot encrypt', async () => {
+  const refuses = async () => { throw new Error('no keyring') }
+  const key = createPageKey({ secrets: { set: refuses, delete: refuses } } as never)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  assert.equal(key.refusal('lease.take', null), null)
+  key.cannotKeep() // its failed delete is no unhandled rejection either
+})
+
+test('page_key on a Mac that cannot encrypt gives no key and asks for none', async () => {
+  const f = await bare()
+  for (const act of ['no_secrets', 'page_key'] as const) assert.ok((await f.w.request('fixture.act', { do: act })).ok)
+  assert.ok(f.key() === undefined, 'there is no key to read')
+  assert.ok(codeOf(await f.ask('lease.take')) !== 'not_from_page')
+  assert.deepEqual(await f.ask('project.port', ''), { ok: false, error: { code: 'not_supported', message: NEEDS_SECRETS } })
 })

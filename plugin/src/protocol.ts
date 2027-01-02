@@ -9,6 +9,11 @@
 //    the current `rev`, and the UI refetches when it is behind.
 // 3. Nothing here is logged: input events, notes, clipboard results, frames, tokens.
 
+import type { Vault } from './vault-protocol.ts'
+
+/** Saved logins and keys: their types and constants. */
+export * from './vault-protocol.ts'
+
 export const PROTOCOL_VERSION = 1
 
 /**
@@ -17,9 +22,11 @@ export const PROTOCOL_VERSION = 1
  * `orca plugin dev request`. A missing, empty or wrong `pageKey` is `not_from_page`, and the page
  * then reads the secret once more and repeats the request once. Where Orca cannot encrypt its
  * store, `lease.take`, `lease.handBack`, `viewer.open`, `external.prepare`, `clipboard.send`,
- * `clipboard.fetch`, `space.run`, `orphan.run`, `space.create` and `space.logs` go on without a
- * key, because a person must always be able to use them, and `project.run` and `project.port`
- * answer `not_supported`.
+ * `clipboard.fetch`, `space.run`, `orphan.run`, `space.create`, `space.logs` and
+ * `credential.list` go on without a key, because a person must always be able to use them, and
+ * `project.run`, `project.port`, `credential.save`, `credential.delete`, `credential.answer` and
+ * `credential.leftOver` answer `not_supported`, as they also do when the store stopped working
+ * after the start.
  */
 export const PAGE_KEY_SECRET = 'pageKey'
 
@@ -76,6 +83,14 @@ export type ErrorCode =
   | 'human_in_control' // the person is in control: hand back first
   | 'port_blocked' // the Mac port is in use, reserved or belongs to another service
   | 'not_from_page' // the page key is wrong: read the secret again and repeat once
+  | 'approval_ended' // the question for a credential has ended: nothing was changed
+  | 'credential_not_found'
+  | 'credential_name_taken'
+  // These three are what an agent gets; a `Project.failure` can carry them.
+  | 'credential_approval_denied'
+  | 'credential_approval_timeout'
+  | 'origin_mismatch'
+  | 'draft_gone' // no draft key holds that `secretsId`: write a new draft and save once more
 
 export type Failure = {
   code: ErrorCode
@@ -209,6 +224,8 @@ export type Snapshot = {
   /** The focused workspace, and whether it can have a Space (local ones only). */
   focused: { id: string; name: string; local: boolean } | null
   running: { count: number; max: number }
+  /** Saved logins and keys. Null: this pasokon has none yet, and the page shows nothing of them. */
+  vault: Vault | null
 }
 
 // ---------------------------------------------------------------- viewer
@@ -302,8 +319,8 @@ declare module 'orca' {
     /**
      * Answers once the backend holds the lease for the person. Safe to call twice.
      * `pageKey` on `lease.take`, `lease.handBack`, `viewer.open`, `external.prepare`,
-     * `clipboard.send`, `clipboard.fetch`, `space.run`, `orphan.run`, `space.create` and
-     * `space.logs` is the key the page read, or null where it has none.
+     * `clipboard.send`, `clipboard.fetch`, `space.run`, `orphan.run`, `space.create`,
+     * `space.logs` and `credential.list` is the key the page read, or null where it has none.
      */
     'lease.take': {
       input: { spaceId: string; pageKey: string | null }

@@ -1,5 +1,6 @@
 // The worker of a test rig whose `request` puts the page key in, as a page's does: a test may leave
-// `pageKey` out of what it writes, or give one of its own.
+// `pageKey` out of what it writes. The plugin's rig keeps a key the test gives; the fixture's rig
+// replaces it with the store's.
 
 import type { PluginRequestInput, PluginRequestOutput, PluginRequests } from 'orca'
 import type { TestWorker } from 'orca/testing'

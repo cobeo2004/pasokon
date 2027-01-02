@@ -1,7 +1,7 @@
 ---
 summary: Project section and menu: what shows when, which workspace, the question, the port, why a button is off
 paths: plugin/src/ui/view/project/**, plugin/src/ui/panel/project/**, plugin/src/ui/tab/menus/project.ts, plugin/test-fixture/worker/project.ts, plugin/test-fixture/project-scenarios.ts
-updated: f9d9ad0
+updated: bf5f99c
 ---
 
 # Project: sync, setup, server and port
@@ -105,7 +105,7 @@ Where the focus goes is in [focus](focus.md#the-project).
 - Names, details, output, the address and a failure's message come from the project. They go in as
   text, never markup or a link, and never into a log (`plugin/src/ui/privacy.test.ts`).
 - `project.run` and `project.port` carry the [page key](ui-architecture.md#a-request-only-a-person-may-make), which
-  `surface.request` adds (`plugin/src/ui/view/surface/page-key.ts:44`). Where Orca cannot encrypt they answer
+  `surface.request` adds (`plugin/src/ui/view/surface/page-key.ts:49`). Where Orca cannot encrypt they answer
   `not_supported`, and the pages show that sentence.
 
 ## Trying it
