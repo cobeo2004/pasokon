@@ -1,7 +1,7 @@
 ---
 summary: What pasokon needs on this Mac, the doctor command, and the panel's update, restart and doctor rows
 paths: crates/pasokon/src/doctor/**, crates/pasokon/src/codemode/self_check.rs, plugin/src/worker/sidecar/{supervisor-types,supervisor,update,doctor}.ts, plugin/src/worker/state/health.ts, plugin/src/worker/requests/setup.ts
-updated: 27dd63e
+updated: 5bb8fb9
 ---
 
 # Setup and doctor
