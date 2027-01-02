@@ -23,6 +23,8 @@ test('the authenticator secret may be missing, and is otherwise base32 of 16 to 
   const forms = (texts: string[]) => texts.map(totpForm)
   assert.deepEqual(forms(['MADEUPSECRETAAAA', 'made upse cret aaaa', 'A'.repeat(128), 'MADEUPSECRETAAAA====']), Array(4).fill('right'))
   assert.deepEqual(forms(['MADEUPSECRETAAA', 'M A D E U P S E C R E T A A A', 'A'.repeat(129), 'MADEUPSECRETAAA1', 'MADE=UPSECRETAAA']), Array(5).fill('wrong'))
+  // The = at the end is padding, which is not stored and so does not count.
+  assert.deepEqual(forms(['MADEUPSECRETAA==', 'MADEUPSECRETAAA=', `${'A'.repeat(128)}====`]), ['wrong', 'wrong', 'right'])
   assert.deepEqual(forms(['otpauth://totp/made-up', ' OTPAUTH://x']), ['otpauth', 'otpauth'])
   assert.equal(withoutSpaces(' MADE UPSE\tCRET '), 'MADEUPSECRET')
 })

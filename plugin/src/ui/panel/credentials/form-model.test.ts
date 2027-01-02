@@ -54,6 +54,10 @@ test('addresses: https, or http on this Mac alone, with no user name, path or wi
     'https://example.com?a=1',
     'https://example.com#x',
     'https://exa mple.com',
+    'https://exam\tple.com',
+    'https://@example.com',
+    'https://example.com\\',
+    'https://example.com.',
     'https://'
   ]) {
     assert.equal(
@@ -71,7 +75,7 @@ test('addresses: https, or http on this Mac alone, with no user name, path or wi
 test('hosts: a name, with a port or not, never an address in numbers or localhost', () => {
   const hosts = (text: string) => one({ kind: 'api_key', hosts: text }, 'hosts')
   assert.equal(hosts(''), 'Enter at least one host.')
-  for (const good of ['api.example.com', 'api.example.com:8443', 'a_b.example', 'intranet', 'foo.localhost']) {
+  for (const good of ['api.example.com', 'api.example.com:8443', 'a_b.example', 'intranet', 'localhost.example']) {
     assert.equal(hosts(good), null, good)
   }
   for (const bad of [
@@ -85,6 +89,11 @@ test('hosts: a name, with a port or not, never an address in numbers or localhos
     'localhost',
     'LocalHost:3000',
     'localhost.',
+    'foo.localhost',
+    'api.example.com.',
+    'a[1]',
+    'exam\tple.com',
+    '2130706433',
     '127.0.0.1',
     '127.1',
     '0x7f.0.0.1',
@@ -116,10 +125,10 @@ test('the header: a header name, and not one pasokon sets itself', () => {
   for (const bad of ['', '  ', 'X Api Key', 'X-Key:', 'n'.repeat(65)]) {
     assert.equal(header(bad), 'Enter a header name, such as Authorization.', bad)
   }
-  for (const refused of ['Host', 'content-length', 'TRANSFER-ENCODING', 'Connection', 'Cookie']) {
+  for (const refused of ['Host', 'content-length', 'TRANSFER-ENCODING', 'Connection', 'Cookie', 'Upgrade', 'te', 'Trailer', 'EXPECT', 'Keep-Alive', 'Proxy-Authorization', 'proxy-x']) {
     assert.equal(header(refused), "That header can't be used.", refused)
   }
-  for (const good of ['Authorization', 'X-API-Key', 'n'.repeat(64)]) assert.equal(header(good), null, good)
+  for (const good of ['Authorization', 'X-API-Key', 'X-Proxy-Key', 'Proxy', 'n'.repeat(64)]) assert.equal(header(good), null, good)
 })
 
 test('what stands before the key is at most 32 visible characters, and may be empty', () => {

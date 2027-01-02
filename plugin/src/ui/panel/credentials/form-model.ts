@@ -45,7 +45,10 @@ const NAME = /^[A-Za-z0-9._-](?:[A-Za-z0-9._ -]*[A-Za-z0-9._-])?$/
 const SETTING = /^[A-Za-z_][A-Za-z0-9_]*$/
 const HEADER = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
 const VISIBLE = /^[\x21-\x7e]*$/
-const REFUSED_HEADERS = new Set(['host', 'content-length', 'transfer-encoding', 'connection', 'cookie'])
+/** Those the contract and the worker refuse, and with them every `Proxy-` header. */
+const REFUSED_HEADERS = new Set(['host', 'content-length', 'transfer-encoding', 'connection', 'cookie', 'upgrade', 'te', 'trailer', 'expect', 'keep-alive'])
+/** Space and control characters, which `URL` would drop or change without a word. */
+const BROKEN = /[\s\u0000-\u001f\u007f-\u009f]/
 
 const lines = (text: string) => text.split('\n').map((line) => line.trim())
 const entries = (text: string) => lines(text).filter(Boolean)
@@ -53,7 +56,7 @@ const blank = ({ name, value }: Setting) => name.trim() === '' && !value.has && 
 
 /** https, or http on this Mac, with no user name, path, query or wildcard. */
 function isOrigin(line: string): boolean {
-  if (line.length > VAULT_LIMITS.originChars || !/^https?:\/\//i.test(line)) return false
+  if (line.length > VAULT_LIMITS.originChars || !/^https?:\/\//i.test(line) || BROKEN.test(line) || /[?#@\\*]/.test(line)) return false
   let url: URL
   try {
     url = new URL(line)
@@ -61,13 +64,12 @@ function isOrigin(line: string): boolean {
     return false
   }
   if (url.protocol === 'http:' && url.hostname !== 'localhost' && url.hostname !== '127.0.0.1') return false
-  // `href` keeps a lone ? or #, which `search` and `hash` leave out.
-  return !url.username && !url.password && url.pathname === '/' && !/[?#*]/.test(url.href)
+  return url.pathname === '/' && !url.hostname.endsWith('.')
 }
 
 /** `host` or `host:port`: a name, not an address in numbers and not localhost. */
 function isHost(line: string): boolean {
-  if (line.length > VAULT_LIMITS.hostChars || !/^[^\s/\\?#@*:]+(:\d+)?$/.test(line)) return false
+  if (line.length > VAULT_LIMITS.hostChars || BROKEN.test(line) || /[/?#@\\*[\]]/.test(line) || !/^[^:]+(:\d+)?$/.test(line)) return false
   let host: string
   try {
     // It writes every address in numbers as four of them, and throws for a port that is too high.
@@ -75,7 +77,7 @@ function isHost(line: string): boolean {
   } catch {
     return false
   }
-  return !/^\d+\.\d+\.\d+\.\d+$/.test(host) && host !== 'localhost' && host !== 'localhost.'
+  return !/^\d+\.\d+\.\d+\.\d+$/.test(host) && !/(^|\.)localhost$/.test(host) && !host.endsWith('.')
 }
 
 /** A wrong line is named by its number as the person counts them, empty ones too. */
@@ -98,7 +100,8 @@ function nameError(text: string): string | undefined {
 function headerError(text: string): string | undefined {
   const header = text.trim()
   if (header.length > VAULT_LIMITS.headerChars || !HEADER.test(header)) return 'Enter a header name, such as Authorization.'
-  return REFUSED_HEADERS.has(header.toLowerCase()) ? "That header can't be used." : undefined
+  const lower = header.toLowerCase()
+  return REFUSED_HEADERS.has(lower) || lower.startsWith('proxy-') ? "That header can't be used." : undefined
 }
 
 function settingErrors(errors: FormErrors, form: CredentialForm): void {
