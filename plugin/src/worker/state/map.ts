@@ -1,6 +1,7 @@
 // Maps the daemon's Snapshot wire shape to the contract's Spaces and Orphans. Pure.
 
 import type { Backend, Lease, Orphan, Space, SpaceOp, SpaceStatus } from '../../protocol.ts'
+import { mapProject, type DaemonProject } from './project.ts'
 
 type Guest = Space['guest']
 
@@ -26,6 +27,8 @@ export type DaemonSpace = {
   lease: DaemonLease
   lastActiveAt: number
   memoryMb?: number
+  project?: DaemonProject | null
+  hostPort?: number | null
 }
 
 export type DaemonOrphan = {
@@ -164,7 +167,7 @@ export function mapSnapshot(wire: DaemonSnapshot, previousSpaces: readonly Space
     lease: mapLease(space.lease),
     lastActiveAt: space.lastActiveAt,
     can: { ...(space.backend === 'remote' ? CAN_REMOTE : CAN_DOCKER) },
-    project: null
+    project: mapProject(space.project, space.hostPort)
   }))
   const orphans: Orphan[] = wire.orphans.map((orphan) => ({
     runtimeId: orphan.runtimeId,

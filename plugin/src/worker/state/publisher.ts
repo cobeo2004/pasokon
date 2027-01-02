@@ -1,6 +1,6 @@
 // rev, joining posts, and state.get: the one place a Snapshot is posted to the UI.
 
-import { PROTOCOL_VERSION, type Lease, type Orphan, type Snapshot, type Space } from '../../protocol.ts'
+import { PROTOCOL_VERSION, type Lease, type Orphan, type Snapshot, type Space, type Vault } from '../../protocol.ts'
 import type { Deps } from '../deps.ts'
 
 export const REST_GAP_MS = 500
@@ -12,6 +12,7 @@ export type PublisherParts = {
   orphans: Orphan[]
   focused: Snapshot['focused']
   running: { count: number; max: number }
+  vault: Vault
 }
 
 export type Publisher = {
@@ -67,7 +68,8 @@ function view(parts: PublisherParts, ignoreActivity: boolean): unknown {
     })),
     orphans: parts.orphans,
     focused: parts.focused,
-    running: parts.running
+    running: parts.running,
+    vault: parts.vault
   }
 }
 
@@ -107,7 +109,7 @@ export function createPublisher(options: Options): Publisher {
     orphans: parts.orphans,
     focused: parts.focused,
     running: parts.running,
-    vault: null
+    vault: parts.vault
   })
 
   const clearTimer = (): void => {

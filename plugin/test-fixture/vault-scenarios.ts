@@ -12,7 +12,7 @@ const APP = { id: 'ws-app', name: 'app' }
 
 const id = (n: number) => n.toString(16).padStart(32, '0')
 
-function shown(state: Vault['state'], focused = DOCS): Snapshot {
+export function shown(state: Vault['state'], focused = DOCS): Snapshot {
   return {
     ...SCENARIOS['agent-working'],
     focused: { ...focused, local: true },
@@ -33,7 +33,7 @@ const credential = (n: number, name: string, what: Credential['what'], over: Com
   what
 })
 
-function login(n: number, name: string, origins: string[], over: Common = {}, authenticator = false): Saved {
+export function login(n: number, name: string, origins: string[], over: Common = {}, authenticator = false): Saved {
   const what = { kind: 'login' as const, allowedOrigins: origins, username: 'tester@example.com', totp: authenticator }
   const totpSecret = authenticator ? 'MADEUPABCDEFGH234567' : null
   return { credential: credential(n, name, what, over), fields: { kind: 'login', password: `made-up-password-${n}`, totpSecret } }
@@ -49,7 +49,7 @@ function settings(n: number, name: string, keys: string[], over: Common = {}): S
   return { credential: credential(n, name, { kind: 'env_bundle', keys }, over), fields: { kind: 'env_bundle', values } }
 }
 
-const some = [
+export const some = [
   login(
     1,
     'Staging login',

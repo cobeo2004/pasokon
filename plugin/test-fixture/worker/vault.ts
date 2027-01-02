@@ -1,6 +1,6 @@
-// The stand-in's saved logins and keys: list, save and delete by the contract's rules, kept in
-// memory and in the plugin's secrets. With no vault in the Snapshot it answers as pasokon's worker
-// does today, and so do approval, revoke and left over. It is given made-up secrets only.
+// The stand-in's saved logins and keys: list, save, delete and what is left of a removed workspace, by
+// the contract's rules, kept in memory and in the plugin's secrets. With no vault in the Snapshot it
+// answers as a worker without one does. It is given made-up secrets only.
 
 import {
   CREDENTIAL_SECRET_PREFIX,
@@ -19,6 +19,7 @@ import {
 } from '../../src/protocol.ts'
 import { done, errorText, fail } from '../../src/ui/core/result.ts'
 import type { Saved } from '../vault-scenarios.ts'
+import type { Approvals } from './approvals.ts'
 import { NEEDS_SECRETS } from './page-key.ts'
 import type { Answer } from './requests.ts'
 import type { State } from './state.ts'
@@ -28,6 +29,8 @@ export type VaultAct =
   | { do: 'credential_used'; id: string; target: string }
   /** As when another window deletes it. */
   | { do: 'credential_gone'; id: string }
+  /** A removed workspace left this many; none of them takes its question away. */
+  | { do: 'left_over'; workspaceId: string; name: string; count: number }
 
 const notYet = () => fail<never>('not_supported', "This isn't here yet.")
 const refuse = (code: ErrorCode) => fail<never>(code, errorText(code))
@@ -62,7 +65,12 @@ function workspaceOf(state: State, id: string | null, old?: Credential): Credent
 async function draftWith(state: State, id: string) {
   for (const key of DRAFT_SECRETS) {
     const text = await state.secrets.get(key)
-    const draft = text ? (JSON.parse(text) as StoredDraft) : null
+    let draft: StoredDraft | null = null
+    try {
+      draft = text ? (JSON.parse(text) as StoredDraft) : null
+    } catch {
+      // Not a draft, and what the parser says of it would quote it.
+    }
     if (draft?.id === id) return { key, fields: draft.fields }
   }
   return null
@@ -101,7 +109,7 @@ function returned(what: CredentialDraft['what'], fields: SecretFields): Credenti
 
 type Input = { id: string | null; draft: CredentialDraft; secretsId: string | null }
 
-async function save(state: State, { id, draft, secretsId }: Input): Promise<Result<{ id: string }>> {
+async function save(state: State, approvals: Approvals, { id, draft, secretsId }: Input): Promise<Result<{ id: string }>> {
   const old = state.credentials.find((c) => c.id === id)
   if (id !== null && !old) return refuse('credential_not_found')
   const workspace = workspaceOf(state, draft.workspaceId, old)
@@ -132,15 +140,44 @@ async function save(state: State, { id, draft, secretsId }: Input): Promise<Resu
   await state.secrets.set(keyOf(saved.id), JSON.stringify({ v: 1, fields } satisfies StoredSecret))
   if (sent) await state.secrets.delete(sent.key)
   state.credentials = [...state.credentials.filter((c) => c.id !== saved.id), saved]
+  approvals.forget(saved.id)
   changed(state)
   return done({ id: saved.id })
 }
 
-async function remove(state: State, id: string): Promise<Result> {
-  if (!state.credentials.some((c) => c.id === id)) return refuse('credential_not_found')
+/** Takes a credential and its secret, without publishing. */
+async function forget(state: State, approvals: Approvals, id: string): Promise<void> {
   await state.secrets.delete(keyOf(id))
   state.credentials = state.credentials.filter((c) => c.id !== id)
+  approvals.forget(id)
+}
+
+async function remove(state: State, approvals: Approvals, id: string): Promise<Result> {
+  if (!state.credentials.some((c) => c.id === id)) return refuse('credential_not_found')
+  await forget(state, approvals, id)
   changed(state)
+  return done(null)
+}
+
+type LeftOver = { workspaceId: string; op: 'keep' | 'delete' }
+
+async function leftOver(state: State, approvals: Approvals, { workspaceId, op }: LeftOver): Promise<Result> {
+  const theirs = (entry: Vault['leftOver'][number]) => entry.workspaceId === workspaceId
+  if (!state.snapshot.vault!.leftOver.some(theirs)) return refuse('invalid_input')
+  if (op === 'delete') {
+    for (const { id } of state.credentials.filter((c) => c.workspace?.id === workspaceId)) await forget(state, approvals, id)
+  }
+  state.snapshot.vault!.leftOver = state.snapshot.vault!.leftOver.filter((entry) => !theirs(entry))
+  changed(state)
+  return done(null)
+}
+
+function leave(state: State, { workspaceId, name, count }: Extract<VaultAct, { do: 'left_over' }>): Result {
+  const vault = state.snapshot.vault
+  if (!vault) return notYet()
+  const others = vault.leftOver.filter((entry) => entry.workspaceId !== workspaceId)
+  vault.leftOver = count > 0 ? [...others, { workspaceId, workspaceName: name, count }] : others
+  state.publish()
   return done(null)
 }
 
@@ -156,7 +193,8 @@ export async function loadVault(state: State, saved: Saved[]): Promise<void> {
   }
 }
 
-export async function vaultAct(state: State, act: VaultAct): Promise<Result> {
+export async function vaultAct(state: State, approvals: Approvals, act: VaultAct): Promise<Result> {
+  if (act.do === 'left_over') return leave(state, act)
   if (act.do === 'vault') {
     const vault = state.snapshot.vault ?? { rev: 1, approvals: [], grants: 0, leftOver: [] }
     state.snapshot.vault = { ...vault, state: act.state }
@@ -165,17 +203,17 @@ export async function vaultAct(state: State, act: VaultAct): Promise<Result> {
   }
   const found = state.credentials.find((c) => c.id === act.id)
   if (!found || !state.snapshot.vault) return refuse('credential_not_found')
-  if (act.do === 'credential_gone') return remove(state, act.id)
+  if (act.do === 'credential_gone') return remove(state, approvals, act.id)
   found.lastUsed = { at: state.now(), target: act.target }
   changed(state)
   return done(null)
 }
 
-export function registerVault(answer: Answer, state: State): void {
+export function registerVault(answer: Answer, state: State, approvals: Approvals): void {
   answer('credential.list', () => closed(state) ?? done({ credentials: structuredClone(state.credentials).sort(byName) }))
-  answer('credential.save', (input) => closed(state) ?? save(state, input))
-  answer('credential.delete', ({ id }) => closed(state) ?? remove(state, id))
-  answer('credential.answer', notYet)
-  answer('credential.revoke', notYet)
-  answer('credential.leftOver', notYet)
+  answer('credential.save', (input) => closed(state) ?? save(state, approvals, input))
+  answer('credential.delete', ({ id }) => closed(state) ?? remove(state, approvals, id))
+  answer('credential.answer', (input) => closed(state) ?? approvals.answer(input))
+  answer('credential.revoke', () => closed(state) ?? approvals.revoke())
+  answer('credential.leftOver', (input) => closed(state) ?? leftOver(state, approvals, input))
 }

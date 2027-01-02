@@ -22,6 +22,7 @@ const INPUTS: Record<GuardedName, Record<string, unknown>> = {
   'orphan.run': { runtimeId: 'r1', op: 'delete' },
   'space.create': { name: 'New', workspaceId: null, source: { kind: 'docker' } },
   'space.logs': { spaceId: 'app' },
+  'project.output': { spaceId: 'app' },
   'project.run': { spaceId: 'app', op: 'stop', workspaceId: null },
   'project.port': { spaceId: 'app', port: null },
   'credential.list': {},

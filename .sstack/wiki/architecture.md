@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, the Mac port preview, what is in main and where to start a change
 paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/src/codemode/**, crates/pasokon/src/mcp/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, crates/pasokon/tests/codemode/**, crates/pasokon/tests/mcp/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: 971d4ef
+updated: 6de810a
 ---
 
 # Architecture
@@ -85,15 +85,18 @@ timers, the gate, state store, auth, desktop tools, HTTP server and process life
 daemon client, the Code Mode QuickJS engine with its `pasokon run` command, and the MCP stdio server `pasokon mcp`. On
 the plugin side the worker, manifest, real pages, `plugin/src/ui` and `plugin/test-fixture` are present. The external
 viewer page surface is in the daemon and worker; see [external-viewer](external-viewer.md). The computer logs are in:
-the operator route reads only each Space's own container console and the worker answers `space.logs`. Remote
+the operator route reads only each Space's own container console and the worker answers `space.logs`. Project runs are in:
+the daemon's project routes and state, and the worker's `project.run`, `project.output` and `project.port` (see
+[project-setup-service](project-setup-service.md) and [orca-worker](orca-worker.md)). Remote
 computers are in the service, hub and plugin worker; see [remote-computers](remote-computers.md). The Mac port
 preview is in the service route, hub, Cua backend and live test; see [port-preview](port-preview.md),
 [daemon-hub](daemon-hub.md), [daemon-server-and-tools](daemon-server-and-tools.md) and [cua-gotchas](cua-gotchas.md).
 
 Missing from `main`:
 
-- **Other requests.** `teleport.*` and `project.*` still answer
-  `not_supported` with "This isn't here yet." ([orca-worker](orca-worker.md)). The clipboard is in:
+- **Other requests.** `teleport.*` still answer
+  `not_supported` with "This isn't here yet." ([orca-worker](orca-worker.md)); the worker's vault saves, lists and
+  deletes credentials, though no agent can use one yet and there are no approvals ([vault](vault.md)). The clipboard is in:
   its two operator routes move text for a person and only its size reaches the page
   ([daemon-viewer-and-input](daemon-viewer-and-input.md)). The external viewer is in
   ([external-viewer](external-viewer.md)).
@@ -117,6 +120,7 @@ Missing from `main`:
 | Project setup, .pasokon.json, dev server and ready checks | [project-setup-service](project-setup-service.md) |
 | Browser tools, Chromium helper, privacy and cookies | [agent-browser](agent-browser.md) |
 | Real Docker/Cua traps and the backend | [cua-gotchas](cua-gotchas.md) |
+| macOS image and gateway download: pins, resume, hashes, cancel | [macos-image](macos-image.md) |
 | Orca worker, manifest and requests | [orca-worker](orca-worker.md) |
 | UI wiring and worker protocol | [ui-architecture](ui-architecture.md) |
 | Live picture, profiles and reopening | [viewer-and-video](viewer-and-video.md) |

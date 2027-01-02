@@ -1,9 +1,11 @@
 use serde_json::json;
 
+use super::limits_guard::patient_limits;
 use super::support::{self, expect_error, setup};
 
 #[tokio::test]
 async fn first_sync_copies_project_and_answers_its_numbers() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("hello.txt", b"hello\n");
     desk.host_write("src/lib.rs", b"pub fn x() {}\n");
@@ -38,6 +40,7 @@ async fn first_sync_copies_project_and_answers_its_numbers() {
 
 #[tokio::test]
 async fn no_change_uploads_no_parts_and_changes_nothing() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"alpha");
     desk.host_write("dir/b.txt", b"beta");
@@ -73,6 +76,7 @@ async fn no_change_uploads_no_parts_and_changes_nothing() {
 
 #[tokio::test]
 async fn one_changed_file_is_written_and_one_removed_file_is_taken_away() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"one");
     desk.host_write("dir/b.txt", b"two");
@@ -104,6 +108,7 @@ async fn one_changed_file_is_written_and_one_removed_file_is_taken_away() {
 
 #[tokio::test]
 async fn a_file_becoming_a_folder_and_back_works() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("thing", b"file");
     desk.sync_ok().await;
@@ -129,6 +134,7 @@ async fn a_file_becoming_a_folder_and_back_works() {
 
 #[tokio::test]
 async fn the_owner_execute_bit_follows_changes_both_ways() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write_mode("run.sh", b"#!/bin/sh\n", 0o755);
     desk.sync_ok().await;
@@ -147,6 +153,7 @@ async fn the_owner_execute_bit_follows_changes_both_ways() {
 
 #[tokio::test]
 async fn node_modules_and_new_computer_files_stay_while_tracked_changes_are_overwritten() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("node_modules/pkg/index.js", b"module");
     desk.host_write("target/out.bin", b"built");
@@ -172,6 +179,7 @@ async fn node_modules_and_new_computer_files_stay_while_tracked_changes_are_over
 
 #[tokio::test]
 async fn another_source_empties_the_workspace_except_pasokon() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("old.txt", b"old");
     desk.sync_ok().await;
@@ -199,6 +207,7 @@ async fn another_source_empties_the_workspace_except_pasokon() {
 
 #[tokio::test]
 async fn arguments_must_be_an_empty_object() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let response = desk
         .harness

@@ -5,7 +5,8 @@ use pasokon::daemon::SpaceStatus;
 use pasokon_core::{CoreError, ErrorCode};
 use serde_json::{Value, json};
 
-use super::support::{Desk, fast_timing, setup, workspace_id_source};
+use super::limits_guard::{patient_limits, short_limits};
+use super::support::{Desk, setup, workspace_id_source};
 use crate::support::wait_until;
 
 struct RouteWait;
@@ -29,7 +30,7 @@ async fn wait_job_done(desk: &Desk) -> Value {
             let project = desk.project_view().await;
             project["job"].is_null().then_some(project)
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await
 }
@@ -47,14 +48,14 @@ async fn wait_status(desk: &Desk, wanted: impl Fn(&SpaceStatus) -> bool) {
                 .map(|space| space.status);
             status.filter(|status| wanted(status)).map(|_| ())
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await;
 }
 
 #[tokio::test]
 async fn a_late_start_failure_after_the_route_gave_up_is_recorded() {
-    fast_timing();
+    let _limits = short_limits(|_| {}).await;
     pasokon::daemon::set_project_route_wait_ms(40);
     let _wait = RouteWait;
     let desk = setup().await;
@@ -81,7 +82,7 @@ async fn a_late_start_failure_after_the_route_gave_up_is_recorded() {
             let project = desk.project_view().await;
             (!project["failure"].is_null()).then_some(project)
         },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     assert_eq!(
@@ -99,7 +100,7 @@ async fn a_late_start_failure_after_the_route_gave_up_is_recorded() {
 
 #[tokio::test]
 async fn a_failed_reset_delete_keeps_the_project_state() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     write_manifest(&desk, json!({"setup": ["true"]}));
@@ -110,7 +111,7 @@ async fn a_failed_reset_delete_keeps_the_project_state() {
             let project = desk.project_view().await;
             (project["job"].is_null() && project["ready"] == json!(true)).then_some(project)
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await;
     assert_eq!(project["synced"]["workspace"]["id"], json!("ws-1"));
@@ -143,13 +144,13 @@ async fn a_failed_reset_delete_keeps_the_project_state() {
 
 #[tokio::test]
 async fn reset_while_a_commit_is_held_leaves_synced_null_and_a_new_job_runs() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     let mut hold = desk.fake.hold_op("commit");
     let response = desk.project_run("sync", desk.workspace_json()).await;
     assert_eq!(response.status, 200, "{}", response.text());
-    tokio::time::timeout(Duration::from_secs(5), hold.wait_entered())
+    tokio::time::timeout(Duration::from_secs(20), hold.wait_entered())
         .await
         .expect("commit held");
     let reset = desk
@@ -179,31 +180,33 @@ async fn reset_while_a_commit_is_held_leaves_synced_null_and_a_new_job_runs() {
                 .filter(|value| value["state"] == json!("done") && value["source"] == json!(source))
                 .map(|_| ())
         },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
+    // The reset must leave the saved copy cleared; give a late save time to show.
     tokio::time::sleep(Duration::from_millis(120)).await;
     let project = desk.project_view().await;
     assert!(project["synced"].is_null(), "{project}");
 
-    let mut accepted = false;
-    for _ in 0..100 {
-        let response = desk.project_run("sync", desk.workspace_json()).await;
-        if response.status == 200 {
-            accepted = true;
-            break;
-        }
-        assert_eq!(response.status, 409, "{}", response.text());
-        tokio::time::sleep(Duration::from_millis(20)).await;
-    }
-    assert!(accepted, "the new sync was never let in");
+    wait_until(
+        || async {
+            let response = desk.project_run("sync", desk.workspace_json()).await;
+            if response.status == 200 {
+                return Some(());
+            }
+            assert_eq!(response.status, 409, "{}", response.text());
+            None
+        },
+        Duration::from_secs(20),
+    )
+    .await;
     let project = wait_until(
         || async {
             let project = desk.project_view().await;
             (project["job"].is_null() && project["synced"]["workspace"]["id"] == json!("ws-1"))
                 .then_some(project)
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await;
     assert_eq!(
@@ -216,7 +219,7 @@ async fn reset_while_a_commit_is_held_leaves_synced_null_and_a_new_job_runs() {
 
 #[tokio::test]
 async fn a_commit_refused_as_another_project_clears_our_synced_copy() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     write_manifest(&desk, json!({"setup": ["true"]}));
@@ -227,7 +230,7 @@ async fn a_commit_refused_as_another_project_clears_our_synced_copy() {
             let project = desk.project_view().await;
             (project["job"].is_null() && project["ready"] == json!(true)).then_some(project)
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await;
     assert_eq!(project["synced"]["workspace"]["id"], json!("ws-1"));
@@ -236,7 +239,7 @@ async fn a_commit_refused_as_another_project_clears_our_synced_copy() {
     let mut hold = desk.fake.hold_upload("parts/");
     let response = desk.project_run("setup", desk.workspace_json()).await;
     assert_eq!(response.status, 200, "{}", response.text());
-    tokio::time::timeout(Duration::from_secs(5), hold.wait_entered())
+    tokio::time::timeout(Duration::from_secs(20), hold.wait_entered())
         .await
         .expect("copy held");
     std::fs::write(

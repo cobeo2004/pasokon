@@ -2,10 +2,12 @@ use std::path::Path;
 
 use serde_json::json;
 
+use super::limits_guard::patient_limits;
 use super::support::{self, setup};
 
 #[tokio::test]
 async fn links_inside_are_kept_and_outside_or_absolute_are_skipped() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let outside = desk.harness.dir.path().join("outside.txt");
     std::fs::write(&outside, b"outside-only-content").expect("outside");
@@ -58,6 +60,7 @@ async fn links_inside_are_kept_and_outside_or_absolute_are_skipped() {
 
 #[tokio::test]
 async fn a_link_in_place_of_a_folder_during_the_sync_is_not_followed() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let outside = desk.harness.dir.path().join("outside");
     std::fs::create_dir_all(&outside).expect("outside dir");
@@ -90,6 +93,7 @@ async fn a_link_in_place_of_a_folder_during_the_sync_is_not_followed() {
 
 #[tokio::test]
 async fn symlinks_to_directories_inside_are_kept_without_descending() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("dir/file.txt", b"data");
     desk.host_symlink("folder-link", "dir");

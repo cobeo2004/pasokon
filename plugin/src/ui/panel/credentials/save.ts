@@ -14,6 +14,8 @@ export type SaveHost = {
   vault: Pick<VaultSecrets, 'putDraft' | 'dropDraft'>
   /** The list as it is now, or null when it was not given. */
   list: () => Promise<readonly Credential[] | null>
+  /** Asked last before each save is sent: why it is not to be, or null. */
+  stop?: () => Promise<string | null>
 }
 
 export type SaveOutcome =
@@ -54,8 +56,15 @@ function beside(what: Credential['what']): string {
   return what.kind === 'api_key' ? JSON.stringify([what.header.toLowerCase(), what.scheme]) : ''
 }
 
+/** Whether `now` is as `opened` was in all a person set. When it was last used is not theirs. */
+export function unchanged(now: Credential, opened: Credential): boolean {
+  const set = ({ name, notes, workspace, policy, what }: Credential) =>
+    JSON.stringify([name, notes, workspace?.id ?? null, policy, what])
+  return set(now) === set(opened)
+}
+
 /** Whether `saved` is what this draft asked for. */
-function isThis(saved: Credential, draft: CredentialDraft): boolean {
+export function isThis(saved: Credential, draft: CredentialDraft): boolean {
   const asked = new Set(returned(draft.what))
   const held = new Set(returned(saved.what))
   return (
@@ -90,9 +99,14 @@ export async function saveCredential(host: SaveHost, { id, draft, fields, unsure
       if (secretsId === null) return failed(NO_ROOM)
     }
     const drop = () => void (secretsId && host.vault.dropDraft(secretsId))
+    const why = host.stop ? await host.stop() : null
     if (left()) {
       drop()
       return { kind: 'left' }
+    }
+    if (why !== null) {
+      drop()
+      return failed(why)
     }
     // The surface adds the page key.
     const answer = await host.request('credential.save', { id: to, draft, secretsId }).catch(() => null)

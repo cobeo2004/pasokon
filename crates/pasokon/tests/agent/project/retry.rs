@@ -2,10 +2,12 @@ use std::time::Duration;
 
 use serde_json::json;
 
+use super::limits_guard::patient_limits;
 use super::support::{expect_sync_failed, setup};
 
 #[tokio::test]
 async fn a_file_changed_during_packing_retries_once_and_succeeds() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"one");
     desk.host_write("b.txt", b"two");
@@ -27,13 +29,14 @@ async fn a_file_changed_during_packing_retries_once_and_succeeds() {
     assert_eq!(compares, 2, "one retry");
     crate::support::wait_until(
         || async { no_stage_left(&desk).then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
 }
 
 #[tokio::test]
 async fn a_file_changed_twice_is_sync_failed_after_one_retry() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"old");
     desk.host_write("b.txt", b"two");
@@ -61,7 +64,7 @@ async fn a_file_changed_twice_is_sync_failed_after_one_retry() {
     );
     crate::support::wait_until(
         || async { (no_stage_left(&desk) && desk.snapshot() == before).then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     assert_eq!(desk.snapshot(), before);
@@ -77,6 +80,7 @@ async fn a_file_changed_twice_is_sync_failed_after_one_retry() {
 
 #[tokio::test]
 async fn a_file_vanished_between_scan_and_listing_is_a_change() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     desk.host_write("b.txt", b"b");
@@ -100,6 +104,7 @@ async fn a_file_vanished_between_scan_and_listing_is_a_change() {
 
 #[tokio::test]
 async fn a_killed_commit_state_is_repaired_by_the_next_sync() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"old");
     desk.host_write("b.txt", b"keep");

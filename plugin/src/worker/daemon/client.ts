@@ -3,12 +3,14 @@
 import type { Failure } from '../../protocol.ts'
 import type { Deps } from '../deps.ts'
 import type { Connection } from '../sidecar/supervisor.ts'
-import { backendFailed, failureForAnswer, notReady } from './errors.ts'
+import { backendFailed, envelopeCode, failureForAnswer, notReady } from './errors.ts'
 
 export const MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 export const TIMEOUTS = { change: 110_000, poll: 40_000, rest: 15_000 } as const
 
-export type ClientAnswer = { ok: true; body: unknown } | { ok: false; error: Failure }
+export type ClientAnswer =
+  | { ok: true; body: unknown }
+  | { ok: false; error: Failure; daemonCode: string | null }
 
 export type Client = {
   ready(): boolean
@@ -19,15 +21,20 @@ export type Client = {
 }
 
 export function createClient({ deps, connection }: { deps: Deps; connection: () => Connection | null }): Client {
+  const failed = (error: Failure, daemonCode: string | null = null): ClientAnswer => ({
+    ok: false,
+    error,
+    daemonCode
+  })
   function send(method: 'GET' | 'POST' | 'PUT', path: string, body: unknown, timeoutMs: number): Promise<ClientAnswer> {
     const conn = connection()
-    if (!conn) return Promise.resolve({ ok: false, error: notReady() })
+    if (!conn) return Promise.resolve(failed(notReady()))
     let payload: string | null = null
     if (body !== undefined) {
       try {
         payload = JSON.stringify(body)
       } catch {
-        return Promise.resolve({ ok: false, error: backendFailed() })
+        return Promise.resolve(failed(backendFailed()))
       }
     }
     return new Promise<ClientAnswer>((resolve) => {
@@ -56,16 +63,16 @@ export function createClient({ deps, connection }: { deps: Deps; connection: () 
           onDone: (outcome) => {
             if (settled) return
             if (outcome.kind === 'too_large') {
-              finish({ ok: false, error: backendFailed() })
+              finish(failed(backendFailed()))
               return
             }
             if (outcome.kind === 'error') {
-              finish({ ok: false, error: notReady() })
+              finish(failed(notReady()))
               return
             }
             if (connection()?.run !== conn.run) {
               // An answer of a run that has been replaced is dropped.
-              finish({ ok: false, error: notReady() })
+              finish(failed(notReady()))
               return
             }
             let parsed: unknown
@@ -77,17 +84,15 @@ export function createClient({ deps, connection }: { deps: Deps; connection: () 
               parsed = undefined
             }
             if (outcome.status >= 200 && outcome.status < 300) {
-              finish(parsedOk ? { ok: true, body: parsed } : { ok: false, error: backendFailed() })
+              finish(parsedOk ? { ok: true, body: parsed } : failed(backendFailed()))
               return
             }
-            finish({
-              ok: false,
-              error: failureForAnswer(outcome.status, parsedOk ? parsed : undefined)
-            })
+            const envelope = parsedOk ? parsed : undefined
+            finish(failed(failureForAnswer(outcome.status, envelope), envelopeCode(envelope)))
           }
         })
       } catch {
-        finish({ ok: false, error: backendFailed() })
+        finish(failed(backendFailed()))
         return
       }
       if (settled) return
@@ -96,7 +101,7 @@ export function createClient({ deps, connection }: { deps: Deps; connection: () 
         settled = true
         timer = null
         handle?.abort()
-        resolve({ ok: false, error: notReady() })
+        resolve(failed(notReady()))
       }, timeoutMs)
     })
   }

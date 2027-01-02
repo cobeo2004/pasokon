@@ -178,11 +178,12 @@ export function createFormFields(
       if (key in fields) return fields[key as keyof typeof fields].input.focus()
       rows.focus(key as 'add' | `name-${number}`)
     },
-    off(lost: boolean, busy: boolean): void {
+    /** `shut`: the store gives no saved value for now. */
+    off(lost: boolean, busy: boolean, shut: boolean): void {
       for (const field of plain) field.readOnly(busy)
-      for (const field of [password, totp, token]) field.off(lost, busy)
+      for (const field of [password, totp, token]) field.off(lost, busy, shut)
       for (const group of [kinds, scope, policy]) group.off(busy)
-      rows.off(lost, busy)
+      rows.off(lost, busy, shut)
     }
   }
 }

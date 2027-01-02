@@ -1,7 +1,7 @@
 ---
 summary: The hub: one operation per Space, the Mac port, state and reconciliation, pause ownership, call gate and close
 paths: crates/pasokon/src/backend/mod.rs, crates/pasokon/src/backend/space_backend.rs, crates/pasokon/src/backend/types.rs, crates/pasokon/src/backend/fake/**, crates/pasokon/src/daemon/hub/**, crates/pasokon/src/daemon/gate/**, crates/pasokon/src/daemon/store/**, crates/pasokon/src/daemon/timers/**, crates/pasokon/src/daemon/clock.rs, crates/pasokon/tests/backend/fake*.rs, crates/pasokon/tests/support/contract/**, crates/pasokon/tests/daemon/**
-updated: 971d4ef
+updated: 6de810a
 ---
 
 # Daemon hub
@@ -145,4 +145,5 @@ change when it was one, updates `last_active_at` and bumps the counter (`crates/
 and busy limit share one 30-second deadline; time a person has control is added back
 (`crates/pasokon/tests/daemon/busy_limit.rs:27-111`).
 
-A Space's one Mac port rules, state and lifecycle are in [port-preview](port-preview.md).
+A Space's one Mac port rules, state and lifecycle are in [port-preview](port-preview.md). The hub reads the open entry in
+`Hub::host_port(id)`, which `project_status` answers as `hostPort`; the snapshot carries it too.

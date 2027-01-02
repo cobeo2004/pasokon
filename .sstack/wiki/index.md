@@ -15,6 +15,7 @@
 - [external-viewer](external-viewer.md) — The external viewer: /x routes, page sessions, whose key is whose, closing order, pinned files and limits
 - [focus](focus.md) — Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms
 - [input-and-takeover-ui](input-and-takeover-ui.md) — Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
+- [macos-image](macos-image.md) — Cua's macOS image and gateway download: pins, resumable hashed parts, progress, cancel and tests
 - [mcp](mcp.md) — The pasokon mcp stdio server: mcp.json and --mode, code and direct tools, child scripts, limits, stopping and privacy
 - [orca-worker](orca-worker.md) — The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention
 - [plugin-testing](plugin-testing.md) — UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
@@ -24,7 +25,7 @@
 - [project-sync](project-sync.md) — Copying the workspace project into /workspace: what is left out, steps, limits, errors and tests
 - [remote-computers](remote-computers.md) — Remote computers: addresses, tokens, saved secrets, checks, refusals and the plugin, and the example server
 - [setup-and-doctor](setup-and-doctor.md) — What pasokon needs on this Mac, the doctor command, and the panel's update, restart and doctor rows
-- [sidebar-and-tab](sidebar-and-tab.md) — Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
+- [sidebar-and-tab](sidebar-and-tab.md) — Sidebar and full tab: shown computer, approval card, no-room list, setup, .pasokon, small tabs, external viewer
 - [ui-architecture](ui-architecture.md) — UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
-- [vault](vault.md) — Saved logins and keys: where metadata and secrets live, the sidebar's view and form, secret fields, the draft's way
+- [vault](vault.md) — Saved logins and keys: stored index and steps, view and form, drafts, approval card, Revoke, removed workspaces
 - [viewer-and-video](viewer-and-video.md) — The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time

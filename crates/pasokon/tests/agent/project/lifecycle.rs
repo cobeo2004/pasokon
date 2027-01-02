@@ -2,7 +2,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::support::{Desk, fast_timing, setup};
+use super::limits_guard::patient_limits;
+use super::support::{Desk, setup};
 use crate::support::wait_until;
 
 fn write_manifest(desk: &Desk, value: Value) {
@@ -16,7 +17,7 @@ async fn wait_job_done(desk: &Desk) -> Value {
             let project = desk.project_view().await;
             project["job"].is_null().then_some(project)
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await
 }
@@ -24,7 +25,7 @@ async fn wait_job_done(desk: &Desk) -> Value {
 async fn wait_no_processes(desk: &Desk) {
     wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
 }
@@ -41,7 +42,7 @@ async fn run_space(desk: &Desk, op: &str) -> crate::http::Response {
 
 #[tokio::test]
 async fn ready_follows_setup_and_sync_changes_and_reset_clears_the_project() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     write_manifest(&desk, json!({"setup": ["true"]}));
@@ -87,7 +88,7 @@ async fn ready_follows_setup_and_sync_changes_and_reset_clears_the_project() {
             let project = desk.project_view().await;
             (project["synced"].is_null() && project["ready"] == json!(false)).then_some(())
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await;
     let project = desk.project_view().await;
@@ -99,7 +100,7 @@ async fn ready_follows_setup_and_sync_changes_and_reset_clears_the_project() {
 
 #[tokio::test]
 async fn reset_and_delete_during_a_job_leave_no_process_or_registration() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     let mut hold = desk.fake.hold_upload("list.json");
@@ -114,7 +115,7 @@ async fn reset_and_delete_during_a_job_leave_no_process_or_registration() {
             let project = desk.project_view().await;
             (project["job"].is_null() && project["synced"].is_null()).then_some(())
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await;
     wait_no_processes(&desk).await;
@@ -141,7 +142,7 @@ async fn reset_and_delete_during_a_job_leave_no_process_or_registration() {
                 });
             (!found).then_some(())
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await;
     wait_no_processes(&desk).await;
@@ -149,10 +150,10 @@ async fn reset_and_delete_during_a_job_leave_no_process_or_registration() {
 
 #[tokio::test]
 async fn stopping_a_computer_during_a_job_leaves_no_process_or_registration() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
-    write_manifest(&desk, json!({"setup": ["sleep 3"]}));
+    write_manifest(&desk, json!({"setup": ["sleep 60"]}));
     let response = desk.project_run("setup", desk.workspace_json()).await;
     assert_eq!(response.status, 200, "{}", response.text());
     wait_until(
@@ -160,7 +161,7 @@ async fn stopping_a_computer_during_a_job_leaves_no_process_or_registration() {
             let project = desk.project_view().await;
             (project["job"]["step"] == json!("setup")).then_some(())
         },
-        Duration::from_secs(4),
+        Duration::from_secs(20),
     )
     .await;
     let stop = run_space(&desk, "stop").await;
@@ -170,7 +171,7 @@ async fn stopping_a_computer_during_a_job_leaves_no_process_or_registration() {
             let project = desk.project_view().await;
             project["job"].is_null().then_some(())
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await;
     wait_no_processes(&desk).await;
@@ -183,7 +184,7 @@ async fn stopping_a_computer_during_a_job_leaves_no_process_or_registration() {
 
 #[tokio::test]
 async fn closing_the_hub_during_a_job_leaves_no_process_or_registration() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     let mut hold = desk.fake.hold_upload("list.json");

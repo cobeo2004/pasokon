@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::guest_support::{begin_stage, err, file_entry, ok, write_list, write_stage_file};
+use super::limits_guard::patient_limits;
 use super::support::snapshot;
 
 const A_STAGE: &str = "aaaaaaaaaaaaaaaa";
@@ -66,8 +67,9 @@ fn lock_a_directory(root: &Path) {
     std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o500)).expect("locked mode");
 }
 
-#[test]
-fn an_interrupted_switch_keeps_the_old_source_and_wipes_on_retry() {
+#[tokio::test]
+async fn an_interrupted_switch_keeps_the_old_source_and_wipes_on_retry() {
+    let _limits = patient_limits().await;
     let temp = TempDir::new().expect("temp");
     let root = temp.path().join("workspace");
     prepare(&root, A_STAGE, SOURCE_A, A_FILES);
@@ -115,8 +117,9 @@ fn an_interrupted_switch_keeps_the_old_source_and_wipes_on_retry() {
     );
 }
 
-#[test]
-fn a_switch_to_another_source_leaves_only_the_new_project() {
+#[tokio::test]
+async fn a_switch_to_another_source_leaves_only_the_new_project() {
+    let _limits = patient_limits().await;
     let temp = TempDir::new().expect("temp");
     let root = temp.path().join("workspace");
     prepare(&root, A_STAGE, SOURCE_A, A_FILES);

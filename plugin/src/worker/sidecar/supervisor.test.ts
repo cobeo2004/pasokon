@@ -39,7 +39,12 @@ function setup(options: { behavior?: FakeBehavior; present?: boolean; clockStart
   const lines: string[] = []
   const supervisor: Supervisor = createSupervisor({
     deps,
-    getSettings: () => ({ idleSuspendMinutes: 30, mcpMode: 'codemode' }),
+    getSettings: () => ({
+      idleSuspendMinutes: 30,
+      mcpMode: 'codemode',
+      syncMaxMegabytes: 100,
+      syncMaxFiles: 5000
+    }),
     log: (line) => lines.push(line),
     onSidecar: (state) => sidecars.push(state),
     onReady: (connection) => ready.push(connection),

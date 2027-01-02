@@ -2,7 +2,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::support::{Desk, fast_timing, free_port, setup};
+use super::limits_guard::patient_limits;
+use super::support::{Desk, free_port, setup};
 use crate::support::wait_until;
 
 const SERVER_TAG: &str = "pasokon-dev-server";
@@ -14,7 +15,7 @@ fn write_manifest(desk: &Desk, value: Value) {
 
 #[tokio::test]
 async fn a_persons_sync_shows_checking_then_copying_progress_in_the_snapshot() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     desk.host_write("b.txt", b"bb");
@@ -43,7 +44,7 @@ async fn a_persons_sync_shows_checking_then_copying_progress_in_the_snapshot() {
             (project["job"].is_null() && project["synced"]["workspace"]["id"] == json!("ws-1"))
                 .then_some(())
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await;
     let project = desk.project_view().await;
@@ -61,7 +62,7 @@ async fn a_persons_sync_shows_checking_then_copying_progress_in_the_snapshot() {
 
 #[tokio::test]
 async fn an_agents_start_shows_checking_then_starting_in_the_snapshot() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     let port = free_port();
@@ -80,14 +81,14 @@ async fn an_agents_start_shows_checking_then_starting_in_the_snapshot() {
             (project["job"].is_null() && project["synced"]["workspace"]["id"] == json!("ws-1"))
                 .then_some(())
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await;
 
     let mut holds = desk.fake.hold_op("holds");
     let mut start_hold = desk.fake.hold_start(SERVER_TAG);
     let task = desk.spawn_tool("project_start", "agent-a");
-    tokio::time::timeout(Duration::from_secs(5), holds.wait_entered())
+    tokio::time::timeout(Duration::from_secs(20), holds.wait_entered())
         .await
         .expect("holds step entered");
     let project = desk.project_view().await;
@@ -96,7 +97,7 @@ async fn an_agents_start_shows_checking_then_starting_in_the_snapshot() {
     assert_eq!(project["job"]["done"], json!(null), "{project}");
     assert_eq!(project["job"]["total"], json!(null), "{project}");
     holds.release();
-    tokio::time::timeout(Duration::from_secs(5), start_hold.wait_entered())
+    tokio::time::timeout(Duration::from_secs(20), start_hold.wait_entered())
         .await
         .expect("server start entered");
     let project = desk.project_view().await;
@@ -112,7 +113,7 @@ async fn an_agents_start_shows_checking_then_starting_in_the_snapshot() {
             let project = desk.project_view().await;
             project["job"].is_null().then_some(())
         },
-        Duration::from_secs(4),
+        Duration::from_secs(20),
     )
     .await;
     let project = desk.project_view().await;

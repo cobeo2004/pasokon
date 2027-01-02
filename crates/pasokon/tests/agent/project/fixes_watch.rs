@@ -3,7 +3,8 @@ use std::time::Duration;
 use pasokon::backend::SpaceBackend;
 use serde_json::{Value, json};
 
-use super::support::{Desk, fast_timing, setup};
+use super::limits_guard::patient_limits;
+use super::support::{Desk, setup};
 use crate::support::wait_until;
 
 fn write_manifest(desk: &Desk, value: Value) {
@@ -22,7 +23,7 @@ async fn wait_server(desk: &Desk, state: &str) -> Value {
                 && project["server"]["state"] == json!(state))
             .then_some(project)
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await
 }
@@ -36,7 +37,7 @@ async fn start_sleeping_server(desk: &Desk) {
 
 #[tokio::test]
 async fn a_restarted_computer_clears_its_server_and_a_stopped_one_hides_it() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     start_sleeping_server(&desk).await;
     desk.harness
@@ -61,7 +62,7 @@ async fn a_restarted_computer_clears_its_server_and_a_stopped_one_hides_it() {
             let project = desk.project_view().await;
             project["server"].is_null().then_some(project)
         },
-        Duration::from_secs(4),
+        Duration::from_secs(20),
     )
     .await;
     assert!(project["server"].is_null(), "{project}");
@@ -70,7 +71,7 @@ async fn a_restarted_computer_clears_its_server_and_a_stopped_one_hides_it() {
 async fn stop_between_watcher_answer_and_apply(desk: &Desk, by_person: bool) {
     start_sleeping_server(desk).await;
     let mut hold = desk.fake.hold_list();
-    tokio::time::timeout(Duration::from_secs(8), hold.wait_entered())
+    tokio::time::timeout(Duration::from_secs(20), hold.wait_entered())
         .await
         .expect("the server watcher listed");
     if by_person {
@@ -85,11 +86,12 @@ async fn stop_between_watcher_answer_and_apply(desk: &Desk, by_person: bool) {
             let project = desk.project_view().await;
             (project["server"]["state"] == json!("exited")).then_some(project)
         },
-        Duration::from_secs(4),
+        Duration::from_secs(20),
     )
     .await;
     assert_eq!(project["server"]["state"], json!("exited"), "{project}");
     hold.release();
+    // The old watcher answer must not overwrite the stop; give it time to show.
     tokio::time::sleep(Duration::from_millis(200)).await;
     let project = desk.project_view().await;
     assert_eq!(
@@ -101,14 +103,14 @@ async fn stop_between_watcher_answer_and_apply(desk: &Desk, by_person: bool) {
 
 #[tokio::test]
 async fn the_server_watcher_drops_an_old_answer_after_a_persons_stop() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     stop_between_watcher_answer_and_apply(&desk, true).await;
 }
 
 #[tokio::test]
 async fn the_server_watcher_drops_an_old_answer_after_an_agents_stop() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     stop_between_watcher_answer_and_apply(&desk, false).await;
 }

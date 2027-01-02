@@ -2,6 +2,7 @@
 
 import type { Lease, Orphan, Space, SpaceStatus } from '../../protocol.ts'
 import type { DaemonLease, DaemonOrphan, DaemonSnapshot, DaemonSpace, DaemonStatus } from '../state/map.ts'
+import type { DaemonProject } from '../state/project.ts'
 import type { PublisherParts } from '../state/publisher.ts'
 
 export const NOW = 1_000_000_000
@@ -75,6 +76,18 @@ export function daemonSnapshot(over: Partial<DaemonSnapshot> = {}): DaemonSnapsh
   }
 }
 
+export function daemonProject(over: Partial<DaemonProject> = {}): DaemonProject {
+  return {
+    synced: null,
+    manifest: null,
+    job: null,
+    ready: false,
+    server: null,
+    failure: null,
+    ...over
+  }
+}
+
 export function contractSpace(id: string, over: Partial<Space> = {}): Space {
   return {
     id,
@@ -111,6 +124,7 @@ export function parts(over: Partial<PublisherParts> = {}): PublisherParts {
     orphans: [],
     focused: null,
     running: { count: 0, max: 3 },
+    vault: { state: 'ok', rev: 0, approvals: [], grants: 0, leftOver: [] },
     ...over
   }
 }

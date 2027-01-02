@@ -1,8 +1,10 @@
-// The sidebar panel (ui-plan section 8): one column, from the top the Space that needs the person,
-// the shown Space, then the computers. Each part has a pure model that says what it shows.
+// The sidebar panel (ui-plan section 8): one column, from the top a question about a credential, the
+// Space that needs the person, the shown Space, then the computers. Each part has a pure model that
+// says what it shows.
 
 import type { OrcaFrameApi } from 'orca/frame'
 import { selectSpace } from '../core/state/selection.ts'
+import { createApproval } from '../view/approval/approval.ts'
 import { moveFocusOnChange } from '../view/elements/computer-change.ts'
 import { el } from '../view/elements/el.ts'
 import { onShow } from '../view/elements/on-show.ts'
@@ -103,6 +105,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
   const computers = createComputers(show)
   const removed = createRemovedQuestions(surface, { rowOf: computers.rowOf, say: news.say, rest: toList })
   const leftOver = createLeftOver(surface, { onAttach: wish.ask, onGone: toList, say: news.say })
+  const approval = createApproval(surface, { say: news.say, rest: () => rest(), show })
 
   function render(): void {
     // Showing the computer that was waited for draws everything again.
@@ -126,6 +129,8 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     if (credentials.showing) fixes.element.hidden = true
     removed.update()
     leftOver.update()
+    // Last: it may put the focus on what the others have just drawn.
+    approval.update()
   }
 
   // The live regions are outside what gets hidden, or their first words go unheard. The lease's come
@@ -136,6 +141,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
       { class: 'pk-panel' },
       ...shown.announcers,
       news.element,
+      approval.element,
       needsYou.element,
       shown.element,
       setup.element,

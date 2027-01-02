@@ -40,7 +40,12 @@ function setup(options: { ignoreStop?: boolean } = {}) {
   let supervisor!: Supervisor
   supervisor = createSupervisor({
     deps,
-    getSettings: () => ({ idleSuspendMinutes: 30, mcpMode: 'codemode' }),
+    getSettings: () => ({
+      idleSuspendMinutes: 30,
+      mcpMode: 'codemode',
+      syncMaxMegabytes: 100,
+      syncMaxFiles: 5000
+    }),
     log: () => {},
     onSidecar: (state) => {
       events.push(`sidecar:${state.kind}`)

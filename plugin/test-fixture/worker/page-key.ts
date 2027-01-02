@@ -21,6 +21,7 @@ export const GUARDED: Record<KeyedRequest, 'soft' | 'strict'> = {
   'orphan.run': 'soft',
   'space.create': 'soft',
   'space.logs': 'soft',
+  'project.output': 'soft',
   'project.run': 'strict',
   'project.port': 'strict',
   'credential.list': 'soft',

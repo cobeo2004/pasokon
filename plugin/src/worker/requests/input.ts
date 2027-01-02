@@ -20,5 +20,14 @@ export const invalid = <T = never>(): Result<T> => ({ ok: false, error: invalidI
 
 export const failed = <T = never>(error: Failure): Result<T> => ({ ok: false, error })
 
+/** The lines and truncated flag of a logs or project output answer, or null for any other body. */
+export const linesAnswer = (body: unknown): { lines: string[]; truncated: boolean } | null => {
+  if (!isRecord(body)) return null
+  const { lines, truncated } = body
+  if (!Array.isArray(lines) || !lines.every((line) => typeof line === 'string')) return null
+  if (typeof truncated !== 'boolean') return null
+  return { lines, truncated }
+}
+
 /** What a request of the contract answers while nothing is behind it. */
 export const notYet = <T = never>(): Result<T> => failed({ code: 'not_supported', message: "This isn't here yet." })

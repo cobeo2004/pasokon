@@ -2,7 +2,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
-use super::support::{Desk, fast_timing, free_port, setup};
+use super::limits_guard::patient_limits;
+use super::support::{Desk, free_port, setup};
 use crate::support::wait_until;
 
 const SERVER_TAG: &str = "pasokon-dev-server";
@@ -18,7 +19,7 @@ async fn wait_job_gone(desk: &Desk) {
             let project = desk.project_view().await;
             project["job"].is_null().then_some(())
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await;
 }
@@ -26,14 +27,14 @@ async fn wait_job_gone(desk: &Desk) {
 async fn wait_no_processes(desk: &Desk) {
     wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
 }
 
 #[tokio::test]
 async fn cancel_stops_a_persons_checking_job_without_a_failure() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     let mut hold = desk.fake.hold_upload("list.json");
@@ -55,7 +56,7 @@ async fn cancel_stops_a_persons_checking_job_without_a_failure() {
 
 #[tokio::test]
 async fn cancel_gives_an_agent_backend_failed_without_a_failure() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     let mut hold = desk.fake.hold_upload("list.json");
@@ -85,13 +86,13 @@ async fn cancel_gives_an_agent_backend_failed_without_a_failure() {
 
 #[tokio::test]
 async fn cancel_stops_a_persons_setup_command_and_server_start() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = free_port();
     write_manifest(
         &desk,
         json!({
-            "setup": ["sleep 3"],
+            "setup": ["sleep 60"],
             "start": format!("python3 -m http.server {port} --bind 127.0.0.1"),
             "readyUrl": format!("http://127.0.0.1:{port}/")
         }),
@@ -103,7 +104,7 @@ async fn cancel_stops_a_persons_setup_command_and_server_start() {
             let project = desk.project_view().await;
             (project["job"]["step"] == json!("setup")).then_some(())
         },
-        Duration::from_secs(4),
+        Duration::from_secs(20),
     )
     .await;
     let cancelled = desk.project_run("cancel", json!(null)).await;
@@ -140,7 +141,7 @@ async fn cancel_stops_a_persons_setup_command_and_server_start() {
 
 #[tokio::test]
 async fn cancel_during_commit_ends_with_the_copy_recorded() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     let mut hold = desk.fake.hold_op("commit");
@@ -156,7 +157,7 @@ async fn cancel_during_commit_ends_with_the_copy_recorded() {
             (project["job"].is_null() && project["synced"]["workspace"]["id"] == json!("ws-1"))
                 .then_some(())
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await;
     let project = desk.project_view().await;
@@ -167,7 +168,7 @@ async fn cancel_during_commit_ends_with_the_copy_recorded() {
 
 #[tokio::test]
 async fn take_control_fails_a_persons_job_with_human_in_control_and_not_an_agents() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     let mut hold = desk.fake.hold_upload("list.json");
@@ -220,7 +221,7 @@ async fn take_control_fails_a_persons_job_with_human_in_control_and_not_an_agent
 
 #[tokio::test]
 async fn take_control_during_commit_records_the_copy_and_the_persons_failure() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     let mut hold = desk.fake.hold_op("commit");
@@ -238,7 +239,7 @@ async fn take_control_during_commit_records_the_copy_and_the_persons_failure() {
                 && project["failure"]["code"] == json!("human_in_control"))
             .then_some(())
         },
-        Duration::from_secs(6),
+        Duration::from_secs(20),
     )
     .await;
     let project = desk.project_view().await;

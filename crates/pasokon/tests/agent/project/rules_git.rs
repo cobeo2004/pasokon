@@ -1,9 +1,11 @@
 use serde_json::json;
 
+use super::limits_guard::patient_limits;
 use super::support::{expect_sync_failed, set_mode, setup};
 
 #[tokio::test]
 async fn rules_match_other_letter_cases_and_unicode_forms_as_git_on_a_mac_does() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write(
         ".gitignore",
@@ -23,6 +25,7 @@ async fn rules_match_other_letter_cases_and_unicode_forms_as_git_on_a_mac_does()
 
 #[tokio::test]
 async fn rules_above_the_repository_do_not_count_and_rules_inside_it_do() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let above = desk.host.parent().expect("parent").join(".gitignore");
     std::fs::write(above, b"*\n").expect("rules above");
@@ -36,6 +39,7 @@ async fn rules_above_the_repository_do_not_count_and_rules_inside_it_do() {
 
 #[tokio::test]
 async fn a_worktree_uses_the_exclude_file_of_its_repository() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let main = desk.host.parent().expect("parent").join("main/.git");
     std::fs::create_dir_all(main.join("worktrees/w")).expect("worktree");
@@ -53,6 +57,7 @@ async fn a_worktree_uses_the_exclude_file_of_its_repository() {
 
 #[tokio::test]
 async fn a_rule_file_that_cannot_be_read_stops_the_sync_and_an_odd_one_has_no_rules() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("sub/a.txt", b"a");
     desk.host_symlink("sub/.gitignore", "/dev/zero");
@@ -69,6 +74,7 @@ async fn a_rule_file_that_cannot_be_read_stops_the_sync_and_an_odd_one_has_no_ru
 
 #[tokio::test]
 async fn a_workspace_that_became_a_file_is_refused_and_removes_nothing() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     desk.sync_ok().await;

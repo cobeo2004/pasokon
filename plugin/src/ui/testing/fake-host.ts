@@ -23,6 +23,7 @@ const KEYED: Record<KeyedRequest, true> = {
   'orphan.run': true,
   'space.create': true,
   'space.logs': true,
+  'project.output': true,
   'project.run': true,
   'project.port': true,
   'credential.list': true,

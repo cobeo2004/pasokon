@@ -1,7 +1,7 @@
 ---
 summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
-paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
-updated: cd34d14
+paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/view/approval/privacy.test.ts, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
+updated: c9b7dfc
 ---
 
 # Plugin testing
@@ -22,18 +22,18 @@ against a real desktop. What is under test is described in [ui-architecture](ui-
 be shot and driven through Orca, with its window hidden or minimized.
 
 The stand-in enforces neither Orca's post budget nor its request limit, refuses settings
-(`plugin/test-fixture/preview/stand-in.mjs:125`) and draws with approximate theme colours
+(`plugin/test-fixture/preview/stand-in.mjs:137`) and draws with approximate theme colours
 (`plugin/test-fixture/preview/theme.mjs:3`).
 
 ## Adding a scenario
 
 A scenario is a whole Snapshot by name. Sidebar ones go in `sidebar-scenarios.ts`, a project's in
-`project-scenarios.ts`, [credentials'](vault.md#trying-it) in `vault-scenarios.ts`, shared ones in `scenarios.ts` (`plugin/test-fixture/worker/acts.ts:16`). A test requires every
+`project-scenarios.ts`, [credentials'](vault.md#trying-it) in `vault-scenarios.ts` and `approval-scenarios.ts`, shared ones in `scenarios.ts` (`plugin/test-fixture/worker/acts.ts:20`). A test requires every
 computer status and lease shape to have a shared scenario (`plugin/test-fixture/scenarios.test.ts:8`).
 
 For a moment rather than a state, such as a lost frame, a stall, lost contact or a refusal, use `fixture.act`
-(`plugin/test-fixture/worker/acts.ts:19`). `fixture.calls` reads back the requests the UI made, the last 5,000 of them
-(`plugin/test-fixture/worker/requests.ts:11`). Its `do: 'agent'` posts `viewer.agent` to the live viewer's page: the
+(`plugin/test-fixture/worker/acts.ts:24`). `fixture.calls` reads back the requests the UI made, the last 5,000 of them
+(`plugin/test-fixture/worker/requests.ts:12`). Its `do: 'agent'` posts `viewer.agent` to the live viewer's page: the
 actions without `seq` and `at`, which the stand-in adds, `at` rising by `apartMs`
 (`plugin/test-fixture/worker/stream.ts:159`). While `offline` the stand-in posts nothing, neither pictures nor these
 (`plugin/test-fixture/worker/stream.ts:160-161`). `do: 'connect'` makes the next connection to a remote computer, by
@@ -48,15 +48,16 @@ The stand-in writes a page key at start, one secret store for a worker and its p
   (`plugin/src/ui/testing/fake-clock.ts:22`). Nothing sleeps. A promise chain longer than `settle`'s 30 turns needs
   another call (`plugin/src/ui/testing/fake-clock.ts:4`).
 - Start from a rig: `surface-rig.ts`, `viewer-rig.ts`, `queue-rig.ts`, `control-rig.ts`, `player-rig.ts`,
-  `agent-pointer-rig.ts`, or `fake-host.ts` for a whole surface over a worker that can be cut off, rate limited or made
+  `agent-pointer-rig.ts`, `approval-rig.ts` (the card alone), or `fake-host.ts` for a whole surface over a worker that can be cut off, rate limited or made
   to fail. `panel-page.ts` and `tab-page.ts` start a whole page, `credentials-page.ts` one for [credentials](vault.md),
   and `project-page.ts` waits out the 500 ms a [new project button](project-setup.md) takes no press.
 - Compare fake elements with `assert.ok(a === b)`. A failed `assert.equal` on two of them takes
   minutes to print their trees.
 - A rig's worker puts the page key into a request only a person may make, unless the test writes its own; `keyed: false` asks as a shell would (`plugin/src/worker/testing/rig.ts`, `plugin/test-fixture/worker/rig.ts`).
 - A fake surface must have `ready`. Without it controls turn off and nothing fails the type
-  check (`plugin/src/ui/testing/fake-surface.ts:26`). It may leave `settling` out, which reads as
-  false.
+  check (`plugin/src/ui/testing/fake-surface.ts:26`). It may leave `settling` out, which reads as false.
+- The test host ignores a request's `timeoutMs`: a test of no answer rejects the request itself.
+  `written()` takes `console.error`, so a debug line printed inside it is never seen.
 - A frame is not a picture: a viewer is `live` only once painted. `viewer-rig.ts` paints what it sends, and
   `surface-rig.ts` runs animation frames at once unless a test holds them with `holdPaint` and runs them with `paint`
   (`plugin/src/ui/testing/surface-rig.ts:153-154`). A bare `createViewerClient` needs `decoded()` and `painted()` from
@@ -72,10 +73,11 @@ The stand-in writes a page key at start, one secret store for a worker and its p
 
 Add `check(name, options, run)` to a `*.check.mjs` file in `checks/`; `run.mjs` picks up every
 one, three at a time, and fails a check if the page reported an error
-(`plugin/test-fixture/checks/run.mjs:35`). One that has not ended in 120 s fails and frees its lane
+(`plugin/test-fixture/checks/run.mjs:42`). A check's second argument opens another page over the same
+worker, as a second Orca window is (`plugin/test-fixture/preview/page.mjs:47`). One that has not ended in 120 s fails and frees its lane
 (`plugin/test-fixture/checks/run.mjs:15`). Pass part of a name to run fewer. `harness.mjs` has
 the common steps, such as waiting for a picture and taking control. The option `reducedMotion`
-emulates the system setting (`plugin/test-fixture/preview/page.mjs:92`).
+emulates the system setting (`plugin/test-fixture/preview/page.mjs:95`).
 
 `preview/preview.mjs` draws one page to a PNG, with a scenario, size, theme and input steps
 (`plugin/test-fixture/preview/preview.mjs:5`); `preview/take-shots.mjs <folder>` takes the
@@ -86,9 +88,7 @@ A mark on its way is held for a still: `{"freeze": ms}` pauses every animation a
 that time (`plugin/test-fixture/preview/act.mjs:130`), and a shot with `settle: 0` is taken at once
 (`plugin/test-fixture/preview/shoot.mjs:15`). `preview/agent-run.mjs <folder> [panel|tab]` plays each
 kind of agent action, one a second, and takes a picture of each
-(`plugin/test-fixture/preview/agent-run.mjs:4`).
-
-The Chrome path is the macOS one (`plugin/test-fixture/preview/chrome.mjs:9`).
+(`plugin/test-fixture/preview/agent-run.mjs:4`). The Chrome path is the macOS one (`plugin/test-fixture/preview/chrome.mjs:9`).
 
 ## Random sessions
 
@@ -122,7 +122,7 @@ requests in order found no drift in PR #14.
   previews read the sources, not the copy.
 - `fixture.act` with `stale_lease` makes the next `viewer.input` or `lease.handBack`, whichever
   comes first, answer that (`plugin/test-fixture/worker/viewer.ts:55`,
-  `plugin/test-fixture/worker/spaces.ts:154`); `times` can cover both. A rate limit or a gone
+  `plugin/test-fixture/worker/spaces.ts:156`); `times` can cover both. A rate limit or a gone
   viewer set in the fixture is answered before `stale_lease`
   (`plugin/test-fixture/worker/viewer.ts:49-55`), so then the next `viewer.input` is not the one
   that answers it. The fixture cannot refuse a lease request with another error, such as
@@ -130,7 +130,7 @@ requests in order found no drift in PR #14.
   `window.orca.plugin.request` in the page
   (`plugin/test-fixture/checks/reason-in-view.check.mjs:19`).
 - A page check's `document.hasFocus()` is true: `preview/page.mjs` turns focus emulation on
-  (`plugin/test-fixture/preview/page.mjs:91`). Only a unit test can say otherwise.
+  (`plugin/test-fixture/preview/page.mjs:94`). Only a unit test can say otherwise.
 - The stand-in answers `viewer.open` even while it says health is `blocked`, where pasokon answers
   `not_ready`. A restart test refuses it in its own `request`
   (`plugin/test-fixture/worker/surfaces.ts:67`, the two-view harness). Its `becomes` gives one

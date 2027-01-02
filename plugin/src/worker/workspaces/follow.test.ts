@@ -72,3 +72,14 @@ test('a newer list waits for the sync before it, and only the newest one goes ou
   await settle()
   assert.deepEqual(syncs.map((sync) => sync.ids), [['a'], ['a', 'b', 'c']])
 })
+
+test('a newer list that a request asked for is synced, though the event asked for an older one', async () => {
+  const { lists, syncs, workspaces, follow } = setup()
+  void follow.refreshAndSync()
+  void workspaces.refresh()
+  lists[1]!(answer('a', 'new'))
+  await settle()
+  lists[0]!(answer('a'))
+  await settle()
+  assert.deepEqual(syncs.map((sync) => sync.ids), [['a', 'new']])
+})

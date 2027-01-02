@@ -5,9 +5,10 @@ import { join } from 'node:path'
 import type { OrcaWorkerApi } from 'orca/worker'
 import { realDeps } from './deps.ts'
 import activate, { deactivate } from './main.ts'
-import type { Snapshot } from '../protocol.ts'
+import { PAGE_KEY_SECRET, type Result, type Snapshot } from '../protocol.ts'
+import { until } from './testing/rig.ts'
 
-test('the real pasokon daemon starts with a temporary HOME, answers state.get and stops', async () => {
+test('the real daemon starts with the copy limits, answers state.get and project answers no computer', async () => {
   const binary = process.env.PASOKON_BIN
   if (!binary) return
   const home = mkdtempSync(join(tmpdir(), 'pasokon-real-home-'))
@@ -16,11 +17,17 @@ test('the real pasokon daemon starts with a temporary HOME, answers state.get an
   symlinkSync(binary, join(bin, 'pasokon'))
   const host = mockHost({
     capabilities: ['workspace:read', 'workspace:write', 'notifications:show', 'settings:own', 'secrets:own'],
-    settings: { idleSuspendMinutes: 30, mcpMode: 'codemode' },
+    settings: {
+      idleSuspendMinutes: 30,
+      mcpMode: 'codemode',
+      syncMaxMegabytes: 12,
+      syncMaxFiles: 34
+    },
     results: {
       'workspace.list': { workspaces: [], truncated: false },
       'notifications.show': { delivered: true },
-      'statusBar.update': { ok: true }
+      'statusBar.update': { ok: true },
+      'secrets.protection': { status: 'os-keyring' }
     }
   })
   const deps = realDeps({
@@ -58,11 +65,29 @@ test('the real pasokon daemon starts with a temporary HOME, answers state.get an
     assert.equal(sidecar?.status, 'ok', JSON.stringify({ health: snapshot.health, logs: worker.logs }))
     assert.equal(snapshot.protocol, 1)
     assert.ok(Array.isArray(snapshot.spaces))
+    assert.equal(snapshot.spaces.length, 0, 'this test has no computer')
     assert.ok(Array.isArray(snapshot.orphans))
     assert.deepEqual(
       snapshot.health.checks.map((check) => check.id),
       ['orca', 'sidecar', 'docker', 'path']
     )
+    const pageKey = await until(
+      () => host.data().secrets[PAGE_KEY_SECRET],
+      (value) => typeof value === 'string'
+    )
+    assert.equal(typeof pageKey, 'string')
+    const ask = worker.request as unknown as (name: string, input: unknown) => Promise<Result<unknown>>
+    const spaceId = '0123456789abcdef'
+    for (const [name, input] of [
+      ['project.run', { spaceId, op: 'stop', workspaceId: null, pageKey }],
+      ['project.output', { spaceId, pageKey }],
+      ['project.port', { spaceId, port: null, pageKey }]
+    ] as const) {
+      const answer = await ask(name, input)
+      assert.equal(answer.ok, false, name)
+      assert.equal(!answer.ok && answer.error.code, 'space_not_found', name)
+      assert.equal(!answer.ok && answer.error.message, 'Space not found.', name)
+    }
   } finally {
     await worker.deactivate()
     await deactivate()

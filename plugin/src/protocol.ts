@@ -22,8 +22,8 @@ export const PROTOCOL_VERSION = 1
  * `orca plugin dev request`. A missing, empty or wrong `pageKey` is `not_from_page`, and the page
  * then reads the secret once more and repeats the request once. Where Orca cannot encrypt its
  * store, `lease.take`, `lease.handBack`, `viewer.open`, `external.prepare`, `clipboard.send`,
- * `clipboard.fetch`, `space.run`, `orphan.run`, `space.create`, `space.logs` and
- * `credential.list` go on without a key, because a person must always be able to use them, and
+ * `clipboard.fetch`, `space.run`, `orphan.run`, `space.create`, `space.logs`, `project.output`
+ * and `credential.list` go on without a key, because a person must always be able to use them, and
  * `project.run`, `project.port`, `credential.save`, `credential.delete`, `credential.answer` and
  * `credential.leftOver` answer `not_supported`, as they also do when the store stopped working
  * after the start.
@@ -75,11 +75,11 @@ export type ErrorCode =
   | 'invalid_input'
   | 'too_large'
   | 'backend_failed'
-  | 'sync_too_large' // the workspace is over the sync cap: details give the count and the cap
+  | 'sync_too_large' // the workspace is over the sync cap: details are in `Project.failure` only, since a refused request carries code and message
   | 'sync_failed' // a sync failed; before its last step the old `/workspace` stays, in it the next sync repairs
   | 'setup_failed' // a setup command failed; its output is in `project.output`
   | 'server_failed' // the dev server did not start or did not answer
-  | 'manifest_invalid' // `.pasokon.json` is not valid; details name the field
+  | 'manifest_invalid' // `.pasokon.json` is not valid; details are in `Project.failure` only, since a refused request carries code and message
   | 'human_in_control' // the person is in control: hand back first
   | 'port_blocked' // the Mac port is in use, reserved or belongs to another service
   | 'not_from_page' // the page key is wrong: read the secret again and repeat once
@@ -320,7 +320,8 @@ declare module 'orca' {
      * Answers once the backend holds the lease for the person. Safe to call twice.
      * `pageKey` on `lease.take`, `lease.handBack`, `viewer.open`, `external.prepare`,
      * `clipboard.send`, `clipboard.fetch`, `space.run`, `orphan.run`, `space.create`,
-     * `space.logs` and `credential.list` is the key the page read, or null where it has none.
+     * `space.logs`, `project.output` and `credential.list` is the key the page read, or null
+     * where it has none.
      */
     'lease.take': {
       input: { spaceId: string; pageKey: string | null }
@@ -390,8 +391,14 @@ declare module 'orca' {
       }
       output: Result
     }
-    /** The output of the last failed setup or server run, as plain lines; never logged. */
-    'project.output': { input: { spaceId: string }; output: Result<{ lines: string[]; truncated: boolean }> }
+    /**
+     * The output of the last failed setup or server run, as plain lines; never logged.
+     * `pageKey` is asked for as at `space.logs`: the lines can hold what a project prints.
+     */
+    'project.output': {
+      input: { spaceId: string; pageKey: string | null }
+      output: Result<{ lines: string[]; truncated: boolean }>
+    }
     /**
      * Allows this one Mac port (1024 to 49151), or clears it with null. Docker only. `pageKey` is
      * checked before the rest: a missing, empty or wrong key is `not_from_page`, and the page then

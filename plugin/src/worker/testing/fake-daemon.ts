@@ -176,6 +176,9 @@ export async function createFakeDaemon(
       if (request.method === 'POST' && clipboard) return send(res, { json: { bytes: 0 } })
       const logs = path.match(/^\/v1\/operator\/spaces\/([^/]+)\/logs$/)
       if (request.method === 'GET' && logs) return send(res, { json: { lines: [], truncated: false } })
+      if (request.method === 'POST' && /^\/v1\/operator\/spaces\/[^/]+\/project\/run$/.test(path)) return send(res, { json: {} })
+      if (request.method === 'GET' && /^\/v1\/operator\/spaces\/[^/]+\/project\/output$/.test(path)) return send(res, { json: { lines: [], truncated: false } })
+      if (request.method === 'PUT' && /^\/v1\/operator\/spaces\/[^/]+\/port$/.test(path)) return send(res, { json: {} })
       const external = path.match(/^\/v1\/operator\/spaces\/([^/]+)\/external$/)
       if (request.method === 'POST' && external) {
         return send(res, {
