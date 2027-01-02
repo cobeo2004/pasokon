@@ -91,8 +91,8 @@ In the spike three Lume pulls died after about 50 minutes with "The network
 connection was lost" and started again from zero; its temporary `CFNetworkDownload`
 files sat outside our home. Lume does reuse layer files placed in its cache folder,
 so this module fetches the same pinned manifest and layer blobs itself into that
-cache and the gateway into `$CUA_HOME/bin`. The spike facts are in
-[cua-gotchas](cua-gotchas.md); the parts around it are in [architecture](architecture.md).
+cache and the gateway into `$CUA_HOME/bin`. The parts around it are in
+[architecture](architecture.md).
 
 ## Tests
 

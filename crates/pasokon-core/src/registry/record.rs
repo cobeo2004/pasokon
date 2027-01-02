@@ -40,6 +40,33 @@ pub struct Binding {
     pub path: String,
 }
 
+/// What is synced into a Space's `/workspace`, saved with its Space.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Synced {
+    /// The workspace whose project is in `/workspace`.
+    pub workspace: Binding,
+    /// When the copy was committed, in milliseconds since 1970.
+    pub at: u64,
+    /// How many regular files the copy holds.
+    pub files: u64,
+    /// How many bytes the copy holds.
+    pub bytes: u64,
+    /// Whether the setup ran through for this copy.
+    pub ready: bool,
+}
+
+impl std::fmt::Debug for Synced {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Synced")
+            .field("workspace", &"[private]")
+            .field("at", &self.at)
+            .field("files", &self.files)
+            .field("bytes", &self.bytes)
+            .field("ready", &self.ready)
+            .finish()
+    }
+}
+
 /// One saved Space and its lease.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SpaceRecord {
@@ -68,4 +95,7 @@ pub struct SpaceRecord {
     /// The remote computer's normalized address, for remote Spaces only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub remote_address: Option<Private>,
+    /// What was last synced into this Space, if anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub synced: Option<Synced>,
 }

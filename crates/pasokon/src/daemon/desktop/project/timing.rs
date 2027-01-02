@@ -1,5 +1,7 @@
 //! Time limits for project setup and the dev server, shortened by tests.
 
+#[cfg(feature = "testing")]
+use std::cell::Cell;
 use std::time::Duration;
 
 /// The millisecond limits of project setup and the dev server.
@@ -89,4 +91,25 @@ pub(crate) fn current() -> Timing {
         }
     }
     ProjectTiming::default().into()
+}
+
+/// How long a person's route waits before answering `{}` while a job is only being admitted.
+const ROUTE_WAIT: Duration = Duration::from_secs(4);
+
+#[cfg(feature = "testing")]
+std::thread_local! {
+    static ROUTE_WAIT_MS: Cell<Option<u64>> = const { Cell::new(None) };
+}
+
+pub(crate) fn route_wait() -> Duration {
+    #[cfg(feature = "testing")]
+    if let Some(ms) = ROUTE_WAIT_MS.with(Cell::get) {
+        return Duration::from_millis(ms);
+    }
+    ROUTE_WAIT
+}
+
+#[cfg(feature = "testing")]
+pub(crate) fn set_route_wait_ms(ms: u64) {
+    ROUTE_WAIT_MS.with(|slot| slot.set(Some(ms)));
 }

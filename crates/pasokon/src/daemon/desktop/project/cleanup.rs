@@ -51,7 +51,7 @@ impl Drop for StageGuard {
                 };
                 let stop = stop_handle();
                 let never = CancellationToken::new();
-                let guest = Guest::new(&connection, stop, &never);
+                let guest = Guest::new(&connection, stop, &never, false);
                 let _ = guest.cleanup(&stage).await;
             })
             .await;

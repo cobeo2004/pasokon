@@ -121,6 +121,12 @@ def valid_sha(value):
     return isinstance(value, str) and len(value) == 64 and all(c in HEX for c in value)
 
 
+def other_project(synced, source, replace):
+    if replace or synced is None:
+        return False
+    return synced["source"] not in ("", source)
+
+
 def load_synced():
     data = read_json(SYNCED)
     if not isinstance(data, dict):

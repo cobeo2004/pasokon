@@ -1,7 +1,7 @@
 ---
 summary: Remote computers: addresses, tokens, saved secrets, checks, refusals and the plugin, and the example server
 paths: crates/pasokon/src/remote/**, crates/pasokon/src/daemon/hub/remote.rs, crates/pasokon/src/daemon/hub/remote_checks.rs, crates/pasokon/src/daemon/timers/remote.rs, crates/pasokon/src/daemon/server/operator/spaces.rs, crates/pasokon/src/daemon/server/operator/external.rs, crates/pasokon/src/daemon/process/environment.rs, crates/pasokon/src/daemon/desktop/viewer/media.rs, crates/pasokon-core/src/registry/record.rs, crates/pasokon-core/src/registry/state.rs, crates/pasokon/tests/remote/**, crates/pasokon-core/tests/registry/remote.rs, crates/pasokon/tests/live_docker/remote.rs, crates/pasokon/tests/live_docker/example_server.rs, crates/pasokon/tests/live_docker/example_server/**, crates/pasokon/tests/fixtures/example-server/**, examples/remote-docker-server/**, plugin/src/worker/remote/**, plugin/src/worker/requests/spaces.ts, plugin/orca-plugin.json
-updated: f9d9ad0
+updated: c9075cd
 ---
 
 # Remote computers

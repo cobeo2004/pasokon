@@ -71,5 +71,5 @@ export function registerRest(answer: Answer, state: State, time: Time): void {
   answer('teleport.run', () => done(null))
 
   registerProject(answer, state, time)
-  registerVault(answer)
+  registerVault(answer, state)
 }

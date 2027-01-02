@@ -47,6 +47,7 @@ fn human_lease(now: u64) -> Lease {
 mod control;
 mod notes;
 mod pen;
+mod person;
 mod privacy;
 mod restart;
 mod sequences;

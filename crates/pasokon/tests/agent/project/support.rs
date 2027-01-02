@@ -21,6 +21,7 @@ pub struct Desk {
     pub id: SpaceId,
     pub host: PathBuf,
     pub guest: PathBuf,
+    pub workspace_id: String,
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -103,6 +104,7 @@ pub async fn setup_with_id(workspace_id: &str) -> Desk {
         id,
         host,
         guest,
+        workspace_id: workspace_id.to_string(),
     }
 }
 
@@ -224,6 +226,82 @@ impl Desk {
                 "{}",
             )
             .await
+    }
+
+    pub fn hand_back(&self) {
+        let epoch = self
+            .harness
+            .hub
+            .snapshot()
+            .spaces
+            .into_iter()
+            .find(|space| space.id == self.id)
+            .expect("space")
+            .lease
+            .epoch;
+        self.harness
+            .hub
+            .hand_back(self.id, epoch, None)
+            .expect("hand back");
+    }
+
+    pub fn workspace_json(&self) -> Value {
+        json!({
+            "id": self.workspace_id,
+            "name": "Workspace",
+            "path": self.host.to_string_lossy(),
+        })
+    }
+
+    pub async fn project_run(&self, op: &str, workspace: Value) -> crate::http::Response {
+        self.project_run_for(self.id, op, workspace).await
+    }
+
+    pub async fn project_run_for(
+        &self,
+        id: SpaceId,
+        op: &str,
+        workspace: Value,
+    ) -> crate::http::Response {
+        let body = json!({"op": op, "workspace": workspace}).to_string();
+        self.harness
+            .op(
+                "POST",
+                &format!("/v1/operator/spaces/{id}/project/run"),
+                &body,
+            )
+            .await
+    }
+
+    pub async fn project_output(&self) -> crate::http::Response {
+        self.project_output_for(self.id).await
+    }
+
+    pub async fn project_output_for(&self, id: SpaceId) -> crate::http::Response {
+        self.harness
+            .op(
+                "GET",
+                &format!("/v1/operator/spaces/{id}/project/output"),
+                "",
+            )
+            .await
+    }
+
+    pub async fn project_view(&self) -> Value {
+        self.project_view_for(self.id).await
+    }
+
+    pub async fn project_view_for(&self, id: SpaceId) -> Value {
+        let response = self.harness.op("GET", "/v1/operator/snapshot", "").await;
+        assert_eq!(response.status, 200, "snapshot: {}", response.text());
+        response.json()["snapshot"]["spaces"]
+            .as_array()
+            .and_then(|spaces| {
+                spaces
+                    .iter()
+                    .find(|space| space["id"] == json!(id.to_string()))
+            })
+            .map_or(Value::Null, |space| space["project"].clone())
     }
 
     pub fn set_limits(&self, limits: Limits) {

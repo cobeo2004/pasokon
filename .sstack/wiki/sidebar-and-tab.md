@@ -1,7 +1,7 @@
 ---
 summary: Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
 paths: plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**
-updated: b885531
+updated: cd34d14
 ---
 
 # Sidebar and full tab
@@ -17,11 +17,11 @@ itself is in [focus](focus.md).
 |---|---|---|
 | Computer shown | Chosen by rules below | The one its file names (`plugin/src/ui/tab/tab.ts:26`) |
 | Picture, at most | 960 px, 12 fps | 1600 px, 15 fps (`plugin/src/protocol.ts:40`) |
-| Actions | Open Full Tab; More with Logs and Delete (remote: Remove… only); [Project](project-setup.md), with the port | Toolbar: Project, Clipboard, Send keys, More without Logs or Delete (`plugin/src/ui/tab/tab.ts:41`); a remote one has no More |
+| Actions | Open Full Tab; More with Logs and Delete (remote: Remove… only); [Project](project-setup.md), with the port; [Credentials](vault.md) | Toolbar: Project, Clipboard, Send keys, More without Logs or Delete (`plugin/src/ui/tab/tab.ts:41`); a remote one has no More |
 | Not ready | After 3 s, Setup stands where the computer was | Says "Checking…"; after 3 s, to open the sidebar once health is `blocked` (`plugin/src/ui/view/screen/screen-model.ts:73`) |
 
 `panel.ts` also connects the parts: a refusal in one opens the no-room list, a new computer
-asks to be shown, and the logs or a project's output stand where the list does. Its live regions sit
+asks to be shown, and the logs, a project's output or [Credentials](vault.md) stand where the list does. Its live regions sit
 outside everything that gets hidden, or their first words go unheard
 (`plugin/src/ui/panel/panel.ts:110`).
 

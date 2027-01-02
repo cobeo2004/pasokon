@@ -1,7 +1,7 @@
 // The scenario's Snapshot: publishing it, finding and counting its computers, and what it refuses.
 
 import type { OrcaWorkerApi } from 'orca/worker'
-import type { Orphan, Snapshot, Space } from '../../src/protocol.ts'
+import type { Credential, Orphan, Snapshot, Space } from '../../src/protocol.ts'
 import { errorText, fail } from '../../src/ui/core/result.ts'
 import { SCENARIOS, type ScenarioName } from '../scenarios.ts'
 import { createScript } from '../scripted.ts'
@@ -23,6 +23,8 @@ export function createState(orca: OrcaWorkerApi, time: Time) {
   let offline = false
   /** A Snapshot that could not be posted while offline. */
   let unposted = false
+  /** The saved logins and keys of a scenario that has a vault. */
+  let credentials: Credential[] = []
   const script = createScript()
 
   /** A remote computer takes no place: it is not counted, or refused for the limit. */
@@ -37,6 +39,15 @@ export function createState(orca: OrcaWorkerApi, time: Time) {
 
   return {
     script,
+    /** The plugin's secrets, which hold what a saved credential's Show reads. */
+    secrets: orca.secrets,
+    now: () => time.now(),
+    get credentials() {
+      return credentials
+    },
+    set credentials(next: Credential[]) {
+      credentials = next
+    },
     get snapshot() {
       return state
     },
