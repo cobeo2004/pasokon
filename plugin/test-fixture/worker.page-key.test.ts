@@ -18,6 +18,8 @@ const INPUTS: Record<KeyedRequest, object> = {
   'clipboard.fetch': { spaceId: 'app' },
   'space.run': { spaceId: 'app', op: 'delete' },
   'orphan.run': { runtimeId: 'r1', op: 'delete' },
+  'space.create': { name: 'n', workspaceId: null, source: { kind: 'docker' } },
+  'space.logs': { spaceId: 'app' },
   'project.run': { spaceId: 'app', op: 'stop', workspaceId: null },
   'project.port': { spaceId: 'app', port: null }
 }

@@ -27,6 +27,8 @@ const WITHOUT_KEY: { [K in KeyedRequest]: Held<PluginRequestInput<K>> } = {
   'clipboard.fetch': null,
   'space.run': null,
   'orphan.run': null,
+  'space.create': null,
+  'space.logs': null,
   'project.run': '',
   'project.port': ''
 }

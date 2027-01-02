@@ -19,6 +19,8 @@ export const GUARDED: Record<KeyedRequest, 'soft' | 'strict'> = {
   'clipboard.fetch': 'soft',
   'space.run': 'soft',
   'orphan.run': 'soft',
+  'space.create': 'soft',
+  'space.logs': 'soft',
   'project.run': 'strict',
   'project.port': 'strict'
 }

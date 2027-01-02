@@ -9,7 +9,7 @@ import { createKeys } from './core/input/keys.ts'
 import { done, errorText, fail } from './core/result.ts'
 import { fakeClock, settle } from './testing/fake-clock.ts'
 import { useFakeDocument, type FakeElement } from './testing/fake-dom.ts'
-import { buttons, fakeSurface, press, read } from './testing/fake-surface.ts'
+import { buttons, fakeSurface, holds, press, read } from './testing/fake-surface.ts'
 import { frame } from './testing/frames.ts'
 import { PAGE_KEY } from './testing/page-host.ts'
 import { panelPage } from './testing/panel-page.ts'
@@ -92,14 +92,6 @@ test('typed text and screen content are never logged, stored or put in an error'
   assert.equal(failures.length, 1)
   assert.ok(!JSON.stringify(failures).includes('"key"') && !JSON.stringify(failures).includes(TYPED))
 })
-
-/** True when any element under this one, or this one, still holds the text anywhere. */
-function holds(node: FakeElement, text: string): boolean {
-  const own = Object.entries(node)
-    .filter(([key]) => key !== 'parent' && key !== 'ownerDocument' && key !== 'children')
-    .flatMap(([, value]) => (value instanceof Map ? [...value.values()] : value && typeof value === 'object' ? Object.values(value) : [value]))
-  return own.some((value) => typeof value === 'string' && value.includes(text)) || node.children.some((child) => holds(child, text))
-}
 
 test('a token typed and submitted is afterwards in no field, console line or storage, refused or not', async () => {
   const fake = useFakeDocument()

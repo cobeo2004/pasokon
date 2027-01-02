@@ -15,6 +15,8 @@ export type GuardedName =
   | 'clipboard.fetch'
   | 'space.run'
   | 'orphan.run'
+  | 'space.create'
+  | 'space.logs'
   | 'project.run'
   | 'project.port'
 
@@ -27,6 +29,8 @@ export const GUARDED_REQUESTS: Readonly<Record<GuardedName, GuardKind>> = {
   'clipboard.fetch': 'soft',
   'space.run': 'soft',
   'orphan.run': 'soft',
+  'space.create': 'soft',
+  'space.logs': 'soft',
   'project.run': 'strict',
   'project.port': 'strict'
 }

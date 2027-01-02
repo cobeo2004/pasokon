@@ -64,6 +64,8 @@ test('the guarded list names every guarded request and whether it is soft or str
     'clipboard.fetch': 'soft',
     'space.run': 'soft',
     'orphan.run': 'soft',
+    'space.create': 'soft',
+    'space.logs': 'soft',
     'project.run': 'strict',
     'project.port': 'strict'
   })

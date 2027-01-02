@@ -17,8 +17,9 @@ export const PROTOCOL_VERSION = 1
  * `orca plugin dev request`. A missing, empty or wrong `pageKey` is `not_from_page`, and the page
  * then reads the secret once more and repeats the request once. Where Orca cannot encrypt its
  * store, `lease.take`, `lease.handBack`, `viewer.open`, `external.prepare`, `clipboard.send`,
- * `clipboard.fetch`, `space.run` and `orphan.run` go on without a key, because a person must always
- * be able to use them, and `project.run` and `project.port` answer `not_supported`.
+ * `clipboard.fetch`, `space.run`, `orphan.run`, `space.create` and `space.logs` go on without a
+ * key, because a person must always be able to use them, and `project.run` and `project.port`
+ * answer `not_supported`.
  */
 export const PAGE_KEY_SECRET = 'pageKey'
 
@@ -273,12 +274,14 @@ declare module 'orca' {
     /** The worker copies its own command text, so the UI never supplies a string to copy. */
     'setup.copyCommand': { input: { check: CheckId }; output: Result }
 
-    /** The token goes straight to `orca.secrets` and is never echoed or logged. */
+    /** The token goes straight to `orca.secrets` and is never echoed or logged.
+     *  `pageKey` is asked for as at `lease.take`: it adds a computer. */
     'space.create': {
       input: {
         name: string
         workspaceId: string | null
         source: { kind: 'docker' } | { kind: 'remote'; url: string; token: string }
+        pageKey: string | null
       }
       output: Result<{ spaceId: string }>
     }
@@ -289,7 +292,8 @@ declare module 'orca' {
       input: { spaceId: string; op: 'start' | 'restart' | 'suspend' | 'resume' | 'stop' | 'reset' | 'delete' | 'keep'; pageKey: string | null }
       output: Result
     }
-    'space.logs': { input: { spaceId: string }; output: Result<{ lines: string[]; truncated: boolean }> }
+    /** `pageKey` is asked for as at `lease.take`: the lines are the computer's console. */
+    'space.logs': { input: { spaceId: string; pageKey: string | null }; output: Result<{ lines: string[]; truncated: boolean }> }
     'orphan.run': {
       input: { runtimeId: string; op: 'reattach' | 'stop' | 'delete'; pageKey: string | null }
       output: Result<{ spaceId: string | null }>
@@ -298,8 +302,8 @@ declare module 'orca' {
     /**
      * Answers once the backend holds the lease for the person. Safe to call twice.
      * `pageKey` on `lease.take`, `lease.handBack`, `viewer.open`, `external.prepare`,
-     * `clipboard.send`, `clipboard.fetch`, `space.run` and `orphan.run` is the key the page read,
-     * or null where it has none.
+     * `clipboard.send`, `clipboard.fetch`, `space.run`, `orphan.run`, `space.create` and
+     * `space.logs` is the key the page read, or null where it has none.
      */
     'lease.take': {
       input: { spaceId: string; pageKey: string | null }

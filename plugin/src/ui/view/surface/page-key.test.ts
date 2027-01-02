@@ -23,6 +23,8 @@ const KEYED: Record<KeyedRequest, object> = {
   'clipboard.fetch': { spaceId: 'app' },
   'space.run': { spaceId: 'app', op: 'delete' },
   'orphan.run': { runtimeId: 'r1', op: 'delete' },
+  'space.create': { name: 'n', workspaceId: null, source: { kind: 'docker' } },
+  'space.logs': { spaceId: 'app' },
   'project.run': { spaceId: 'app', op: 'stop', workspaceId: null },
   'project.port': { spaceId: 'app', port: null }
 }
@@ -31,8 +33,6 @@ const OTHERS: Record<Exclude<keyof PluginRequests, KeyedRequest | `fixture.${str
   'setup.recheck': undefined,
   'setup.run': { check: 'image' },
   'setup.copyCommand': { check: 'sidecar' },
-  'space.create': { name: 'n', workspaceId: null, source: { kind: 'docker' } },
-  'space.logs': { spaceId: 'app' },
   'viewer.setProfile': { viewerId: 'v1', profile: 'tab' },
   'viewer.heartbeat': { viewerId: null, lastSeq: 0, needKey: false },
   'viewer.close': { viewerId: 'v1' },
@@ -188,9 +188,9 @@ test('a slow read holds only these requests, for 2 s, and then they go with no k
   const take = r.ask('lease.take', KEYED['lease.take'])
   const port = r.ask('project.port', KEYED['project.port'])
   void r.ask('viewer.input', OTHERS['viewer.input'])
-  void r.ask('space.logs', OTHERS['space.logs'])
+  void r.ask('project.output', OTHERS['project.output'])
   await r.clock.advance(1999)
-  assert.deepEqual(r.sent.map((call) => call.name), ['viewer.input', 'space.logs'])
+  assert.deepEqual(r.sent.map((call) => call.name), ['viewer.input', 'project.output'])
   await r.clock.advance(1)
   assert.deepEqual(r.keys().slice(2), [['lease.take', 'null'], ['project.port', 'empty']])
   await r.clock.advance(2000) // each refusal reads the key again, which takes as long
