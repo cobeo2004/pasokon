@@ -2,9 +2,10 @@
 
 import type { Failure } from '../../protocol.ts'
 import type { IndexRow, SavedRow } from './index-format.ts'
-import { serializeIndex } from './index-format.ts'
+import { INDEX_MAX_CHARS, serializeIndex } from './index-format.ts'
 import type { VaultContext } from './context.ts'
 import { NEEDS_SECRETS_MESSAGE } from '../requests/page-guard.ts'
+import { within } from '../within.ts'
 
 export type WorkspaceResolution =
   | { ok: true; workspace: { id: string; name: string } | null }
@@ -20,7 +21,8 @@ export async function resolveWorkspace(
     existing?.workspace && existing.workspace.id === workspaceId ? existing.workspace : null
   let local = ctx.workspaces.findLocal(workspaceId)
   if (local === null && saved === null) {
-    await ctx.workspaces.refresh()
+    // Every other vault request waits behind this one, so a list that never comes must not hold it.
+    await within(ctx.clock, () => ctx.workspaces.refresh()).catch(() => null)
     if (ctx.isStopped()) {
       return {
         ok: false,
@@ -62,10 +64,12 @@ export async function syncWorkspaceNames(ctx: VaultContext): Promise<void> {
       changed = true
       return { ...row, workspace: { id: row.workspace.id, name } }
     })
-    if (changed) {
+    const text = changed ? serializeIndex({ v: 1, rows: nextRows }) : ''
+    // Names that don't fit are left as they were.
+    if (changed && text.length <= INDEX_MAX_CHARS) {
       if (ctx.isStopped()) return
       try {
-        await ctx.store.setIndex(serializeIndex({ v: 1, rows: nextRows }))
+        await ctx.store.setIndex(text)
       } catch {
         ctx.setIndexKnown(false)
         ctx.scheduleCleanup()

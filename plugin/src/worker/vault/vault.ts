@@ -49,6 +49,7 @@ export function createVault({
   onChange: () => void
 }): VaultService {
   const store = createVaultStore(orca, clock)
+  const startedAt = clock.now()
   let mode: VaultState = 'starting'
   let permanent = false, stopped = false
   let rows: IndexRow[] = []
@@ -110,7 +111,7 @@ export function createVault({
     }
     if (hasUnfinished()) await finishUnfinished()
     if (!stopped && draftJobs.size > 0) {
-      await runDraftJobs({ store, jobs: draftJobs, isStopped: () => stopped })
+      await runDraftJobs({ store, jobs: draftJobs, startedAt, isStopped: () => stopped })
     }
     if (stopped) return
     if (needsCleanup()) scheduleCleanup()

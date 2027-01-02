@@ -25,6 +25,9 @@ export type StoredIndex = { v: 1; rows: IndexRow[] }
 
 export const INDEX_KEY = 'credentials'
 
+/** Orca refuses a longer value, counted as `length`, and the whole index is one value. */
+export const INDEX_MAX_CHARS = 65_536
+
 export const emptyIndex = (): StoredIndex => ({ v: 1, rows: [] })
 
 export const isHexId = (value: unknown): value is string =>

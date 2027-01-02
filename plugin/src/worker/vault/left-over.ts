@@ -26,7 +26,10 @@ export async function leftOverRequest(
     listed = null
   }
   if (ctx.isStopped()) return needsSecrets()
-  if (listed === null || listed.truncated) return fail('backend_failed', errorText('backend_failed'))
+  // An empty list can be Orca still loading, and a delete can't be taken back.
+  if (listed === null || listed.truncated || listed.workspaces.length === 0) {
+    return fail('backend_failed', errorText('backend_failed'))
+  }
   if (listed.workspaces.some((row) => row.id === workspaceId)) {
     return fail('invalid_input', 'workspaceId is still a workspace.')
   }
@@ -35,10 +38,14 @@ export async function leftOverRequest(
     if (ctx.isStopped()) return needsSecrets()
     const prep = await ctx.prepareRequest()
     if (prep !== 'ok') return needsSecrets()
+    if (ctx.workspaces.latest()?.workspaces.some((row) => row.id === workspaceId)) {
+      return fail('invalid_input', 'workspaceId is still a workspace.')
+    }
     const rows = ctx.rows()
     const targetIds = new Set<string>()
     for (const row of rows) {
-      if (row.state === 'saved' && row.workspace !== null && row.workspace.id === workspaceId) {
+      // Only the ones the Snapshot counted: a kept one was decided on before.
+      if (row.state === 'saved' && !row.kept && row.workspace?.id === workspaceId) {
         targetIds.add(row.id)
       }
     }
@@ -47,13 +54,6 @@ export async function leftOverRequest(
       return done(null)
     }
     if (op === 'keep') {
-      const needsWrite = rows.some(
-        (row) => row.state === 'saved' && targetIds.has(row.id) && !row.kept
-      )
-      if (!needsWrite) {
-        ctx.refreshView()
-        return done(null)
-      }
       const nextRows: IndexRow[] = rows.map((row) =>
         row.state === 'saved' && targetIds.has(row.id) ? { ...row, kept: true } : row
       )

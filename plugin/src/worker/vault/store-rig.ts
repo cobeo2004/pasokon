@@ -51,6 +51,8 @@ export class MemorySecrets {
   begin(method: SecretsCall['method'], key?: string, value?: string): { call: SecretsCall; fault: Fault | null } {
     const call: SecretsCall = { method, ...(key !== undefined ? { key } : {}), ...(value !== undefined ? { value } : {}) }
     this.calls.push(call)
+    // Orca's own limit for one value.
+    if (value !== undefined && value.length > 65_536) throw new Error('value is too long')
     let hit: Fault | null = null
     if (
       this.fault !== null &&

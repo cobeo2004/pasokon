@@ -81,10 +81,13 @@ export async function finishUnfinishedRows({
 export async function runDraftJobs({
   store,
   jobs,
+  startedAt,
   isStopped
 }: {
   store: VaultStore
   jobs: Map<string, string | null>
+  /** A null job empties its key, except of a draft a page wrote after this. */
+  startedAt: number
   isStopped: () => boolean
 }): Promise<boolean> {
   let ok = true
@@ -92,7 +95,9 @@ export async function runDraftJobs({
     if (isStopped()) return false
     if (expected === null) {
       try {
-        await store.deleteDraft(key)
+        const at = parseDraft(await store.getDraft(key))?.at
+        if (isStopped()) return false
+        if (at === undefined || at < startedAt) await store.deleteDraft(key)
       } catch {
         ok = false
         continue

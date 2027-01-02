@@ -15,7 +15,8 @@ export function normalizeOrigin(text: string): string | null {
   }
   if (url.username !== '' || url.password !== '') return null
   if (url.pathname !== '/' || url.search !== '' || url.hash !== '') return null
-  if (url.hostname.length === 0 || url.hostname.endsWith('.')) return null
+  // `%2A` and the wide star become one only here.
+  if (url.hostname.length === 0 || url.hostname.endsWith('.') || url.hostname.includes('*')) return null
   if (url.protocol === 'https:') {
     // Any https host is allowed.
   } else if (url.protocol === 'http:') {
@@ -43,7 +44,7 @@ export function normalizeHost(text: string): string | null {
   if (url.username !== '' || url.password !== '') return null
   if (url.pathname !== '/' || url.search !== '' || url.hash !== '') return null
   const hostname = url.hostname
-  if (hostname.length === 0 || hostname.endsWith('.')) return null
+  if (hostname.length === 0 || hostname.endsWith('.') || hostname.includes('*')) return null
   if (hostname === 'localhost' || hostname.endsWith('.localhost')) return null
   if (isNumericAddress(hostname)) return null
   return url.host

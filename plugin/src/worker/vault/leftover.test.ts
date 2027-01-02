@@ -175,12 +175,22 @@ test('credential.leftOver keeps or deletes its rows, refuses a workspace still t
 
   const again = await r.request('credential.leftOver', { workspaceId: 'ws-gone', op: 'delete' })
   assert.deepEqual(again, { ok: true, value: null })
-  const after = parseIndex(r.secrets.map.get('credentials') ?? '')!
-  assert.equal(after.rows.length, 0)
-  assert.equal(r.secrets.map.get(`credential:${ID_A}`), undefined)
-  assert.equal(r.secrets.map.get(`credential:${ID_B}`), undefined)
+  assert.equal(r.secrets.map.get(`credential:${ID_A}`), secret, 'what the person kept stays')
+  await r.stop()
 
-  const none = await r.request('credential.leftOver', { workspaceId: 'ws-nobody', op: 'keep' })
+  const next = await startStoreWorker({
+    secretsInitial: { ...initialGone },
+    workspaceList: { workspaces: [ws('ws-local', 'local')], truncated: false }
+  })
+  current = next
+  const deleted = await next.request('credential.leftOver', { workspaceId: 'ws-gone', op: 'delete' })
+  assert.deepEqual(deleted, { ok: true, value: null })
+  const after = parseIndex(next.secrets.map.get('credentials') ?? '')!
+  assert.equal(after.rows.length, 0)
+  assert.equal(next.secrets.map.get(`credential:${ID_A}`), undefined)
+  assert.equal(next.secrets.map.get(`credential:${ID_B}`), undefined)
+
+  const none = await next.request('credential.leftOver', { workspaceId: 'ws-nobody', op: 'keep' })
   assert.deepEqual(none, { ok: true, value: null })
 })
 

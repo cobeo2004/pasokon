@@ -69,15 +69,23 @@ The eight fixed keys are emptied at start. A save with `secretsId` reads all eig
 `totpSecret: null` takes it away, settings merge over saved values and keep only `what.keys`. A
 saved secret that is missing or unreadable counts as nothing saved, so the person can type
 everything again. After a good save the matched key is deleted only if it still holds that id, and
-other drafts older than `DRAFT_STALE_MS` are deleted; another page's draft is never deleted. A
+other drafts older than `DRAFT_STALE_MS` are deleted, if their key still holds them; another
+page's draft is never deleted, also not by the later try of a key that could not be emptied at start. A
 refused save leaves the draft for the page to delete.
 
 ## Room and limits
 
 One credential's `SecretFields` JSON text stops at `VAULT_LIMITS.secretBytes` (32 KiB). In the store,
 the index text plus all rows' `bytes` stop at `VAULT_LIMITS.storeBytes` (3 MiB), counted with a
-pending secret both inside the index and as its saved `bytes`; that refusal and the 200-credential
-cap are `too_large` with `NO_ROOM_MESSAGE`. Nothing is written before all checks pass.
+pending secret both inside the index and as its saved `bytes`. The index is one value, and Orca
+refuses a value over 65,536 characters (`INDEX_MAX_CHARS`, a pending secret included), so a list of
+about 130 ordinary credentials, or 45 with long notes, is full before the 200-credential cap. Each
+of the three is `too_large` with `NO_ROOM_MESSAGE`. Nothing is written before all checks pass. New
+workspace names that would pass the limit are not saved.
+
+Orca runs one plugin's store calls one after another, so a write that ran out of time here still
+lands before any later call. The vault relies on that: nothing in it would notice an older index
+landing last.
 
 ## Snapshot and requests
 

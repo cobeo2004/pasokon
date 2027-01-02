@@ -13,7 +13,7 @@ import { NEEDS_SECRETS_MESSAGE } from '../requests/page-guard.ts'
 import { finishUnfinishedRows } from './cleanup.ts'
 import type { VaultContext } from './context.ts'
 import { DRAFT_KEYS } from './store.ts'
-import { serializeIndex, utf8ByteLength, type IndexRow, type SavedRow } from './index-format.ts'
+import { INDEX_MAX_CHARS, serializeIndex, utf8ByteLength, type IndexRow, type SavedRow } from './index-format.ts'
 import {
   mergeSecret, parseDraft, parseStoredSecret, secretFieldsBytes,
   storedSecretBytes, storedSecretText
@@ -146,7 +146,9 @@ export async function saveCredential(
   const indexText = serializeIndex({ v: 1, rows: candidateRows })
   const totalBytes = utf8ByteLength(indexText) +
     candidateRows.reduce((sum, row) => sum + (row.state === 'saved' ? row.bytes : 0), 0)
-  if (totalBytes > VAULT_LIMITS.storeBytes) return fail('too_large', NO_ROOM_MESSAGE)
+  if (indexText.length > INDEX_MAX_CHARS || totalBytes > VAULT_LIMITS.storeBytes) {
+    return fail('too_large', NO_ROOM_MESSAGE)
+  }
   if (ctx.isStopped()) return needsSecrets()
   try {
     await ctx.store.setIndex(indexText)
@@ -195,7 +197,10 @@ export async function saveCredential(
       if (ctx.isStopped()) break
       if (ctx.clock.now() - stale.at > DRAFT_STALE_MS) {
         try {
-          await ctx.store.deleteDraft(stale.key)
+          // Another page may have taken this key since it was read.
+          const now = parseDraft(await ctx.store.getDraft(stale.key))
+          if (ctx.isStopped()) break
+          if (now?.id === stale.id) await ctx.store.deleteDraft(stale.key)
         } catch {
           ctx.draftJobs.set(stale.key, stale.id)
         }
