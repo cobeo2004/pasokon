@@ -2,13 +2,16 @@
 
 use std::ffi::OsString;
 use std::path::{Component, Path};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use ignore::WalkBuilder;
-use pasokon_core::CoreError;
 use pasokon_core::project::{Left, left_out};
+use pasokon_core::{CoreError, ErrorCode};
 
-use super::errors;
+use super::errors::{self, StepError};
+use super::listing::path_parts;
+use super::rules::Rules;
+use crate::daemon::desktop::files::host_dir;
 
 enum Choice {
     Keep,
@@ -66,21 +69,41 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
     Some(parts.join("/"))
 }
 
+struct Seen {
+    rules: Rules,
+    secrets: Vec<String>,
+    failed: Option<CoreError>,
+}
+
+fn lock(seen: &Mutex<Seen>) -> MutexGuard<'_, Seen> {
+    match seen.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    }
+}
+
+fn io_step(error: Option<&std::io::Error>) -> StepError {
+    match error {
+        Some(error) if error.kind() == std::io::ErrorKind::NotFound => StepError::Changed,
+        _ => StepError::Failed(errors::local_io()),
+    }
+}
+
 /// Walks the project, leaving out hidden, ignored and secret entries.
-pub(crate) fn scan(root: &Path) -> Result<Scan, CoreError> {
-    let secrets: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+pub(crate) fn scan(root: &Path) -> Result<Scan, StepError> {
+    if !root.is_dir() {
+        return Err(StepError::Failed(errors::no_project_folder()));
+    }
+    let seen = Arc::new(Mutex::new(Seen {
+        rules: Rules::new(root),
+        secrets: Vec::new(),
+        failed: None,
+    }));
     let filter_root = root.to_path_buf();
-    let filter_secrets = Arc::clone(&secrets);
+    let filter_seen = Arc::clone(&seen);
     let mut builder = WalkBuilder::new(root);
     builder
         .standard_filters(false)
-        .hidden(false)
-        .git_ignore(true)
-        .git_exclude(true)
-        .git_global(true)
-        .parents(true)
-        .require_git(false)
-        .ignore(false)
         .follow_links(false)
         .threads(1);
     builder.filter_entry(move |entry| {
@@ -88,27 +111,36 @@ pub(crate) fn scan(root: &Path) -> Result<Scan, CoreError> {
             return true;
         }
         let is_dir = entry.file_type().is_some_and(|kind| kind.is_dir());
-        match choice(entry.file_name().to_str(), is_dir) {
-            Choice::Keep => true,
-            Choice::Secret => {
-                if let Some(path) = relative(&filter_root, entry.path()) {
-                    let mut guard = match filter_secrets.lock() {
-                        Ok(guard) => guard,
-                        Err(poisoned) => poisoned.into_inner(),
-                    };
-                    guard.push(path);
-                }
-                false
-            }
-            Choice::Hide => false,
+        let choice = choice(entry.file_name().to_str(), is_dir);
+        if matches!(choice, Choice::Hide) {
+            return false;
         }
+        let mut seen = lock(&filter_seen);
+        if seen.failed.is_some() {
+            return false;
+        }
+        match seen.rules.ignored(entry.path(), is_dir) {
+            Ok(false) => {}
+            Ok(true) => return false,
+            Err(error) => {
+                seen.failed = Some(error);
+                return false;
+            }
+        }
+        if matches!(choice, Choice::Secret) {
+            if let Some(path) = relative(&filter_root, entry.path()) {
+                seen.secrets.push(path);
+            }
+            return false;
+        }
+        true
     });
     let mut entries = Vec::new();
     let mut file_bytes = 0u64;
     let mut file_count = 0u64;
     let mut more = false;
     for result in builder.build() {
-        let entry = result.map_err(|_| errors::local_io())?;
+        let entry = result.map_err(|error| io_step(error.io_error()))?;
         if entry.depth() == 0 {
             continue;
         }
@@ -125,11 +157,11 @@ pub(crate) fn scan(root: &Path) -> Result<Scan, CoreError> {
             break;
         }
         let Some(path) = relative(root, entry.path()) else {
-            return Err(errors::local_io());
+            return Err(StepError::Failed(errors::local_io()));
         };
         if is_file {
             let size = std::fs::symlink_metadata(entry.path())
-                .map_err(|_| errors::local_io())?
+                .map_err(|error| io_step(Some(&error)))?
                 .len();
             file_bytes = file_bytes.saturating_add(size);
             file_count = file_count.saturating_add(1);
@@ -138,9 +170,13 @@ pub(crate) fn scan(root: &Path) -> Result<Scan, CoreError> {
                 kind: Kind::File,
             });
         } else {
-            let target = std::fs::read_link(entry.path())
-                .map_err(|_| errors::local_io())?
-                .into_os_string();
+            let target = match host_dir::read_link(root, &path_parts(&path)?) {
+                Ok(target) => target,
+                Err(error) if error.code == ErrorCode::PathNotAllowed => {
+                    return Err(StepError::Changed);
+                }
+                Err(error) => return Err(StepError::Failed(error)),
+            };
             entries.push(Entry {
                 path,
                 kind: Kind::Link { target },
@@ -148,10 +184,11 @@ pub(crate) fn scan(root: &Path) -> Result<Scan, CoreError> {
         }
     }
     entries.sort_by(|left, right| left.path.cmp(&right.path));
-    let mut skipped_secrets = match secrets.lock() {
-        Ok(guard) => guard.clone(),
-        Err(poisoned) => poisoned.into_inner().clone(),
-    };
+    let mut seen = lock(&seen);
+    if let Some(error) = seen.failed.take() {
+        return Err(StepError::Failed(error));
+    }
+    let mut skipped_secrets = std::mem::take(&mut seen.secrets);
     skipped_secrets.sort();
     skipped_secrets.truncate(MAX_SECRETS);
     Ok(Scan {

@@ -70,6 +70,14 @@ def place_link(parts, target):
         raise
 
 
+def give_up(stage, code):
+    try:
+        remove_tree(stage)
+    except OSError:
+        pass
+    fail(code)
+
+
 def commit(request):
     stage = stage_dir(request.get("stage"))
     source = request.get("source")
@@ -93,9 +101,14 @@ def commit(request):
     except OSError as error:
         os.close(fd)
         if error.errno in (errno.EAGAIN, errno.EACCES, errno.EWOULDBLOCK):
-            fail("busy")
-        fail("backend")
+            give_up(stage, "busy")
+        give_up(stage, "backend")
     old = load_synced()
+    if old is None and any(name != ".pasokon" for name in os.listdir(ROOT)):
+        give_up(stage, "not_ours")
+    if (old is None or old["source"] != source) and len(need) != len(files):
+        # Another sync took this folder after the comparison.
+        give_up(stage, "busy")
     old_paths = list(dict.fromkeys(old["files"])) if old is not None else []
     old_source = old["source"] if old is not None else None
     new_paths = [item["path"] for item in files] + [item["path"] for item in links]
@@ -105,9 +118,8 @@ def commit(request):
     extras = [path for path in old_paths if path not in new_set]
     removed = 0
     for path in extras:
-        parts = path_parts(path)
-        st = lstat(os.path.join(ROOT, *parts))
-        if st is not None and not stat.S_ISDIR(st.st_mode):
+        found = inside_path(path_parts(path))
+        if found is not None and not stat.S_ISDIR(found[1].st_mode):
             removed += 1
     try:
         if old_source != source:
@@ -139,11 +151,10 @@ def commit(request):
             place_link(path_parts(link["path"]), link["target"])
         if old_source == source:
             for path in extras:
-                parts = path_parts(path)
-                target = os.path.join(ROOT, *parts)
-                st = lstat(target)
-                if st is None or stat.S_ISDIR(st.st_mode):
+                found = inside_path(path_parts(path))
+                if found is None or stat.S_ISDIR(found[1].st_mode):
                     continue
+                target = found[0]
                 os.unlink(target)
                 remove_empty_parents(os.path.dirname(target))
         write_json(SYNCED, {
@@ -155,10 +166,10 @@ def commit(request):
         remove_tree(stage)
     except OSError as error:
         os.close(fd)
-        fail(error_code(error))
+        give_up(stage, error_code(error))
     except Damaged:
         os.close(fd)
-        fail("damaged")
+        give_up(stage, "damaged")
     try:
         fcntl.flock(fd, fcntl.LOCK_UN)
     except OSError:

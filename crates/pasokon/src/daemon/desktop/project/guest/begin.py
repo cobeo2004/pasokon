@@ -78,23 +78,6 @@ def begin(request):
     ok({})
 
 
-def inside_path(parts):
-    current = ROOT
-    root_st = lstat(ROOT)
-    if root_st is None or not stat.S_ISDIR(root_st.st_mode):
-        return None
-    for part in parts[:-1]:
-        current = os.path.join(current, part)
-        st = lstat(current)
-        if st is None or not stat.S_ISDIR(st.st_mode):
-            return None
-    final = os.path.join(current, parts[-1])
-    st = lstat(final)
-    if st is None or not stat.S_ISREG(st.st_mode):
-        return None
-    return final, st
-
-
 def compare(request):
     stage = stage_dir(request.get("stage"))
     data = load_list(stage)
@@ -106,7 +89,7 @@ def compare(request):
     for index, item in enumerate(files):
         parts = path_parts(item["path"])
         found = inside_path(parts)
-        if found is None:
+        if found is None or not stat.S_ISREG(found[1].st_mode):
             need.append(index)
             continue
         path, st = found

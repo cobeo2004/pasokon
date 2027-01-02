@@ -52,6 +52,14 @@ pub(crate) fn no_python3() -> CoreError {
     sync_failed("This computer has no python3, which a sync needs.")
 }
 
+pub(crate) fn rules_unreadable() -> CoreError {
+    sync_failed("A .gitignore of this project could not be read, so nothing was copied.")
+}
+
+pub(crate) fn no_project_folder() -> CoreError {
+    desktop::path_not_allowed()
+}
+
 pub(crate) fn kept_changing() -> CoreError {
     sync_failed("The project kept changing while it was copied. Try again.")
 }

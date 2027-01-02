@@ -241,3 +241,16 @@ fn copy_new(dir: &OwnedFd, name: &OsString, bytes: &[u8]) -> Result<u64, CoreErr
     }
     Ok(bytes.len() as u64)
 }
+
+/// Reads a link's target inside the workspace without following any other link.
+pub(crate) fn read_link(root: &Path, parts: &[OsString]) -> Result<OsString, CoreError> {
+    let (last, dirs) = split_last(parts)?;
+    let dir = open_required(root, dirs)?;
+    match rustix::fs::readlinkat(&dir, last.as_os_str(), Vec::new()) {
+        Ok(target) => Ok(std::os::unix::ffi::OsStringExt::from_vec(
+            target.into_bytes(),
+        )),
+        Err(Errno::INVAL) => Err(errors::path_not_allowed()),
+        Err(errno) => Err(path_err(errno)),
+    }
+}

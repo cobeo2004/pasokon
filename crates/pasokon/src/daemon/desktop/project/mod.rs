@@ -6,6 +6,7 @@ mod errors;
 mod guest;
 mod listing;
 mod pack;
+mod rules;
 mod scan;
 mod sync;
 
