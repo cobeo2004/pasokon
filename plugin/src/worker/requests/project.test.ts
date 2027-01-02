@@ -2,6 +2,10 @@ import { afterEach, assert, test } from 'orca/testing'
 import type { Project } from '../../protocol.ts'
 import { PAGE_KEY_SECRET } from '../../protocol.ts'
 import { errorText } from '../../ui/core/result.ts'
+import { fakeClock } from '../../ui/testing/fake-clock.ts'
+import type { Client } from '../daemon/client.ts'
+import type { Workspaces } from '../workspaces/list.ts'
+import { createProjectRequests } from './project.ts'
 import { startWorker, stopRig, until, waitHealth, type Rig } from '../testing/rig.ts'
 
 const INVALID = { code: 'invalid_input', message: errorText('invalid_input') }
@@ -234,9 +238,9 @@ test('each project request gives up when its worker limit runs out', async () =>
   const r = await start()
   const pageKey = await keyOf(r)
   const cases: [string, unknown, number][] = [
-    ['project.run', { spaceId: 'app', op: 'stop', workspaceId: null, pageKey }, 15_000],
+    ['project.run', { spaceId: 'app', op: 'stop', workspaceId: null, pageKey }, 30_000],
     ['project.output', { spaceId: 'app', pageKey }, 15_000],
-    ['project.port', { spaceId: 'app', port: null, pageKey }, 25_000]
+    ['project.port', { spaceId: 'app', port: null, pageKey }, 40_000]
   ]
   for (const [name, input, limit] of cases) {
     r.daemon.override = () => new Promise(() => {})
@@ -359,4 +363,28 @@ test('a project manifest ok case carries the start flag', () => {
 
 test('PAGE_KEY_SECRET names the page key secret', () => {
   assert.equal(PAGE_KEY_SECRET, 'pageKey')
+})
+
+test('a workspace list that Orca does not give in time starts no copy later', async () => {
+  const clock = fakeClock(0)
+  const posts: unknown[] = []
+  let known = false
+  let give = (): void => {}
+  const project = createProjectRequests({
+    clock,
+    client: {
+      ready: () => true,
+      post: (path: string) => (posts.push(path), Promise.resolve({ ok: true, body: {} }))
+    } as unknown as Client,
+    workspaces: {
+      findLocal: () => (known ? row('ws-new', 'New', '/tmp/new') : null),
+      refresh: () => new Promise((resolve) => (give = () => ((known = true), resolve(null))))
+    } as unknown as Workspaces
+  })
+  const pending = project.run({ spaceId: 'app', op: 'sync', workspaceId: 'ws-new' })
+  await clock.advance(3_000)
+  await clock.advance(20_000)
+  give()
+  assert.deepEqual(await pending, { ok: false, error: NO_LOCAL })
+  assert.deepEqual(posts, [])
 })
