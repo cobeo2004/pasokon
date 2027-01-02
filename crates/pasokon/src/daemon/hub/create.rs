@@ -33,6 +33,7 @@ impl Hub {
             created_at: now,
             last_active_at: now,
             remote_address: None,
+            synced: None,
         };
         let (handle, sender) = self.op_channel(id);
         let (verdict_sender, verdict_receiver) = oneshot::channel();
@@ -178,6 +179,7 @@ impl Hub {
                         inner.failures.remove(&id);
                         inner.cancel_errors.remove(&id);
                         inner.runtime.insert(id, created.clone());
+                        inner.ports_checked.insert(id);
                         if let Some(record) = inner.state.spaces.get_mut(&id) {
                             record.last_active_at = now;
                             inner.dirty = true;

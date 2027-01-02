@@ -54,6 +54,16 @@ impl State {
     /// Refreshes bound workspace names and paths and optionally removes missing bonds.
     pub fn sync_workspaces(&mut self, list: &[Binding], complete: bool) -> Vec<SpaceId> {
         let mut removed = Vec::new();
+        for record in self.spaces.values_mut() {
+            if let Some(synced) = record.synced.as_mut()
+                && let Some(found) = list
+                    .iter()
+                    .find(|binding| binding.workspace_id == synced.workspace.workspace_id)
+            {
+                synced.workspace.name = found.name.clone();
+                synced.workspace.path = found.path.clone();
+            }
+        }
         let ids: Vec<SpaceId> = self.spaces.keys().copied().collect();
         for id in ids {
             let current = match self

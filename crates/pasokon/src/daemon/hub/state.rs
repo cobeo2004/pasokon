@@ -1,17 +1,20 @@
 //! The Hub struct, its locked inner state and shared persistence helpers.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, Weak};
 
 use pasokon_core::{CoreError, Limits, Power, SpaceId, StartGate, State};
-use tokio::sync::{oneshot, watch};
+use tokio::sync::{Mutex as TokioMutex, oneshot, watch};
 
 use crate::backend::{CreateProgress, SpaceBackend, SpaceRuntime, live_spaces};
 use crate::daemon::clock::Clock;
+use crate::daemon::host_ports::HostPorts;
 use crate::daemon::store::Store;
 use crate::mcp::Mode;
 use crate::remote::Remotes;
 
+use super::port_support::PortEntry;
+use super::project_types::ProjectLive;
 use super::types::{Operation, OperationHandle, daemon_not_running_error, save_failed};
 
 /// How the start gate should treat a Space's listed entry before reserving.
@@ -53,6 +56,7 @@ pub(crate) struct Inner {
     pub(crate) ops: BTreeMap<SpaceId, OpState>,
     pub(crate) op_versions: BTreeMap<SpaceId, u64>,
     pub(crate) failures: BTreeMap<SpaceId, String>,
+    pub(crate) projects: BTreeMap<SpaceId, ProjectLive>,
     pub(crate) calls: BTreeMap<u64, RunningCall>,
     pub(crate) next_call_id: u64,
     pub(crate) next_op_serial: u64,
@@ -68,6 +72,9 @@ pub(crate) struct Inner {
     pub(crate) remote_round_running: bool,
     pub(crate) listed_once: bool,
     pub(crate) closing: bool,
+    pub(crate) ports: BTreeMap<SpaceId, PortEntry>,
+    pub(crate) ports_checked: BTreeSet<SpaceId>,
+    pub(crate) ports_worker: bool,
 }
 
 /// The daemon's hub of saved Spaces, backend state and running calls.
@@ -79,6 +86,9 @@ pub struct Hub {
     pub(crate) start_gate: tokio::sync::Mutex<StartGate>,
     pub(crate) changes: watch::Sender<u64>,
     pub(crate) remotes: Remotes,
+    pub(crate) host_ports: Mutex<HostPorts>,
+    pub(crate) port_turns: Mutex<BTreeMap<SpaceId, Arc<TokioMutex<()>>>>,
+    pub(crate) self_ref: Mutex<Option<Weak<Self>>>,
 }
 
 /// How a watched operation task ended.

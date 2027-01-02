@@ -30,6 +30,7 @@ impl Lease {
         timeout_ms: u64,
         now: u64,
     ) -> Result<u64, CoreError> {
+        Self::check_agent(&agent)?;
         let text = reason.expose();
         if text.trim().is_empty() || text.chars().count() > MAX_REASON_CHARS {
             return Err(CoreError::new(

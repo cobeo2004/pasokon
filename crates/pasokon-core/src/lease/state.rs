@@ -18,6 +18,8 @@ pub struct Lease {
     pub(super) notes: Vec<Note>,
     #[serde(skip)]
     pub(super) running_changes: u32,
+    #[serde(skip)]
+    pub(super) person_run: bool,
 }
 
 impl Lease {
@@ -32,6 +34,7 @@ impl Lease {
             writer: None,
             notes: Vec::new(),
             running_changes: 0,
+            person_run: false,
         }
     }
 
@@ -65,9 +68,10 @@ impl Lease {
         &self.notes
     }
 
-    /// Returns how many changes are currently running.
+    /// Returns how many changes are currently running, counting a person's run.
     pub fn running_changes(&self) -> u32 {
         self.running_changes
+            .saturating_add(u32::from(self.person_run))
     }
 
     pub(super) fn set_owner(&mut self, owner: Owner, now: u64) {
@@ -76,5 +80,6 @@ impl Lease {
         self.since = now;
         self.writer = None;
         self.running_changes = 0;
+        self.person_run = false;
     }
 }

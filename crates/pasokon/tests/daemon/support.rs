@@ -270,4 +270,9 @@ impl SpaceBackend for TestBackend {
     async fn logs(&self, id: SpaceId) -> Result<SpaceLogs, CoreError> {
         self.inner.logs(id).await
     }
+
+    async fn set_host_port(&self, id: SpaceId, port: Option<u16>) -> Result<(), CoreError> {
+        self.wait_hold(Op::SetHostPort).await;
+        self.inner.set_host_port(id, port).await
+    }
 }

@@ -4,7 +4,6 @@ use std::time::Duration;
 
 use cua_spacesd_client::Command;
 use pasokon_core::CoreError;
-use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
@@ -13,7 +12,10 @@ use crate::daemon::desktop::command::StopHandle;
 use crate::daemon::desktop::command::runner::{self, Capture, Limits, Request};
 use crate::daemon::desktop::connection::Connection;
 
+mod answer;
 mod program;
+
+use answer::{CommitAnswer, HoldsAnswer, NeedAnswer, parse_envelope};
 use program::PROGRAM;
 
 const STEP_TIMEOUT: Duration = Duration::from_secs(120);
@@ -28,10 +30,22 @@ pub(crate) struct CommitResult {
     pub(crate) removed: u64,
 }
 
+/// What the in-computer marker says about a workspace source.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Holds {
+    /// The marker is ours.
+    Ours,
+    /// The marker is another non-empty source.
+    Other,
+    /// There is no finished marker.
+    Nothing,
+}
+
 pub(crate) struct Guest<'a> {
     connection: &'a Connection,
     stop: StopHandle,
     caller_gone: &'a CancellationToken,
+    person: bool,
 }
 
 impl<'a> Guest<'a> {
@@ -39,11 +53,13 @@ impl<'a> Guest<'a> {
         connection: &'a Connection,
         stop: StopHandle,
         caller_gone: &'a CancellationToken,
+        person: bool,
     ) -> Self {
         Self {
             connection,
             stop,
             caller_gone,
+            person,
         }
     }
 
@@ -99,17 +115,36 @@ impl<'a> Guest<'a> {
             return Err(errors::desktop_failed());
         }
         let answer: Value = serde_json::from_str(&text).map_err(|_| errors::desktop_failed())?;
-        parse_envelope(answer)
+        parse_envelope(answer, self.person)
     }
 
-    pub(crate) async fn begin(&self, source: &str, stage: &str) -> Result<(), CoreError> {
+    pub(crate) async fn begin(
+        &self,
+        source: &str,
+        stage: &str,
+        replace: bool,
+    ) -> Result<(), CoreError> {
         self.call(
-            json!({"op": "begin", "source": source, "stage": stage}),
+            json!({"op": "begin", "source": source, "stage": stage, "replace": replace}),
             STEP_TIMEOUT,
             true,
         )
         .await?;
         Ok(())
+    }
+
+    pub(crate) async fn holds(&self, source: &str) -> Result<Holds, CoreError> {
+        let answer = self
+            .call(json!({"op": "holds", "source": source}), STEP_TIMEOUT, true)
+            .await?;
+        let parsed: HoldsAnswer =
+            serde_json::from_value(answer).map_err(|_| errors::desktop_failed())?;
+        match parsed.holds.as_str() {
+            "ours" => Ok(Holds::Ours),
+            "other" => Ok(Holds::Other),
+            "nothing" => Ok(Holds::Nothing),
+            _ => Err(errors::desktop_failed()),
+        }
     }
 
     pub(crate) async fn compare(
@@ -150,10 +185,17 @@ impl<'a> Guest<'a> {
         source: &str,
         stage: &str,
         need: &[usize],
+        replace: bool,
     ) -> Result<CommitResult, CoreError> {
         let answer = self
             .call(
-                json!({"op": "commit", "stage": stage, "source": source, "need": need}),
+                json!({
+                    "op": "commit",
+                    "stage": stage,
+                    "source": source,
+                    "need": need,
+                    "replace": replace,
+                }),
                 COMMIT_TIMEOUT,
                 false,
             )
@@ -178,52 +220,4 @@ impl<'a> Guest<'a> {
         .await?;
         Ok(())
     }
-}
-
-fn parse_envelope(answer: Value) -> Result<Value, CoreError> {
-    if let Ok(ok) = serde_json::from_value::<OkAnswer>(answer.clone())
-        && ok.ok
-    {
-        return Ok(ok.result);
-    }
-    if let Ok(err) = serde_json::from_value::<ErrAnswer>(answer)
-        && !err.ok
-    {
-        return Err(match err.error.as_str() {
-            "no_folder" => errors::no_folder(),
-            "not_ours" => errors::not_ours(),
-            "busy" => errors::busy(),
-            "damaged" => errors::damaged(),
-            "disk_full" => errors::computer_disk_full(),
-            _ => errors::desktop_failed(),
-        });
-    }
-    Err(errors::desktop_failed())
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct OkAnswer {
-    ok: bool,
-    result: Value,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ErrAnswer {
-    ok: bool,
-    error: String,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct NeedAnswer {
-    need: Vec<usize>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CommitAnswer {
-    changed: u64,
-    removed: u64,
 }
