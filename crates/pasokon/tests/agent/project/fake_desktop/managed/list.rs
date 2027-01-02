@@ -2,7 +2,7 @@
 
 use std::sync::atomic::Ordering;
 
-use super::super::{Inner, http};
+use super::super::{HoldWhen, Inner, http};
 use super::{Control, process_info};
 use crate::support::grpc_web::field_msg;
 
@@ -12,7 +12,16 @@ pub(crate) async fn list_after_wait(inner: &Inner, payload: &[u8]) -> Option<Vec
     tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
     let failing = &inner.managed.list_failures;
     let left = failing.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
-    left.is_err().then(|| list(inner, payload))
+    if left.is_ok() {
+        return None;
+    }
+    let response = list(inner, payload);
+    if let Some(hold) = inner.take_hold(&HoldWhen::List) {
+        hold.entered.send_replace(true);
+        let mut released = hold.released.clone();
+        super::super::wait_flag(&mut released).await;
+    }
+    Some(response)
 }
 
 fn list(inner: &Inner, payload: &[u8]) -> Vec<u8> {

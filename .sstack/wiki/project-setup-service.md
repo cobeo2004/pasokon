@@ -43,8 +43,7 @@ computer has no workspace yet. Ask the person to press Sync in Pasokon.". Standa
 a bound computer takes only its own workspace id, else `invalid_input` "This computer belongs to another workspace.".
 
 **Setup never replaces another project.** `begin` and `commit` take `"replace": bool`, true for sync, false for setup (including setup's sync). With false, a marker whose `source` is neither empty nor ours ends with `other_project`
-before anything is made or removed; an empty `/workspace` is fine and `commit` checks again after its lock. Code
-`sync_failed`: for a person "This computer holds another project. Press Sync to replace it.", for an agent "This
+before anything is made or removed; an empty `/workspace` is fine and `commit` checks again after its lock. A refused `other_project` commit changes nothing: the saved copy of another workspace stays, while a copy naming our workspace becomes null. Code `sync_failed`: for a person "This computer holds another project. Press Sync to replace it.", for an agent "This
 computer holds another project. Use project_sync to replace it.".
 
 Start needs our project there: the guest's `holds {source}` step looks at the marker without links and answers `{"holds": "ours" | "other" | "nothing"}`; `done` with our source is `ours`, another non-empty source `other`, and a
@@ -97,20 +96,18 @@ control, unknown computer) is only the answer.
 Each job has its own token, a child of the caller's token, used wherever the caller's token was used; a person's cancel cancels it and an agent whose job was cancelled gets `backend_failed` "A person cancelled this run.". Cancel during
 the last commit step is too late: the commit task has no job token and finishes and records the copy. Take Control
 cancels the gate call and stops the running step and server through their stop handles; a person's job records
-`human_in_control` with its message, an agent's job none. Once the server is ready nothing of the job stops it.
+`human_in_control` with its message, an agent's job none. It also carries its serial in `JobAccess`, `Job` and `SyncJob`: step, copy progress, setup success, commit results and a job's server view apply only while that serial is current, and only a new job or a clear raises it, so cancel or Take Control does not stop a late commit from being recorded (a new job cannot begin while the commit holds the busy place). Once the server is ready nothing of the job stops it.
 
 Saved in `SpaceRecord` is `synced: Option<Synced>` (workspace binding, time, files, bytes, ready); old files load, version stays 1 and old shape rules apply. The commit task reports its own success or failure, so Take Control during
 step 6 still records the copy: success sets it and keeps `ready` only for the same workspace with nothing changed or
-removed; a failed commit of another workspace clears `synced`, of the same only sets `ready` false. Setup success sets
-`ready` true; reset and delete clear everything; stop and restart clear the server view; `sync_workspaces` refreshes
-the synced workspace's name and path. Every change bumps the change number, except copy progress (at most twice a
+removed; a failed commit of another workspace clears `synced`, of the same only sets `ready` false. Setup success sets `ready` true; reset clears everything after its delete worked (a failed delete keeps the state), delete removes it, stop and restart clear the server view at the power change, and `sync_workspaces` refreshes the synced workspace's name and path. Every change bumps the change number, except copy progress (at most twice a
 second; a step change at once).
 
 ## The hub state, snapshot, watchers and person routes
 
 `Inner.projects: BTreeMap<SpaceId, ProjectLive>` is never saved: manifest view (`None` unknown, `Invalid(details)`, `Ok { preview_port, start }`), job view, cancel token and who cancelled, server view, failure and output. The snapshot's
 `project` is always an object exactly the contract's `Project` without `port`: `synced` (workspace id and name only,
-no path), `manifest`, `job` (step, by, startedAt, done, total), `ready`, `server` (state, url), `failure` (code,
+no path), `manifest`, `job` (step, by, startedAt, done, total), `ready`, `server` (state, url; null unless the computer is Running or Paused), `failure` (code,
 message, details, output bool). Debug of new types holding private text prints `[private]`.
 
 `daemon/project_watch/` starts with the server and ends with its shutdown token. Every 2 s the file watcher looks at `.pasokon.json` of each computer with a known workspace (binding else synced) through `manifest_file`, reading it again
@@ -118,8 +115,7 @@ only when size, change time or inode differ; without a known one manifest is nul
 round at a time with a 5 s limit; results apply as they finish, a hanging or gone folder keeps its last view and never
 holds up another, and an unchanged view never bumps. Every 5 s (remote 15 s) the server watcher checks each Running
 computer with `synced`, no operation and no job using `server::find` in its own task with a 3 s limit, never two for
-one computer; an error keeps the last state, `url` is the current file's ready address, and nothing touches
-`last_active_at` or stops an idle pause. After a service start it finds a server that still runs; a server that exits
+one computer; it remembers the job serial when scheduling and drops an answer if it changed, an error keeps the last state, `url` is the current file's ready address, and nothing touches `last_active_at` or stops an idle pause. The person's stop and the agent stop tool also raise the serial when they stopped the server. After a service start it finds a server that still runs; a server that exits
 by itself becomes `exited`.
 
 `project_status` is a read with no busy guard: `{ manifest: 'none' | 'ok' | 'invalid', details, previewPort, server, output, truncated }`, with the server's output end (16 KiB, `''` without one), reading the bound workspace's manifest
@@ -128,7 +124,7 @@ live server view. `POST /v1/operator/spaces/{id}/project/run` (operator token on
 sync|setup|start|stop|cancel|dismiss, workspace: { id, name, path } | null }`; workspace is needed for sync/setup and
 must be null for the others, else `invalid_input`, and resolves like other workspace bodies. `sync`/`setup`/`start`
 run in their own task and answer `{}` once let in, the error if refused before, or `{}` after 4 s when neither is
-known yet (a paused computer that starts); later state is in the snapshot. `stop` bypasses the gate so it works while
+known yet (a paused computer that starts); later state is in the snapshot. A run refused before registration after the route stopped waiting records its error as the snapshot failure for a person; a route that still listened just gets the error and no failure is set. `stop` bypasses the gate so it works while
 a person has control: Running with no operation (`space_not_running`, `space_busy`), busy guard (`space_busy` during
 a job), then `server::stop` within 10 s. `cancel` cancels the running job whoever started it and `dismiss` clears
 failure and output; both are ok without one and work always. `GET .../project/output` answers `{ lines, truncated }`
@@ -141,8 +137,7 @@ behind `[private]` in `Debug`. Core manifest tests cover every field rule, order
 `guest_replace.rs` covers `replace` and `holds` directly. Service tests use the fake desktop for setup with a real
 Python server, failed/timed-out commands, ready shapes, Take Control, caller-gone, manifests, status, stop, hostile
 answers and bounded output, and in `routes.rs`, `person_run.rs`, `failure.rs`, `person_cancel.rs`, `replace.rs`,
-`watchers.rs` and `lifecycle.rs` for routes, steps and progress, failures and output, cancel and Take Control,
-other-project rules, watchers, ready and reset/delete/stop/close during a job. Limits are shortened by
+`watchers.rs`, `lifecycle.rs`, `fixes.rs` and `fixes_watch.rs` for routes, steps and progress, failures and output, cancel and Take Control, other-project rules, watchers, ready, reset/delete/stop/close during a job and the post-review fixes. Limits are shortened by
 `set_project_test_limits`. The ignored `tests/live_docker/project_setup.rs` runs setup, ready, status, a second setup
 and stop, and through the person routes: sync, setup, ready, killing the server from inside, snapshot exited, start
 and stop. See [project-sync](project-sync.md), [agent-tools](agent-tools.md), [cli-and-client](cli-and-client.md),

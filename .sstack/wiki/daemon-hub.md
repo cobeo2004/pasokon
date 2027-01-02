@@ -61,7 +61,7 @@ the in-memory change and reports `saved: false` when the write fails; handing ba
 control (`crates/pasokon/src/daemon/hub/control.rs:50-69`, `crates/pasokon/src/daemon/hub/control.rs:143-152`,
 `crates/pasokon/tests/daemon/control.rs:168-202`).
 
-Saved records also carry `synced: Option<Synced>` (workspace binding, time, files, bytes, ready), refreshed by a committed copy, a setup that ran through, `sync_workspaces`, and cleared by reset and delete; old files without it
+Saved records also carry `synced: Option<Synced>` (workspace binding, time, files, bytes, ready), refreshed by a committed copy, a setup that ran through, `sync_workspaces`, cleared by reset (after its delete worked) and delete, and kept alone when a refused `other_project` commit names another workspace; old files without it
 load and the state version stays 1. `Hub::open` loads state, starts the first list in the background and waits at most 5 seconds; if Docker has still not
 answered it returns with `backend_error` "Docker is not answering." while the list goes on
 (`crates/pasokon/src/daemon/hub/reconcile.rs:16-17`, `crates/pasokon/src/daemon/hub/reconcile.rs:63-83`). Refresh runs
@@ -110,10 +110,7 @@ subscribe to it (`crates/pasokon/src/daemon/server/operator/snapshot.rs:25-39`,
 the saved `synced` lives in `SpaceRecord`. One job is registered right after the busy guard and gate admission and
 removed by a guard on every end; copy progress bumps at most twice a second while a step change bumps at once. The
 commit task of a sync reports its own success or failure so a Take Control during the last step still records the
-copy; reset and delete clear everything of the computer, stop and restart clear the server view, and the file and
-server watchers (`daemon/project_watch/`, started and ended with the server) update views without bumping when nothing
-changed. The server watcher does not touch `last_active_at`, so it never keeps a computer from its idle pause. Details
-are in [project-setup-service](project-setup-service.md).
+copy; reset and delete clear everything of the computer, stop and restart clear the server view where power becomes Stopped, and the snapshot shows `server` null unless the computer is Running or Paused. Each job carries its serial; step, progress, commit and server updates from a job apply only while it is current, only a new job or a clear raises the serial, and the server watcher captures it when scheduling and drops a stale answer; the person's stop and the agent stop tool raise it when they stopped the server. The file and server watchers (`daemon/project_watch/`, started and ended with the server) update views without bumping when nothing changed, and the server watcher does not touch `last_active_at`, so it never keeps a computer from its idle pause. Details are in [project-setup-service](project-setup-service.md).
 
 ## What close waits for
 

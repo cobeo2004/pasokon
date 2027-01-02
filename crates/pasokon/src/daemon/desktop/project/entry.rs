@@ -41,6 +41,7 @@ pub(crate) async fn run_sync(
         .run(release, move |access| async move {
             let job = SyncJob {
                 id: access.id,
+                serial: access.serial,
                 hub: Arc::clone(&access.hub),
                 connection: access.connection.clone(),
                 root,
@@ -181,6 +182,7 @@ impl std::fmt::Debug for JobInputs {
 fn job_from(access: JobAccess, inputs: JobInputs) -> Job {
     Job {
         id: access.id,
+        serial: access.serial,
         hub: Arc::clone(&access.hub),
         connection: access.connection,
         root: inputs.root,

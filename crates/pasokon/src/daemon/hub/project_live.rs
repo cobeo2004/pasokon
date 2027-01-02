@@ -6,33 +6,44 @@ use super::project_types::{FailureView, JobBy, ManifestView, OutputView, Project
 use super::state::Hub;
 
 impl Hub {
-    /// Clears the known server state for a stopped or restarted computer.
-    pub(crate) fn project_clear_server(&self, id: SpaceId) {
-        let changed = {
-            let inner = self.lock();
-            inner
-                .projects
-                .get(&id)
-                .is_some_and(|live| live.server.is_some())
-        };
-        if !changed {
-            return;
-        }
-        {
-            let mut inner = self.lock();
-            if let Some(live) = inner.projects.get_mut(&id) {
-                live.server = None;
-            }
-        }
-        self.bump();
+    /// Returns the current project job serial of a computer (0 when it has no entry).
+    pub(crate) fn project_job_serial(&self, id: SpaceId) -> u64 {
+        self.lock()
+            .projects
+            .get(&id)
+            .map_or(0, |live| live.job_serial)
     }
 
-    /// Sets the known server state, bumping only when it changed.
-    pub(crate) fn project_set_server(&self, id: SpaceId, server: Option<ServerView>) {
+    /// Raises the project job serial, making older checks and jobs stale.
+    pub(crate) fn project_raise_serial(&self, id: SpaceId) -> u64 {
+        let mut inner = self.lock();
+        let live = inner.projects.entry(id).or_default();
+        live.job_serial = live.job_serial.wrapping_add(1);
+        live.job_serial
+    }
+
+    /// Clears the known server state and raises the serial for a stopped or restarted computer.
+    pub(crate) fn project_clear_server(&self, id: SpaceId) {
+        let changed = {
+            let mut inner = self.lock();
+            let live = inner.projects.entry(id).or_default();
+            live.job_serial = live.job_serial.wrapping_add(1);
+            live.server.take().is_some()
+        };
+        if changed {
+            self.bump();
+        }
+    }
+
+    /// Sets the known server state when `serial` is still current, bumping only when it changed.
+    pub(crate) fn project_set_server(&self, id: SpaceId, server: Option<ServerView>, serial: u64) {
         let changed = {
             let mut inner = self.lock();
             match inner.projects.get_mut(&id) {
                 Some(live) => {
+                    if live.job_serial != serial {
+                        return;
+                    }
                     if live.server != server {
                         live.server = server;
                         true
@@ -41,18 +52,17 @@ impl Hub {
                     }
                 }
                 None => {
-                    if server.is_some() {
-                        inner.projects.insert(
-                            id,
-                            ProjectLive {
-                                server,
-                                ..Default::default()
-                            },
-                        );
-                        true
-                    } else {
-                        false
+                    if serial != 0 || server.is_none() {
+                        return;
                     }
+                    inner.projects.insert(
+                        id,
+                        ProjectLive {
+                            server,
+                            ..Default::default()
+                        },
+                    );
+                    true
                 }
             }
         };

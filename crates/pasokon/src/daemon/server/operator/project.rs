@@ -2,7 +2,6 @@
 
 use std::fmt;
 use std::sync::Arc;
-use std::time::Duration;
 
 use axum::Json;
 use axum::extract::State;
@@ -15,10 +14,8 @@ use super::super::error::{ApiError, spawn_work};
 use super::super::router::AppState;
 use super::super::wire::requests::{Empty, WorkspaceInput};
 use super::workspaces::resolve_binding;
-use crate::daemon::desktop::project::{self, Accept};
+use crate::daemon::desktop::project::{self, Accept, route_wait};
 use crate::daemon::hub::PersonWorkspaceNeed;
-
-const WAIT_LIMIT: Duration = Duration::from_secs(4);
 
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -106,7 +103,7 @@ pub(crate) async fn run_project(
                 .resolve_person_workspace(id, need, input)
                 .map_err(ApiError::from_core)?;
             let (sender, receiver) = oneshot::channel();
-            let accept = Accept::new(Some(sender));
+            let accept = Accept::person(&state.hub, id, sender);
             let hub = Arc::clone(&state.hub);
             let connections = Arc::clone(&state.connections);
             tokio::spawn(async move {
@@ -123,7 +120,7 @@ pub(crate) async fn run_project(
                     _ => {}
                 }
             });
-            match tokio::time::timeout(WAIT_LIMIT, receiver).await {
+            match tokio::time::timeout(route_wait(), receiver).await {
                 Ok(Ok(Ok(()))) => Ok(Json(Empty {})),
                 Ok(Ok(Err(error))) => Err(ApiError::from_core(error)),
                 Ok(Err(_)) => Err(ApiError::from_core(finish_error())),

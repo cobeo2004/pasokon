@@ -116,8 +116,7 @@ was copied. Try again." Only the single steps have time limits, not the whole ca
 in `client/limit.rs`.
 
 Errors are all `sync_failed` unless named: `other_project` (setup only) is "This computer holds another project. Press
-Sync to replace it." for a person and "This computer holds another project. Use project_sync to replace it." for an
-agent; `no_folder` "/workspace could not be made on this computer."; `not_ours`
+Sync to replace it." for a person and "This computer holds another project. Use project_sync to replace it." for an agent, and as a refused commit it changes nothing (another workspace's saved copy stays, ours becomes null); `no_folder` "/workspace could not be made on this computer."; `not_ours`
 "/workspace on this computer holds files that did not come from a sync. Move them away first."; `damaged` "The copy
 arrived damaged. Try again."; disk full "The computer's disk is full."; no python3 "This computer has no python3, which
 a sync needs."; other trouble uses the existing desktop and connection errors. `busy` is `space_busy`; too large is

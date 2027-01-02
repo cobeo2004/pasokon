@@ -1,6 +1,7 @@
 //! Control helpers for the fake backend: calls, failures and create holds.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use cua_spacesd_client::SpacesdClient;
 use pasokon_core::{CoreError, SpaceId};
@@ -73,6 +74,11 @@ impl FakeBackend {
             runtime: space.runtime,
             memory_mb: space.memory_mb,
         });
+    }
+
+    /// Makes the next start wait this long before it asks the backend.
+    pub fn delay_next_start(&self, delay: Duration) {
+        self.lock().start_delay_ms = delay.as_millis() as u64;
     }
 
     /// Makes the next call of `op` fail with `error`.

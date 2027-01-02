@@ -141,6 +141,7 @@ impl Hub {
                 return OpEnd::Finish(Err(error));
             }
         }
+        let mut stopped = false;
         {
             let mut inner = self.lock();
             if inner.ops.get(&id).is_some_and(|op| op.serial == serial) {
@@ -148,7 +149,11 @@ impl Hub {
                     runtime.runtime.power = Power::Stopped;
                 }
                 touch_op_version(&mut inner, id);
+                stopped = true;
             }
+        }
+        if stopped {
+            self.project_clear_server(id);
         }
         let started = self.backend.start(id).await;
         self.release_start(id).await;

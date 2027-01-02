@@ -19,6 +19,7 @@ pub(super) struct State {
     pub(super) logs: BTreeMap<SpaceId, SpaceLogs>,
     pub(super) hold: Option<u64>,
     pub(super) next_hold: u64,
+    pub(super) start_delay_ms: u64,
     pub(super) fail: BTreeMap<Op, VecDeque<CoreError>>,
     pub(super) calls: Vec<Call>,
 }

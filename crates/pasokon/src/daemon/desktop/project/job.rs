@@ -16,6 +16,7 @@ use crate::daemon::desktop::connection::Connection;
 
 pub(crate) struct Job {
     pub(crate) id: SpaceId,
+    pub(crate) serial: u64,
     pub(crate) hub: Arc<Hub>,
     pub(crate) connection: Connection,
     pub(crate) root: PathBuf,

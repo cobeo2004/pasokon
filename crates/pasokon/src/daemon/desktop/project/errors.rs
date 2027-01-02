@@ -118,12 +118,21 @@ pub(crate) fn not_copied(person: bool) -> CoreError {
     }
 }
 
+const OTHER_PROJECT_PERSON: &str = "This computer holds another project. Press Sync to replace it.";
+const OTHER_PROJECT_AGENT: &str =
+    "This computer holds another project. Use project_sync to replace it.";
+
 pub(crate) fn other_project(person: bool) -> CoreError {
-    if person {
-        sync_failed("This computer holds another project. Press Sync to replace it.")
+    sync_failed(if person {
+        OTHER_PROJECT_PERSON
     } else {
-        sync_failed("This computer holds another project. Use project_sync to replace it.")
-    }
+        OTHER_PROJECT_AGENT
+    })
+}
+
+pub(crate) fn is_other_project(error: &CoreError) -> bool {
+    error.code == ErrorCode::SyncFailed
+        && (error.message == OTHER_PROJECT_PERSON || error.message == OTHER_PROJECT_AGENT)
 }
 
 pub(crate) fn person_cancelled() -> CoreError {

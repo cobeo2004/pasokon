@@ -113,7 +113,6 @@ def compare(request):
     ok({"need": need})
 
 
-
 def holds(request):
     source = request.get("source")
     if not isinstance(source, str):

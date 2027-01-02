@@ -48,7 +48,7 @@ impl Job {
         .await
         {
             self.end_server().await;
-            self.hub.project_set_server(self.id, None);
+            self.hub.project_set_server(self.id, None, self.serial);
             return Err(error.into());
         }
         let mark_ready = sync.is_some();
@@ -56,7 +56,7 @@ impl Job {
             Ok(ReadyOutcome::Ready) => {
                 self.ready.store(true, Ordering::SeqCst);
                 if mark_ready {
-                    self.hub.project_setup_succeeded(self.id);
+                    self.hub.project_setup_succeeded(self.id, self.serial);
                 }
                 self.hub.project_set_server(
                     self.id,
@@ -64,6 +64,7 @@ impl Job {
                         running: true,
                         url: url.clone(),
                     }),
+                    self.serial,
                 );
                 let state = server::State {
                     running: true,
@@ -92,6 +93,7 @@ impl Job {
                         running: false,
                         url: url.clone(),
                     }),
+                    self.serial,
                 );
                 let failure = outcome::server_failure(cause);
                 let output_view = outcome::output_view(&output, truncated);
@@ -112,7 +114,7 @@ impl Job {
             }
             Err(error) => {
                 self.end_server().await;
-                self.hub.project_set_server(self.id, None);
+                self.hub.project_set_server(self.id, None, self.serial);
                 Err(error.into())
             }
         }

@@ -28,6 +28,7 @@ mod view;
 mod workspaces;
 
 pub(crate) use project_route::PersonWorkspaceNeed;
+pub(crate) use project_saved::CommitReport;
 pub(crate) use project_types::NO_WORKSPACE_MESSAGE;
 pub use project_types::{
     FailureView, JobBy, JobStep, JobView, ManifestView, OutputView, ServerView,

@@ -68,6 +68,7 @@ fn schedule(
         }
         last.insert(id, now);
         lock_running(running).insert(id);
+        let serial = hub.project_job_serial(id);
         let hub = Arc::clone(hub);
         let connections = Arc::clone(connections);
         let running = Arc::clone(running);
@@ -88,7 +89,7 @@ fn schedule(
                     running: state.running,
                     url,
                 });
-                hub.project_set_server(id, view);
+                hub.project_set_server(id, view, serial);
             }
             lock_running(&running).remove(&id);
         });

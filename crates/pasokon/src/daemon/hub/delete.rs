@@ -139,7 +139,6 @@ impl Hub {
             Ok(limits) => limits,
             Err(end) => return end,
         };
-        self.project_clear_all(id);
         self.cancel_and_wait(id, space_not_running_error(), Duration::from_millis(500))
             .await;
         match self.backend.delete(id).await {
@@ -150,6 +149,7 @@ impl Hub {
                 return OpEnd::Finish(Err(error));
             }
         }
+        self.project_clear_all(id);
         {
             let mut inner = self.lock();
             if inner.ops.get(&id).is_some_and(|op| op.serial == serial) {

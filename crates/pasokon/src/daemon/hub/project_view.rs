@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use pasokon_core::SpaceRecord;
+use pasokon_core::{Power, SpaceRecord};
 
 use super::project_types::{JobView, ManifestView, ServerView};
 use super::state::Inner;
@@ -90,12 +90,20 @@ pub(crate) fn snapshot(
         bytes: synced.bytes,
     });
     let ready = record.synced.as_ref().is_some_and(|synced| synced.ready);
+    let server_visible = inner
+        .runtime
+        .get(&id)
+        .is_some_and(|runtime| matches!(runtime.runtime.power, Power::Running | Power::Paused));
     ProjectSnapshot {
         synced,
         manifest: live.and_then(|live| live.manifest.clone()),
         job: live.and_then(|live| live.job.clone()),
         ready,
-        server: live.and_then(|live| live.server.clone()),
+        server: if server_visible {
+            live.and_then(|live| live.server.clone())
+        } else {
+            None
+        },
         failure: live.and_then(|live| {
             live.failure.as_ref().map(|failure| FailureSnapshot {
                 code: failure.code,

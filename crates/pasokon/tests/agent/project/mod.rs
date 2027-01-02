@@ -4,6 +4,8 @@ mod cancel;
 mod errors;
 mod failure;
 mod fake_desktop;
+mod fixes;
+mod fixes_watch;
 mod guest;
 mod guest_commit;
 mod guest_remove;

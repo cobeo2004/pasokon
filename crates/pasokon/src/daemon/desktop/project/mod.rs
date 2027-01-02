@@ -28,6 +28,8 @@ mod test_limits;
 mod timing;
 mod workspace;
 
+pub(crate) use timing::route_wait;
+
 #[cfg(feature = "testing")]
 pub use timing::ProjectTiming;
 
@@ -39,4 +41,4 @@ pub(crate) use person::{person_setup, person_start, person_stop, person_sync};
 pub(crate) use run::Accept;
 
 #[cfg(feature = "testing")]
-pub use test_limits::set_test_limits;
+pub use test_limits::{set_route_wait_ms, set_test_limits};

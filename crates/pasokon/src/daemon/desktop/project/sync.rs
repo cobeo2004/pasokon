@@ -33,6 +33,7 @@ pub(crate) struct SyncArgs {}
 /// One sync run with its already held busy guard, connection and stop handle.
 pub(crate) struct SyncJob {
     pub(crate) id: SpaceId,
+    pub(crate) serial: u64,
     pub(crate) hub: Arc<Hub>,
     pub(crate) connection: Connection,
     pub(crate) root: PathBuf,
@@ -89,7 +90,7 @@ async fn run_job(job: &SyncJob) -> Result<Value, CoreError> {
 }
 
 async fn attempt_once(job: &SyncJob) -> Result<Value, StepError> {
-    job.hub.project_step(job.id, JobStep::Checking);
+    job.hub.project_step(job.id, JobStep::Checking, job.serial);
     let root = job.root.clone();
     let scan = tokio::task::spawn_blocking(move || scan::scan(&root))
         .await
@@ -124,7 +125,8 @@ async fn attempt_once(job: &SyncJob) -> Result<Value, StepError> {
         .map_err(StepError::Failed)?;
     check_caller(&job.caller_gone)?;
     if !need.is_empty() {
-        job.hub.project_copying(job.id, need.len() as u64);
+        job.hub
+            .project_copying(job.id, need.len() as u64, job.serial);
         pack_and_upload(job, &listing, &need, &stage).await?;
         guest
             .unpack(&stage, &need)
@@ -137,6 +139,10 @@ async fn attempt_once(job: &SyncJob) -> Result<Value, StepError> {
     }
     let busy_guard = Arc::clone(&job.busy);
     guard.disarm();
+    // The commit carries this job's serial. Cancel or Take Control ends the job without changing
+    // the serial, so a late commit is still recorded; only a new job or a clear raises it, and a
+    // new job cannot begin while this commit runs because the commit holds the busy place.
+    let serial = job.serial;
     let connection = job.connection.clone();
     let source = job.source.clone();
     let commit_stage = stage.clone();
@@ -162,16 +168,20 @@ async fn attempt_once(job: &SyncJob) -> Result<Value, StepError> {
             Ok(result) => {
                 hub.project_commit_success(
                     id,
-                    workspace,
-                    files,
-                    bytes,
-                    result.changed,
-                    result.removed,
+                    crate::daemon::hub::CommitReport {
+                        workspace,
+                        files,
+                        bytes,
+                        changed: result.changed,
+                        removed: result.removed,
+                        serial,
+                    },
                 );
                 Ok(result)
             }
             Err(error) => {
-                hub.project_commit_failed(id, &workspace_id);
+                let refused = errors::is_other_project(&error);
+                hub.project_commit_failed(id, &workspace_id, serial, refused);
                 Err(error)
             }
         }
@@ -179,7 +189,8 @@ async fn attempt_once(job: &SyncJob) -> Result<Value, StepError> {
     let commit = match handle.await {
         Ok(result) => result,
         Err(_) => {
-            job.hub.project_commit_failed(job.id, &failed_workspace_id);
+            job.hub
+                .project_commit_failed(job.id, &failed_workspace_id, job.serial, false);
             Err(errors::desktop_failed())
         }
     }
@@ -234,7 +245,8 @@ async fn pack_and_upload(
                 upload(job, &path, bytes).await?;
                 number = number.saturating_add(1);
                 let done = packer.as_ref().map_or(0, |packer| packer.files_done()) as u64;
-                job.hub.project_copy_progress(job.id, done, total);
+                job.hub
+                    .project_copy_progress(job.id, done, total, job.serial);
             }
             None => return Ok(()),
         }

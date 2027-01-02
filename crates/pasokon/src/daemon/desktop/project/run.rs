@@ -23,17 +23,27 @@ type AcceptSlot = Option<oneshot::Sender<AcceptReply>>;
 #[derive(Clone)]
 pub(crate) struct Accept {
     sender: Arc<Mutex<AcceptSlot>>,
+    /// For a person's route: after the route stopped listening, refused errors become failures.
+    late: Option<(Arc<Hub>, SpaceId)>,
 }
 
 impl Accept {
-    pub(crate) fn new(sender: Option<oneshot::Sender<Result<(), CoreError>>>) -> Self {
+    pub(crate) fn person(
+        hub: &Arc<Hub>,
+        id: SpaceId,
+        sender: oneshot::Sender<AcceptReply>,
+    ) -> Self {
         Self {
-            sender: Arc::new(Mutex::new(sender)),
+            sender: Arc::new(Mutex::new(Some(sender))),
+            late: Some((Arc::clone(hub), id)),
         }
     }
 
     pub(crate) fn none() -> Self {
-        Self::new(None)
+        Self {
+            sender: Arc::new(Mutex::new(None)),
+            late: None,
+        }
     }
 
     fn take(&self) -> Option<oneshot::Sender<AcceptReply>> {
@@ -51,8 +61,14 @@ impl Accept {
     }
 
     pub(crate) fn refuse(&self, error: &CoreError) {
-        if let Some(sender) = self.take() {
-            let _ = sender.send(Err(error.clone()));
+        let Some(sender) = self.take() else {
+            return;
+        };
+        // A sender that cannot deliver means the route already answered `{}` after its wait.
+        if sender.send(Err(error.clone())).is_err()
+            && let Some((hub, id)) = &self.late
+        {
+            hub.project_failure_only(*id, failure_from_error(error), None);
         }
     }
 }
@@ -146,6 +162,7 @@ impl JobEnv {
                         return Err(errors::caller_gone_error());
                     }
                     let guard = hub_work.begin_project_job(id, by, work_token.clone());
+                    let serial = guard.serial();
                     registered_work.store(true, Ordering::SeqCst);
                     accept_work.ok();
                     let access = JobAccess {
@@ -155,6 +172,7 @@ impl JobEnv {
                         connection,
                         person: by == JobBy::Person,
                         gate_cancelled: context.cancelled,
+                        serial,
                     };
                     match work(access).await {
                         Ok(answer) => {
@@ -196,6 +214,7 @@ pub(crate) struct JobAccess {
     pub(crate) connection: Connection,
     pub(crate) person: bool,
     pub(crate) gate_cancelled: CancellationToken,
+    pub(crate) serial: u64,
 }
 
 impl fmt::Debug for JobAccess {

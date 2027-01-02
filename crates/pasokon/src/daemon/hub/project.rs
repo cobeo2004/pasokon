@@ -22,6 +22,11 @@ pub(crate) struct JobGuard {
 }
 
 impl JobGuard {
+    /// Returns the serial this job was registered under.
+    pub(crate) fn serial(&self) -> u64 {
+        self.serial
+    }
+
     /// Records the job's last failure and output, if any, and ends it.
     pub(crate) fn finish(mut self, failure: Option<FailureView>, output: Option<OutputView>) {
         self.armed = false;
@@ -123,12 +128,15 @@ impl Hub {
     }
 
     /// Updates one job's step, bumping at once; progress is cleared off copying.
-    pub(crate) fn project_step(&self, id: SpaceId, step: JobStep) {
+    pub(crate) fn project_step(&self, id: SpaceId, step: JobStep, serial: u64) {
         let changed = {
             let mut inner = self.lock();
             let Some(live) = inner.projects.get_mut(&id) else {
                 return;
             };
+            if live.job_serial != serial {
+                return;
+            }
             let Some(job) = live.job.as_mut() else {
                 return;
             };
@@ -153,12 +161,15 @@ impl Hub {
     }
 
     /// Starts the copying step with its file total.
-    pub(crate) fn project_copying(&self, id: SpaceId, total: u64) {
+    pub(crate) fn project_copying(&self, id: SpaceId, total: u64, serial: u64) {
         let changed = {
             let mut inner = self.lock();
             let Some(live) = inner.projects.get_mut(&id) else {
                 return;
             };
+            if live.job_serial != serial {
+                return;
+            }
             let Some(job) = live.job.as_mut() else {
                 return;
             };
@@ -178,12 +189,15 @@ impl Hub {
     }
 
     /// Updates copy progress, bumping the change number at most twice a second.
-    pub(crate) fn project_copy_progress(&self, id: SpaceId, done: u64, total: u64) {
+    pub(crate) fn project_copy_progress(&self, id: SpaceId, done: u64, total: u64, serial: u64) {
         let bump = {
             let mut inner = self.lock();
             let Some(live) = inner.projects.get_mut(&id) else {
                 return;
             };
+            if live.job_serial != serial {
+                return;
+            }
             if live
                 .job
                 .as_ref()

@@ -50,6 +50,7 @@ impl Job {
     pub(crate) async fn setup(&self, manifest: Manifest) -> Result<JobAnswer, JobError> {
         let sync = sync_with(SyncJob {
             id: self.id,
+            serial: self.serial,
             hub: Arc::clone(&self.hub),
             connection: self.connection.clone(),
             root: self.root.clone(),
@@ -67,7 +68,7 @@ impl Job {
         let missing = manifest.credentials.clone();
         let mut commands = Vec::new();
         if !manifest.setup.is_empty() {
-            self.hub.project_step(self.id, JobStep::Setup);
+            self.hub.project_step(self.id, JobStep::Setup, self.serial);
         }
         if let Some(fail) = self.run_commands(&manifest.setup, &mut commands).await? {
             let value = answer::failed(
@@ -89,7 +90,8 @@ impl Job {
         }
         if let Some(start) = manifest.start.as_deref() {
             let url = manifest.ready_url.as_ref().map(ReadyUrl::text);
-            self.hub.project_step(self.id, JobStep::Starting);
+            self.hub
+                .project_step(self.id, JobStep::Starting, self.serial);
             self.finish_start(
                 Some(sync),
                 commands,
@@ -109,8 +111,9 @@ impl Job {
                     running: false,
                     url,
                 }),
+                self.serial,
             );
-            self.hub.project_setup_succeeded(self.id);
+            self.hub.project_setup_succeeded(self.id, self.serial);
             Ok(JobAnswer {
                 value: answer::ok(Some(sync), commands, None, missing),
                 failure: None,
@@ -126,7 +129,8 @@ impl Job {
         missing: Vec<String>,
     ) -> Result<JobAnswer, JobError> {
         let url = ready_url.as_ref().map(ReadyUrl::text);
-        self.hub.project_step(self.id, JobStep::Starting);
+        self.hub
+            .project_step(self.id, JobStep::Starting, self.serial);
         self.finish_start(None, Vec::new(), &start, ready_url.as_ref(), url, missing)
             .await
     }

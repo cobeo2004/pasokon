@@ -112,7 +112,7 @@ Two operator-only routes read and drive a Space's project; the agent token gets 
 unknown fields refused and `workspace` needed for `sync`/`setup` and null for the other operations, else 400
 `invalid_input`. It resolves the workspace path as the other workspace bodies do, applies whose-workspace and
 other-project rules, then runs `sync`/`setup`/`start` in their own task and answers `{}` once let in, the error if
-refused beforehand, or `{}` after 4 s when neither is known yet. `stop` works while a person has control: it checks
+refused beforehand, or `{}` after 4 s when neither is known yet; a person's refusal after that wait becomes the snapshot failure when the route no longer listens. `stop` works while a person has control: it checks
 Running with no operation, takes the busy guard and stops the server within 10 s; `cancel` cancels the running job
 whoever started it and `dismiss` clears failure and output, both ok without one and regardless of control.
 `GET /v1/operator/spaces/{id}/project/output` answers `{ "lines": string[], "truncated": bool }` of the last failed
