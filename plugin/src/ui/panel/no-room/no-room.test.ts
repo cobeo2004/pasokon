@@ -56,6 +56,18 @@ test('Stop… asks first: Cancel sends nothing, yes sends stop', () => {
   assert.deepEqual(r.calls, [['space.run', { spaceId: 'web', op: 'stop' }]])
 })
 
+test('Stop asks first by what the button does, not by what it reads', () => {
+  const r = setUp()
+  r.refuseStart(short)
+  const stop = buttons(r.element, 'Stop…')[1]!
+  stop.textContent = 'End…'
+  press(stop)
+  assert.equal(r.question()!.text, 'Stop web? Its files are kept, but open apps close and unsaved work is lost.')
+  assert.deepEqual(r.calls, [])
+  press(r.question()!.yes)
+  assert.deepEqual(r.calls, [['space.run', { spaceId: 'web', op: 'stop' }]])
+})
+
 test('the question goes with its computer, and without contact', () => {
   const r = setUp()
   r.refuseStart(short)

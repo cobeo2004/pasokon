@@ -108,10 +108,10 @@ export function createNoRoom(
     update()
   }
 
-  function press(spaceId: string, button: HTMLButtonElement): void {
+  function press(spaceId: string, op: 'suspend' | 'stop', button: HTMLButtonElement): void {
     const space = computer(spaceId)
     if (!space) return
-    if (button.textContent !== 'Stop…') return void act(spaceId, 'suspend')
+    if (op === 'suspend') return void act(spaceId, op)
     // The question sits under the row it is about.
     rows.get(spaceId)!.element.append(confirm.element)
     confirm.ask(
@@ -172,7 +172,7 @@ export function createNoRoom(
 
   function row(spaceId: string) {
     let found = rows.get(spaceId)
-    if (!found) rows.set(spaceId, (found = createRoomRow(spaceId, (button) => press(spaceId, button), rest)))
+    if (!found) rows.set(spaceId, (found = createRoomRow(spaceId, (op, button) => press(spaceId, op, button), rest)))
     return found
   }
 

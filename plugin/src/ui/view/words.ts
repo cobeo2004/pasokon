@@ -36,6 +36,11 @@ export const STOP = 'Stop'
 export const RESUME = 'Resume'
 export const RESTART = 'Restart'
 export const LOGS = 'Logs'
+export const SUSPEND = 'Suspend'
+export const RESET = 'Reset'
+export const LOADING = 'Loading…'
+/** As why an item cannot run: the short form of `LOST`. */
+export const LOST_CONTACT = 'Lost contact'
 
 /** The word beside the agent's pointer. It never says what was typed. */
 export const AGENT_WORDS: Record<WordKey, string> = {
@@ -146,7 +151,7 @@ export function confirmText(
     case 'stop':
       return { question: `Stop ${name}? Its files are kept, but open apps close and unsaved work is lost.`, yes: STOP }
     case 'reset':
-      return { question: `Reset ${name}? Everything on it is erased and it starts fresh.`, yes: 'Reset' }
+      return { question: `Reset ${name}? Everything on it is erased and it starts fresh.`, yes: RESET }
     case 'delete':
       return space?.backend === 'remote'
         ? { question: 'This removes it from pasokon. The remote computer keeps running.', yes: 'Remove' }

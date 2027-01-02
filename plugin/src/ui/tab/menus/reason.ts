@@ -1,8 +1,7 @@
 // Why something that types on the computer, or copies to or from it, cannot run now. Pure.
 
-import { HANDING_BACK, NOT_READY_WHY } from '../../view/words.ts'
+import { HANDING_BACK, LOST_CONTACT, NOT_READY_WHY } from '../../view/words.ts'
 
-export const LOST_CONTACT = 'Lost contact'
 const TAKE_CONTROL_FIRST = 'Take control first'
 const NOT_LIVE = "The picture isn't live here"
 

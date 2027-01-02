@@ -2,7 +2,7 @@
 // part 3 and the empty states). Pure.
 
 import type { Snapshot, Space } from '../../../protocol.ts'
-import { CHECKING, LOST, NOT_READY } from '../../view/words.ts'
+import { CHECKING, LOADING, LOST, NOT_READY } from '../../view/words.ts'
 import { backendWord, statusWord } from '../../view/space/status-words.ts'
 
 export type ShownModel =
@@ -15,7 +15,6 @@ export type ShownModel =
       holding: string | null
     }
 
-const LOADING = 'Loading…'
 const NOT_LOCAL = 'Computers work only with workspaces on this Mac.'
 const NO_WORKSPACE = 'Open a workspace, or make a standalone computer.'
 

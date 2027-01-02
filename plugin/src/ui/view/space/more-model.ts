@@ -1,7 +1,7 @@
 // The More menu's items: which there are, and why one cannot run now (ui-plan section 8). Pure.
 
 import type { Space, SpaceStatus } from '../../../protocol.ts'
-import { busyText, LOGS, NOT_READY_WHY, RESTART, RESUME, STOP } from '../words.ts'
+import { busyText, LOGS, LOST_CONTACT, NOT_READY_WHY, RESET, RESTART, RESUME, STOP, SUSPEND } from '../words.ts'
 
 export type MoreId = 'external' | 'logs' | 'restart' | 'suspend' | 'resume' | 'stop' | 'reset' | 'delete'
 export type MoreItem = { id: MoreId; label: string; detail: string | null; disabled: string | null }
@@ -11,7 +11,6 @@ export type External = { kind: 'preparing' } | { kind: 'ready' } | { kind: 'fail
 
 const NOT_RUNNING = 'It is not running'
 const PREPARING = 'Preparing…'
-const LOST_CONTACT = 'Lost contact'
 const EXTERNAL_DETAIL = 'Closes when you hand back. Open it again to watch.'
 
 /** The statuses each can run in, as the buttons over the picture have it. A busy Space runs none. */
@@ -59,9 +58,9 @@ export function moreItems(
   items.push(item('restart', RESTART))
   // A paused Space keeps Resume whatever `can.suspend` says: it has to be able to come back.
   if (status.kind === 'suspended') items.push(item('resume', RESUME))
-  else if (can.suspend) items.push(item('suspend', 'Suspend'))
+  else if (can.suspend) items.push(item('suspend', SUSPEND))
   items.push(item('stop', `${STOP}…`))
-  if (can.reset) items.push(item('reset', 'Reset…'))
+  if (can.reset) items.push(item('reset', `${RESET}…`))
   if (remove) items.push(item('delete', space.backend === 'remote' ? 'Remove…' : 'Delete…'))
   const none = lost ? LOST_CONTACT : ready ? null : NOT_READY_WHY
   return none ? items.map((found) => ({ ...found, disabled: none })) : items

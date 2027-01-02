@@ -2,7 +2,8 @@
 // ever reaches the page. Pure.
 
 import type { Result, Space } from '../../../protocol.ts'
-import { LOST_CONTACT, whyNot, type Reach } from './reason.ts'
+import { LOST_CONTACT } from '../../view/words.ts'
+import { whyNot, type Reach } from './reason.ts'
 
 export type ClipboardOp = 'send' | 'fetch'
 export type ClipboardItem = { id: string; op: ClipboardOp; label: string; disabled: string | null }
