@@ -1,4 +1,5 @@
-// The pasokon worker <-> UI contract. FROZEN 30 Dec 2026, agreed by both leads. Changes need both.
+// The pasokon worker <-> UI contract. FROZEN 30 Dec 2026, agreed by both leads; project sync, setup and preview port added 2 Jan 2027, agreed by both leads.
+// Changes need both.
 // Shared by src/worker/** and src/ui/**. Types and constants only: no Node, no DOM, no side effects.
 //
 // Rules both sides rely on
@@ -55,6 +56,13 @@ export type ErrorCode =
   | 'invalid_input'
   | 'too_large'
   | 'backend_failed'
+  | 'sync_too_large' // the workspace is over the sync cap: details give the count and the cap
+  | 'sync_failed' // a sync failed; the old `/workspace` stays
+  | 'setup_failed' // a setup command failed; its output is in `project.output`
+  | 'server_failed' // the dev server did not start or did not answer
+  | 'manifest_invalid' // `.pasokon.json` is not valid; details name the field
+  | 'human_in_control' // the person is in control: hand back first
+  | 'port_blocked' // the Mac port is in use, reserved or belongs to another service
 
 export type Failure = {
   code: ErrorCode
@@ -97,6 +105,42 @@ export type SpaceStatus =
 
 export type Backend = 'docker' | 'remote' | 'lume'
 
+/** The project side of a Space: what is synced, what runs, and the one Mac port it may open. */
+export type Project = {
+  /** What `/workspace` holds; null before the first sync. */
+  synced: { workspace: { id: string; name: string }; at: number; files: number; bytes: number } | null
+  /**
+   * `.pasokon.json` of the computer's own workspace, or of the one a person last synced there.
+   * Null while neither is known: the service does not know yet which workspace would be copied,
+   * so only Sync shows.
+   */
+  manifest:
+    | { kind: 'none' }
+    | { kind: 'ok'; previewPort: number | null }
+    | { kind: 'invalid'; details: string[] }
+    | null
+  /** The sync, setup or server start running now, if any. */
+  job: {
+    step: 'checking' | 'copying' | 'setup' | 'starting'
+    by: 'person' | 'agent'
+    startedAt: number
+    /** Files done and total, while copying; null in the other steps. */
+    done: number | null
+    total: number | null
+  } | null
+  /** The setup ran through for what is synced now. */
+  ready: boolean
+  /** The dev server if one is known, with its ready address as plain text; null when none. */
+  server: { state: 'running' | 'exited'; url: string | null } | null
+  /**
+   * The last run that failed. Cleared by the next run or `dismiss`.
+   * `details` are plain text (a field path, the count and the cap); `output` says whether `project.output` has lines.
+   */
+  failure: { code: ErrorCode; message: string; details: string[]; output: boolean } | null
+  /** The one Mac port this computer may open, 1024 to 49151; null when none. Docker only. */
+  port: number | null
+}
+
 export type Space = {
   id: string
   name: string
@@ -110,6 +154,8 @@ export type Space = {
   lease: Lease
   lastActiveAt: number
   can: { teleport: boolean; clipboard: boolean; externalViewer: boolean; reset: boolean; suspend: boolean }
+  /** Project sync, setup, server and port state; null while nothing is known yet. */
+  project: Project | null
 }
 
 /** A labelled runtime that no stored Space owns. */
@@ -281,6 +327,25 @@ declare module 'orca' {
     'teleport.plan': { input: { spaceId: string; appId: string }; output: Result<TeleportPlan> }
     /** `include` names exactly the items the person ticked. */
     'teleport.run': { input: { spaceId: string; planId: string; include: string[] }; output: Result }
+
+    /**
+     * `sync` copies the workspace into `/workspace`; `setup` is sync, setup commands, start and
+     * wait for the ready address; `start` is only the last two. `workspaceId` names the workspace
+     * the button showed. Answers once accepted, in under 5 s; the rest comes with the Snapshot.
+     * Take Control cancels the job with `human_in_control`.
+     */
+    'project.run': {
+      input: {
+        spaceId: string
+        op: 'sync' | 'setup' | 'start' | 'stop' | 'cancel' | 'dismiss'
+        workspaceId: string | null
+      }
+      output: Result
+    }
+    /** The output of the last failed setup or server run, as plain lines; never logged. */
+    'project.output': { input: { spaceId: string }; output: Result<{ lines: string[]; truncated: boolean }> }
+    /** Allows this one Mac port (1024 to 49151), or clears it with null. Docker only. */
+    'project.port': { input: { spaceId: string; port: number | null }; output: Result }
   }
 
   interface PluginPanelEvents {

@@ -221,3 +221,15 @@ test('can flags follow the backend: remote cannot teleport, view outside, reset 
     suspend: false
   })
 })
+
+test('every Space maps with project null until the worker learns it', () => {
+  const mapped = mapSnapshot(
+    daemonSnapshot({
+      spaces: [
+        daemonSpace('docker', { backend: 'docker' }),
+        daemonSpace('remote', { backend: 'remote' })
+      ]
+    })
+  )
+  assert.deepEqual(mapped.spaces.map((space) => space.project), [null, null])
+})

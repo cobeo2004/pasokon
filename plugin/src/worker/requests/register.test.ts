@@ -30,7 +30,10 @@ const EVERY: Record<ContractKey, unknown> = {
   'clipboard.fetch': { spaceId: 'app' },
   'teleport.apps': { spaceId: 'app' },
   'teleport.plan': { spaceId: 'app', appId: 'browser' },
-  'teleport.run': { spaceId: 'app', planId: 'p', include: [] }
+  'teleport.run': { spaceId: 'app', planId: 'p', include: [] },
+  'project.run': { spaceId: 'app', op: 'sync', workspaceId: null },
+  'project.output': { spaceId: 'app' },
+  'project.port': { spaceId: 'app', port: null }
 }
 
 let rig: Rig | null = null

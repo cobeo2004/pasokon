@@ -53,7 +53,8 @@ export function registerSpaces(answer: Answer, state: State, streams: Streams, t
         status: remote ? { kind: 'running' } : { kind: 'busy', op: 'creating' },
         lease: { owner: 'agent', epoch: 1, agent: null },
         lastActiveAt: time.now(),
-        can: remote ? REMOTE_CAN : { teleport: false, clipboard: true, externalViewer: true, reset: true, suspend: true }
+        can: remote ? REMOTE_CAN : { teleport: false, clipboard: true, externalViewer: true, reset: true, suspend: true },
+        project: null
       })
       state.publish()
       return done({ spaceId: id })

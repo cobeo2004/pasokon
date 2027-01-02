@@ -17,7 +17,14 @@ const CODES: Record<ErrorCode, true> = {
   not_supported: true,
   invalid_input: true,
   too_large: true,
-  backend_failed: true
+  backend_failed: true,
+  sync_too_large: true,
+  sync_failed: true,
+  setup_failed: true,
+  server_failed: true,
+  manifest_invalid: true,
+  human_in_control: true,
+  port_blocked: true
 }
 
 test('done wraps a value', () => {
