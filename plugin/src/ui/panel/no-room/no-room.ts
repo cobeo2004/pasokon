@@ -62,7 +62,10 @@ export function createNoRoom(
   const rows = new Map<string, ReturnType<typeof createRoomRow>>()
 
   const computer = (spaceId: string) => surface.store.snapshot?.spaces.find((found) => found.id === spaceId)
-  const offered = ({ spaceId, op }: Extract<Refusal, { kind: 'run' }>) => offeredOp(op, computer(spaceId)?.status.kind)
+  const offered = ({ spaceId, op }: Extract<Refusal, { kind: 'run' }>) => {
+    const found = computer(spaceId)
+    return offeredOp(op, found?.status.kind, found?.backend)
+  }
   const actions = createRowActions({ surface, confirm, rest, say, computer, rowOf: (spaceId) => rows.get(spaceId)!.element, update })
 
   const target = () => {
