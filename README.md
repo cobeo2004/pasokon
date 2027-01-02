@@ -2,6 +2,8 @@
 
 An Orca plugin that gives each workspace its own desktop computer, which agents drive through a CLI and MCP and a person can take over at any time. Work in progress.
 
+To host a computer on your own Linux VM, see [examples/remote-docker-server](examples/remote-docker-server/README.md).
+
 ## Install
 
 1. Install the daemon binary with Rust 1.97.1, from this repository:

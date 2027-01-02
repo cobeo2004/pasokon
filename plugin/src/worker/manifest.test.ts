@@ -63,13 +63,14 @@ test('the mcpMode setting uses the words the worker accepts', () => {
   assert.equal(normalizeMcpMode('other'), DEFAULT_MCP_MODE)
 })
 
-test('the capabilities stay the same four and the engine stays the same', () => {
+test('the capabilities are the same five and the engine stays the same', () => {
   const parsed = manifest()
   assert.deepEqual(parsed.capabilities, [
     { kind: 'workspace:read' },
     { kind: 'workspace:write' },
     { kind: 'notifications:show' },
-    { kind: 'settings:own' }
+    { kind: 'settings:own' },
+    { kind: 'secrets:own' }
   ])
   assert.deepEqual(parsed.engines, { orca: '>=1.4.291' })
 })

@@ -6,6 +6,7 @@ mod commands;
 #[path = "../support/contract/mod.rs"]
 mod contract;
 mod daemon;
+mod example_server;
 mod external;
 mod files;
 #[path = "../support/http.rs"]

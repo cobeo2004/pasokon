@@ -1,0 +1,14 @@
+# Cua gRPC and gRPC-Web over h2c; Caddy flushes h2c at once.
+handle /cua.env.v1.* {
+	reverse_proxy h2c://desktop:3211
+}
+
+# The media WebSocket over HTTP/1.1.
+handle /media {
+	reverse_proxy desktop:3211
+}
+
+# Everything else stays closed, including Cua's viewer, files and MCP.
+handle {
+	respond 404
+}
