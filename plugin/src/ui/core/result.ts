@@ -30,7 +30,7 @@ const TEXT: Record<ErrorCode, string> = {
   setup_failed: 'The project setup failed.',
   server_failed: "The project's server didn't start.",
   manifest_invalid: 'The project manifest is not valid.',
-  human_in_control: 'The person is in control: hand back first.',
+  human_in_control: "You're in control: hand back first.",
   port_blocked: 'That port is in use or not allowed.',
   not_from_page: 'That request did not come from this page.'
 }
