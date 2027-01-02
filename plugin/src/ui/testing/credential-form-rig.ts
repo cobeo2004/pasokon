@@ -29,6 +29,12 @@ export function formRig(document: ReturnType<typeof fakeDocument>, focused: Snap
     saved: (name) => told.push(`saved ${name}`),
     left: () => told.push('left')
   })
+  const open = form.open
+  // What is saved is what the form opens over, until a test says otherwise.
+  form.open = (saved) => {
+    if (saved) listed.now = [saved]
+    open(saved)
+  }
   const root = form.element as unknown as FakeElement
   document.body.append(root)
 

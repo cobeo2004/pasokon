@@ -3,7 +3,7 @@
 import { afterEach, assert, beforeEach, test } from 'orca/testing'
 import type { Credential } from '../../../protocol.ts'
 import { done, fail } from '../../core/result.ts'
-import { credentialsPage, listOf, vault, type CredentialsPage } from '../../testing/credentials-page.ts'
+import { credentialsPage, listOf, refusal, vault, type CredentialsPage } from '../../testing/credentials-page.ts'
 import { credential } from '../../testing/credentials.ts'
 import { useFakeDocument } from '../../testing/fake-dom.ts'
 import { off, press, seen, withClass } from '../../testing/fake-surface.ts'
@@ -80,7 +80,7 @@ test('our own save is no change: not while it waits, nor once it went unanswered
   const on = await editing()
   name(on).value = 'Renamed'
   press(save(on))
-  await on.clock.advance(0)
+  await on.answer(listOf(credential()))
   await arrives(on, credential({ name: 'Renamed' }), 2, 1)
   assert.equal(line(on), '', 'while it waits')
   await on.answer(Promise.reject(new Error('made-up timeout')))
@@ -94,7 +94,7 @@ test('after a refused save, what was sent is somebody else’s change if it turn
   const on = await editing()
   name(on).value = 'Renamed'
   press(save(on))
-  await on.clock.advance(0)
+  await on.answer(listOf(credential()))
   await on.answer(fail('backend_failed', 'The desktop did not answer.'))
   await arrives(on, credential({ name: 'Renamed' }), 2)
   assert.equal(line(on), CHANGED)
@@ -150,4 +150,24 @@ test('the delete question is withdrawn when the name changes', async () => {
   await arrives(on, credential({ name: 'Renamed' }), 2)
   assert.equal(on.part('pk-confirm'), undefined)
   assert.deepEqual(on.sent('credential.delete'), [])
+})
+
+test('a save looks at what is saved now, though the list on show is older or was refused', async () => {
+  const there = credential({ policy: 'auto_allow_workspace' })
+  for (const [answer, sentence] of [
+    [listOf(there), CHANGED],
+    [listOf(), "That credential isn't there any more."],
+    [refusal('made-up refusal'), "pasokon didn't answer. Try again."]
+  ] as const) {
+    const on = await editing()
+    name(on).value = 'made-up half'
+    press(save(on))
+    await on.answer(answer)
+    assert.deepEqual(on.sent('credential.save'), [])
+    assert.equal(line(on), sentence)
+    assert.equal(name(on).value === 'made-up half', true, 'what was typed stays')
+    press(cancel(on))
+    press(on.button('Close', on.view()))
+    fake.document.body.replaceChildren()
+  }
 })

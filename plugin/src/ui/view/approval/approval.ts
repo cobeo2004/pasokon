@@ -14,6 +14,8 @@ import { answered, look, newTrack, over, waiting, type Track } from './approval-
 
 /** How long a button that has just come, or moved, or been turned on takes no press. */
 export const FIRST_MS = 1_000
+/** How far a hand moves between the two clicks of a double-click. */
+const NEAR_PX = 8
 
 /** Why the last answer to the approval `id` failed. */
 type Refusal = { id: string; text: string } | null
@@ -56,17 +58,31 @@ export function createApproval(
   const observer = new view.MutationObserver(() => card && measure())
   observer.observe(surface.document.body, { childList: true, subtree: true, attributes: true, characterData: true })
   view.addEventListener('resize', measure)
+  // Scrolling moves a button under a pointer and changes nothing an observer sees.
+  view.addEventListener('scroll', measure, { capture: true, passive: true })
 
+  /** The last click on the card: the next one there may be its double-click, and the card gone by then. */
+  let clicked: { x: number; y: number; until: number } | null = null
   // A press that is the second click of a double-click was meant for what the first one hit.
   element.addEventListener(
     'click',
     (event) => {
+      if (event.detail === 1) clicked = { x: event.clientX, y: event.clientY, until: now() + FIRST_MS }
       if (event.detail <= 1) return
       event.preventDefault()
       event.stopPropagation()
     },
     true
   )
+  /** Keeps that second click from what stood behind the card: the picture takes control by a press. */
+  function second(event: MouseEvent): void {
+    if (!clicked || element.contains(event.target as Node)) return
+    if (now() >= clicked.until || Math.hypot(event.clientX - clicked.x, event.clientY - clicked.y) > NEAR_PX) return
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  const PRESSES = ['pointerdown', 'mousedown', 'click'] as const
+  for (const press of PRESSES) view.addEventListener(press, second, true)
 
   /** A press acts only on what it began on: this approval, with this whole text. */
   function press(button: HTMLButtonElement, what: string, run: () => void): void {
@@ -158,6 +174,8 @@ export function createApproval(
       cancelEnded?.()
       observer.disconnect()
       view.removeEventListener('resize', measure)
+      view.removeEventListener('scroll', measure, { capture: true })
+      for (const press of PRESSES) view.removeEventListener(press, second, true)
     }
   }
 }

@@ -172,3 +172,42 @@ test('a change that moves and covers nothing leaves them as they are', async () 
   it.click('Deny')
   assert.equal(it.sent().length, 1)
 })
+
+/** What a pointer's press does outside the card, as the page's window sees it first. */
+function outside(at: { x: number; y: number }, type = 'pointerdown') {
+  let stopped = false
+  const other = fake.document.createElement('canvas')
+  fake.document.defaultView.fire(type, {
+    target: other,
+    clientX: at.x,
+    clientY: at.y,
+    preventDefault() {},
+    stopPropagation: () => void (stopped = true)
+  })
+  return stopped
+}
+
+test('the second click of a double-click reaches nothing that stood behind the card', async () => {
+  const it = approvalRig(fake.document)
+  await it.ready([a])
+  const button = it.button('Allow once')
+  button.dispatch('pointerdown')
+  button.dispatch('click', { detail: 1, clientX: 50, clientY: 60 })
+  await it.answer(done(null))
+  for (const type of ['pointerdown', 'mousedown', 'click']) assert.equal(outside({ x: 52, y: 61 }, type), true, type)
+  assert.equal(outside({ x: 90, y: 60 }), false, 'elsewhere')
+  await it.later()
+  assert.equal(outside({ x: 50, y: 60 }), false, 'a second later')
+})
+
+test('a button that scrolling has moved is new', async () => {
+  const it = approvalRig(fake.document)
+  await it.ready([a])
+  it.button('Allow once').getBoundingClientRect = () => ({ left: 10, top: 300, width: 80, height: 28 })
+  fake.document.defaultView.fire('scroll')
+  it.click('Allow once')
+  assert.deepEqual(it.sent(), [])
+  await it.later()
+  it.click('Allow once')
+  assert.equal(it.sent().length, 1)
+})

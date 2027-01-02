@@ -173,8 +173,9 @@ test('a saved form closes, asks for the list, focuses the heading and says so', 
   await on.open(credential())
   press(on.named('Edit Staging login')!)
   press(on.button('Save', on.view()))
+  await on.answer(listOf(credential()))
   await on.answer({ ok: true, value: { id: 'c1' } })
-  assert.deepEqual([on.sent('credential.list').length, on.focused().textContent, on.said()], [2, 'Credentials', 'Staging login saved'])
+  assert.deepEqual([on.sent('credential.list').length, on.focused().textContent, on.said()], [3, 'Credentials', 'Staging login saved'])
 })
 
 test('one being edited that goes from the list says so', async () => {

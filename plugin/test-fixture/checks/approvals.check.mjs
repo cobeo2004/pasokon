@@ -152,6 +152,9 @@ check('approvals, sidebar: a form half filled in stays, with the focus in it', {
   await ask(page)
   await ready(page)
   assert.equal(await page.evaluate(`${typed} && document.activeElement.id === 'pk-cred-name'`), true)
+  // Scrolled into view, it is a new button for a second.
+  await middle(page, button('Deny'))
+  await page.act({ wait: SETTLED })
   await click(page, 'Deny')
   await page.waitFor(`!(${SHOWN})`)
   assert.equal(await page.evaluate(typed), true)

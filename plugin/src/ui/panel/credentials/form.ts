@@ -4,7 +4,7 @@
 import type { Credential, CredentialDraft, Vault } from '../../../protocol.ts'
 import { el, setText } from '../../view/elements/el.ts'
 import type { Surface } from '../../view/surface/surface.ts'
-import { CANCEL } from '../../view/words.ts'
+import { CANCEL, UNANSWERED } from '../../view/words.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { stateNote } from './credentials-model.ts'
 import { createFormFields } from './form-fields.ts'
@@ -91,6 +91,24 @@ export function createCredentialForm(surface: Surface, host: FormHost) {
     host.left()
   }
 
+  /** Whether the one being edited is gone, or is another than the form opened over. */
+  function compare(list: readonly Credential[]): void {
+    const now = list.find((credential) => credential.id === editing!.id)
+    missing = !now
+    changed = now !== undefined && !unchanged(now, editing!) && !sent.some((draft) => isThis(now, draft))
+  }
+
+  /** The list on show may be older than what is saved, so it is asked for as a save is about to go. */
+  async function stop(): Promise<string | null> {
+    if (!editing) return null
+    const mine = turn
+    const list = await host.list()
+    if (mine !== turn) return null
+    if (!list) return UNANSWERED
+    compare(list)
+    return missing ? GONE : changed ? CHANGED : null
+  }
+
   async function submit(): Promise<void> {
     if (!open || saving || missing || changed || shut || surface.store.lost) return
     const form = fields.values()
@@ -111,7 +129,7 @@ export function createCredentialForm(surface: Surface, host: FormHost) {
     // Before anything is read for the draft: a saved value that is on show is taken out.
     secrets.hideAll()
     draw()
-    const outcome = await saveCredential({ request: surface.request, vault: surface.vault, list: host.list }, what, () => mine !== turn)
+    const outcome = await saveCredential({ request: surface.request, vault: surface.vault, list: host.list, stop }, what, () => mine !== turn)
     if (outcome.kind === 'failed' && outcome.unanswered) host.stale()
     if (mine !== turn || outcome.kind === 'left') return
     saving = false
@@ -174,10 +192,9 @@ export function createCredentialForm(surface: Surface, host: FormHost) {
       if (!open) return
       shut = stateNote(state)
       if (editing && list) {
-        const now = list.find((credential) => credential.id === editing!.id)
-        if (!now && !missing) host.say(GONE)
-        missing = !now
-        changed = now !== undefined && !unchanged(now, editing) && !sent.some((draft) => isThis(now, draft))
+        const was = missing
+        compare(list)
+        if (missing && !was) host.say(GONE)
         if (changed && !toldChanged) host.say(CHANGED)
         toldChanged ||= changed
       }

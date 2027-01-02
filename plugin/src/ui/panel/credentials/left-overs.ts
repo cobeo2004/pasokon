@@ -74,11 +74,13 @@ export function createLeftOvers(
 
   async function send(workspaceId: string, op: 'keep' | 'delete'): Promise<void> {
     if (pending.has(workspaceId) || surface.store.lost) return
+    const countOf = () => waiting().find((one) => one.workspaceId === workspaceId)?.count
+    const shown = countOf()
     pending.add(workspaceId)
     failed.delete(workspaceId)
     changed()
     const result = await surface
-      .request('credential.leftOver', { workspaceId, op })
+      .request('credential.leftOver', { workspaceId, op }, { still: () => countOf() === shown })
       .catch(() => fail('backend_failed', UNANSWERED))
     pending.delete(workspaceId)
     if (result.ok) answered.add(workspaceId)

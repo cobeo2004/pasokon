@@ -14,6 +14,8 @@ export type SaveHost = {
   vault: Pick<VaultSecrets, 'putDraft' | 'dropDraft'>
   /** The list as it is now, or null when it was not given. */
   list: () => Promise<readonly Credential[] | null>
+  /** Asked last before each save is sent: why it is not to be, or null. */
+  stop?: () => Promise<string | null>
 }
 
 export type SaveOutcome =
@@ -97,9 +99,14 @@ export async function saveCredential(host: SaveHost, { id, draft, fields, unsure
       if (secretsId === null) return failed(NO_ROOM)
     }
     const drop = () => void (secretsId && host.vault.dropDraft(secretsId))
+    const why = host.stop ? await host.stop() : null
     if (left()) {
       drop()
       return { kind: 'left' }
+    }
+    if (why !== null) {
+      drop()
+      return failed(why)
     }
     // The surface adds the page key.
     const answer = await host.request('credential.save', { id: to, draft, secretsId }).catch(() => null)
