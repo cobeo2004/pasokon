@@ -44,7 +44,7 @@ export function createCredentialForm(surface: Surface, host: FormHost) {
   const cancel = pressButton(CANCEL, { target: () => 'cancel', run: leave })
   const element = el(
     'form',
-    { class: 'pk-form pk-credential-form', 'aria-labelledby': heading.id, hidden: true, noValidate: true },
+    { class: 'pk-credential-form', 'aria-labelledby': heading.id, hidden: true, noValidate: true },
     heading,
     fields.element,
     total,
