@@ -26,7 +26,7 @@ test('a refusal leaves the name and the address, shows why, and asks for a remot
   assert.deepEqual([r.name().value, r.address().value, r.token().value], ['Box', 'https://box.example', ''])
   assert.deepEqual(r.refusal(), ['That address did not answer. Enter the token again.'])
   assert.deepEqual(r.said, [
-    'Connecting… This can take up to 40 seconds.',
+    'Connecting… This can take up to a minute.',
     'That address did not answer. Enter the token again.'
   ])
   r.choose('docker')

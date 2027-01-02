@@ -12,7 +12,7 @@ import { firstBad, formErrors, type Where } from './form-model.ts'
 
 const TOKEN_AGAIN = 'Enter the token again.'
 /** A remote computer is connected to and checked before it is added. */
-const TAKES = 'This can take up to 40 seconds.'
+const TAKES = 'This can take up to a minute.'
 
 export function createNewComputer(
   surface: Surface,
@@ -69,6 +69,8 @@ export function createNewComputer(
   }
 
   function close(): void {
+    // It was said to be connecting, which the live region must not go on saying.
+    if (pending === 'remote') say('')
     sent++
     showing = false
     pending = null
@@ -112,7 +114,6 @@ export function createNewComputer(
     if (remote) say(`${CONNECTING} ${TAKES}`)
     const result = await answered(answer)
     if (mine !== sent) return
-    pending = null
     if (result.ok) {
       const active = surface.document.activeElement
       const here = active === surface.document.body || element.contains(active)
@@ -121,7 +122,10 @@ export function createNewComputer(
       onStarted(result.value.spaceId)
       return came?.(result.value.spaceId)
     }
-    why = remote ? `${result.error.message} ${TOKEN_AGAIN}` : result.error.message
+    pending = null
+    // Not asked for once there is no field for it, or one has been typed since.
+    const { where, hasToken } = fields.values()
+    why = remote && where === 'remote' && !hasToken ? `${result.error.message} ${TOKEN_AGAIN}` : result.error.message
     update()
     if (!onRefused(result.error)) say(why)
   }

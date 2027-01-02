@@ -1,6 +1,7 @@
 // What the stand-in does with a remote computer, and with the `connect` act.
 
 import { afterEach, assert, test } from 'orca/testing'
+import type { Snapshot } from '../src/protocol.ts'
 import { settle } from '../src/ui/testing/fake-clock.ts'
 import { REMOTE_CAN } from './sidebar-scenarios.ts'
 import { start, stopWorker } from './worker/rig.ts'
@@ -118,4 +119,46 @@ test('a connection that ends after the scenario changed, or its computer was rem
   const after = structuredClone(await removed.state())
   await removed.clock.advance(1500)
   assert.deepEqual(await removed.state(), after)
+})
+
+test('a second start while the first is connecting is refused as busy, and the first goes on', async () => {
+  const f = await remote()
+  await f.connect(1500)
+  await f.run('start')
+  await f.connect(1500, TROUBLE)
+  const second = await f.run('start')
+  assert.equal(!second.ok && second.error.code, 'space_busy')
+  await f.clock.advance(1500)
+  assert.deepEqual((await f.far()).status, { kind: 'running' })
+})
+
+test('nothing is posted while it is offline: a connection that ends then shows once it is back', async () => {
+  const f = await remote()
+  await f.connect(1500)
+  await f.run('start')
+  await f.w.request('fixture.act', { do: 'offline' })
+  const posted = f.w.posts.length
+  await f.clock.advance(1500)
+  assert.equal(f.w.posts.length, posted)
+  await f.w.request('fixture.act', { do: 'online' })
+  const [post, ...more] = f.w.posts.slice(posted)
+  assert.deepEqual([post!.event, more.length], ['state.changed', 0])
+  assert.deepEqual((post!.payload as Snapshot).spaces.find((space) => space.id === 'far')!.status, { kind: 'running' })
+})
+
+test('coming back with nothing held back posts nothing', async () => {
+  const f = await remote()
+  await f.w.request('fixture.act', { do: 'offline' })
+  const posted = f.w.posts.length
+  await f.w.request('fixture.act', { do: 'online' })
+  assert.equal(f.w.posts.length, posted)
+})
+
+test('connect with no time: the start answers ok and it fails with no busy Snapshot', async () => {
+  const f = await remote()
+  await f.connect(0, TROUBLE)
+  const posted = f.w.posts.length
+  assert.ok((await f.run('start')).ok)
+  const seen = f.w.posts.slice(posted).map((post) => (post.payload as Snapshot).spaces.find((space) => space.id === 'far')!.status)
+  assert.deepEqual(seen, [{ kind: 'failed', message: TROUBLE }])
 })
