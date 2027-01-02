@@ -18,7 +18,7 @@
   };
   const attrType = (el) => {
     const raw = el.getAttribute('type');
-    return raw === null ? 'text' : raw.toLowerCase();
+    return raw === null || raw === '' ? 'text' : raw.toLowerCase();
   };
   const tokens = (el) => (el.getAttribute('autocomplete') || '')
     .toLowerCase().split(/\s+/).filter(Boolean);
@@ -136,50 +136,49 @@
       out.code = [got.el];
     } else {
       const capable = all.filter(codeLike);
-      const auto = capable.filter((el) => tokens(el).includes('one-time-code'));
-      if (auto.length > 1) {
-        return { error: 'ambiguous' };
+      const groups = new Map();
+      for (const el of capable) {
+        if (el.maxLength === 1) {
+          const key = el.form || el.parentElement;
+          if (key) {
+            if (!groups.has(key)) {
+              groups.set(key, []);
+            }
+            groups.get(key).push(el);
+          }
+        }
       }
+      const six = [];
+      for (const list of groups.values()) {
+        if (list.length === 6) {
+          six.push(list);
+        }
+      }
+      const inSix = (list) => six.some((group) => list.length === 6
+        && list.every((el) => group.indexOf(el) >= 0));
+      const auto = capable.filter((el) => tokens(el).includes('one-time-code'));
       if (auto.length === 1) {
         out.code = [auto[0]];
+      } else if (auto.length > 1 && inSix(auto)) {
+        out.code = auto;
+      } else if (auto.length > 1) {
+        return { error: 'ambiguous' };
       } else {
         const named = capable.filter((el) => {
           const attrs = [el.getAttribute('name'), el.id,
             el.getAttribute('aria-label'), el.getAttribute('placeholder')];
           return attrs.some((v) => typeof v === 'string' && CODE_RE.test(v));
         });
-        if (named.length > 1) {
-          return { error: 'ambiguous' };
-        }
         if (named.length === 1) {
           out.code = [named[0]];
-        } else {
-          const groups = new Map();
-          for (const el of capable) {
-            if (el.maxLength !== 1) {
-              continue;
-            }
-            const key = el.form || el.parentElement;
-            if (!key) {
-              continue;
-            }
-            if (!groups.has(key)) {
-              groups.set(key, []);
-            }
-            groups.get(key).push(el);
-          }
-          const six = [];
-          for (const list of groups.values()) {
-            if (list.length === 6) {
-              six.push(list);
-            }
-          }
-          if (six.length > 1) {
-            return { error: 'ambiguous' };
-          }
-          if (six.length === 1) {
-            out.code = six[0];
-          }
+        } else if (named.length > 1 && inSix(named)) {
+          out.code = named;
+        } else if (named.length > 1) {
+          return { error: 'ambiguous' };
+        } else if (six.length > 1) {
+          return { error: 'ambiguous' };
+        } else if (six.length === 1) {
+          out.code = six[0];
         }
       }
     }

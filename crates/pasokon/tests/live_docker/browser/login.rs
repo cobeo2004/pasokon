@@ -176,12 +176,8 @@ async fn fill(
     raw: &SpacesdClient,
     tab: &str,
     origin: &str,
-    username_selector: Option<&str>,
-    password_selector: Option<&str>,
-    code_selector: Option<&str>,
-    username: Option<&str>,
-    password: Option<&str>,
-    code: Option<&str>,
+    selectors: [Option<&str>; 3],
+    values: [Option<&str>; 3],
     submit: bool,
 ) -> Value {
     run_helper(
@@ -190,12 +186,12 @@ async fn fill(
             "tool": "login_fill",
             "tabId": tab,
             "origin": origin,
-            "usernameSelector": username_selector,
-            "passwordSelector": password_selector,
-            "codeSelector": code_selector,
-            "username": username,
-            "password": password,
-            "code": code,
+            "usernameSelector": selectors[0],
+            "passwordSelector": selectors[1],
+            "codeSelector": selectors[2],
+            "username": values[0],
+            "password": values[1],
+            "code": values[2],
             "submit": submit,
         }),
     )
@@ -314,12 +310,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        Some("plain-user"),
-        Some("plain-pass-123"),
-        None,
+        [None, None, None],
+        [Some("plain-user"), Some("plain-pass-123"), None],
         true,
     )
     .await;
@@ -339,12 +331,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        Some("track-user"),
-        Some("track-pass"),
-        None,
+        [None, None, None],
+        [Some("track-user"), Some("track-pass"), None],
         false,
     )
     .await;
@@ -364,12 +352,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        Some("track-user"),
-        Some("track-pass"),
-        None,
+        [None, None, None],
+        [Some("track-user"), Some("track-pass"), None],
         true,
     )
     .await;
@@ -392,12 +376,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        Some("flow-user"),
-        None,
-        None,
+        [None, None, None],
+        [Some("flow-user"), None, None],
         true,
     )
     .await;
@@ -415,12 +395,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        None,
-        Some(&marker_password),
-        None,
+        [None, None, None],
+        [None, Some(marker_password.as_str()), None],
         true,
     )
     .await;
@@ -436,12 +412,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        None,
-        None,
-        Some("123456"),
+        [None, None, None],
+        [None, None, Some("123456")],
         true,
     )
     .await;
@@ -467,12 +439,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        None,
-        None,
-        Some("123456"),
+        [None, None, None],
+        [None, None, Some("123456")],
         true,
     )
     .await;
@@ -485,6 +453,25 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         wait_record(raw, PORT_A, "six").await,
         json!({"b1": "1", "b2": "2", "b3": "3", "b4": "4", "b5": "5", "b6": "6"})
     );
+    let tab = open(deploy, id, &format!("{origin_a}/six_auto.html")).await;
+    let filled = fill(
+        raw,
+        &tab,
+        &origin_a,
+        [None, None, None],
+        [None, None, Some("654321")],
+        true,
+    )
+    .await;
+    assert_eq!(
+        ok_result(&filled),
+        &json!({"filled": ["code"], "submitted": true})
+    );
+    wait_title(deploy, id, &tab, "Submitted").await;
+    assert_eq!(
+        wait_record(raw, PORT_A, "six_auto").await,
+        json!({"b1": "6", "b2": "5", "b3": "4", "b4": "3", "b5": "2", "b6": "1"})
+    );
 
     // A login beside a sign-up form.
     let tab = open(deploy, id, &format!("{origin_a}/beside.html")).await;
@@ -495,12 +482,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        Some("beside-user"),
-        Some("beside-pass"),
-        None,
+        [None, None, None],
+        [Some("beside-user"), Some("beside-pass"), None],
         true,
     )
     .await;
@@ -521,12 +504,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        Some("two-user"),
-        Some("two-pass"),
-        None,
+        [None, None, None],
+        [Some("two-user"), Some("two-pass"), None],
         false,
     )
     .await;
@@ -540,12 +519,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        Some("cur-user"),
-        Some("cur-pass"),
-        None,
+        [None, None, None],
+        [Some("cur-user"), Some("cur-pass"), None],
         true,
     )
     .await;
@@ -565,12 +540,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        Some("noform-user"),
-        Some("noform-pass"),
-        None,
+        [None, None, None],
+        [Some("noform-user"), Some("noform-pass"), None],
         true,
     )
     .await;
@@ -589,12 +560,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        Some("enable-user"),
-        Some("enable-pass"),
-        None,
+        [None, None, None],
+        [Some("enable-user"), Some("enable-pass"), None],
         true,
     )
     .await;
@@ -615,12 +582,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        Some("stay-user"),
-        Some("stay-pass"),
-        None,
+        [None, None, None],
+        [Some("stay-user"), Some("stay-pass"), None],
         true,
     )
     .await;
@@ -650,12 +613,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        Some("ignored-user"),
-        Some("ignored-pass"),
-        Some("999999"),
+        [None, None, None],
+        [Some("ignored-user"), Some("ignored-pass"), Some("999999")],
         false,
     )
     .await;
@@ -710,12 +669,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        Some("shadow-user"),
-        Some("shadow-pass"),
-        Some("112233"),
+        [None, None, None],
+        [Some("shadow-user"), Some("shadow-pass"), Some("112233")],
         true,
     )
     .await;
@@ -753,12 +708,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        Some("wrong-user"),
-        Some("wrong-pass"),
-        None,
+        [None, None, None],
+        [Some("wrong-user"), Some("wrong-pass"), None],
         true,
     )
     .await;
@@ -790,12 +741,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        Some("gone-user"),
-        Some("gone-pass"),
-        None,
+        [None, None, None],
+        [Some("gone-user"), Some("gone-pass"), None],
         false,
     )
     .await;
@@ -818,12 +765,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        Some("hostile-user"),
-        Some("hostile-pass"),
-        Some("654321"),
+        [None, None, None],
+        [Some("hostile-user"), Some("hostile-pass"), Some("654321")],
         true,
     )
     .await;
@@ -847,12 +790,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        Some("#user"),
-        None,
-        None,
-        Some("selector-pass"),
-        None,
+        [None, Some("#user"), None],
+        [None, Some("selector-pass"), None],
         false,
     )
     .await;
@@ -872,12 +811,8 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        Some("umlaut-user"),
-        Some(&marker_password),
-        None,
+        [None, None, None],
+        [Some("umlaut-user"), Some(marker_password.as_str()), None],
         true,
     )
     .await;
@@ -897,12 +832,12 @@ pub async fn run(deploy: &Deploy, raw: &SpacesdClient, id: SpaceId) {
         raw,
         &tab,
         &origin_a,
-        None,
-        None,
-        None,
-        Some("state-user"),
-        Some(&marker_password),
-        Some("654321"),
+        [None, None, None],
+        [
+            Some("state-user"),
+            Some(marker_password.as_str()),
+            Some("654321"),
+        ],
         false,
     )
     .await;

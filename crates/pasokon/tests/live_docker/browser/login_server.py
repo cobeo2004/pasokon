@@ -102,6 +102,20 @@ PAGES = {
 </form>
 """,
     ),
+    "/six_auto.html": page(
+        "Six Auto Boxes",
+        """
+<form method="post" action="/submitted?case=six_auto">
+<input id="b1" name="b1" maxlength="1" autocomplete="one-time-code">
+<input id="b2" name="b2" maxlength="1" autocomplete="one-time-code">
+<input id="b3" name="b3" maxlength="1" autocomplete="one-time-code">
+<input id="b4" name="b4" maxlength="1" autocomplete="one-time-code">
+<input id="b5" name="b5" maxlength="1" autocomplete="one-time-code">
+<input id="b6" name="b6" maxlength="1" autocomplete="one-time-code">
+<button type="submit">Go</button>
+</form>
+""",
+    ),
     "/beside.html": page(
         "Beside",
         """
