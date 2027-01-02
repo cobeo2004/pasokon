@@ -11,6 +11,7 @@ import type { TokenStore } from '../remote/store.ts'
 import type { RemoteTokens } from '../remote/tokens.ts'
 import type { Publisher } from '../state/publisher.ts'
 import type { ViewerSlot } from '../viewer/slot.ts'
+import type { VaultService } from '../vault/vault.ts'
 import type { Workspaces } from '../workspaces/list.ts'
 import { failed } from './input.ts'
 import { createClipboardRequests } from './clipboard.ts'
@@ -50,6 +51,7 @@ export type RequestParts = {
   tokenStore: TokenStore
   remoteTokens: RemoteTokens
   pageKey: PageKey
+  vault: VaultService
 }
 
 export function registerRequests(parts: RequestParts): void {
@@ -74,7 +76,7 @@ export function registerRequests(parts: RequestParts): void {
   const logs = createLogsRequests({ client })
   const clipboard = createClipboardRequests({ client })
   const project = createProjectRequests()
-  const vault = createVaultRequests()
+  const vault = createVaultRequests(parts.vault)
   const external = createExternalRequests({ client })
   const viewer = createViewerRequests({ slot: parts.viewerSlot, client, publisher })
 
@@ -104,12 +106,12 @@ export function registerRequests(parts: RequestParts): void {
     'project.run': (input) => project.run(input),
     'project.output': (input) => project.output(input),
     'project.port': (input) => project.port(input),
-    'credential.list': () => vault.list(),
-    'credential.save': () => vault.save(),
-    'credential.delete': () => vault.delete(),
-    'credential.answer': () => vault.answer(),
+    'credential.list': (input) => vault.list(input),
+    'credential.save': (input) => vault.save(input),
+    'credential.delete': (input) => vault.delete(input),
+    'credential.answer': (input) => vault.answer(input),
     'credential.revoke': () => vault.revoke(),
-    'credential.leftOver': () => vault.leftOver()
+    'credential.leftOver': (input) => vault.leftOver(input)
   }
 
   const register = orca.panels.handle as unknown as (
