@@ -132,3 +132,116 @@ test('the end of a failed create looks again and sends null for a missing token'
   assert.equal(puts[0]!.path, '/spaces/far-old/token')
   assert.deepEqual(puts[0]!.body, { token: null })
 })
+
+test('equal snapshots clean once, with no remote computer and with one', async () => {
+  for (const spaces of [[], [remoteSpace('far-1')]]) {
+    const { client } = fakeClient()
+    const { store, keeps } = fakeStore()
+    const tokens = createRemoteTokens({ client, store })
+    tokens.ready()
+    const wire = daemonSnapshot({ spaces })
+    for (let i = 0; i < 10; i++) tokens.snapshot(wire)
+    await settle()
+    assert.equal(keeps.length, 1)
+  }
+})
+
+test('a computer that leaves causes one cleanup more and its token goes', async () => {
+  const { client } = fakeClient()
+  const saved = new Map([
+    ['far-1', 'one'],
+    ['far-2', 'two']
+  ])
+  let keeps = 0
+  const store: TokenStore = {
+    protected: async () => true,
+    get: async (id) => saved.get(id) ?? null,
+    save: async () => {},
+    keep: async (ids) => {
+      keeps += 1
+      for (const id of [...saved.keys()]) if (!ids.has(id)) saved.delete(id)
+    }
+  }
+  const tokens = createRemoteTokens({ client, store })
+  tokens.ready()
+  const both = daemonSnapshot({ spaces: [remoteSpace('far-1'), remoteSpace('far-2')] })
+  tokens.snapshot(both)
+  tokens.snapshot(both)
+  await settle()
+  assert.equal(keeps, 1)
+  assert.deepEqual([...saved.keys()].sort(), ['far-1', 'far-2'])
+  const one = daemonSnapshot({ spaces: [remoteSpace('far-1')] })
+  tokens.snapshot(one)
+  tokens.snapshot(one)
+  await settle()
+  assert.equal(keeps, 2)
+  assert.deepEqual([...saved.keys()], ['far-1'])
+})
+
+test('a refused cleanup is tried again at the next snapshot, then not repeated', async () => {
+  const { client } = fakeClient()
+  let attempts = 0
+  const { store, keeps } = fakeStore({
+    keep: async () => {
+      attempts += 1
+      if (attempts === 1) throw new Error('refused')
+    }
+  })
+  const tokens = createRemoteTokens({ client, store })
+  tokens.ready()
+  const wire = daemonSnapshot({ spaces: [] })
+  tokens.snapshot(wire)
+  await settle()
+  assert.equal(keeps.length, 1)
+  tokens.snapshot(wire)
+  await settle()
+  assert.equal(keeps.length, 2)
+  tokens.snapshot(wire)
+  await settle()
+  assert.equal(keeps.length, 2)
+})
+
+test('a new service run cleans once again', async () => {
+  const { client } = fakeClient()
+  const { store, keeps } = fakeStore()
+  const tokens = createRemoteTokens({ client, store })
+  const wire = daemonSnapshot({ spaces: [] })
+  tokens.ready()
+  tokens.snapshot(wire)
+  await settle()
+  assert.equal(keeps.length, 1)
+  tokens.ready()
+  tokens.snapshot(wire)
+  await settle()
+  assert.equal(keeps.length, 2)
+  tokens.snapshot(wire)
+  await settle()
+  assert.equal(keeps.length, 2)
+})
+
+test('cleanup runs once more after a create, failed or not', async () => {
+  for (const result of [null, { spaceId: 'new-1' }]) {
+    const { client } = fakeClient()
+    const { store, keeps } = fakeStore()
+    const tokens = createRemoteTokens({ client, store })
+    tokens.ready()
+    const wire = daemonSnapshot({ spaces: [] })
+    tokens.snapshot(wire)
+    await settle()
+    assert.equal(keeps.length, 1)
+    let finish: (value: { spaceId: string } | null) => void = () => {}
+    const creating = tokens.create(
+      () => new Promise<{ spaceId: string } | null>((resolve) => { finish = resolve })
+    )
+    tokens.snapshot(wire)
+    await settle()
+    assert.equal(keeps.length, 1, 'no cleanup during the create')
+    finish(result)
+    await creating
+    await settle()
+    assert.equal(keeps.length, 2)
+    tokens.snapshot(wire)
+    await settle()
+    assert.equal(keeps.length, 2)
+  }
+})

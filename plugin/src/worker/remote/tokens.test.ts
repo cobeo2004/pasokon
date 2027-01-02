@@ -171,16 +171,14 @@ test('a fresh id is not cleaned by an older snapshot', async () => {
   await until(() => stored(r)['new-1'], (value) => value === NEW_TOKEN)
 
   let before = r.requests().length
-  let beforeGets = r.host.callsOf('secrets.get').length
   daemon.bump()
   await waitSnapshot(r, daemon, before)
-  await until(() => r.host.callsOf('secrets.get').length, (count) => count > beforeGets)
+  await turns(20)
   assert.equal(stored(r)['new-1'], NEW_TOKEN, 'the older snapshot keeps the fresh id')
   before = r.requests().length
-  beforeGets = r.host.callsOf('secrets.get').length
   daemon.update({ spaces: [remote('new-1')] })
   await waitSnapshot(r, daemon, before)
-  await until(() => r.host.callsOf('secrets.get').length, (count) => count > beforeGets)
+  await turns(20)
   assert.equal(stored(r)['new-1'], NEW_TOKEN)
   assert.equal(tokenSends(r, 'new-1').length, 0, 'a created id counts as sent')
   before = r.requests().length

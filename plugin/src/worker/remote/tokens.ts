@@ -25,6 +25,7 @@ export function createRemoteTokens({
   let fresh = new Set<string>()
   let creating = 0
   let latest: DaemonSnapshot | null = null
+  let cleanedKey: string | null = null
 
   const remoteIds = (wire: DaemonSnapshot): string[] =>
     wire.spaces.filter((space) => space.backend === 'remote').map((space) => space.id)
@@ -81,9 +82,15 @@ export function createRemoteTokens({
     if (creating === 0 && wire.stateSetAside !== true) {
       const keep = new Set<string>(fresh)
       for (const id of remoteIds(wire)) keep.add(id)
-      void store
-        .keep(keep, () => !stopped && myRun === run)
-        .catch(() => {})
+      const key = [...keep].sort().join('\n')
+      if (key !== cleanedKey) {
+        cleanedKey = key
+        void store
+          .keep(keep, () => !stopped && myRun === run)
+          .catch(() => {
+            if (myRun === run && cleanedKey === key) cleanedKey = null
+          })
+      }
     }
     const mySent = sent
     const mySending = sending
@@ -100,6 +107,7 @@ export function createRemoteTokens({
       sent = new Set()
       sending = new Set()
       latest = null
+      cleanedKey = null
     },
     async create<T extends { spaceId: string } | null>(runCreate: () => Promise<T>): Promise<T> {
       creating += 1
@@ -113,6 +121,7 @@ export function createRemoteTokens({
         return created
       } finally {
         creating -= 1
+        cleanedKey = null
         if (creating === 0 && !stopped) scan(latest, run)
       }
     },

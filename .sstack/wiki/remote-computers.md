@@ -105,7 +105,8 @@ could not save the token, so the computer was not added. Try again." Docker crea
 After each service start the worker sends every remote Space's saved token once (or null when none is saved,
 not during a create); failed answers retry at the next snapshot. A created id counts as sent and fresh, so
 cleanup does not drop its token before a snapshot shows it. Cleanup removes tokens of remote ids no longer in
-the snapshot, skips while a create is in progress or `stateSetAside` is true, and deletes the secret when empty.
+the snapshot, starts only when the wanted ids changed since the last cleanup (and again after each service run
+or create), skips while a create is in progress or `stateSetAside` is true, and deletes the secret when empty.
 A token is never in an answer, a log line, a post, a snapshot or an error. In mapped Spaces `can.clipboard` is
 true while teleport, external viewer, reset and suspend are false; see [orca-worker](orca-worker.md).
 
