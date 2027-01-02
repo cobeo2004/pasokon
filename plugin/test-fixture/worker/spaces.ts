@@ -18,8 +18,10 @@ export function registerSpaces(answer: Answer, state: State, streams: Streams, t
   /** A start of a remote computer: busy for as long as the `connect` act says, then running or failed. */
   function reach(space: Space): void {
     const connect = state.script.connection()
-    if (!connect) {
-      space.status = { kind: 'running' }
+    const ended = (): Space['status'] => (connect?.trouble ? { kind: 'failed', message: connect.trouble } : { kind: 'running' })
+    // One that takes no time is never seen busy, as pasokon's quick refusal is not.
+    if (!connect?.ms) {
+      space.status = ended()
       return
     }
     space.status = { kind: 'busy', op: 'starting' }
@@ -27,7 +29,7 @@ export function registerSpaces(answer: Answer, state: State, streams: Streams, t
     time.setTimer(() => {
       // Another scenario, or the computer has been removed.
       if (state.snapshot !== scenario || state.find(space.id) !== space) return
-      space.status = connect.trouble ? { kind: 'failed', message: connect.trouble } : { kind: 'running' }
+      space.status = ended()
       streams.watchable()
       state.publish()
     }, connect.ms)
@@ -79,6 +81,7 @@ export function registerSpaces(answer: Answer, state: State, streams: Streams, t
     if (no) return no
     const remote = space.backend === 'remote'
     if (remote && (op === 'suspend' || op === 'stop' || op === 'restart' || op === 'reset')) return fail('invalid_input', NO_POWER)
+    if (remote && op === 'start' && space.status.kind === 'busy') return fail('space_busy', errorText('space_busy'))
     if ((op === 'start' || op === 'resume' || op === 'restart' || op === 'reset') && !isUp(space) && state.full(space.backend))
       return fail('space_limit_reached', AT_LIMIT)
     if (op === 'delete') state.remove(space)

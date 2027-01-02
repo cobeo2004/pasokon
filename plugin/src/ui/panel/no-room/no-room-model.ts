@@ -4,7 +4,7 @@
 import type { ErrorCode, Failure, Result, Snapshot, Space } from '../../../protocol.ts'
 import { byNameThenId } from '../../core/state/space-order.ts'
 import type { SpaceRun } from '../../view/screen/screen.ts'
-import { leaseText, RESET, RESTART, RESUME, START, STOP, SUSPEND } from '../../view/words.ts'
+import { CONNECT_AGAIN, leaseText, RESET, RESTART, RESUME, START, STOP, SUSPEND } from '../../view/words.ts'
 
 /** What can be asked of a computer and refused for room. */
 export type RoomOp = Extract<SpaceRun, 'start' | 'resume' | 'restart' | 'reset'>
@@ -29,8 +29,14 @@ export type Asked =
  * What to offer where `asked` was refused: what brings the computer up as it is now. Reset erases it,
  * which nothing else stands for, so it stays Reset.
  */
-export function offeredOp(asked: RoomOp, status: Space['status']['kind'] | undefined): RoomOp {
+export function offeredOp(
+  asked: RoomOp,
+  status: Space['status']['kind'] | undefined,
+  backend: Space['backend'] | undefined
+): RoomOp {
   if (asked === 'reset') return asked
+  // A remote computer is only ever connected to, which a start asks for.
+  if (backend === 'remote') return 'start'
   if (status === 'stopped') return 'start'
   if (status === 'suspended') return 'resume'
   return status === 'failed' ? 'restart' : asked
@@ -120,7 +126,8 @@ export function noRoomModel({
   const repeatLabel = () => {
     if (refusal.kind === 'form') return null
     if (refusal.kind === 'start-one') return `${START} ${refusal.workspace.name}`
-    return AGAIN[offeredOp(refusal.op, own?.status.kind)](own?.name ?? '')
+    const op = offeredOp(refusal.op, own?.status.kind, own?.backend)
+    return op === 'start' && own?.backend === 'remote' ? CONNECT_AGAIN : AGAIN[op](own?.name ?? '')
   }
   const label = repeatLabel()
   // Nothing is asked of a computer that is busy or gone, nor Reset of one that cannot be reset.

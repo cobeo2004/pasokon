@@ -1,7 +1,7 @@
 ---
 summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
-updated: 46607be
+updated: 2fa38e7
 ---
 
 # Plugin testing
@@ -121,7 +121,7 @@ requests in order found no drift in PR #14.
   previews read the sources, not the copy.
 - `fixture.act` with `stale_lease` makes the next `viewer.input` or `lease.handBack`, whichever
   comes first, answer that (`plugin/test-fixture/worker/viewer.ts:55`,
-  `plugin/test-fixture/worker/spaces.ts:147`); `times` can cover both. A rate limit or a gone
+  `plugin/test-fixture/worker/spaces.ts:150`); `times` can cover both. A rate limit or a gone
   viewer set in the fixture is answered before `stale_lease`
   (`plugin/test-fixture/worker/viewer.ts:49-55`), so then the next `viewer.input` is not the one
   that answers it. The fixture cannot refuse a lease request with another error, such as
@@ -134,7 +134,8 @@ requests in order found no drift in PR #14.
   `not_ready`. A restart test refuses it in its own `request`
   (`plugin/test-fixture/worker/surfaces.ts:67`, the two-view harness). Its `becomes` gives one
   computer any status through `fixture.act`'s `status`, so a test can hold it `busy`, which the
-  stand-in's `space.run` never does (`plugin/test-fixture/worker/surfaces.ts:46`).
+  stand-in's `space.run` does only for a remote one's `connect`
+  (`plugin/test-fixture/worker/surfaces.ts:46`).
 - A full run has hung with node holding no socket to Chrome, which still ran (31 Dec 2026 and
   2 Jan 2027; why it closed is not known). A call made after that now fails at once, since the
   socket drops it without a word (`plugin/test-fixture/preview/chrome.mjs:43`), and the 120 s limit

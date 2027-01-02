@@ -1,7 +1,7 @@
 ---
 summary: Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms
 paths: plugin/src/ui/view/elements/computer-change.ts, plugin/src/ui/view/elements/menu.ts, plugin/src/ui/view/elements/confirm.ts, plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**, plugin/src/ui/view/screen/screen.ts
-updated: b76f501
+updated: 16bbf04
 ---
 
 # Focus when something changes by itself
@@ -48,7 +48,7 @@ strip and picture) goes to the new one's name, or stays on the strip's words whi
   to that list's heading (`plugin/src/ui/panel/no-room/room-row.ts:29-32`).
 - A button over the picture that had the focus and goes, as Restart does once its computer is busy,
   gives it to the computer's name; one that stays, off or with another word, keeps it
-  (`plugin/src/ui/view/screen/screen.ts:128`).
+  (`plugin/src/ui/view/screen/screen.ts:150`).
 
 ## Where the sidebar rests it
 
@@ -62,10 +62,10 @@ and another computer coming on show. Left over and the fixes row, as they go, gi
 
 - The No room list and the logs give the focus back to what opened them only when the person
   pressed Close, on the computer they were opened on. An opener in the refused New computer form
-  counts on any, since the form belongs to none (`plugin/src/ui/panel/no-room/no-room.ts:194`).
+  counts on any, since the form belongs to none (`plugin/src/ui/panel/no-room/no-room.ts:197`).
 - Otherwise, as when one closes by itself, the logs give it to the list's heading and No room rests
   it as above (`plugin/src/ui/panel/controls/focus.ts:28`): a key meant for the list would press
   whatever got the focus. Never to the picture, where what is typed next goes to the computer.
 - A New computer form that closes, by Cancel or because a Create was answered, gives the focus back
   to its button. After 3 s of pasokon not ready that button is hidden, so Setup's heading takes it
-  (`plugin/src/ui/panel/new-computer/new-computer.ts:81`).
+  (`plugin/src/ui/panel/new-computer/new-computer.ts:83`).

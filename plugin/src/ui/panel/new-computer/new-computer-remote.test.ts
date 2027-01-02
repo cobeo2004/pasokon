@@ -11,7 +11,7 @@ beforeEach(() => void (fake = useFakeDocument()))
 afterEach(() => fake.restore())
 
 const HINT = 'Linux computers only for now.'
-const TAKES = 'This can take up to 40 seconds.'
+const TAKES = 'This can take up to a minute.'
 const SAID = `Connecting… ${TAKES}`
 
 /** An open form, filled in for this kind of computer. */
@@ -65,7 +65,8 @@ test('while a remote one is added: Connecting…, the line above the buttons, an
     assert.deepEqual([r.calls.length, r.said], [1, [SAID]])
     await r.answer(answer)
     assert.deepEqual(r.waits(), [])
-    if (!answer.ok) {
+    if (answer.ok) assert.deepEqual(r.said, [SAID, ''])
+    else {
       assert.equal(off(r.button('Create')), false)
       assert.deepEqual(r.said, [SAID, 'The computer is not answering. Enter the token again.'])
     }
@@ -103,8 +104,49 @@ test('Cancel leaves a form that is waiting: the late answer changes nothing and 
     elsewhere.focus()
     await r.answer(answer)
     assert.ok(fake.document.activeElement === elsewhere)
-    assert.deepEqual([r.started, r.refusals, r.said, seen(r.form())], [[], [], [SAID], false])
+    assert.deepEqual([r.started, r.refusals, r.said, seen(r.form())], [[], [], [SAID, ''], false])
     r.open()
     assert.deepEqual([off(r.button('Create')), r.waits(), r.refusal()], [false, [], []])
   }
 })
+
+test('the words leave the live region as a waiting form is cancelled, by button or by Escape', () => {
+  for (const cancel of ['button', 'Escape']) {
+    const r = filled('remote')
+    press(r.button('Create'))
+    if (cancel === 'button') press(r.button('Cancel'))
+    else r.key('Escape', r.name())
+    assert.deepEqual(r.said, [SAID, ''], cancel)
+  }
+})
+
+test('nothing is taken out for a Docker one, nor as a form that was refused is cancelled', async () => {
+  const made = filled('docker')
+  press(made.button('Create'))
+  await made.answer(done({ spaceId: 's1' }))
+  const left = filled('docker')
+  press(left.button('Create'))
+  press(left.button('Cancel'))
+  assert.deepEqual([made.said, left.said], [[], []])
+  const refused = filled('remote')
+  press(refused.button('Create'))
+  await refused.answer(fail('backend_failed', 'No.'))
+  press(refused.button('Cancel'))
+  assert.deepEqual(refused.said, [SAID, 'No. Enter the token again.'])
+})
+
+const ASKS_AGAIN: [string, (r: ReturnType<typeof filled>) => void, string][] = [
+  ['Remote address is still chosen and the token field is empty', () => {}, 'No. Enter the token again.'],
+  ['a token has been typed again', (r) => void (r.token().value = 'sk-2'), 'No.'],
+  ['Docker has been chosen since', (r) => r.choose('docker'), 'No.']
+]
+
+for (const [when, since, reads] of ASKS_AGAIN) {
+  test(`as a refusal arrives and ${when}, it reads “${reads}”`, async () => {
+    const r = filled('remote')
+    press(r.button('Create'))
+    since(r)
+    await r.answer(fail('backend_failed', 'No.'))
+    assert.deepEqual([r.refusal(), r.said.at(-1)], [[reads], reads])
+  })
+}

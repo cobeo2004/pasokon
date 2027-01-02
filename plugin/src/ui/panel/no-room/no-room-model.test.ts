@@ -180,10 +180,22 @@ test('the button that tries again offers what brings the computer up as it is no
   for (const [status, offered] of Object.entries(OFFERED)) {
     for (const [i, asked] of (['start', 'resume', 'restart', 'reset'] as const).entries()) {
       const what = `${asked} refused, now ${status}`
-      assert.equal(offeredOp(asked, STATUSES[status]!.kind), offered[i], what)
+      assert.equal(offeredOp(asked, STATUSES[status]!.kind, 'docker'), offered[i], what)
       const spaces = [space('app', { status: STATUSES[status]! })]
       const shown = noRoomModel({ refusal: run(short, { op: asked }), snapshot: at(spaces, { running: { count: 0, max: 3 } }), ...nothing })
       assert.deepEqual([shown.repeat!.label, shown.repeat!.disabled], [LABELS[offered[i]!], status === 'busy'], what)
+    }
+  }
+})
+
+test('a remote computer is never offered Restart: what is offered reads Connect again and sends start', () => {
+  for (const status of ['running', 'busy', 'failed']) {
+    for (const asked of ['start', 'resume', 'restart'] as const) {
+      const what = `${asked} refused, now ${status}`
+      assert.equal(offeredOp(asked, STATUSES[status]!.kind, 'remote'), 'start', what)
+      const spaces = [space('app', { backend: 'remote', status: STATUSES[status]! })]
+      const shown = noRoomModel({ refusal: run(short, { op: asked }), snapshot: at(spaces, { running: { count: 0, max: 3 } }), ...nothing })
+      assert.equal(shown.repeat!.label, 'Connect again', what)
     }
   }
 })
