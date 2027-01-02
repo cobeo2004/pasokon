@@ -2,6 +2,7 @@ import { afterEach, assert, test } from 'orca/testing'
 import { errorText } from '../../ui/core/result.ts'
 import { createFakeDaemon, type FakeReply } from '../testing/fake-daemon.ts'
 import { deferred } from '../testing/fake-stream.ts'
+import { createViewerRequests } from './viewer.ts'
 import { startWorker, stopRig, until, waitHealth, type Rig } from '../testing/rig.ts'
 import { daemonSnapshot, daemonSpace } from '../testing/wire.ts'
 
@@ -93,4 +94,20 @@ test('a queued setProfile whose viewer ended answers viewer_gone and is not sent
     error: { code: 'viewer_gone', message: errorText('viewer_gone') }
   })
   assert.equal(profileRequests(r).length, 1)
+})
+
+test('a viewer.open whose page closed during the key check takes no picture away', async () => {
+  let opened = 0
+  const slot = { open: async () => { opened += 1; return { ok: true, value: { viewerId: 'v1' } } } }
+  const requests = createViewerRequests({ slot, client: {}, publisher: {} } as never)
+  const input = { spaceId: 'app', profile: 'tab', codecs: ['jpeg'], takeOver: true }
+  const page = new AbortController()
+  const context = { panel: { id: 'tab' }, signal: page.signal }
+  assert.equal((await requests.open(input, context)).ok, true)
+  page.abort()
+  assert.deepEqual(
+    await requests.open(input, context),
+    { ok: false, error: { code: 'viewer_gone', message: errorText('viewer_gone') } }
+  )
+  assert.equal(opened, 1)
 })

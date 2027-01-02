@@ -96,6 +96,8 @@ export function createViewerRequests({
     if (!codecs.every((codec) => typeof codec === 'string' && CODECS.has(codec))) return invalid()
     if (new Set(codecs).size !== codecs.length) return invalid()
     if (typeof takeOver !== 'boolean') return invalid()
+    // The page may have closed while the page key was checked; it must not take the picture away.
+    if (context.signal.aborted) return viewerGone()
     return slot.open(
       { spaceId, profile: profile as Profile, codecs: codecs as FrameCodec[], takeOver },
       { panel: context.panel.id, signal: context.signal }

@@ -7,6 +7,7 @@ import { createPageKey, PAGE_KEY_REQUIRED } from './page-key.ts'
 type FakeOptions = {
   protection?: () => Promise<unknown>
   set?: (value: string) => Promise<void>
+  get?: () => Promise<string | null>
 }
 
 function fakeOrca(options: FakeOptions = {}) {
@@ -24,7 +25,7 @@ function fakeOrca(options: FakeOptions = {}) {
       }
     },
     secrets: {
-      get: async () => null,
+      get: async () => (options.get ? options.get() : (state.writes.at(-1)?.value ?? null)),
       set: async (key: string, value: string) => {
         state.order.push('secrets.set')
         state.writes.push({ key, value })
@@ -132,7 +133,7 @@ test('a slow write counts unavailable after 3 seconds and its late answer does n
   assert.equal(key.check(value), 'unavailable')
 })
 
-test('a failed write is tried again after 1 s and 5 s, then stays unavailable until the next start', async () => {
+test('a failed write is tried again after 1 s, 5 s and then every 30 s, until the store works', async () => {
   const clock = fakeClock(1000)
   let refuse = true
   const { orca, state } = fakeOrca({
@@ -153,15 +154,15 @@ test('a failed write is tried again after 1 s and 5 s, then stays unavailable un
   await clock.advance(1)
   assert.equal(state.writes.length, 3)
   await clock.advance(60_000)
-  assert.equal(state.writes.length, 3)
+  assert.equal(state.writes.length, 5)
   assert.equal(key.check(state.writes[0]!.value), 'unavailable')
 
   refuse = false
-  await key.start()
-  assert.equal(state.writes.length, 4)
-  const fresh = state.writes[3]!.value
-  assert.notEqual(fresh, state.writes[0]!.value)
-  assert.equal(key.check(fresh), 'ok')
+  await clock.advance(30_000)
+  assert.equal(state.writes.length, 6)
+  assert.equal(key.check(state.writes[0]!.value), 'ok')
+  await clock.advance(600_000)
+  assert.equal(state.writes.length, 6)
 })
 
 test('a retry that succeeds makes the same start usable', async () => {
@@ -220,4 +221,49 @@ test('a newer start ignores an older slow protection and stop cancels retries', 
   assert.equal(key.check(value), 'ok')
   key.stop()
   assert.equal(key.check(value), 'unavailable')
+})
+
+test('a protection question that failed or took too long is asked again, an unprotected store is not', async () => {
+  for (const first of [async () => Promise.reject(new Error('busy')), () => new Promise(() => {})]) {
+    const clock = fakeClock(0)
+    let asks = 0
+    const { orca, state } = fakeOrca({
+      protection: () => (++asks === 1 ? first() : Promise.resolve({ status: 'os-keyring' }))
+    })
+    const key = createPageKey({ orca, clock })
+    void key.start()
+    await clock.advance(3_999)
+    await clock.advance(1)
+    assert.equal(asks, 2)
+    assert.equal(key.check(state.writes[0]!.value), 'ok')
+  }
+  const clock = fakeClock(0)
+  const { orca, state } = fakeOrca({ protection: async () => ({ status: 'unavailable' }) })
+  await createPageKey({ orca, clock }).start()
+  await clock.advance(600_000)
+  assert.equal(state.protections, 1)
+})
+
+test('held tells whether a page can read the key, within 1 s, and puts a lost one back', async () => {
+  const clock = fakeClock(0)
+  let get: () => Promise<string | null> = async () => null
+  const { orca, state } = fakeOrca({ get: () => get() })
+  const key = createPageKey({ orca, clock })
+  await key.start()
+  const value = state.writes[0]!.value
+  get = async () => value
+  assert.equal(await key.held(), true)
+  assert.equal(state.writes.length, 1)
+  get = async () => null
+  assert.equal(await key.held(), true)
+  assert.deepEqual(state.writes.map((write) => write.value === value), [true, true])
+  get = async () => { throw new Error('vault refused') }
+  assert.equal(await key.held(), false)
+  get = () => new Promise(() => {})
+  let answer: boolean | null = null
+  void key.held().then((held) => { answer = held })
+  await clock.advance(999)
+  assert.equal(answer, null)
+  await clock.advance(1)
+  assert.equal(answer, false)
 })

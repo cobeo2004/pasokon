@@ -15,10 +15,15 @@ export type PageKey = {
   start(): Promise<void>
   wait(): Promise<void>
   check(key: unknown): PageKeyState
+  /** Whether the store holds the key now, so that a page can read it. Puts a lost key back. */
+  held(): Promise<boolean>
   stop(): void
 }
 
-const RETRY_AFTER_MS = [1_000, 5_000] as const
+// The last one repeats: a store that works again closes the soft requests again.
+const RETRY_AFTER_MS = [1_000, 5_000, 30_000] as const
+// Shorter than the page's own 2 s for a read, so a store too slow for the page is too slow here.
+const HELD_MS = 1_000
 
 export function createPageKey({
   orca,
@@ -33,6 +38,7 @@ export function createPageKey({
   let cancelRetry: (() => void) | null = null
   let attempt: Promise<void> = Promise.resolve()
   let settleAttempt: (() => void) | null = null
+  let looking: Promise<boolean> | null = null
 
   function endAttempt(): void {
     const resolve = settleAttempt
@@ -41,10 +47,7 @@ export function createPageKey({
   }
 
   function failed(gen: number, value: string, retry: number): void {
-    if (gen !== generation) return
-    ready = false
-    const delay = RETRY_AFTER_MS[retry]
-    if (delay === undefined) return
+    const delay = RETRY_AFTER_MS[Math.min(retry, RETRY_AFTER_MS.length - 1)]!
     cancelRetry?.()
     cancelRetry = clock.setTimer(() => {
       cancelRetry = null
@@ -53,22 +56,23 @@ export function createPageKey({
   }
 
   async function write(gen: number, value: string, retry: number): Promise<void> {
-    if (gen !== generation) return
-    let wrote = false
+    let result: 'written' | 'failed' | 'never' = 'failed'
     try {
-      await within(clock, () => orca.secrets.set(PAGE_KEY_SECRET, value))
-      wrote = gen === generation
+      const answer = await within(clock, () => orca.host.call('secrets.protection'))
+      if (gen !== generation) return
+      if (answer.status !== 'os-keyring') result = 'never'
+      else {
+        await within(clock, () => orca.secrets.set(PAGE_KEY_SECRET, value))
+        result = 'written'
+      }
     } catch {
-      wrote = false
+      result = 'failed'
     }
     if (gen !== generation) return
-    if (wrote) {
+    if (result === 'written') {
       current = value
       ready = true
-      endAttempt()
-      return
-    }
-    failed(gen, value, retry)
+    } else if (result === 'failed') failed(gen, value, retry)
     endAttempt()
   }
 
@@ -83,21 +87,7 @@ export function createPageKey({
     attempt = new Promise<void>((resolve) => {
       settleAttempt = resolve
     })
-    void (async () => {
-      let protectedOk = false
-      try {
-        const answer = await within(clock, () => orca.host.call('secrets.protection'))
-        protectedOk = gen === generation && answer.status === 'os-keyring'
-      } catch {
-        protectedOk = false
-      }
-      if (gen !== generation) return
-      if (!protectedOk) {
-        endAttempt()
-        return
-      }
-      await write(gen, value, 0)
-    })()
+    void write(gen, value, 0)
     return attempt
   }
 
@@ -129,6 +119,26 @@ export function createPageKey({
     return timingSafeEqual(given, stored) ? 'ok' : 'wrong'
   }
 
+  async function look(): Promise<boolean> {
+    const gen = generation
+    const value = current
+    if (value === null) return false
+    try {
+      const stored = await within(clock, () => orca.secrets.get(PAGE_KEY_SECRET), HELD_MS)
+      if (gen === generation && stored !== value) {
+        await within(clock, () => orca.secrets.set(PAGE_KEY_SECRET, value), HELD_MS)
+      }
+      return true
+    } catch {
+      return gen !== generation
+    }
+  }
+
+  function held(): Promise<boolean> {
+    looking ??= look().finally(() => { looking = null })
+    return looking
+  }
+
   function stop(): void {
     generation += 1
     cancelRetry?.()
@@ -138,5 +148,5 @@ export function createPageKey({
     endAttempt()
   }
 
-  return { start, wait, check, stop }
+  return { start, wait, check, held, stop }
 }

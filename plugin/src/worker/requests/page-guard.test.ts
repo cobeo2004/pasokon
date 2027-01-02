@@ -12,7 +12,7 @@ import {
 const SOFT: GuardedName = 'lease.take'
 const STRICT: GuardedName = 'project.port'
 
-function fakeKey(state: PageKeyState, events?: string[]): PageKey {
+function fakeKey(state: PageKeyState, events?: string[], held = true): PageKey {
   return {
     start: async () => {},
     wait: async () => {
@@ -22,6 +22,7 @@ function fakeKey(state: PageKeyState, events?: string[]): PageKey {
       events?.push('check')
       return state
     },
+    held: async () => held,
     stop: () => {}
   }
 }
@@ -94,6 +95,7 @@ test('the guard reads only the pageKey of a record and treats absent or null as 
       seen.push(value)
       return value === undefined || value === null ? 'missing' : 'ok'
     },
+    held: async () => true,
     stop: () => {}
   }
   const guard = createPageKeyGuard(key, false)
@@ -114,6 +116,7 @@ test('every guarded request is wrapped at registration and no unlisted name is c
       checks.push('checked')
       return 'ok'
     },
+    held: async () => true,
     stop: () => {}
   }
   const guard = createPageKeyGuard(key)
@@ -124,4 +127,12 @@ test('every guarded request is wrapped at registration and no unlisted name is c
   }
   assert.equal(isGuarded('state.get'), false)
   assert.equal(isGuarded('project.output'), false)
+})
+
+test('a store that stopped working never refuses the person, and never passes a strict request', async () => {
+  for (const state of ['missing', 'wrong'] as const) {
+    const guard = createPageKeyGuard(fakeKey(state, undefined, false), true)
+    assert.equal(await guard(SOFT, { pageKey: null }), null, state)
+    assert.deepEqual(await guard(STRICT, { pageKey: null }), refused, state)
+  }
 })

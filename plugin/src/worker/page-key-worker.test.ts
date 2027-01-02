@@ -8,6 +8,8 @@ const NOT_FROM_PAGE_ANSWER = { ok: false, error: NOT_FROM_PAGE }
 const NOT_YET = { code: 'not_supported', message: "This isn't here yet." }
 
 let rig: Rig | null = null
+// A failing assertion must not print a page key.
+const withoutKey = (input: unknown) => JSON.stringify(input, (name, value) => (name === 'pageKey' ? typeof value : value))
 afterEach(async () => {
   await stopRig(rig)
   rig = null
@@ -83,7 +85,7 @@ test('strict requests accept only ok and refuse missing, null, empty and wrong k
   ]
   for (const [name, input, expected] of cases) {
     const answer = await r.worker.request(name as 'project.run', input as never)
-    assert.deepEqual(answer, { ok: false, error: expected }, `${name} ${JSON.stringify(input)}`)
+    assert.deepEqual(answer, { ok: false, error: expected }, `${name} ${withoutKey(input)}`)
   }
 })
 
@@ -143,7 +145,7 @@ test('a slow store holds requests at most 3 seconds, then counts unavailable', a
   assert.deepEqual(await strictRequest, NOT_FROM_PAGE_ANSWER)
 })
 
-test('a failing store counts unavailable and retries after 1 s and 5 s, then gives up', async () => {
+test('a failing store counts unavailable and retries after 1 s, 5 s and then every 30 s', async () => {
   const r = await ready({
     hostResults: { 'secrets.set': () => { throw new Error('vault refused') } }
   })
@@ -166,7 +168,7 @@ test('a failing store counts unavailable and retries after 1 s and 5 s, then giv
   await r.clock.advance(1)
   assert.equal(r.host.callsOf('secrets.set').length, writes + 2)
   await r.clock.advance(60_000)
-  assert.equal(r.host.callsOf('secrets.set').length, writes + 2)
+  assert.equal(r.host.callsOf('secrets.set').length, writes + 4)
 })
 
 test('the page key reaches no log, post, Snapshot, answer or error', async () => {

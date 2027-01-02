@@ -48,6 +48,7 @@ export function createPageKeyGuard(pageKey: PageKey, required: boolean = PAGE_KE
     if (kind === 'strict') return notFromPage()
     if (state === 'unavailable') return null
     if (state === 'missing' && !required) return null
-    return notFromPage()
+    // A store that stopped working since the start gives the page no key: never refuse the person for it.
+    return (await pageKey.held()) ? notFromPage() : null
   }
 }

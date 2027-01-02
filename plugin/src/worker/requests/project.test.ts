@@ -9,6 +9,8 @@ const INVALID = { code: 'invalid_input', message: errorText('invalid_input') }
 const NOT_FROM_PAGE = { code: 'not_from_page', message: 'Press it again in Pasokon.' }
 
 let rig: Rig | null = null
+// A failing assertion must not print a page key.
+const withoutKey = (input: unknown) => JSON.stringify(input, (name, value) => (name === 'pageKey' ? typeof value : value))
 afterEach(async () => {
   await stopRig(rig)
   rig = null
@@ -47,7 +49,7 @@ test('the project requests answer not_supported with the later sentence, and no 
   ]
   for (const [name, input] of cases) {
     const answer = await r.worker.request(name as 'project.run', input as never)
-    assert.deepEqual(answer, { ok: false, error: NOT_YET }, `${name} ${JSON.stringify(input)}`)
+    assert.deepEqual(answer, { ok: false, error: NOT_YET }, `${name} ${withoutKey(input)}`)
   }
   assert.equal(r.requests().length, before)
 })
@@ -77,7 +79,7 @@ test('project.run takes a workspace for sync and setup and none for the other op
   ]
   for (const [name, input] of bad) {
     const answer = await r.worker.request(name as 'project.run', input as never)
-    assert.deepEqual(answer, { ok: false, error: INVALID }, `${name} ${JSON.stringify(input)}`)
+    assert.deepEqual(answer, { ok: false, error: INVALID }, `${name} ${withoutKey(input)}`)
   }
 })
 
@@ -102,7 +104,7 @@ test('the project requests check their input strictly after the page key', async
   ]
   for (const [name, input] of bad) {
     const answer = await r.worker.request(name as 'project.run', input as never)
-    assert.deepEqual(answer, { ok: false, error: INVALID }, `${name} ${JSON.stringify(input)}`)
+    assert.deepEqual(answer, { ok: false, error: INVALID }, `${name} ${withoutKey(input)}`)
   }
 })
 
@@ -134,7 +136,7 @@ test('project.run and project.port check the page key before the other input', a
   ]
   for (const [name, input] of cases) {
     const answer = await r.worker.request(name as 'project.run', input as never)
-    assert.deepEqual(answer, { ok: false, error: NOT_FROM_PAGE }, `${name} ${JSON.stringify(input)}`)
+    assert.deepEqual(answer, { ok: false, error: NOT_FROM_PAGE }, `${name} ${withoutKey(input)}`)
   }
 })
 
