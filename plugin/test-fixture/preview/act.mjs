@@ -84,6 +84,12 @@ export function actSteps({ send, evaluate, worker, held, answer }) {
       await mouse('mousePressed', at, { button: 'left', buttons: 1, clickCount: 1 })
       await mouse('mouseReleased', at, { button: 'left', buttons: 0, clickCount: 1 })
     },
+    /** The second click of a double-click, as Chrome counts it. */
+    async clickagain(target) {
+      const at = await point(target)
+      await mouse('mousePressed', at, { button: 'left', buttons: 1, clickCount: 2 })
+      await mouse('mouseReleased', at, { button: 'left', buttons: 0, clickCount: 2 })
+    },
     async rightclick(target) {
       const at = await point(target)
       await mouse('mouseMoved', at)

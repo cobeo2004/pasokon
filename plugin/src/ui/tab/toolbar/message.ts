@@ -1,4 +1,5 @@
-// The line that says how a Clipboard press went, for a few seconds.
+// The line that says how a Clipboard or Project press went, and what became of a project's job, for a
+// few seconds.
 
 import { el } from '../../view/elements/el.ts'
 

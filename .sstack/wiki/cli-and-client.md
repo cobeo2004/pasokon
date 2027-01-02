@@ -12,7 +12,7 @@ else goes to `cli::run`, which parses with clap, prepares one request, and runs 
 (`crates/pasokon/src/main.rs:5-22`, `crates/pasokon/src/cli/run.rs:17-51`). `pasokon run` is picked there too and has
 its own runner in `src/cli/script.rs`; its engine is in [codemode](codemode.md). `pasokon mcp` is picked there too and
 runs the stdio server in [mcp](mcp.md); `pasokon project sync|setup|start|status|stop` is a `project` group that sends
-`project_{sync,setup,start,status,stop}` with `{}` and prints results like Simple commands ([project-sync](project-sync.md), [project-setup](project-setup.md)). Command names are tool names with
+`project_{sync,setup,start,status,stop}` with `{}` and prints results like Simple commands ([project-sync](project-sync.md), [project-setup-service](project-setup-service.md)). Command names are tool names with
 underscores changed to dashes; `Command` flattens `ToolCommand` beside `Tools`, `Run`, `Mcp` and `Project`, and `prepare` takes the tool command in a full
 match (`crates/pasokon/src/cli/args/command.rs:38-50`, `crates/pasokon/src/cli/request/prepare.rs:60`). The CLI help test reads
 the tool table and fails when a table tool has no command (`crates/pasokon/tests/cli/help.rs`).

@@ -3,15 +3,17 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import type { Result, SpaceStatus, ViewerEnd } from '../../src/protocol.ts'
 import { done, fail } from '../../src/ui/core/result.ts'
+import { PROJECT_SCENARIOS } from '../project-scenarios.ts'
 import { SCENARIOS, type ScenarioName } from '../scenarios.ts'
 import type { ScriptedAct } from '../scripted.ts'
 import { SIDEBAR_SCENARIOS } from '../sidebar-scenarios.ts'
+import { projectAct, projectReset, type ProjectAct } from './project.ts'
 import type { Call, Requests } from './requests.ts'
 import { gone, unknown, type State } from './state.ts'
 import type { Streams, Told } from './stream.ts'
 import type { registerViewer } from './viewer.ts'
 
-const ALL = { ...SCENARIOS, ...SIDEBAR_SCENARIOS }
+const ALL = { ...SCENARIOS, ...SIDEBAR_SCENARIOS, ...PROJECT_SCENARIOS }
 
 /** What `fixture.act` can be told to do, so a test or a shot can reach a state on purpose. */
 export type Act =
@@ -26,6 +28,7 @@ export type Act =
   | { do: 'rate_limited'; times?: number; retryAfterMs?: number }
   | { do: 'stale_lease'; times?: number }
   | ScriptedAct
+  | ProjectAct
   /** pasokon's health becomes that scenario's, and nothing else changes. */
   | { do: 'health'; like: ScenarioName }
   /** One computer's status becomes this, as while pasokon works on it. A viewer of it may end. */
@@ -50,6 +53,7 @@ export function registerActs(
 ): void {
   orca.panels.handle('fixture.set', ({ name }) => {
     if (!Object.hasOwn(ALL, name)) return fail('invalid_input', `There is no scenario ${name}.`)
+    projectReset(state)
     state.load(ALL[name as keyof typeof ALL])
     viewers.clearRateLimit()
     streams.unstall()
@@ -65,6 +69,8 @@ export function registerActs(
   orca.panels.handle('fixture.act', (act) => {
     if (act.do === 'refuse' || act.do === 'logs' || act.do === 'connect') {
       state.script.set(act)
+    } else if (act.do === 'project' || act.do === 'job') {
+      return projectAct(state, act)
     } else if (act.do === 'stall' || act.do === 'resume') {
       streams.stall(act.do === 'stall')
     } else if (act.do === 'offline' || act.do === 'online') {

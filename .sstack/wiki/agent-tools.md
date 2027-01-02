@@ -117,7 +117,7 @@ its status and stop. All take an empty object (unknown fields are refused). `pro
 changed, removed, skippedSecrets, skippedLinks }`, runs a Python guest program through the command runner, holds the pen,
 ships 8 MiB zlib parts, checks the sync limits, retries once on a change and has 720 s; `project_setup` has 2400 s and
 `project_start` 300 s (`client/limit.rs`). Errors are `sync_failed` or `manifest_invalid`; steps are in
-[project-sync](project-sync.md) and [project-setup](project-setup.md).
+[project-sync](project-sync.md) and [project-setup-service](project-setup-service.md).
 
 ## Copies and this Mac
 

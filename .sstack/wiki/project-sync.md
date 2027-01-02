@@ -131,5 +131,5 @@ sending no parts, one edited file, Take Control during a 60 MB sync, and a 90 MB
 server's Caddy (20.66 s measured).
 
 See [agent-tools](agent-tools.md) for the tool table, [control-and-limits](control-and-limits.md) for limits,
-[cli-and-client](cli-and-client.md) for the CLI and client limit, [project-setup](project-setup.md) for setup and the
+[cli-and-client](cli-and-client.md) for the CLI and client limit, [project-setup-service](project-setup-service.md) for setup and the
 dev server, and [cua-gotchas](cua-gotchas.md) for real desktops.

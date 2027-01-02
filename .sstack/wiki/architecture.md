@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
 paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/src/codemode/**, crates/pasokon/src/mcp/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, crates/pasokon/tests/codemode/**, crates/pasokon/tests/mcp/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: b5201fc
+updated: c492592
 ---
 
 # Architecture
@@ -38,12 +38,13 @@ flowchart LR
   route, commands and files are in [agent-tools](agent-tools.md), the browser tools are in
   [agent-browser](agent-browser.md), the CLI and client are in [cli-and-client](cli-and-client.md), scripts and
   `pasokon run` are in [codemode](codemode.md), the MCP server is in [mcp](mcp.md), and the workspace project sync is in
-  [project-sync](project-sync.md); project setup and the dev server are in [project-setup](project-setup.md).
+  [project-sync](project-sync.md); project setup and the dev server are in [project-setup-service](project-setup-service.md).
 - **The Orca worker** (`plugin/src/worker/main.ts:1`) starts the daemon as a child, sends the
-  settings line on stdin, holds the operator token in memory, maps the daemon's snapshot and answers
-  every request of `plugin/src/protocol.ts`. It is tested over a fake loopback daemon and against the
-  real binary; see [orca-worker](orca-worker.md). The fixture (`plugin/test-fixture/worker.ts:1`)
-  remains for the UI page checks.
+  settings line on stdin, holds the operator token in memory, writes the page key to Orca's secrets
+  and guards the keyed requests, maps the daemon's snapshot and answers every request of
+  `plugin/src/protocol.ts`. It is tested over a fake loopback daemon and against the real binary;
+  see [orca-worker](orca-worker.md). The fixture (`plugin/test-fixture/worker.ts:1`) remains for the
+  UI page checks.
 - **The daemon** owns saved state, starts and stops desktops through the backend, enforces control
   and limits, and serves both keys. Its HTTP surface is `/v1/operator`, `/v1/agent` and the
   external viewer's `/x` with its own guard ([external-viewer](external-viewer.md))
@@ -111,7 +112,7 @@ Missing from `main`:
 | Daemon start/stop, HTTP checks and errors | [daemon-server-and-tools](daemon-server-and-tools.md) |
 | Agent tool route, connection, input, commands, files | [agent-tools](agent-tools.md) |
 | Workspace project sync, guest steps, limits and tests | [project-sync](project-sync.md) |
-| Project setup, .pasokon.json, dev server and ready checks | [project-setup](project-setup.md) |
+| Project setup, .pasokon.json, dev server and ready checks | [project-setup-service](project-setup-service.md) |
 | Browser tools, Chromium helper, privacy and cookies | [agent-browser](agent-browser.md) |
 | Real Docker/Cua traps and the backend | [cua-gotchas](cua-gotchas.md) |
 | Orca worker, manifest and requests | [orca-worker](orca-worker.md) |

@@ -48,7 +48,7 @@ driven by agents through a CLI and MCP and taken over by a person at any time.
   - `src/worker/` the real worker: `main.ts`, `deps.ts`, `sidecar/` (find, one run, supervisor types, supervisor, update, doctor), `daemon/` (client, errors, watch), `state/` (map, health with update and doctor rows, publisher), `workspaces/` (list, follow, sync), `requests/` (register and each request), `remote/` (saved remote tokens and giving them to the service), `viewer/` (records, stream, slot, agent pointer, hold), `launch-hook.ts`, `attention.ts`, `settings.ts`, `recheck.ts`, and `testing/` (fake daemon, fake child script, fake spawn, rig)
   - `src/ui/` the two pages (`panel/`, `tab/`) and their parts, with the frozen `src/protocol.ts` above it
   - `test-fixture/` the stand-in worker, scenarios, pages, media and headless Chrome checks
-- Wiki: `.sstack/wiki/` (start at `.sstack/wiki/architecture.md`; project sync is in `.sstack/wiki/project-sync.md`, project setup and the dev server in `.sstack/wiki/project-setup.md`; the generated index is `.sstack/wiki/index.md`).
+- Wiki: `.sstack/wiki/` (start at `.sstack/wiki/architecture.md`; project sync is in `.sstack/wiki/project-sync.md`, project setup and the dev server in `.sstack/wiki/project-setup-service.md`; the generated index is `.sstack/wiki/index.md`).
 
 ## Checks (all must exit 0)
 

@@ -1,149 +1,118 @@
 ---
-summary: The .pasokon.json file, project setup and start, the dev server, ready checks, limits and errors
-paths: crates/pasokon-core/src/project/manifest.rs, crates/pasokon-core/src/project/ready_url.rs, crates/pasokon-core/tests/project/manifest.rs, crates/pasokon/src/daemon/desktop/project/**, crates/pasokon/src/daemon/server/agent/tools/project.rs, crates/pasokon/src/cli/args/project.rs, crates/pasokon/src/cli/request/project.rs, crates/pasokon/src/client/limit.rs, crates/pasokon/tests/agent/project/**, crates/pasokon/tests/live_docker/project_setup.rs
-updated: caf0cac
+summary: Project section and menu: what shows when, which workspace, the question, the port, why a button is off
+paths: plugin/src/ui/view/project/**, plugin/src/ui/panel/project/**, plugin/src/ui/tab/menus/project.ts, plugin/test-fixture/worker/project.ts, plugin/test-fixture/project-scenarios.ts
+updated: 2f5e2c3
 ---
 
-# Project setup and the dev server
+# Project: sync, setup, server and port
 
-On top of [project sync](project-sync.md), a workspace can carry a `.pasokon.json` that tells the
-daemon how to set the project up and run its server inside the computer. Four agent tools sit beside
-`project_sync` in the `project` category, in table order: `project_setup` (Change),
-`project_start` (Change), `project_status` (Read) and `project_stop` (Change). The CLI is
-`pasokon project setup|start|status|stop`, each sending an empty object. All five take `{}` only;
-unknown fields are `invalid_input`. Clients get `project_setup` 2400 s, `project_start` 300 s,
-`project_status` and `project_stop` 180 s and `project_sync` 720 s (`client/limit.rs`).
+A computer can hold a copy of a workspace in `/workspace`, run that project's setup and server, and
+open one port on this Mac. This page is the page side. What a sync copies is in
+[project-sync](project-sync.md). A computer with `project: null` shows none of this
+(`plugin/src/ui/view/project/project-model.ts:109`), so it stays away until the service sends one.
 
-## The file and its parser
+Both surfaces use one model (`plugin/src/ui/view/project/project-model.ts:106`), one set of requests
+each (`plugin/src/ui/view/project/project-requests.ts:67`) and one rule for what to say
+(`plugin/src/ui/view/project/project-news.ts:21`). See [ui-architecture](ui-architecture.md) and
+[sidebar-and-tab](sidebar-and-tab.md).
 
-`crates/pasokon-core/src/project/manifest.rs` is a pure parser over `serde_json::Value` (no file
-access, no new dependency): `parse_manifest(bytes) -> Result<Manifest, Vec<String>>` reports at
-most five plain sentences, in field order, and never repeats a value from the file (only a cleaned
-field name). A command is 1 to 4096 characters, not only white space and without NUL; a name of an
-unknown field is cut to 40 characters and control or non-printable characters become `?`.
+## What shows when
 
-```json
-{
-  "$schema": "https://example.test/pasokon.json",
-  "setup": ["npm install", "cp .env.example .env"],
-  "start": "npm run dev",
-  "readyUrl": "http://localhost:5173/app?x=1",
-  "previewPort": 4173,
-  "credentials": ["API_TOKEN"]
-}
-```
+The sidebar section is under the shown computer only while it runs
+(`plugin/src/ui/panel/project/project.ts:168`, `plugin/src/ui/panel/panel.ts:100`). The tab's menu
+stays for any status, every item off.
 
-| Field | Rule |
+Line 1 is what was copied, line 2 the job or else the server
+(`plugin/src/ui/view/project/project-words.ts:62`). The buttons
+(`plugin/src/ui/view/project/project-model.ts:137-147`):
+
+| State | Buttons |
 |---|---|
-| `$schema` | text; another type is `$schema must be text.`; otherwise ignored |
-| `setup` | one command, or a list of 1 to 10 commands |
-| `start` | one command |
-| `readyUrl` | needs `start`; `http://` or `https://` in any case, then `localhost` in any case or `127.0.0.1`, optional `:port` 1 to 65535 (digits only), then nothing, `/...` or `?...`; at most 2048 printable ASCII characters without spaces, `#`, `@` or `\`; path holds path and query and begins with `/` |
-| `previewPort` | whole number 1024 to 49151 |
-| `credentials` | list of at most 20 different names, each 1 to 64 of `A-Z a-z 0-9 . _ -` and inner spaces |
-| anything else | `<name> is not a known field.` |
+| A job runs | Cancel only |
+| No job | Sync; Run setup if the manifest is ok and there is a workspace for it; Stop server while one runs, whatever the manifest says; else Start server if it has `start` and the project is `ready` |
 
-`ReadyUrl { https, host, port, path }` has `text()` which writes the address back with the default
-port (80 or 443) left out. `Manifest`'s `Debug` hides commands, the start line and credentials.
-`MAX_MANIFEST_BYTES` is 65,536. `ErrorCode::ManifestInvalid` is `manifest_invalid` and HTTP 400
-(`daemon/log.rs::code_name`, `daemon/server/error.rs`).
+A failure shows its message, five details at most and how many are left, Show output if it has
+any, and Dismiss. Show output opens the logs view on the output, in the sidebar only
+(`plugin/src/ui/panel/panel.ts:80`); the tab's Dismiss item points there.
 
-## Reading the file and the synced marker
+A mistake in `.pasokon.json` shows where a failure would, if none stands. The tab keeps Run setup in
+the menu, off, with that reason, and no details
+(`plugin/src/ui/view/project/project-model.ts:169`).
 
-`crates/pasokon/src/daemon/desktop/project/manifest_file.rs` reads `.pasokon.json` at the top of the
-workspace on this Mac inside `spawn_blocking`, through `host_dir::open_file` (never a link, never a
-second way to open files). No file (`file_not_found`, `InvalidInput`) is `None`. A folder, a link
-or a file over 64 KiB is `manifest_invalid` "The .pasokon.json of this project could not be read.";
-invalid JSON is `manifest_invalid` "`.pasokon.json is not valid: `" followed by the sentences joined
-by spaces. Nothing is copied when the manifest is missing or wrong.
+## Which workspace
 
-Nothing our code does in the computer goes through a link: `project_start` asks the computer with
-`stat_with(..., true, ...)` (no-follow) that `/workspace` and `/workspace/.pasokon` are folders and
-`/workspace/.pasokon/synced.json` is a regular file. Not synced answers `sync_failed` "The project
-was not copied yet. Use project_setup.".
+Sync copies the computer's own workspace, else the focused local one. Run setup runs the
+computer's own, else the one last synced (`plugin/src/ui/view/project/project-model.ts:98`). A press
+that began while a button showed another computer, workspace, port, job or failure does nothing: the
+sidebar by the press's target (`plugin/src/ui/panel/project/project.ts:49`,
+`plugin/src/ui/panel/project/port.ts:31-33`), the tab by the item's id
+(`plugin/src/ui/tab/menus/project.ts:82`).
 
-## Steps
+## The question
 
-`busy.rs` is still the one lock per computer for sync, setup, start and stop; a second job gets
-`space_busy`. A sync's commit task holds a clone of the `Arc<busy::Guard>` while the rest of the
-job holds its own, and the slot is free when both are gone. `sync.rs` exposes `sync_with(SyncJob)`
-so setup can run a sync with its already held guard, connection, stop handle and tokens.
+Syncing another workspace than the one last synced asks first
+(`plugin/src/ui/view/project/project-words.ts:33`). In the sidebar it stands where the buttons do.
+In the tab it lies over the picture in the layer More's uses, one at a time, the picture inert
+(`plugin/src/ui/tab/tab.ts:72-81`). A Snapshot that changes what it asks about withdraws it
+(`plugin/src/ui/panel/project/project.ts:182`, `plugin/src/ui/tab/menus/project.ts:124`).
 
-`project_setup` resolves the Space, workspace folder and busy guard as `project_sync` does, reads
-the manifest (no file: `manifest_invalid` "This project has no .pasokon.json, so there is nothing to
-set up. project_sync copies it without one."), then syncs. Each setup command runs under `/bin/sh
--c` with cwd `/workspace`, 600 s each and 1200 s for all together, keeping 16 KiB of each end of
-each stream; the first command that does not end with exit code 0 stops the setup. With `start` it
-stops a running server, starts the new one and waits for ready; not ready stops the server. Without
-`start` a server left from before is stopped too, because the project was set up anew.
+A computer with no workspace of its own and nothing synced also says that its agents may then sync
+that workspace by themselves (`plugin/src/ui/view/project/project-model.ts:154`).
 
-`project_start` reads the manifest, requires a `start` (else `manifest_invalid` "`.pasokon.json` has
-no start command."), checks the synced marker and runs only the start step.
+## Why a button is off
 
-Both run in `call.change_with_release_ctx(id, Turn::Skip, ...)`. A failed command or server is an
-answer, not an error: `{ ok, failed: 'setup' | 'server' | null, sync, commands, server, output,
-truncated, missingCredentials }`. `sync` is the `project_sync` answer, or null for `project_start`.
-`commands` entries are `{ index, exitCode, signal, timedOut, seconds }`; `server` is `{ state:
-'running' | 'exited', url, exitCode } | null`; `output` is the failed command's stdout then stderr or
-the failed server's output (`null` when ok) and is never the command text; `truncated` says bytes
-were left out; `missingCredentials` is the manifest's `credentials` names.
+The first that holds (`plugin/src/ui/view/project/project-model.ts:114-122`): `Lost contact`,
+`pasokon isn't ready`, `Start this computer first`, `Hand back first` (Sync, Run setup and Start
+server only: Stop server, Cancel and Dismiss stay on), and for Sync alone
+`Open a workspace on this Mac first`. While health is only settling, buttons are off with no reason.
 
-## The server's life
+A computer has one request on its way at a time (`plugin/src/ui/view/project/project-requests.ts:29-64`).
+It ends at a refusal, at the first Snapshot after the ok answer, or 2 s after that answer. So where
+the Snapshot beats the answer, buttons stay off up to 2 s. The sidebar's pressed button reads
+`Syncing…` and the like. The tab's items keep their words and each says `Working…`
+(`plugin/src/ui/tab/menus/project.ts:108-109`).
 
-`crates/pasokon/src/daemon/desktop/project/server.rs` uses one fixed tag, `pasokon-dev-server`; Cua
-lets a tag be reused after its process exited and refuses it while one runs. Start runs
-`Command::shell(start)` in `/workspace`, no timeout, `kill_on_disconnect` false, scrollback
-262,144 bytes, stdin closed, through `command::start::run`, so a cancel during the start kills it.
-Find lists processes including exited ones within the request limit and takes the first entry with
-exactly this tag (newest first): `State { running, exit_code }`. Stop, when one is running, sends
-`Term` to the tag group, asks find every 200 ms for up to 5 s, then sends `Kill` and asks for up to
-2 s more, else answers `desktop_failed`; it answers whether one was running. Output attaches to
-the tag with `Replay::LastBytes(16_384)`, reads until the handle's offset reaches the
-`output_end_offset` that find gave or `Exit`, at most 3 s, into one `Captured` for both streams,
-then detaches; reading never kills. Everything the computer says is untrusted: bytes and time are
-bounded and its text never reaches a log or an error.
+Take Control cancels a job, but the last short step of a copy finishes. So no sentence says that
+nothing changed.
 
-## Ready
+## A new button waits 500 ms
 
-With `readyUrl`, `ready.rs` runs `python3 -I -c` with `ready.py` in the computer through
-`runner::run_raw` and the job's step stop handle, with a 130 s runner timeout. The program reads one
-JSON request from stdin (`https`, `host`, `port`, `path`, `seconds` = 120) and tries every 500 ms
-for up to `seconds`: `http.client` with a 5 s timeout, `GET`, no redirects, no proxy, and for https
-a context that does not check the computer's own loopback certificate. Any status below 500 is
-ready; it prints only `{"ready":true}` or `{"ready":false}`; the page's answer is never kept.
-Meanwhile the daemon asks `server::find` every second; if the server exited it stops the ready
-program and the answer is not ready. Without `readyUrl` the server is ready when it still runs 3 s
-after its start.
+In the sidebar section, a button that was not there before takes no press that begins in its first
+500 ms (`plugin/src/ui/panel/project/new-buttons.ts:4`). Sync and Cancel take each other's place, so
+the second click of a double-click would undo the first. `detail` was not relied on: it may start at
+1 again when another button stands under the pointer. It is not shown as off and nothing is said. On
+another computer every button is new.
 
-## Cancel, control and errors
+## What is said
 
-Taking Control or the caller going away before the server is ready kills the running step and stops
-the server this job started; an error before ready does the same. The gate's release has only
-400 ms and sends `Kill` to the tags of the step and, when started and not yet ready, the server
-through their stop handles. Once the server is ready, nothing of this job may stop it any more: it
-goes on when the call, the client or the service ends (the start handle is detached and
-`kill_on_disconnect` is false). Every end, answer or error, releases the busy slot for the next
-job. Errors are `manifest_invalid` for the file, `sync_failed` for the missing copy, `space_busy`
-for a second job and the usual desktop/connection errors.
+Only a change seen while the computer was on show (`plugin/src/ui/view/project/project-news.ts:38`):
+a new failure, and what a finished job got to (`Setup finished`, the server line or the synced
+line). A job this page cancelled, and the Cancel accepted, says nothing; until the answer says which,
+it is held back. A refusal is shown, under the buttons or the port, and said unless what was held is
+said instead. The sidebar uses its live region, the tab its message line.
 
-`project_status` is a `call.read` with no busy guard: it answers `{ manifest: 'none' | 'ok' |
-'invalid', details, previewPort, server, output, truncated }`, with the server's output end (16 KiB,
-`''` without a server) and the server as above. A computer that belongs to no workspace still
-answers with `manifest: 'none'`. `project_stop` is a change holding the busy guard and answers
-`{ stopped }`.
+## The port
 
-## Privacy and tests
+Sidebar only, and only for a Docker computer (`plugin/src/ui/panel/project/port-model.ts:46`). Off: a
+field, Allow and what allowing would do. On: the line and Stop allowing. A port is 1024 to 49151
+(`plugin/src/ui/panel/project/port-model.ts:13`). The field starts from the manifest's `preview.port`,
+and what is typed stays until another computer comes on show
+(`plugin/src/ui/panel/project/port.ts:90-94`). Both buttons stay on while the person has control.
+Where the focus goes is in [focus](focus.md#the-project).
 
-Commands, output, URLs, field names, file contents and credential names never reach a log; the privacy
-test runs a setup with marked command, output, server output, URL, an invalid manifest's field name and credential and searches the log.
+## Traps
 
-Core tests in `crates/pasokon-core/tests/project/manifest.rs` cover every field rule, error order,
-cleaning, privacy and good and bad `readyUrl`s. Service tests in `tests/agent/project/{setup,server,
-status}.rs` use the fake desktop (now with list, attach, group signals and long-running processes) and
-cover a whole setup with a real Python HTTP server, failed and timed-out commands, server/ready shapes,
-Take Control and caller-gone cases, two jobs, manifests, status and stop, hostile list/attach answers
-and bounded output; limits are shortened by `set_project_test_limits` (`project/timing.rs`). The ignored
-live test `tests/live_docker/project_setup.rs` runs a Python project through setup, ready, status, a second setup and stop.
+- Names, details, output, the address and a failure's message come from the project. They go in as
+  text, never markup or a link, and never into a log (`plugin/src/ui/privacy.test.ts`).
+- `project.run` and `project.port` need a `pageKey` that `surface.request` does not add yet.
+  `plugin/src/ui/view/project/person-request.ts:8` puts a stand-in there, and only that file names
+  it. The stand-in worker takes it; a worker that checks the key answers `not_from_page`
+  (`plugin/src/protocol.ts:77`). The file goes once the real key is added.
 
-See [project-sync](project-sync.md), [agent-tools](agent-tools.md), [cli-and-client](cli-and-client.md),
-[control-and-limits](control-and-limits.md) and [cua-gotchas](cua-gotchas.md).
+## Trying it
+
+The stand-in answers the three requests (`plugin/test-fixture/worker/project.ts`): a job runs to its
+end in 50 ms steps, Take Control cancels it, and stop, restart and delete turn the port off.
+`fixture.act` with `{do: 'job', stepMs, trouble}` slows or fails the next one, `{do: 'project',
+spaceId, project}` sets a whole project. Scenarios are in `plugin/test-fixture/project-scenarios.ts`
+(see [plugin-testing](plugin-testing.md)).

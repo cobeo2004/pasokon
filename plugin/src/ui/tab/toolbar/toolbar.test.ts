@@ -9,16 +9,22 @@ beforeEach(() => void (fake = useFakeDocument()))
 afterEach(() => fake.restore())
 
 const item = (id: string): MenuItem => ({ id, label: id, run() {} })
-const all = { clipboard: [item('send'), item('fetch')], sendKeys: [item('ctrl-w')] }
+const all = { project: [item('sync')], clipboard: [item('send'), item('fetch')], sendKeys: [item('ctrl-w')] }
 const app = space('app', { name: 'My app' })
 
 function setUp() {
   const menus = {
+    project: createMenu({ label: 'Project' }),
     clipboard: createMenu({ label: 'Clipboard' }),
     sendKeys: createMenu({ label: 'Send keys' }),
     more: createMenu({ label: 'More' })
   }
-  const toolbar = createToolbar({ clipboard: menus.clipboard, sendKeys: menus.sendKeys, more: menus.more.element })
+  const toolbar = createToolbar({
+    project: menus.project,
+    clipboard: menus.clipboard,
+    sendKeys: menus.sendKeys,
+    more: menus.more.element
+  })
   const element = toolbar.element as unknown as FakeElement
   fake.document.body.append(element)
   const found = (className: string) => element.all((node) => node.className === className)[0]!
@@ -32,6 +38,7 @@ function setUp() {
     element,
     name: () => found('pk-tab-name'),
     status: () => found('pk-tab-status'),
+    project: part(menus.project),
     clipboard: part(menus.clipboard),
     sendKeys: part(menus.sendKeys),
     more: part(menus.more)
@@ -97,7 +104,17 @@ test('the name and status are kept together, apart from the menus', () => {
   const [title, menus] = t.element.children as [FakeElement, FakeElement]
   assert.deepEqual(title.children.map((node) => node.className), ['pk-tab-name', 'pk-tab-status'])
   assert.equal(menus.className, 'pk-tab-menus')
-  assert.equal(menus.children.length, 3)
+  assert.equal(menus.children.length, 4)
+})
+
+test('Project stands first, and has no button without items', () => {
+  const t = setUp()
+  const [, menus] = t.element.children as [FakeElement, FakeElement]
+  assert.ok(menus.children[0] === t.project.root)
+  t.toolbar.update(app, all)
+  assert.equal(t.project.root.hidden, false)
+  t.toolbar.update(app, { ...all, project: [] })
+  assert.equal(t.project.root.hidden, true)
 })
 
 test('a menu open for one Space closes when another is shown, and gives its button no focus', () => {

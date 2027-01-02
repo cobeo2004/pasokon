@@ -83,7 +83,16 @@ body {
   max-height: calc(100vh - 44px);
   overflow-y: auto;
 }
-/* Narrow: the name and status, then a row of the three buttons. */
+/* With little width a list keeps to the sides of the row of buttons, whichever of them opened it. */
+@media (width < 560px) {
+  .pk-tab-menus {
+    position: relative;
+  }
+  .pk-tab-menus > .pk-menu {
+    position: static;
+  }
+}
+/* Narrow: the name and status, then a row of the four buttons. */
 @media (width < 480px) {
   .pk-tab-bar {
     flex-direction: column;
