@@ -6,50 +6,22 @@ import { createLogs } from './panel/logs/logs.ts'
 import { createNewComputer } from './panel/new-computer/new-computer.ts'
 import { createInputQueue } from './core/input/input-queue.ts'
 import { createKeys } from './core/input/keys.ts'
-import { done, fail } from './core/result.ts'
+import { done, errorText, fail } from './core/result.ts'
 import { fakeClock, settle } from './testing/fake-clock.ts'
 import { useFakeDocument, type FakeElement } from './testing/fake-dom.ts'
 import { buttons, fakeSurface, press, read } from './testing/fake-surface.ts'
 import { frame } from './testing/frames.ts'
+import { PAGE_KEY } from './testing/page-host.ts'
 import { panelPage } from './testing/panel-page.ts'
 import { project, snapshot, space } from './testing/snapshots.ts'
 import { fakeWebCodecs } from './testing/webcodecs.ts'
+import { written } from './testing/written.ts'
 import { createPlayer, type PlayerDeps } from './view/screen/player.ts'
 import type { Surface } from './view/surface/surface.ts'
 
 const TYPED = 'Tr0ub4dor&3'
 const TOKEN = 'sk-9f2c7e1a44b0'
 const LOG_LINE = 'session cookie 5d41402abc4b'
-const METHODS = ['log', 'info', 'warn', 'error', 'debug', 'trace', 'dir', 'table'] as const
-
-/** Runs `run` and returns every line written to the console or to web storage meanwhile. */
-async function written(run: () => Promise<void>): Promise<string[]> {
-  const lines: string[] = []
-  const note = (...parts: unknown[]) =>
-    void lines.push(parts.map((p) => (p instanceof Error ? String(p.stack) : (JSON.stringify(p) ?? String(p)))).join(' '))
-  const console_ = METHODS.map((name) => [name, console[name]] as const)
-  const storages = ['localStorage', 'sessionStorage'].map(
-    (name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)] as const
-  )
-  for (const name of METHODS) console[name] = note
-  for (const [name] of storages) {
-    Object.defineProperty(globalThis, name, {
-      configurable: true,
-      value: { setItem: note, getItem: () => null, removeItem() {} }
-    })
-  }
-  try {
-    await run()
-  } finally {
-    for (const [name, method] of console_) console[name] = method
-    for (const [name, before] of storages) {
-      if (before) Object.defineProperty(globalThis, name, before)
-      else Reflect.deleteProperty(globalThis, name)
-    }
-  }
-  return lines
-}
-
 test('typed text and screen content are never logged, stored or put in an error', async () => {
   const sent: InputEvent[][] = []
   const failures: Failure[] = []
@@ -168,6 +140,34 @@ test('a token typed and submitted is afterwards in no field, console line or sto
     })
     assert.equal(host.calls.filter(([, input]) => input.source.token === TOKEN).length, 3, 'it did go')
     assert.deepEqual(lines, [])
+  } finally {
+    fake.restore()
+  }
+})
+
+test('the page key is in no element, console line, storage or error, refused or not', async () => {
+  const fake = useFakeDocument()
+  try {
+    const refused = fail('not_from_page', errorText('not_from_page'))
+    const lines = await written(async () => {
+      const page = await panelPage(fake.document, snapshot(1, { spaces: [space('app')] }))
+      const nowhere = () => assert.equal(holds(fake.document.body, PAGE_KEY), false)
+      // Refused, sent once more and refused again, so the page says so.
+      press(page.button('Take Control'))
+      await settle()
+      await page.answer(refused)
+      await page.answer(refused)
+      assert.equal(holds(fake.document.body, errorText('not_from_page')), true)
+      nowhere()
+      // A request that breaks, with an error that quotes what was sent.
+      press(page.button('Take Control'))
+      await settle()
+      await page.answer(Promise.reject(new Error(`could not send ${PAGE_KEY}`)))
+      nowhere()
+      assert.deepEqual(page.keyed, ['lease.take', 'lease.take', 'lease.take'], 'it did go')
+    })
+    // A count, so that a failure prints no key.
+    assert.equal(lines.length, 0)
   } finally {
     fake.restore()
   }

@@ -3,9 +3,13 @@
 import type { JsonValue } from 'orca'
 import { mockHost, mountWorker, type MockHost, type TestWorker } from 'orca/testing'
 import type { OrcaWorkerApi } from 'orca/worker'
+import { PAGE_KEY_SECRET } from '../../protocol.ts'
 import { fakeClock } from '../../ui/testing/fake-clock.ts'
+import type { KeylessWorker } from '../../ui/testing/keyless-worker.ts'
 import { realFiles, realHttp, realStream, type Clipboard, type Deps, type Files, type Stream } from '../deps.ts'
 import activate, { deactivate } from '../main.ts'
+import { isRecord } from '../requests/input.ts'
+import { isGuarded } from '../requests/page-guard.ts'
 import { createFakeDaemon, type FakeDaemon, type FakeRequest } from './fake-daemon.ts'
 import {
   createFakeSpawner,
@@ -31,7 +35,7 @@ export function createFakeClipboard(ok = true): FakeClipboard {
 }
 
 export type Rig = {
-  worker: TestWorker
+  worker: KeylessWorker
   host: MockHost
   daemon: FakeDaemon
   clock: ReturnType<typeof fakeClock>
@@ -57,6 +61,9 @@ export type StartOptions = {
   doctorBehavior?: FakeDoctorBehavior
   clipboardOk?: boolean
   daemonToken?: string
+  /** False: requests go as the test writes them. Otherwise one only a person may make carries the
+   *  page key, as a page's does, unless the test gives it a `pageKey` of its own. */
+  keyed?: boolean
 }
 
 /** The test host gives every caller the same panel id; map its contribution name to the panel id. */
@@ -82,6 +89,18 @@ const DEFAULT_WORKSPACE_LIST = {
     }
   ],
   truncated: false
+}
+
+/** `worker`, with the key in the store put into each request only a person may make. */
+export function keyedWorker(worker: TestWorker, host: MockHost): KeylessWorker {
+  const send = worker.request.bind(worker) as (name: string, ...rest: unknown[]) => Promise<unknown>
+  const request = (name: string, ...rest: unknown[]) => {
+    const pageKey = host.data().secrets[PAGE_KEY_SECRET]
+    const [input, ...more] = rest
+    const add = isGuarded(name) && isRecord(input) && !('pageKey' in input) && pageKey !== undefined
+    return send(name, ...(add ? [{ ...input, pageKey }, ...more] : rest))
+  }
+  return Object.assign(worker, { request: request as TestWorker['request'] }) as KeylessWorker
 }
 
 export async function startWorker(options: StartOptions = {}): Promise<Rig> {
@@ -143,7 +162,7 @@ export async function startWorker(options: StartOptions = {}): Promise<Rig> {
     }
   )
   return {
-    worker,
+    worker: options.keyed === false ? (worker as KeylessWorker) : keyedWorker(worker, host),
     host,
     daemon,
     clock,

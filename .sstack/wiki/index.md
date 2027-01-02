@@ -16,8 +16,8 @@
 - [focus](focus.md) — Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms [stale]
 - [input-and-takeover-ui](input-and-takeover-ui.md) — Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
 - [mcp](mcp.md) — The pasokon mcp stdio server: mcp.json and --mode, code and direct tools, child scripts, limits, stopping and privacy
-- [orca-worker](orca-worker.md) — The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention [stale]
-- [plugin-testing](plugin-testing.md) — UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each [stale]
+- [orca-worker](orca-worker.md) — The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention
+- [plugin-testing](plugin-testing.md) — UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 - [project-setup](project-setup.md) — Project section and menu: what shows when, which workspace, the question, the port, why a button is off
 - [project-sync](project-sync.md) — Copying the workspace project into /workspace: what is left out, steps, limits, errors and tests
 - [remote-computers](remote-computers.md) — Remote computers: addresses, tokens, saved secrets, checks, refusals and the plugin, and the example server

@@ -16,8 +16,9 @@ afterEach(async () => {
   rig = null
 })
 
+// These tests say for themselves which key a request carries.
 async function start(): Promise<Rig> {
-  rig = await startWorker()
+  rig = await startWorker({ keyed: false })
   await waitHealth(rig)
   return rig
 }

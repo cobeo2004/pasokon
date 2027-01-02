@@ -8,6 +8,7 @@
   "execution": "trusted-worker",
   "pluginApi": 1,
   "main": "test-fixture/worker.ts",
+  "capabilities": [{ "kind": "secrets:own" }],
   "contributes": {
     "panels": [
       {
