@@ -11,12 +11,14 @@ export function formPage(document: ReturnType<typeof fakeDocument>, { takes = fa
   const started: string[] = []
   const refusals: Failure[] = []
   const said: string[] = []
+  const unsaid: string[] = []
   let closed = 0
   const made = createNewComputer(host.surface, {
     onStarted: (id) => void started.push(id),
     onClosed: () => void closed++,
     onRefused: (error) => (refusals.push(error), takes),
-    say: (text) => void said.push(text)
+    say: (text) => void said.push(text),
+    unsay: (text) => void unsaid.push(text)
   })
   const element = made.element as unknown as FakeElement
   document.body.append(element)
@@ -29,6 +31,8 @@ export function formPage(document: ReturnType<typeof fakeDocument>, { takes = fa
     started,
     refusals,
     said,
+    /** What it asked to take out of the live region. */
+    unsaid,
     /** How often it closed with the button that opens it not there to take the focus. */
     closed: () => closed,
     button: (label: string) => buttons(element, label)[0]!,

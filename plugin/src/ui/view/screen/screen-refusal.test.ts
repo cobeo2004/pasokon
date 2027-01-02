@@ -132,3 +132,23 @@ test('a computer that goes while it was busy takes the refusal with it', async (
   await page.post('none', null)
   assert.equal(page.said(), '')
 })
+
+test('space_busy that arrives while another operation can be seen is not said after it either', async () => {
+  const page = await onShow(docker({ kind: 'suspended', why: 'person' }))
+  press(page.button('Resume', page.part('pk-overlay')))
+  await page.becomes(docker({ kind: 'busy', op: 'stopping' }))
+  await page.answer(fail('space_busy', REFUSAL))
+  assert.equal(page.said(), '')
+  await page.becomes(docker(STOPPED))
+  assert.equal(page.said(), '')
+})
+
+test('a request that fails after the Snapshot says running is not said', async () => {
+  const page = await onShow(docker(STOPPED))
+  press(page.button('Start', page.part('pk-overlay')))
+  await page.becomes(docker({ kind: 'running' }))
+  await page.answer(fail('backend_failed', REFUSAL))
+  assert.equal(page.said(), '')
+  await page.becomes(docker(STOPPED))
+  assert.equal(page.said(), '')
+})

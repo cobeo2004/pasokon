@@ -69,7 +69,8 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     onLeft: () => noRoom.made('form'),
     onClosed: () => setup.focus(),
     onRefused: (error) => noRoom.offer({ kind: 'form' }, error, { form: newComputer.element }),
-    say: news.say
+    say: news.say,
+    unsay: news.unsay
   })
   const setup = createSetup(surface, { say: news.say, onGone: rest })
   const fixes = createFixes(surface, { say: news.say, onGone: toList })

@@ -134,7 +134,7 @@ test('a token typed and submitted is afterwards in no field, console line or sto
   try {
     const host = fakeSurface(fake.document)
     const lines = await written(async () => {
-      const made = createNewComputer(host.surface, { onStarted() {}, onRefused: () => false, say() {} })
+      const made = createNewComputer(host.surface, { onStarted() {}, onRefused: () => false, say() {}, unsay() {} })
       const element = made.element as unknown as FakeElement
       fake.document.body.append(element)
       made.update()
