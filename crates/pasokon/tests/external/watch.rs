@@ -1,25 +1,9 @@
 use std::time::{Duration, Instant};
 
 use serde_json::json;
-use tokio::task::JoinHandle;
 
 use crate::http;
 use crate::support::{Harness, Page};
-
-fn spawn_watch(h: &Harness, sid: &str) -> JoinHandle<http::Response> {
-    let port = h.port();
-    let host = h.host();
-    let target = format!("/x/{sid}/watch");
-    tokio::spawn(async move {
-        http::request(port, "GET", &target, &[("Host".to_string(), host)], b"").await
-    })
-}
-
-async fn established_watch(h: &Harness, sid: &str) -> JoinHandle<http::Response> {
-    let watch = spawn_watch(h, sid);
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    watch
-}
 
 fn assert_watch_headers(response: &http::Response) {
     assert_eq!(
@@ -32,16 +16,32 @@ fn assert_watch_headers(response: &http::Response) {
     assert!(response.body.is_empty(), "body: {}", response.text());
 }
 
-async fn assert_cut_answers_200(watch: JoinHandle<http::Response>) {
-    let response = tokio::time::timeout(Duration::from_secs(1), watch)
-        .await
-        .expect("watch answers within 1 s")
-        .expect("watch task");
-    assert_eq!(response.status, 200, "body: {}", response.text());
+async fn assert_open(h: &Harness, page: &Page) {
+    let started = Instant::now();
+    let response = h.watch(&page.sid).await;
+    assert_eq!(response.status, 204, "body: {}", response.text());
+    assert!(
+        started.elapsed() < Duration::from_secs(1),
+        "a watch must never wait: the browser has six connections for all tabs"
+    );
     assert_watch_headers(&response);
 }
 
-async fn decline_agent_request(h: &Harness) -> Page {
+async fn assert_closed(h: &Harness, page: &Page) {
+    let started = Instant::now();
+    let mut response = h.watch(&page.sid).await;
+    while response.status == 204 && started.elapsed() < Duration::from_secs(1) {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        response = h.watch(&page.sid).await;
+    }
+    assert_eq!(response.status, 401, "body: {}", response.text());
+    assert!(response.body.is_empty());
+    let index = h.page_get(page, "").await;
+    assert_eq!(index.status, 401);
+    assert!(index.text().contains("This viewer is closed."));
+}
+
+async fn decline_agent_request(h: &Harness) {
     let body = json!({
         "agent": {"id": "agent-a", "label": "Agent A"},
         "space": {"id": h.id.to_string()},
@@ -60,134 +60,77 @@ async fn decline_agent_request(h: &Harness) -> Page {
     let epoch = lease["epoch"].as_u64().expect("epoch");
     let page = h.open_page_for().await;
     assert!(page.view_only);
-    let watch = established_watch(h, &page.sid).await;
+    assert_open(h, &page).await;
     let response = h.hand_back(h.id, epoch).await;
     assert_eq!(response.status, 200, "{}", response.text());
-    assert_cut_answers_200(watch).await;
-    page
+    assert_closed(h, &page).await;
 }
 
 #[tokio::test]
-async fn a_watch_stays_open_while_the_session_lives_and_answers_204_after_the_time() {
+async fn a_watch_answers_at_once_while_the_session_lives() {
     let h = Harness::start().await;
     let page = h.open_page_for().await;
-    let watch = spawn_watch(&h, &page.sid);
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert!(
-        !watch.is_finished(),
-        "watch answered while the session was still live"
-    );
-    tokio::time::pause();
-    tokio::time::advance(Duration::from_secs(24)).await;
-    assert!(
-        !watch.is_finished(),
-        "watch answered before twenty-five seconds"
-    );
-    tokio::time::advance(Duration::from_secs(1)).await;
-    tokio::time::resume();
-    let response = tokio::time::timeout(Duration::from_secs(1), watch)
-        .await
-        .expect("watch answers 204 after the time")
-        .expect("watch task");
-    assert_eq!(response.status, 204, "body: {}", response.text());
-    assert_watch_headers(&response);
-
-    let again = spawn_watch(&h, &page.sid);
-    tokio::time::sleep(Duration::from_millis(100)).await;
-    assert!(!again.is_finished(), "second watch answered too soon");
-    tokio::time::pause();
-    tokio::time::advance(Duration::from_secs(25)).await;
-    tokio::time::resume();
-    let response = tokio::time::timeout(Duration::from_secs(1), again)
-        .await
-        .expect("second watch answers 204 after the time")
-        .expect("watch task");
-    assert_eq!(response.status, 204, "body: {}", response.text());
-    assert_watch_headers(&response);
+    for _ in 0..3 {
+        assert_open(&h, &page).await;
+    }
 }
 
 #[tokio::test]
-async fn a_watch_answers_200_after_hand_back() {
+async fn a_watch_answers_401_after_hand_back() {
     let h = Harness::start().await;
     let epoch = h.take(h.id).await;
     let page = h.open_page_for().await;
-    let watch = established_watch(&h, &page.sid).await;
+    assert_open(&h, &page).await;
     let response = h.hand_back(h.id, epoch).await;
     assert_eq!(response.status, 200, "{}", response.text());
-    assert_cut_answers_200(watch).await;
+    assert_closed(&h, &page).await;
 }
 
 #[tokio::test]
-async fn a_watch_answers_200_after_a_declined_request() {
+async fn a_watch_answers_401_after_a_declined_request() {
     let h = Harness::start().await;
-    let _page = decline_agent_request(&h).await;
+    decline_agent_request(&h).await;
 }
 
 #[tokio::test]
-async fn a_watch_answers_200_after_pause() {
+async fn a_watch_answers_401_after_pause() {
     let h = Harness::start().await;
     let page = h.open_page_for().await;
-    let watch = established_watch(&h, &page.sid).await;
+    assert_open(&h, &page).await;
     let pause = h.hub.pause(h.id, true).await.expect("pause starts");
-    assert_cut_answers_200(watch).await;
+    assert_closed(&h, &page).await;
     pause.wait().await.expect("pause finishes");
 }
 
 #[tokio::test]
-async fn a_watch_answers_200_after_stop() {
+async fn a_watch_answers_401_after_stop() {
     let h = Harness::start().await;
     let page = h.open_page_for().await;
-    let watch = established_watch(&h, &page.sid).await;
+    assert_open(&h, &page).await;
     let stop = h.hub.stop(h.id).await.expect("stop starts");
-    assert_cut_answers_200(watch).await;
+    assert_closed(&h, &page).await;
     stop.wait().await.expect("stop finishes");
 }
 
 #[tokio::test]
-async fn a_watch_answers_200_after_delete() {
+async fn a_watch_answers_401_after_delete() {
     let h = Harness::start().await;
     let page = h.open_page_for().await;
-    let watch = established_watch(&h, &page.sid).await;
+    assert_open(&h, &page).await;
     let delete = h.hub.delete(h.id).await.expect("delete starts");
-    assert_cut_answers_200(watch).await;
+    assert_closed(&h, &page).await;
     delete.wait().await.expect("delete finishes");
 }
 
 #[tokio::test]
-async fn a_watch_answers_200_after_the_server_stops() {
+async fn a_watch_answers_401_when_the_ninth_page_pushes_it_out() {
     let h = Harness::start().await;
     let page = h.open_page_for().await;
-    let watch = established_watch(&h, &page.sid).await;
-    h.server.stop();
-    assert_cut_answers_200(watch).await;
-}
-
-#[tokio::test]
-async fn a_watch_answers_200_when_the_ninth_page_pushes_it_out() {
-    let h = Harness::start().await;
-    let page = h.open_page_for().await;
-    let watch = established_watch(&h, &page.sid).await;
+    assert_open(&h, &page).await;
     for _ in 0..8 {
         h.open_page_for().await;
     }
-    assert_cut_answers_200(watch).await;
-}
-
-#[tokio::test]
-async fn an_open_watch_does_not_delay_hand_back() {
-    let h = Harness::start().await;
-    let epoch = h.take(h.id).await;
-    let page = h.open_page_for().await;
-    let watch = established_watch(&h, &page.sid).await;
-    let started = Instant::now();
-    let response = h.hand_back(h.id, epoch).await;
-    let elapsed = started.elapsed();
-    assert_eq!(response.status, 200, "{}", response.text());
-    assert!(
-        elapsed < Duration::from_millis(500),
-        "hand back with an open watch took {elapsed:?}"
-    );
-    assert_cut_answers_200(watch).await;
+    assert_closed(&h, &page).await;
 }
 
 #[tokio::test]

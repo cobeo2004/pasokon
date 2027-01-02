@@ -144,29 +144,12 @@ async fn child_body() {
     assert_eq!(wrong_origin.status, 403);
     assert!(wrong_origin.body.is_empty());
 
-    let watch_target = format!("/x/{}/watch", page.sid);
-    let watch_port = h.port();
-    let watch_host = h.host();
-    let watch = tokio::spawn(async move {
-        http::request(
-            watch_port,
-            "GET",
-            &watch_target,
-            &[("Host".to_string(), watch_host)],
-            b"",
-        )
-        .await
-    });
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    let open_watch = h.watch(&page.sid).await;
+    assert_eq!(open_watch.status, 204);
+    assert!(open_watch.body.is_empty());
     let epoch = h.take(h.id).await;
     let hand = h.hand_back(h.id, epoch).await;
     assert_eq!(hand.status, 200, "{}", hand.text());
-    let watched = tokio::time::timeout(Duration::from_secs(1), watch)
-        .await
-        .expect("watch answered after hand back")
-        .expect("watch task");
-    assert_eq!(watched.status, 200);
-    assert!(watched.body.is_empty());
     let closed_watch = h.watch(&page.sid).await;
     assert_eq!(closed_watch.status, 401);
     assert!(closed_watch.body.is_empty());

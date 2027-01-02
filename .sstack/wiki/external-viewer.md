@@ -18,7 +18,7 @@ closes it before the lease moves. The internal Orca viewer is separate; see
 | `POST /v1/operator/spaces/{id}/external` | Operator guard; body `{}`; `hub.viewer_admit` first; no call to the Space; answers `{"url":"http://127.0.0.1:<port>/x/<nonce>","expiresAt":<ms>}` |
 | `GET /x/{nonce}` | Takes the nonce out first, always; checks expiry and lease epoch; fetches the page files; mints a Cua viewer ticket; installs a session; `303` to `/x/{sid}/viewer/#ticket=<key>&clipboard=0&audio=off` (with `&view_only=1` for a view-only page) |
 | `GET /x/{sid}/viewer/` and `/x/{sid}/viewer/{file}` | Our `index.html` (also bare `/viewer/`) and `pasokon.js`, plus Cua's `index.css`, `viewer.js`, `audioWorklet.js` and `captureWorklet.js`; nothing else |
-| `GET /x/{sid}/watch` | Live session only: waits for the first of the session cut (200, empty), daemon shutdown (200, empty) or 25 s (204); no session or a closed session is 401 |
+| `GET /x/{sid}/watch` | Answers at once: 204 (empty) while the session lives, 401 when there is none or it has closed. It never waits |
 | `POST /x/{sid}/{service}/{method}` | Exactly six paths: `SystemService/GetCapabilities` and `StreamService/{ListTargets,OpenMedia,CloseMedia,SetPreferences,RequestKeyframe}`; anything else is 404 and never sent on |
 | `GET /x/{sid}/media?ticket=<media ticket>` | WebSocket upgrade; query holds only `ticket`; the ticket must be one OpenMedia gave this session |
 
@@ -43,13 +43,15 @@ Proxied calls keep only status, `content-type`, `grpc-status` and `grpc-message`
 its own fixed page.
 
 The index is ours because reloading it is what stops Cua's script: it loads Cua's `index.css` and
-`viewer.js` plus `pasokon.js`, which asks `GET /x/{sid}/watch` again after every 204. When the
-session ends the watch answers 200, `pasokon.js` calls `location.replace(location.pathname)` and
-the daemon serves the fixed closed page (`This viewer is closed. Open it again from Orca.`, with no
-picture and no fragment to keep the key in the address). If the fetch itself fails it waits 1 s,
-tries once more, and then replaces the body with one paragraph holding that same sentence. The
-watch route uses no call slot (so it never delays hand back), touches no lease, activity or Space,
-logs no 200 or 204, and answers as soon as shutdown starts so the server can stop.
+`viewer.js` plus `pasokon.js`, which asks `GET /x/{sid}/watch` once a second. When the session has
+ended the watch answers 401, `pasokon.js` calls `location.replace(location.pathname)` and the daemon
+serves the fixed closed page (`This viewer is closed. Open it again from Orca.`, with no picture and
+no fragment to keep the key in the address). If two asks in a row fail, as when the service has
+stopped, it replaces the body with one paragraph holding that same sentence and takes the fragment
+out of the address; it does not navigate, because the browser would show its own error page. The
+watch must never be a waiting request: a browser keeps six HTTP connections to the daemon for all
+viewer tabs together, so six waiting watches would stop a seventh page and every call of the others.
+The route uses no call slot, touches no lease, activity or Space, and logs no 204.
 
 ## Whose key is whose
 
