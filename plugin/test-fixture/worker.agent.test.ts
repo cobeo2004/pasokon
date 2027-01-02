@@ -53,3 +53,14 @@ test('with no viewer it answers as the other viewer acts do', async () => {
   assert.equal(!answer.ok && answer.error.code, 'viewer_gone')
   assert.deepEqual(f.told(), [])
 })
+
+test('a worker that has stopped answering tells nothing', async () => {
+  const f = await watching()
+  await f.open()
+  await f.w.request('fixture.act', { do: 'offline' })
+  await f.w.request('fixture.act', { do: 'agent', actions: [click] })
+  assert.deepEqual(f.told(), [])
+  await f.w.request('fixture.act', { do: 'online' })
+  await f.w.request('fixture.act', { do: 'agent', actions: [click] })
+  assert.deepEqual(f.told().map((post) => post.actions.map((action) => action.seq)), [[1]])
+})

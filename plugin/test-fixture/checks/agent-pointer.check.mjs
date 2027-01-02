@@ -18,6 +18,13 @@ const tip = async (page) => {
 }
 const near = (got, want, what) =>
   assert.ok(Math.hypot(got[0] - want[0], got[1] - want[1]) <= 1.5, `${what}: ${got} is not at ${want}`)
+/** Where the word stands from the drawn tip. */
+const wordFromTip = async (page) => {
+  const [[x, y], pill] = [await tip(page), await box(page, '.pk-agent-pill')]
+  return [pill.left - x, pill.top - y]
+}
+/** Holds every move and animation at this time into it. */
+const holdAt = (page, ms) => page.evaluate(`for (const moving of document.getAnimations()) { moving.pause(); moving.currentTime = ${ms} }`)
 
 async function shown(page, actions) {
   await page.waitFor(LIVE, { what: 'a picture' })
@@ -151,20 +158,44 @@ check('with motion, a drag takes its word with it', { page: 'tab' }, async (page
   await sleep(200)
   await tell(page, [drag(0.2, 0.2, 0.6, 0.6)])
   await page.waitFor(`document.querySelector('.pk-agent-pill')?.textContent === 'Drag'`, { what: 'the drag' })
-  await page.evaluate(`for (const moving of document.getAnimations()) { moving.pause(); moving.currentTime = 200 }`)
+  await holdAt(page, 200)
   const found = await tip(page)
   near(found, at(await picture(page), 0.4, 0.4), 'half way')
-  const wordFromTip = async () => {
-    const [[x, y], pill] = [await tip(page), await box(page, '.pk-agent-pill')]
-    return [pill.left - x, pill.top - y]
-  }
-  near(await wordFromTip(), [16, 18], 'the word from the tip')
+  near(await wordFromTip(page), [16, 18], 'the word from the tip')
 
   // After the drag a resize moves the word with the pointer, at once.
   await page.evaluate(`for (const moving of document.getAnimations()) moving.finish()`)
   await page.act({ resize: [900, 900] })
   await sleep(100)
-  near(await wordFromTip(), [16, 18], 'the word after a resize')
+  near(await wordFromTip(page), [16, 18], 'the word after a resize')
+})
+
+check('with motion, a resize during a drag leaves the arrow and its word beside each other', { page: 'tab', width: 1280, height: 700 }, async (page) => {
+  await shown(page, [click(0.2, 0.2)])
+  await sleep(200)
+  await tell(page, [drag(0.2, 0.2, 0.6, 0.6)])
+  await page.waitFor(`document.querySelector('.pk-agent-pill')?.textContent === 'Drag'`, { what: 'the drag' })
+  await holdAt(page, 200)
+  await page.act({ resize: [900, 900] })
+  await sleep(100)
+  near(await tip(page), at(await picture(page), 0.6, 0.6), 'the tip at the end')
+  near(await wordFromTip(page), [16, 18], 'the word beside it')
+})
+
+check('a picture that changes shape in the same box takes the layer onto it', { page: 'tab' }, async (page) => {
+  await shown(page, [click(0.8, 0.2)])
+  // No more frames, or the next one painted gives the canvas its old shape back.
+  await page.act({ fixture: { name: 'fixture.act', input: { do: 'stall' } } })
+  await sleep(300)
+  const canvas = await box(page, '.pk-canvas')
+  await page.evaluate(`Object.assign(document.querySelector('.pk-canvas'), { width: 800, height: 800 })`)
+  await sleep(100)
+  assert.deepEqual(await box(page, '.pk-canvas'), canvas, 'the same box')
+  const rect = await picture(page)
+  const layer = await box(page, '.pk-agent')
+  near([layer.left, layer.top], [rect.left, rect.top], 'the layer')
+  near([layer.width, layer.height], [rect.width, rect.height], "the layer's size")
+  near(await tip(page), at(rect, 0.8, 0.2), 'the tip')
 })
 
 for (const [kind, options] of [['the panel', { width: 300 }], ['the tab', { page: 'tab' }]]) {
