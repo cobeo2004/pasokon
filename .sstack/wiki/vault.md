@@ -1,7 +1,7 @@
 ---
 summary: Saved logins and keys: the stored index and steps, the sidebar view and form, secret rules, drafts, room and gaps
 paths: plugin/src/vault-protocol.ts, plugin/src/worker/vault/**, plugin/src/worker/requests/vault.ts, plugin/src/ui/panel/credentials/**, plugin/src/ui/view/surface/vault-secrets.ts, plugin/test-fixture/worker/vault.ts, plugin/test-fixture/vault-scenarios.ts
-updated: cd34d14
+updated: 6efc199
 ---
 
 # Vault (saved logins and keys)
@@ -71,7 +71,7 @@ A draft that does not parse is never a match. The draft's `fields.kind` must equ
 
 ## Room and limits
 
-One credential's `SecretFields` JSON text stops at `VAULT_LIMITS.secretBytes` (32 KiB). In the store, the index text plus all rows' `bytes` stop at `VAULT_LIMITS.storeBytes` (3 MiB), counted with a pending secret both inside the index and as its saved `bytes`. The index is one value, and Orca refuses a value over 65,536 characters (`INDEX_MAX_CHARS`, a pending secret included), so a list of about 130 ordinary credentials, or 45 with long notes, is full before the 200-credential cap. Each of the three is `too_large` with `NO_ROOM_MESSAGE`. Nothing is written before all checks pass. New workspace names that would pass the limit are not saved.
+Orca keeps 5 MiB of secrets for each plugin, shared with the page key, the remote tokens and the drafts, counted encrypted and in base64, a third more than the text. One credential's `SecretFields` JSON text stops at `VAULT_LIMITS.secretBytes` (32 KiB). In the store, the index text plus all rows' `bytes` stop at `VAULT_LIMITS.storeBytes` (3 MiB), counted with a pending secret both inside the index and as its saved `bytes`. The index is one value, and Orca refuses a value over 65,536 characters (`INDEX_MAX_CHARS`, a pending secret included), so a list of about 130 ordinary credentials, or 45 with long notes, is full before the 200-credential cap. Each of the three is `too_large` with `NO_ROOM_MESSAGE`. Nothing is written before all checks pass. New workspace names that would pass the limit are not saved.
 
 Orca runs one plugin's store calls one after another, so a write that ran out of time here still lands before any later call. The vault relies on that: nothing in it would notice an older index landing last.
 
@@ -79,7 +79,7 @@ Orca runs one plugin's store calls one after another, so a write that ran out of
 
 `Snapshot.vault` is `{ state, rev, approvals: [], grants: 0, leftOver }`. `rev` begins at the worker's clock and rises by one at each change of the list or `leftOver`; the publisher posts it at its usual 500 ms gap. `leftOver` groups saved rows with `kept: false` of workspaces Orca's complete, non-empty, non-truncated list no longer has, ordered by name; before `ok` it is `[]`. When the list changes, rows of a listed workspace get its new name in one write only if something differs.
 
-`credential.list` is soft at the page key and reads the index fresh; `save`, `delete` and `leftOver` are strict. While starting, those answer `not_ready`; while unavailable, or when the store fails during the request, they answer `not_supported` with `NEEDS_SECRETS_MESSAGE`. Inputs take exact keys, credential/draft/approval ids are 32 lower-case hex characters, and every refusal names its field without repeating what was sent. `credential.answer` checks its input and answers `approval_ended`; `credential.revoke` answers ok.
+`credential.list` is soft at the page key and reads the index fresh; `save`, `delete`, `answer` and `leftOver` are strict: there, and where the store stopped working, they answer `not_supported`. `revoke` needs no key, because it only takes access away. While starting, `list`, `save`, `delete` and `leftOver` answer `not_ready`; while unavailable, or when the store fails during the request, they answer `not_supported` with `NEEDS_SECRETS_MESSAGE`. Inputs take exact keys, credential/draft/approval ids are 32 lower-case hex characters, and every refusal names its field without repeating what was sent. `credential.answer` checks its input and answers `approval_ended`; `credential.revoke` answers ok.
 
 ## What "session" means
 
