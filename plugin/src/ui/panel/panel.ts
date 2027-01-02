@@ -20,6 +20,7 @@ import { createNewComputer } from './new-computer/new-computer.ts'
 import { createStartOne } from './new-computer/start-one.ts'
 import { isRoomOp } from './no-room/no-room-model.ts'
 import { createNoRoom } from './no-room/no-room.ts'
+import { createProject } from './project/project.ts'
 import { createFixes } from './setup/fixes.ts'
 import { createSetup } from './setup/setup.ts'
 import { shownModel } from './shown-space/shown-space-model.ts'
@@ -38,7 +39,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
   })
   // Before any part is made, so that it hears of a change before anything is redrawn.
   moveFocusOnChange(surface, {
-    parts: () => [shown.part],
+    parts: () => [shown.part, project.element],
     stays: () => shown.quiet,
     move: () => rest()
   })
@@ -76,6 +77,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
   const fixes = createFixes(surface, { say: news.say, onGone: toList })
   const logs = createLogs(surface, { say: news.say, onToggle: () => render(), onClosed: () => computers.focus() })
   const shown = createShownSpace(surface, { under: startOne.element, onRefused, onLogs: logs.open })
+  const project = createProject(surface, { say: news.say, rest: () => rest(), onOutput: () => {} })
   const needsYou = createNeedsYou((spaceId) => {
     show(spaceId)
     // The row has gone, and its button with it: the focus goes to what was asked for.
@@ -91,7 +93,9 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     const { snapshot, lost } = surface.store
     const space = surface.space
     needsYou.update(snapshot ? needsYouModel(snapshot.spaces, space?.id ?? null) : null)
-    shown.update(shownModel({ snapshot, lost, space, settling: surface.settling }), space)
+    const model = shownModel({ snapshot, lost, space, settling: surface.settling })
+    shown.update(model, space)
+    project.update(model.kind === 'space' ? space : null)
     setup.update()
     startOne.update()
     newComputer.update()
@@ -115,6 +119,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
       shown.element,
       setup.element,
       noRoom.element,
+      project.element,
       computers.element,
       logs.element,
       leftOver.element,
