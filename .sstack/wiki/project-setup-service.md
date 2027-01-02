@@ -1,7 +1,7 @@
 ---
 summary: The .pasokon.json file, project setup and start, the dev server, ready checks, limits and errors
 paths: crates/pasokon-core/src/project/manifest.rs, crates/pasokon-core/src/project/ready_url.rs, crates/pasokon-core/tests/project/manifest.rs, crates/pasokon/src/daemon/desktop/project/**, crates/pasokon/src/daemon/project_watch/**, crates/pasokon/src/daemon/hub/project*.rs, crates/pasokon/src/daemon/server/operator/project.rs, crates/pasokon/src/daemon/server/wire/project.rs, crates/pasokon/src/daemon/server/agent/tools/project.rs, crates/pasokon/src/cli/args/project.rs, crates/pasokon/src/cli/request/project.rs, crates/pasokon/src/client/limit.rs, crates/pasokon/tests/agent/project/**, crates/pasokon/tests/live_docker/project_setup.rs
-updated: 6de810a
+updated: 5418964
 ---
 
 # Project setup in the service
