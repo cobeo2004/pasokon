@@ -159,16 +159,16 @@ export class FakeElement {
 
 /** What a document or a window listens for, which a test fires by name. */
 function heard() {
-  const listeners = new Map<string, Set<() => void>>()
+  const listeners = new Map<string, Set<(event: unknown) => void>>()
   return {
-    addEventListener(type: string, listener: () => void): void {
+    addEventListener(type: string, listener: (event: unknown) => void, _options?: unknown): void {
       listeners.set(type, (listeners.get(type) ?? new Set()).add(listener))
     },
-    removeEventListener(type: string, listener: () => void): void {
+    removeEventListener(type: string, listener: (event: unknown) => void, _options?: unknown): void {
       listeners.get(type)?.delete(listener)
     },
-    fire(type: string): void {
-      for (const listener of listeners.get(type) ?? []) listener()
+    fire(type: string, event?: unknown): void {
+      for (const listener of listeners.get(type) ?? []) listener(event)
     }
   }
 }

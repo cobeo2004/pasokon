@@ -1,0 +1,96 @@
+/* The question of an approval, one card for both pages (approval.ts). Used with base.css. */
+
+.pk-approval {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px;
+  border: 1px solid var(--orca-border);
+  border-radius: var(--orca-radius);
+  background: var(--orca-popover);
+  color: var(--orca-popover-foreground);
+  padding: 10px;
+  overflow-wrap: anywhere;
+}
+/* Where the card scrolls, nothing in it is squeezed to fit: a target must stay readable. */
+.pk-approval > * {
+  flex: none;
+}
+.pk-approval-ask,
+.pk-approval-values {
+  display: flex;
+  flex-direction: column;
+}
+.pk-approval-ask {
+  gap: 8px;
+}
+.pk-approval p,
+.pk-approval h2,
+.pk-approval dl,
+.pk-approval dd {
+  margin: 0;
+}
+.pk-approval-ended,
+.pk-approval-muted,
+.pk-approval-values dt {
+  color: var(--orca-muted-foreground);
+  font-size: 12px;
+}
+.pk-approval-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+}
+.pk-approval h2.pk-approval-title {
+  flex: 1 1 10em;
+  min-width: 0;
+  font-size: 13px;
+}
+.pk-approval-title:focus-visible,
+.pk-approval-target:focus-visible {
+  outline: 2px solid var(--orca-ring);
+  outline-offset: 1px;
+}
+/* What is asked about stands in a box of its own, apart from our words. */
+.pk-approval-values {
+  gap: 2px;
+  border: 1px solid var(--orca-border);
+  border-radius: var(--orca-radius);
+  background: var(--orca-muted);
+  color: var(--orca-foreground);
+  padding: 6px 8px;
+}
+.pk-approval-values dd + dt {
+  margin-top: 4px;
+}
+/* A command or an address: every character, left to right as it is kept, wrapped anywhere, at most
+   12 lines high and then scrolling. */
+.pk-approval-target {
+  max-height: 12lh;
+  overflow: auto;
+  direction: ltr;
+  font: 12px/1.45 var(--orca-font-mono, monospace);
+  white-space: break-spaces;
+}
+.pk-approval-raw {
+  direction: ltr;
+  unicode-bidi: bidi-override;
+}
+/* Our own words inside the box: what is left out. */
+.pk-approval-left {
+  display: block;
+  color: var(--orca-muted-foreground);
+  font: italic 12px/1.45 var(--orca-font-sans);
+  white-space: normal;
+}
+.pk-approval-ask > .pk-button {
+  align-self: flex-start;
+}
+.pk-approval-why {
+  color: var(--pk-warning-fg);
+  font-size: 12px;
+}
+.pk-approval .pk-error {
+  padding: 0;
+}

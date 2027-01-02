@@ -1,7 +1,7 @@
 ---
 summary: Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
 paths: plugin/src/ui/core/input/**, plugin/src/ui/core/pacing.ts, plugin/src/ui/core/pacing.test.ts, plugin/src/ui/view/lease/**, plugin/src/ui/view/surface/input.ts, plugin/src/ui/view/surface/control.ts, plugin/src/ui/view/surface/focus-kept.ts, plugin/src/ui/view/surface/page-key.ts, plugin/src/ui/view/screen/screen-input.ts, plugin/src/ui/core/agent/agent-model.ts, plugin/src/ui/view/screen/agent-pointer.css
-updated: bad94ef
+updated: 2a7b246
 ---
 
 # Input and takeover

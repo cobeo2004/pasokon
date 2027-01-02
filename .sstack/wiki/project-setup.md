@@ -1,7 +1,7 @@
 ---
 summary: Project section and menu: what shows when, which workspace, the question, the port, why a button is off
-paths: plugin/src/ui/view/project/**, plugin/src/ui/panel/project/**, plugin/src/ui/tab/menus/project.ts, plugin/test-fixture/worker/project.ts, plugin/test-fixture/project-scenarios.ts
-updated: bf5f99c
+paths: plugin/src/ui/view/project/**, plugin/src/ui/panel/project/**, plugin/src/ui/view/elements/new-buttons.ts, plugin/src/ui/tab/menus/project.ts, plugin/test-fixture/worker/project.ts, plugin/test-fixture/project-scenarios.ts
+updated: 2a7b246
 ---
 
 # Project: sync, setup, server and port
@@ -19,7 +19,7 @@ each (`plugin/src/ui/view/project/project-requests.ts:66`) and one rule for what
 ## What shows when
 
 The sidebar section is under the shown computer only while it runs
-(`plugin/src/ui/panel/project/project.ts:168`, `plugin/src/ui/panel/panel.ts:100`). The tab's menu
+(`plugin/src/ui/panel/project/project.ts:171`, `plugin/src/ui/panel/panel.ts:120`). The tab's menu
 stays for any status, every item off.
 
 Line 1 is what was copied, line 2 the job or else the server
@@ -44,7 +44,7 @@ the menu, off, with that reason, and no details
 Sync copies the computer's own workspace, else the focused local one. Run setup runs the
 computer's own, else the one last synced (`plugin/src/ui/view/project/project-model.ts:98`). A press
 that began while a button showed another computer, workspace, port, job or failure does nothing: the
-sidebar by the press's target (`plugin/src/ui/panel/project/project.ts:49`,
+sidebar by the press's target (`plugin/src/ui/panel/project/project.ts:52`,
 `plugin/src/ui/panel/project/port.ts:31-33`), the tab by the item's id
 (`plugin/src/ui/tab/menus/project.ts:82`).
 
@@ -53,8 +53,8 @@ sidebar by the press's target (`plugin/src/ui/panel/project/project.ts:49`,
 Syncing another workspace than the one last synced asks first
 (`plugin/src/ui/view/project/project-words.ts:33`). In the sidebar it stands where the buttons do.
 In the tab it lies over the picture in the layer More's uses, one at a time, the picture inert
-(`plugin/src/ui/tab/tab.ts:72-81`). A Snapshot that changes what it asks about withdraws it
-(`plugin/src/ui/panel/project/project.ts:182`, `plugin/src/ui/tab/menus/project.ts:124`).
+(`plugin/src/ui/tab/tab.ts:78-92`). A Snapshot that changes what it asks about withdraws it
+(`plugin/src/ui/panel/project/project.ts:185`, `plugin/src/ui/tab/menus/project.ts:124`).
 
 A computer with no workspace of its own and nothing synced also says that its agents may then sync
 that workspace by themselves (`plugin/src/ui/view/project/project-model.ts:154`).
@@ -78,7 +78,8 @@ nothing changed.
 ## A new button waits 500 ms
 
 In the sidebar section, a button that was not there before takes no press that begins in its first
-500 ms (`plugin/src/ui/panel/project/new-buttons.ts:4`). Sync and Cancel take each other's place, so
+500 ms (`plugin/src/ui/panel/project/project.ts:19`; the guard is shared with the approval card,
+`plugin/src/ui/view/elements/new-buttons.ts:33`). Sync and Cancel take each other's place, so
 the second click of a double-click would undo the first. `detail` was not relied on: it may start at
 1 again when another button stands under the pointer. It is not shown as off and nothing is said. On
 another computer every button is new.
@@ -105,7 +106,7 @@ Where the focus goes is in [focus](focus.md#the-project).
 - Names, details, output, the address and a failure's message come from the project. They go in as
   text, never markup or a link, and never into a log (`plugin/src/ui/privacy.test.ts`).
 - `project.run` and `project.port` carry the [page key](ui-architecture.md#a-request-only-a-person-may-make), which
-  `surface.request` adds (`plugin/src/ui/view/surface/page-key.ts:49`). Where Orca cannot encrypt they answer
+  `surface.request` adds (`plugin/src/ui/view/surface/page-key.ts:50`). Where Orca cannot encrypt they answer
   `not_supported`, and the pages show that sentence.
 
 ## Trying it

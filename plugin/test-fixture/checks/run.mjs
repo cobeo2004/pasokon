@@ -19,6 +19,13 @@ let gaveUp = false
 /** Runs one check on a page of its own and closes it, all within the limit. */
 async function runOne(preview, { name, options, run }) {
   let page
+  /** Pages the check opened beside its first one. */
+  const others = []
+  const beside = async (more = {}) => {
+    const other = await preview.open({ ...options, ...more, beside: page })
+    others.push(other)
+    return other
+  }
   let late = false
   let timer
   const overdue = new Promise((_, failed) => {
@@ -31,9 +38,10 @@ async function runOne(preview, { name, options, run }) {
     try {
       page = await preview.open(options)
       if (late) return
-      await run(page)
-      assert.deepEqual(page.errors, [], 'the page reported errors')
+      await run(page, beside)
+      assert.deepEqual([page, ...others].flatMap((one) => one.errors), [], 'the page reported errors')
     } finally {
+      for (const other of others) await other.close()
       await page?.close()
     }
   })()

@@ -1,7 +1,7 @@
 ---
 summary: UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
-paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/picture.ts, plugin/src/ui/view/surface/settling.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/page-key.ts, plugin/src/ui/view/surface/agent-posts.ts, plugin/src/ui/view/surface/selected-space.ts, plugin/src/ui/view/surface/follow.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css, plugin/src/worker/main.ts
-updated: 6efc199
+paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/picture.ts, plugin/src/ui/view/surface/settling.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/page-key.ts, plugin/src/ui/view/surface/agent-posts.ts, plugin/src/ui/view/surface/selected-space.ts, plugin/src/ui/view/surface/follow.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/approval/**, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css, plugin/src/worker/main.ts
+updated: 9f2a2fc
 ---
 
 # UI architecture
@@ -25,7 +25,7 @@ flowchart TD
   P[panel/] --> S
   T[tab/] --> S
   S --> V[view/screen: player]
-  P --> X[view: screen, lease, space, elements]
+  P --> X[view: screen, lease, space, approval, elements]
   T --> X
 ```
 
@@ -42,7 +42,7 @@ flowchart TD
 
 1. The worker posts `state.changed` (`plugin/src/protocol.ts:405`). The surface also asks
    `state.get` when it opens (`plugin/src/ui/view/surface/surface.ts:165`).
-2. The store keeps it unless its `rev` is older (`plugin/src/ui/core/state/store.ts:56`).
+2. The store keeps it unless its `rev` is older (`plugin/src/ui/core/state/store.ts:58`).
 3. `update` runs (`plugin/src/ui/view/surface/surface.ts:79`). The settling clock hears the health
    first, so that no part takes away what is about to be kept
    (`plugin/src/ui/view/surface/surface.ts:81`). `follow.watch` (`plugin/src/ui/view/surface/follow.ts:47`) picks the shown computer with the page's
@@ -73,7 +73,7 @@ leaves `ok`, then the parts draw what is true
 
 ## A request only a person may make
 
-Seventeen requests carry `pageKey`: those that take or give back control, open a viewer of either kind, use the clipboard, add a computer or read its console, run a computer or a leftover, run a project or allow its port, and list, change or answer for a [saved credential](vault.md). No caller sees it. `view/surface/page-key.ts` wraps the bridge's `request`, adds the key the surface read from `orca.secrets` when it was made, and on `not_from_page` reads once more and repeats once (`plugin/src/ui/view/surface/page-key.ts:49`). Only these wait for a read, for 2 s at most (`plugin/src/ui/view/surface/bridge.ts:29`), so input keeps its order. Give a new request `pageKey` in `protocol.ts` and the type check names the lists that miss it. Why, and what it does not stop: [orca-worker](orca-worker.md#who-may-act-as-the-person).
+Seventeen requests carry `pageKey`: those that take or give back control, open a viewer of either kind, use the clipboard, add a computer or read its console, run a computer or a leftover, run a project or allow its port, and list, change or answer for a [saved credential](vault.md). No caller sees it. `view/surface/page-key.ts` wraps the bridge's `request`, adds the key the surface read from `orca.secrets` when it was made, and on `not_from_page` reads once more and repeats once (`plugin/src/ui/view/surface/page-key.ts:50`). Only these wait for a read, for 2 s at most (`plugin/src/ui/view/surface/bridge.ts:35`), so input keeps its order. A `viewer.open` asks `still` after each wait, so one that waited too long is never sent late. Keep and Delete of a removed workspace's credentials ask it too, and go only while the count on show is the same (`plugin/src/ui/panel/credentials/left-overs.ts:83`). Give a new request `pageKey` in `protocol.ts` and the type check names the lists that miss it. Why, and what it does not stop: [orca-worker](orca-worker.md#who-may-act-as-the-person).
 
 ## The contract
 
@@ -85,21 +85,21 @@ including the limits and video profiles (`plugin/src/protocol.ts:34`). It is ove
 ## `rev`
 
 The worker posts whole Snapshots because a post can be dropped (`plugin/src/protocol.ts:8`). Every heartbeat answers the
-current `rev`, and a higher one makes the UI refetch (`plugin/src/ui/core/state/store.ts:115`).
+current `rev`, and a higher one makes the UI refetch (`plugin/src/ui/core/state/store.ts:117`).
 
 The UI counts on the worker's `rev` starting from its clock, so that it goes backwards only when that clock was set
 back. A heartbeat that was sent after the stored Snapshot arrived, and answers a lower `rev`, forces a refetch
-(`plugin/src/ui/core/state/store.ts:116`, commit 369195c). Its answer becomes the new baseline, or a newer Snapshot
-posted meanwhile does (`plugin/src/ui/core/state/store.ts:77`). Without that, later Snapshots would be ignored as old
+(`plugin/src/ui/core/state/store.ts:118`, commit 369195c). Its answer becomes the new baseline, or a newer Snapshot
+posted meanwhile does (`plugin/src/ui/core/state/store.ts:79`). Without that, later Snapshots would be ignored as old
 until the `rev` caught up.
 
 ## Lost, not ready and rate limited
 
 | | Means | Seen as | What the UI does |
 |---|---|---|---|
-| Lost contact | The worker did not answer | `state.get` failed for another reason than rate limit (`plugin/src/ui/core/state/store.ts:93`) | Says so, retries after 1, 2, 4, then every 8 s (`plugin/src/ui/core/state/store.ts:12`), stops input |
+| Lost contact | The worker did not answer | `state.get` failed for another reason than rate limit (`plugin/src/ui/core/state/store.ts:95`) | Says so, retries after 1, 2, 4, then every 8 s (`plugin/src/ui/core/state/store.ts:14`), stops input |
 | Not ready | The worker answers, but pasokon can't be trusted with input | `health.state` is not `ok` (`plugin/src/protocol.ts:221`) | Nothing new goes to a computer, releases still do, control can't be taken |
-| Rate limited | Orca refused the call | error code `rate_limited` | Waits `retryAfterMs`. Says nothing about the worker (`plugin/src/ui/core/state/store.ts:88`) |
+| Rate limited | Orca refused the call | error code `rate_limited` | Waits `retryAfterMs`. Says nothing about the worker (`plugin/src/ui/core/state/store.ts:90`) |
 
 Two unanswered heartbeats only trigger a `state.get`; only its failure says contact is lost
 (`plugin/src/ui/view/surface/surface.ts:105`).
@@ -117,7 +117,7 @@ without a sentence fails the type check (`plugin/src/ui/core/result.ts:13`).
 
 ## Text from outside
 
-Agent reasons, names, failure messages and a project's output can say anything, so they enter as
+Agent reasons and labels, what a credential is asked for, names, failure messages and a project's output can say anything, so they enter as
 text only: `el` throws on `innerHTML` (`plugin/src/ui/view/elements/el.ts:18`) and `setText`
 writes `textContent` (`plugin/src/ui/view/elements/el.ts:31`).
 
@@ -139,6 +139,7 @@ A page links `base.css`, `screen/screen.css`, `screen/agent-pointer.css`, `lease
 | Change a rule both pages use | `view/words.ts` (words, `removeLabel`, `timeText`), `core/result.ts` (`answered`), `core/state/space-order.ts`, `view/elements/timer.ts` |
 | Add a sidebar part | `panel/panel.ts`, plus its stylesheet link in `panel/index.html` and `test-fixture/pages/panel.html` |
 | Change [sync, setup, server or port](project-setup.md) | `view/project/` (model, words, requests), `panel/project/`, `tab/menus/project.ts` |
+| Change the [approval card](vault.md#the-approval-card) | `view/approval/`; where it stands is `panel/panel.ts` and `tab/tab.ts` |
 | Add a tab button | `tab/tab.ts` and `tab/toolbar/` |
 | Change input timing | `core/pacing.ts`, `core/input/input-queue.ts`, `core/input/held.ts` |
 | Change the picture | `core/viewer/` (the client; `elsewhere.ts`, `failures.ts`, `ends.ts`), `view/screen/player.ts`, `view/surface/picture.ts`, the profiles in `protocol.ts` |

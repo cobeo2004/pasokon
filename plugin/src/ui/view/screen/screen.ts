@@ -237,6 +237,8 @@ export function createScreen(
 
   return {
     element,
+    /** The picture's own question, for a page that has to wait behind it: `hidden` says whether it is asked. */
+    question: confirm.element,
     dispose(): void {
       unsubscribe()
       input.dispose()

@@ -1,13 +1,13 @@
 // The whole panel with credentials on: the focused workspace is `docs`, and the requests a test
 // answers are the credential ones.
 
-import type { Credential, Snapshot, Vault } from '../../protocol.ts'
+import type { Credential, Snapshot } from '../../protocol.ts'
 import type { FakeElement, fakeDocument } from './fake-dom.ts'
 import { press, seen, withClass } from './fake-surface.ts'
 import { panelPage } from './panel-page.ts'
-import { snapshot } from './snapshots.ts'
+import { snapshot, vault } from './snapshots.ts'
 
-export const vault = (over: Partial<Vault> = {}): Vault => ({ state: 'ok', rev: 1, approvals: [], grants: 0, leftOver: [], ...over })
+export { vault }
 export const listOf = (...credentials: Credential[]) => ({ ok: true, value: { credentials } })
 export const refusal = (message: string) => ({ ok: false, error: { code: 'backend_failed', message, details: [], output: false } })
 export const DOCS = { id: 'ws-docs', name: 'docs', local: true }

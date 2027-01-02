@@ -4,6 +4,7 @@ import type { Failure, Space } from '../../src/protocol.ts'
 import { done, errorText, fail } from '../../src/ui/core/result.ts'
 import { SCENARIOS } from '../scenarios.ts'
 import { REMOTE_CAN } from '../sidebar-scenarios.ts'
+import type { Approvals } from './approvals.ts'
 import { projectPortOff, projectTaken } from './project.ts'
 import type { Answer } from './requests.ts'
 import { AT_LIMIT, isUp, stale, unknown, type State, type Time } from './state.ts'
@@ -12,7 +13,7 @@ import type { Streams } from './stream.ts'
 const NO_POWER = 'A remote computer cannot be paused, stopped, restarted or reset from here.'
 const NO_LOGS = 'A remote computer has no logs here.'
 
-export function registerSpaces(answer: Answer, state: State, streams: Streams, time: Time): void {
+export function registerSpaces(answer: Answer, state: State, streams: Streams, time: Time, approvals: Approvals): void {
   /** The number of the last computer made. It only goes up, so no two computers share an id. */
   let made = 0
 
@@ -134,6 +135,7 @@ export function registerSpaces(answer: Answer, state: State, streams: Streams, t
           : null
       space.lease = { owner: 'human', epoch: lease.epoch + 1, since: time.now(), request }
       projectTaken(state, space)
+      approvals.taken(spaceId)
       state.publish()
     }
     // Taking a paused computer also starts it. A refused start leaves the person in control of it.
