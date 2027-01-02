@@ -5,7 +5,8 @@ const act = (input) => ({ fixture: { name: 'fixture.act', input } })
 const wait = (ms) => ({ wait: ms })
 const inControl = [{ click: '.pk-take' }, wait(400)]
 
-const MENU = { clipboard: 1, sendKeys: 2, more: 3 }
+// The Project menu is the first child, hidden for a computer with no project.
+const MENU = { clipboard: 2, sendKeys: 3, more: 4 }
 const open = (group) => [{ click: `.pk-tab-menus > .pk-menu:nth-child(${MENU[group]}) > button` }, wait(200)]
 /** The item at this end of the open menu. */
 const press = (end) => [{ click: `.pk-tab-menus .pk-menu-list:not([hidden]) .pk-menu-item:${end}-child` }, wait(400)]

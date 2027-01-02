@@ -2,10 +2,9 @@
 
 import type { OrcaWorkerApi } from 'orca/worker'
 import { realClock, type Clock } from '../deps.ts'
+import { within } from '../within.ts'
 
 export const REMOTE_TOKENS_KEY = 'remoteTokens'
-const LIMIT_MS = 3_000
-const UNAVAILABLE = new Error('Orca could not use its secrets.')
 
 export type TokenStore = {
   protected(): Promise<boolean>
@@ -29,30 +28,6 @@ export function parseTokens(text: unknown): Record<string, string> {
     tokens[id] = token
   }
   return tokens
-}
-
-type Work<T> = (alive: () => boolean) => Promise<T> | T
-
-function within<T>(clock: Clock, work: Work<T>): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    let done = false
-    let cancel: (() => void) | null = null
-    const finish = (ok: boolean, value?: T): void => {
-      if (done) return
-      done = true
-      cancel?.()
-      cancel = null
-      if (ok) resolve(value as T)
-      else reject(UNAVAILABLE)
-    }
-    cancel = clock.setTimer(() => finish(false), LIMIT_MS)
-    Promise.resolve()
-      .then(() => work(() => !done))
-      .then(
-        (value) => finish(true, value),
-        () => finish(false)
-      )
-  })
 }
 
 export function createTokenStore(orca: OrcaWorkerApi, clock: Clock = realClock): TokenStore {

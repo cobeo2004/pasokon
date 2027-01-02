@@ -7,6 +7,7 @@ import { createClient, TIMEOUTS, type Client } from './daemon/client.ts'
 import { startWatch, type Watcher } from './daemon/watch.ts'
 import { realDeps, type Deps } from './deps.ts'
 import { registerLaunchHook } from './launch-hook.ts'
+import { createPageKey } from './page-key.ts'
 import { createPosts } from './posts.ts'
 import { createRecheck, type Recheck } from './recheck.ts'
 import { createTokenStore } from './remote/store.ts'
@@ -48,6 +49,7 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
   let remoteTokens!: ReturnType<typeof createRemoteTokens>
   let update: UpdateWatcher | null = null, doctor: DoctorRunner | null = null
 
+  const pageKey = createPageKey({ orca, clock: deps.clock })
   const posts = createPosts({ orca, clock: deps.clock })
   const pendingSettings = createPendingSettings(
     (settings) => void client.put('/settings', settings, TIMEOUTS.change)
@@ -188,20 +190,14 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
 
   return {
     async start() {
+      void pageKey.start()
       registerRequests({
-        orca,
-        client,
-        workspaces,
-        publisher,
-        files: deps.files,
-        clipboard: deps.clipboard,
+        orca, client, workspaces, publisher,
+        files: deps.files, clipboard: deps.clipboard,
         recheckSetup: () => recheck?.start(),
         restartSidecar: () => supervisor.restart(),
         healthChecks: (): readonly HealthCheck[] => health.checks,
-        log,
-        viewerSlot,
-        tokenStore,
-        remoteTokens
+        log, viewerSlot, tokenStore, remoteTokens, pageKey
       })
       registerLaunchHook(orca, { workspaces, spaces: () => spaces })
       initialSettings = await readSettings(orca)
@@ -219,6 +215,7 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
       if (stopped) return
       stopped = true
       viewerSlot.deactivate()
+      pageKey.stop()
       remoteTokens.stop()
       stopWatch()
       recheck?.stop()

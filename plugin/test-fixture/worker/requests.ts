@@ -2,11 +2,11 @@
 
 import type { PluginRequestInput, PluginRequestOutput, PluginRequests } from 'orca'
 import type { OrcaWorkerApi, PanelRequestContext } from 'orca/worker'
-import { done, fail } from '../../src/ui/core/result.ts'
+import { done } from '../../src/ui/core/result.ts'
+import { registerProject } from './project.ts'
 import { stale, type State, type Time } from './state.ts'
 
 const KEPT_CALLS = 5000
-const NOT_YET = "This isn't here yet."
 
 export type Call = { name: string; input: unknown }
 
@@ -65,7 +65,5 @@ export function registerRest(answer: Answer, state: State, time: Time): void {
   )
   answer('teleport.run', () => done(null))
 
-  answer('project.run', () => fail('not_supported', NOT_YET))
-  answer('project.output', () => fail('not_supported', NOT_YET))
-  answer('project.port', () => fail('not_supported', NOT_YET))
+  registerProject(answer, state, time)
 }

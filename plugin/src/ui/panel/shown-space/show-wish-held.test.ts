@@ -56,7 +56,7 @@ function place(part: { element: HTMLElement; update(): void }): FakeElement {
 }
 
 async function newComputer({ surface, wish, answer }: Panel) {
-  const form = place(createNewComputer(surface, { onStarted: wish.want, onRefused: () => false, say: () => {} }))
+  const form = place(createNewComputer(surface, { onStarted: wish.want, onRefused: () => false, say: () => {}, unsay: () => {} }))
   press(buttons(form, 'New computer')[0]!)
   form.all((node) => node.id === 'pk-new-name')[0]!.value = 'Scratch'
   press(buttons(form, 'Create')[0]!)

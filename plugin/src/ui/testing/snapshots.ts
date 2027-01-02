@@ -1,4 +1,4 @@
-import type { Lease, Snapshot, Space } from '../../protocol.ts'
+import type { Lease, Project, Snapshot, Space } from '../../protocol.ts'
 
 export function space(id: string, over: Partial<Space> = {}): Space {
   return {
@@ -21,6 +21,11 @@ export function space(id: string, over: Partial<Space> = {}): Space {
 export function remoteSpace(id: string, over: Partial<Space> = {}): Space {
   const can = { teleport: false, clipboard: true, externalViewer: false, reset: false, suspend: false }
   return space(id, { backend: 'remote', can, ...over })
+}
+
+/** A computer's project side with nothing synced, running or failed. */
+export function project(over: Partial<Project> = {}): Project {
+  return { synced: null, manifest: null, job: null, ready: false, server: null, failure: null, port: null, ...over }
 }
 
 export function agentLease(epoch = 1): Lease {

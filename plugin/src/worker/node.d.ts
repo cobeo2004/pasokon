@@ -12,7 +12,13 @@ declare var process: {
 declare function setImmediate(callback: (...args: any[]) => void): unknown
 
 declare var Buffer: {
-  from(bytes: Uint8Array): { toString(encoding: 'base64'): string }
+  from(bytes: Uint8Array): Uint8Array & { toString(encoding: 'base64'): string }
+  from(text: string, encoding: 'utf8' | 'hex'): Uint8Array
+}
+
+declare module 'node:crypto' {
+  export function randomBytes(size: number): { toString(encoding: 'hex'): string }
+  export function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean
 }
 
 declare module 'node:fs' {

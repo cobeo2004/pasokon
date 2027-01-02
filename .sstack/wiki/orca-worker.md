@@ -1,7 +1,7 @@
 ---
 summary: The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention
 paths: plugin/orca-plugin.json, plugin/src/worker/**, plugin/src/ui/panel/index.html, plugin/src/ui/tab/index.html
-updated: 46607be
+updated: 5a74157
 ---
 
 # Orca worker
@@ -17,6 +17,8 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
 |---|---|
 | `src/worker/main.ts` | builds the parts, wires events, timers and recheck |
 | `src/worker/deps.ts` | the real clock, timers, spawn, streaming HTTP, files and `pbcopy` |
+| `src/worker/page-key.ts` | the page key at worker start, its secret write and retries, and its constant-time check |
+| `src/worker/within.ts` | one promise time limit through the worker clock, shared by secrets and the page key |
 | `src/worker/http.ts` | the real loopback JSON request and streaming response |
 | `src/worker/posts.ts` and `viewer/agent.ts` | the only `orca.panels.post` call, its budget with agent lists; the agent pointer sender and its gap |
 | `src/worker/sidecar/{find,process,supervisor}.ts` | find the binary; one run and its pipes; discovery, back-off, connection |
@@ -24,7 +26,8 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
 | `src/worker/state/{map,health,publisher}.ts` | wire to contract (pure); checks and `health.state` (pure); `rev` and posting |
 | `src/worker/workspaces/{list,sync}.ts` | local workspaces, focus, sync and removal |
 | `src/worker/requests/register.ts` and `{spaces,lease,setup,tab,later,project,viewer,clipboard,external,logs}.ts` | every contract request in one Record |
-| `src/worker/remote/store.ts` | the saved remote tokens: one `remoteTokens` secret, 3 s limits, one promise queue |
+| `src/worker/requests/page-guard.ts` | the one page-key wrapper and the list of guarded requests |
+| `src/worker/remote/store.ts` | the saved remote tokens: one `remoteTokens` secret, 3 s limits through `within`, one promise queue |
 | `src/worker/remote/tokens.ts` | sends saved remote tokens after each service start and cleans up removed ones |
 | `src/worker/requests/clipboard.ts` | the Mac <-> desktop clipboard requests: `{}` posted, `{bytes}` checked, 30 s limit |
 | `src/worker/requests/logs.ts` | `space.logs`: GET `/spaces/<encoded>/logs` with the default limit, `lines`/`truncated` checked, only those returned, lines never logged |
@@ -62,8 +65,9 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
 - **Rechecking.** `setup.recheck` asks for a fresh sidecar attempt, a workspace list, a PATH check and a forced snapshot; its request answers at once and `health.state` stays `checking` until they return.
 - **`.pasokon` files.** `tab.open` checks `.pasokon` and both files with `lstat` before writing anything: a symlink, directory or other file answers `backend_failed`; equal content is not rewritten.
 - **Requests never wait.** While the daemon is not ready, daemon requests answer `not_ready` at once instead of queueing. Every handler goes through one wrapper that turns any throw into `backend_failed` and logs only the request's name.
-- **The project requests.** `project.run`, `project.output` and `project.port` check their input strictly (including `pageKey` and `project.run`'s `workspaceId` per op) and
-  answer `not_supported` with "This isn't here yet."; `project: null` on every mapped Space, `PAGE_KEY_SECRET` names the page key secret, and `not_from_page` is the wrong-key refusal.
+- **The page key.** `page-key.ts` writes a fresh 32-byte hex key to the `pageKey` secret (`PAGE_KEY_SECRET`) at each worker start, because `orca plugin dev request` can call any worker handler from any shell and name any panel id, while pages can read `orca.secrets` and that command cannot; a fresh random key shows the request came from our page. Protection is asked first (`secrets.protection` is `os-keyring`, through `within`'s 3 s limit); not protected or a failed write means unavailable. Where the store is not protected it stays so until the next start; a question or write that failed or took too long is tried again after 1 s, 5 s and then every 30 s, so the soft requests close again once the store works. It starts once before requests are registered without holding them up: requests wait for the first attempt at most 3 s, then count as unavailable. `check` answers `ok`, `missing`, `wrong` or `unavailable`, comparing equal lengths with `timingSafeEqual` (other lengths are wrong); absent and null are missing, an empty string and any other type wrong. The key is never logged, posted, in a Snapshot, an answer or an error. `PAGE_KEY_REQUIRED` is false until the pages send it.
+- **What the page key guards.** `requests/page-guard.ts` holds the one list `GUARDED_REQUESTS` and the one wrapper used at registration for the soft requests `lease.take`, `lease.handBack`, `viewer.open`, `external.prepare`, `clipboard.send` and `clipboard.fetch`, and the strict requests `project.run` and `project.port`. Soft refuses a wrong key, accepts a missing key until the pages send it (refused once `PAGE_KEY_REQUIRED` is true), and goes on without a key where Orca cannot encrypt its store, because a person must always be able to take control; strict refuses everything but `ok`. Before a soft refusal the worker reads the key back itself (`held`, 1 s, shorter than the page's 2 s): a store that stopped working since the start gives the page no key, so the request goes on, and a lost key is written again. A refusal is `{ ok: false, error: { code: 'not_from_page', message: 'Press it again in Pasokon.' } }`, checked before any service call and before the rest of the input, so `project.run` and `project.port` with a missing, empty or wrong key answer `not_from_page`, not `invalid_input`. The page reads the secret once more and repeats the request once. It does not stop a program that may change the files of a development plugin: such a program can read the secret or change the worker and its checks.
+- **The project requests.** `project.run`, `project.output` and `project.port` check their input strictly (and `project.run`'s `workspaceId` per op) and answer `not_supported` with "This isn't here yet."; `project: null` on every mapped Space.
 - **Agents and people.** `agent.launch.before` reads only cached workspaces and spaces: a local
   workspace with a bound Space gets `PASOKON_SPACE_ID` and a cleaned `PASOKON_AGENT_LABEL` (at most 80
   characters, no control characters), and the command is never changed. One `notifications.show` per
@@ -129,9 +133,9 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
 ## Tests
 
 `orca plugin test plugin` covers discovery, the child pipes with a real Node child script, back-off,
-the fake HTTP daemon, mapping and health, `rev` and posting, workspaces, every request, the remote
-token store and sends, the hook, attention, settings, privacy and the real daemon when `PASOKON_BIN`
-is set. The page test compares
+the fake HTTP daemon, mapping and health, `rev` and posting, workspaces, every request, the page key
+and every guarded state and name, the remote token store and sends, the hook, attention, settings,
+privacy and the real daemon when `PASOKON_BIN` is set. The page test compares
 each real page's stylesheet links with its fixture page after resolving paths. The fixture still builds
 and passes its page checks; the real plugin is never loaded into Orca by these tests.
 

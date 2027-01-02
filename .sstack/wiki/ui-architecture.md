@@ -1,7 +1,7 @@
 ---
 summary: UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
 paths: plugin/src/protocol.ts, plugin/src/ui/core/state/**, plugin/src/ui/core/result.ts, plugin/src/ui/view/surface/surface.ts, plugin/src/ui/view/surface/picture.ts, plugin/src/ui/view/surface/settling.ts, plugin/src/ui/view/surface/bridge.ts, plugin/src/ui/view/surface/agent-posts.ts, plugin/src/ui/view/surface/selected-space.ts, plugin/src/ui/view/surface/follow.ts, plugin/src/ui/view/surface/idle-setting.ts, plugin/src/ui/view/elements/**, plugin/src/ui/view/words.ts, plugin/src/ui/view/base.css, plugin/src/worker/main.ts
-updated: c927c32
+updated: 2f5e2c3
 ---
 
 # UI architecture
@@ -42,7 +42,7 @@ flowchart TD
 
 ## One Snapshot, from the worker to the screen
 
-1. The worker posts `state.changed` (`plugin/src/protocol.ts:374`). The surface also asks
+1. The worker posts `state.changed` (`plugin/src/protocol.ts:381`). The surface also asks
    `state.get` when it opens (`plugin/src/ui/view/surface/surface.ts:164`).
 2. The store keeps it unless its `rev` is older (`plugin/src/ui/core/state/store.ts:53`).
 3. `update` runs (`plugin/src/ui/view/surface/surface.ts:78`). The settling clock hears the health
@@ -78,7 +78,7 @@ leaves `ok`, then the parts draw what is true
 
 `plugin/src/protocol.ts` is the one file both sides share. It is frozen, and a change needs the
 UI and backend leads to agree (`plugin/src/protocol.ts:1`). It holds types and constants only,
-including the limits and video profiles (`plugin/src/protocol.ts:23`). It stays one file, over
+including the limits and video profiles (`plugin/src/protocol.ts:26`). It stays one file, over
 the 250-line guide, because it is one agreed contract (PR #14).
 
 ## `rev`
@@ -99,7 +99,7 @@ until the `rev` caught up.
 | | Means | Seen as | What the UI does |
 |---|---|---|---|
 | Lost contact | The worker did not answer | `state.get` failed for another reason than rate limit (`plugin/src/ui/core/state/store.ts:90`) | Says so, retries after 1, 2, 4, then every 8 s (`plugin/src/ui/core/state/store.ts:9`), stops input |
-| Not ready | The worker answers, but pasokon can't be trusted with input | `health.state` is not `ok` (`plugin/src/protocol.ts:197`) | Nothing new goes to a computer, releases still do, control can't be taken |
+| Not ready | The worker answers, but pasokon can't be trusted with input | `health.state` is not `ok` (`plugin/src/protocol.ts:205`) | Nothing new goes to a computer, releases still do, control can't be taken |
 | Rate limited | Orca refused the call | error code `rate_limited` | Waits `retryAfterMs`. Says nothing about the worker (`plugin/src/ui/core/state/store.ts:85`) |
 
 Two unanswered heartbeats only trigger a `state.get`; only its failure says contact is lost
@@ -118,7 +118,7 @@ without a sentence fails the type check (`plugin/src/ui/core/result.ts:13`).
 
 ## Text from outside
 
-Agent reasons, computer names and failure messages can say anything, so they enter the page as
+Agent reasons, names, failure messages and a project's output can say anything, so they enter as
 text only: `el` throws on `innerHTML` (`plugin/src/ui/view/elements/el.ts:18`) and `setText`
 writes `textContent` (`plugin/src/ui/view/elements/el.ts:31`).
 
@@ -138,7 +138,8 @@ A page links `base.css`, `screen/screen.css`, `screen/agent-pointer.css`, `lease
 | Change words | `view/words.ts` for sentences both pages share, else the part's model file |
 | Change which computer shows | `core/state/selection.ts`; `view/surface/selected-space.ts` holds it, `follow.ts` points the picture at it |
 | Change a rule both pages use | `view/words.ts` (words, `removeLabel`, `timeText`), `core/result.ts` (`answered`), `core/state/space-order.ts`, `view/elements/timer.ts` |
-| Add a sidebar part | `panel/panel.ts`, plus its stylesheet link in `test-fixture/pages/panel.html` |
+| Add a sidebar part | `panel/panel.ts`, plus its stylesheet link in `panel/index.html` and `test-fixture/pages/panel.html` |
+| Change [sync, setup, server or port](project-setup.md) | `view/project/` (model, words, requests), `panel/project/`, `tab/menus/project.ts` |
 | Add a tab button | `tab/tab.ts` and `tab/toolbar/` |
 | Change input timing | `core/pacing.ts`, `core/input/input-queue.ts`, `core/input/held.ts` |
 | Change the picture | `core/viewer/` (the client; `elsewhere.ts`, `failures.ts`, `ends.ts`), `view/screen/player.ts`, `view/surface/picture.ts`, the profiles in `protocol.ts` |
