@@ -1,7 +1,7 @@
 ---
 summary: Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
 paths: plugin/src/ui/core/input/**, plugin/src/ui/core/pacing.ts, plugin/src/ui/core/pacing.test.ts, plugin/src/ui/view/lease/**, plugin/src/ui/view/surface/input.ts, plugin/src/ui/view/surface/control.ts, plugin/src/ui/view/surface/focus-kept.ts, plugin/src/ui/view/surface/page-key.ts, plugin/src/ui/view/screen/screen-input.ts, plugin/src/ui/core/agent/agent-model.ts, plugin/src/ui/view/screen/agent-pointer.css
-updated: f9d9ad0
+updated: a9f7fcc
 ---
 
 # Input and takeover
@@ -25,7 +25,7 @@ health is `ok`, contact is up, the computer runs and no hand back is under way
 queued is still sent first, for up to 2 s (`plugin/src/ui/view/surface/control.ts:82`).
 
 - The UI lays no lease change over the Snapshot until the worker answers (`plugin/src/ui/view/surface/control.ts:60`).
-  `lease.take` answers once the backend holds the lease (`plugin/src/protocol.ts:303`), so the UI claims no control that
+  `lease.take` answers once the backend holds the lease (`plugin/src/protocol.ts:318`), so the UI claims no control that
   has not been given.
 - The click that takes control is not sent to the computer
   (`plugin/src/ui/view/screen/screen-input.ts:69`, PR #5): it was made on a picture the person
@@ -39,7 +39,7 @@ queued is still sent first, for up to 2 s (`plugin/src/ui/view/surface/control.t
 
 ## Who may act as the person
 
-Only our own pages. What takes or gives back control, opens a viewer, reaches the clipboard, adds a computer, reads its console, or runs it or its project carries the page key ([the page's side](ui-architecture.md#a-request-only-a-person-may-make), [the worker's](orca-worker.md#who-may-act-as-the-person)), so a shell using `orca plugin dev request` is refused. A person can always take control and hand back: where Orca cannot encrypt, those go without a key. It does not stop a program that may write to the plugin's folder (it can change a development plugin), one that makes the secret store fail (that opens the soft requests), or one that speaks to Orca's runtime directly (it can open a panel session and read the key).
+Only our own pages. What takes or gives back control, opens a viewer, reaches the clipboard, adds a computer, reads its console, runs it or its project, or touches a saved credential carries the page key ([the page's side](ui-architecture.md#a-request-only-a-person-may-make), [the worker's](orca-worker.md#who-may-act-as-the-person)), so a shell using `orca plugin dev request` is refused. A person can always take control and hand back: where Orca cannot encrypt, those go without a key. It does not stop a program that may write to the plugin's folder (it can change a development plugin), one that makes the secret store fail (that opens the soft requests), or one that speaks to Orca's runtime directly (it can open a panel session and read the key).
 
 ## The request budget
 
@@ -113,7 +113,7 @@ but not before the 3 s are up: one that gets through within them counts, with no
   (`plugin/src/ui/view/lease/lease-strip.ts:153`); the canvas click by computer
   (`plugin/src/ui/view/screen/screen-input.ts:64`).
 - **While health is not `ok`, only releases go.** Anything but `ok` stops the person's input
-  (`plugin/src/protocol.ts:203`), yet a key left down on the computer would outlive the fault, so what is held is still
+  (`plugin/src/protocol.ts:216`), yet a key left down on the computer would outlive the fault, so what is held is still
   let go at once, however the page is drawn (`plugin/src/ui/view/surface/input.ts:161`, PR #9).
 - **Hand Back stays usable.** A person must not be stuck holding a computer the agents wait for. It works while pasokon
   is not ready, and goes even when the queue will not drain in 2 s (`plugin/src/ui/view/surface/control.ts:82`, PR #9).
