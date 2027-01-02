@@ -48,7 +48,7 @@ pub(super) static TOOLS: &[Tool] = &[
         info: ToolInfo {
             name: "project_status",
             category: Category::Project,
-            description: "Show status; hostPort is a port of the person's Mac that they opened for this computer; reach it at localhost:<port>",
+            description: "Show the project's manifest, server, output and hostPort, a Mac port a person opened: use localhost:<port>",
             example: "await pasokon.projectStatus({})",
             result: "{ manifest: 'none' | 'ok' | 'invalid'; details: string[]; previewPort: number | null; hostPort: number | null; server: { state: 'running' | 'exited'; url: string | null; exitCode: number | null } | null; output: string; truncated: boolean }",
             types: "",
