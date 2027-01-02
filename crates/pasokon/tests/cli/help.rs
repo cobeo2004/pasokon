@@ -141,7 +141,7 @@ fn dispatch_names_all_have_a_command() {
         .filter_map(|line| line.split_whitespace().next())
         .collect::<Vec<_>>();
     for tool in names {
-        let dashed = if tool == "project_sync" {
+        let dashed = if tool.starts_with("project_") {
             "project".to_string()
         } else {
             tool.replace('_', "-")
@@ -152,7 +152,9 @@ fn dispatch_names_all_have_a_command() {
         );
     }
     let project = stdout_text(&env.run(&["project", "--help"], &[], None));
-    assert!(project.contains("sync"), "{project}");
+    for name in ["sync", "setup", "start", "status", "stop"] {
+        assert!(project.contains(name), "{project}");
+    }
 }
 
 #[test]

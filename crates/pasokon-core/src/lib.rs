@@ -13,7 +13,9 @@ pub use lease::{
 pub use limits::{
     DockerMemory, Limits, LiveSpace, Power, RESERVE_MB, StartGate, check_file_size, should_pause,
 };
-pub use project::{Left, check_project_size, left_out};
+pub use project::{
+    Left, MAX_MANIFEST_BYTES, Manifest, ReadyUrl, check_project_size, left_out, parse_manifest,
+};
 pub use registry::{
     Backend, Binding, Guest, Reconciled, Runtime, STATE_VERSION, SpaceId, SpaceRecord, State,
     reconcile,

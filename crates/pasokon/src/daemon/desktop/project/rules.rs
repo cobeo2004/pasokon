@@ -41,7 +41,14 @@ fn builder() -> GitignoreBuilder {
 fn read_rules(folder: &Path, name: &str) -> Result<Gitignore, CoreError> {
     let (file, _, _) = match host_dir::open_file(folder, &[OsString::from(name)]) {
         Ok(opened) => opened,
-        Err(error) if error.code == ErrorCode::PathNotAllowed => return Ok(Gitignore::empty()),
+        Err(error)
+            if matches!(
+                error.code,
+                ErrorCode::PathNotAllowed | ErrorCode::InvalidInput
+            ) =>
+        {
+            return Ok(Gitignore::empty());
+        }
         Err(_) => return Err(errors::rules_unreadable()),
     };
     let mut bytes = Vec::new();

@@ -106,7 +106,17 @@ async fn dispatch(
         return super::process::start(inner, write, payload).await;
     }
     if path.ends_with("/ConnectProcess") {
-        return unary(&mut write, Vec::new(), 12).await;
+        return super::managed::connect(inner, write, payload).await;
+    }
+    if path.ends_with("/ListProcesses") {
+        let Some(answer) = super::managed::list_after_wait(&inner, payload).await else {
+            return unary(&mut write, Vec::new(), 14).await;
+        };
+        return unary(&mut write, vec![answer], 0).await;
+    }
+    if path.ends_with("/Stat") {
+        let answer = super::fs::stat(&inner, payload);
+        return unary(&mut write, vec![answer], 0).await;
     }
     if path.ends_with("/SendInput") {
         super::process::send_input(&inner, payload);
@@ -117,7 +127,9 @@ async fn dispatch(
         return unary(&mut write, vec![Vec::new()], 0).await;
     }
     if path.ends_with("/SignalProcess") {
-        super::process::signal_process(&inner, payload);
+        if !super::managed::signal(&inner, payload) {
+            super::process::signal_process(&inner, payload);
+        }
         return unary(&mut write, vec![Vec::new()], 0).await;
     }
     if path.ends_with("/BeginUpload") {

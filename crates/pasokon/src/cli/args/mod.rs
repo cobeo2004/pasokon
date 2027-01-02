@@ -21,5 +21,6 @@ pub use desktop::{
 };
 pub use files::{CopyArgs, PathArgs, WriteArgs};
 pub use mcp::McpArgs;
+pub use project::ProjectCommand;
 pub use run::RunArgs;
 pub use tools::{ToolsArgs, ToolsCommand};

@@ -1,7 +1,7 @@
 //! One project sync at a time per computer.
 
 use std::collections::HashSet;
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 
 use pasokon_core::{CoreError, SpaceId};
 
@@ -30,11 +30,11 @@ impl Drop for Guard {
     }
 }
 
-/// Claims the one sync slot for a computer, else answers `space_busy`.
-pub(crate) fn acquire(id: SpaceId) -> Result<Guard, CoreError> {
+/// Claims the one project slot for a computer, else answers `space_busy`.
+pub(crate) fn acquire(id: SpaceId) -> Result<Arc<Guard>, CoreError> {
     let mut set = lock();
     if !set.insert(id) {
         return Err(errors::busy());
     }
-    Ok(Guard { id })
+    Ok(Arc::new(Guard { id }))
 }

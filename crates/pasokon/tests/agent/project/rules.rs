@@ -102,6 +102,29 @@ async fn negation_rules_never_let_secrets_or_git_through() {
 }
 
 #[tokio::test]
+async fn ignored_secret_files_are_still_named_and_not_copied() {
+    let desk = setup().await;
+    desk.host_write(".gitignore", b".env\n.env.example\nignored/\n.ssh/\n");
+    desk.host_write(".env", b"TOKEN=1");
+    desk.host_write(".env.example", b"TOKEN=");
+    desk.host_write("ignored/.env", b"TOKEN=2");
+    desk.host_write("ignored/note.txt", b"note");
+    desk.host_write(".ssh/config", b"config");
+    desk.host_write("main.txt", b"main");
+    let result = desk.sync_ok().await;
+    assert_eq!(
+        result["skippedSecrets"],
+        json!([".env", ".env.example", ".ssh"])
+    );
+    assert_eq!(result["files"], json!(2));
+    assert!(!desk.guest_exists(".env"));
+    assert!(!desk.guest_exists(".env.example"));
+    assert!(!desk.guest_exists(".ssh"));
+    assert!(!desk.guest_exists("ignored"));
+    assert_eq!(desk.guest_read("main.txt"), b"main");
+}
+
+#[tokio::test]
 async fn secret_names_are_reported_sorted_capped_and_left_out() {
     let desk = setup().await;
     let mut expected = vec![
@@ -126,6 +149,7 @@ async fn secret_names_are_reported_sorted_capped_and_left_out() {
     assert!(!desk.guest_exists("sub/secret.p12"));
 
     let desk = setup().await;
+    desk.host_write(".gitignore", b"*.pem\n");
     for index in 0..55 {
         desk.host_write(&format!("s{index:02}.pem"), b"x");
     }
@@ -135,7 +159,8 @@ async fn secret_names_are_reported_sorted_capped_and_left_out() {
     assert_eq!(got.len(), 50);
     let wanted: Vec<String> = (0..50).map(|index| format!("s{index:02}.pem")).collect();
     assert_eq!(got, wanted);
-    assert_eq!(result["files"], json!(1));
+    assert_eq!(result["files"], json!(2));
+    assert!(!desk.guest_exists("s00.pem"));
 }
 
 #[tokio::test]

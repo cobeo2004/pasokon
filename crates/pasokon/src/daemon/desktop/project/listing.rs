@@ -125,7 +125,12 @@ pub(crate) fn build(root: &Path, scan: Scan, limits: &Limits) -> Result<Listing,
                 let opened = host_dir::open_file(root, &parts);
                 let (mut file, size, exec) = match opened {
                     Ok(value) => value,
-                    Err(error) if error.code == ErrorCode::PathNotAllowed => {
+                    Err(error)
+                        if matches!(
+                            error.code,
+                            ErrorCode::PathNotAllowed | ErrorCode::InvalidInput
+                        ) =>
+                    {
                         return Err(StepError::Changed);
                     }
                     Err(error) => return Err(StepError::Failed(error)),

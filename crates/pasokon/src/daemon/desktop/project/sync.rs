@@ -26,15 +26,21 @@ use crate::daemon::server::agent::{SpaceSpec, parse_args, resolve_space};
 #[serde(deny_unknown_fields)]
 pub(crate) struct SyncArgs {}
 
-struct Job {
-    id: SpaceId,
-    connection: Connection,
-    root: PathBuf,
-    source: String,
-    limits: Limits,
-    shared: StopHandle,
-    caller_gone: CancellationToken,
-    cancelled: CancellationToken,
+/// One sync run with its already held busy guard, connection and stop handle.
+pub(crate) struct SyncJob {
+    pub(crate) id: SpaceId,
+    pub(crate) connection: Connection,
+    pub(crate) root: PathBuf,
+    pub(crate) source: String,
+    pub(crate) limits: Limits,
+    pub(crate) busy: Arc<busy::Guard>,
+    pub(crate) shared: StopHandle,
+    pub(crate) caller_gone: CancellationToken,
+    pub(crate) cancelled: CancellationToken,
+}
+
+pub(crate) async fn sync_with(job: SyncJob) -> Result<Value, CoreError> {
+    run_job(&job).await
 }
 
 fn check_caller(token: &CancellationToken) -> Result<(), StepError> {
@@ -76,28 +82,28 @@ pub(crate) async fn project_sync(
         id,
         Turn::Skip,
         move |connection, cancelled| async move {
-            let mut busy = Some(busy);
-            let job = Job {
+            let job = SyncJob {
                 id,
                 connection,
                 root,
                 source,
                 limits,
+                busy,
                 shared,
                 caller_gone,
                 cancelled,
             };
-            run_job(&job, &mut busy).await
+            run_job(&job).await
         },
         release,
     )
     .await
 }
 
-async fn run_job(job: &Job, busy: &mut Option<busy::Guard>) -> Result<Value, CoreError> {
+async fn run_job(job: &SyncJob) -> Result<Value, CoreError> {
     let mut attempt = 0u8;
     loop {
-        match attempt_once(job, busy).await {
+        match attempt_once(job).await {
             Ok(value) => return Ok(value),
             Err(StepError::Changed) if attempt == 0 => attempt = 1,
             Err(StepError::Changed) => return Err(errors::kept_changing()),
@@ -106,7 +112,7 @@ async fn run_job(job: &Job, busy: &mut Option<busy::Guard>) -> Result<Value, Cor
     }
 }
 
-async fn attempt_once(job: &Job, busy: &mut Option<busy::Guard>) -> Result<Value, StepError> {
+async fn attempt_once(job: &SyncJob) -> Result<Value, StepError> {
     let root = job.root.clone();
     let scan = tokio::task::spawn_blocking(move || scan::scan(&root))
         .await
@@ -151,9 +157,7 @@ async fn attempt_once(job: &Job, busy: &mut Option<busy::Guard>) -> Result<Value
     if job.cancelled.is_cancelled() {
         std::future::pending::<()>().await;
     }
-    let Some(busy_guard) = busy.take() else {
-        return Err(StepError::Failed(errors::desktop_failed()));
-    };
+    let busy_guard = Arc::clone(&job.busy);
     guard.disarm();
     let connection = job.connection.clone();
     let source = job.source.clone();
@@ -183,7 +187,7 @@ async fn attempt_once(job: &Job, busy: &mut Option<busy::Guard>) -> Result<Value
 }
 
 async fn pack_and_upload(
-    job: &Job,
+    job: &SyncJob,
     listing: &Listing,
     need: &[usize],
     stage: &str,

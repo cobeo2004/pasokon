@@ -83,3 +83,33 @@ pub(crate) fn caller_gone_error() -> CoreError {
 pub(crate) fn local_io() -> CoreError {
     desktop::local_io()
 }
+
+pub(crate) fn manifest_invalid(message: impl Into<String>) -> CoreError {
+    CoreError::new(ErrorCode::ManifestInvalid, message)
+}
+
+pub(crate) fn manifest_unreadable() -> CoreError {
+    manifest_invalid(super::manifest_file::UNREADABLE)
+}
+
+pub(crate) fn manifest_invalid_list(details: &[String]) -> CoreError {
+    manifest_invalid(format!(
+        "{}{}",
+        super::manifest_file::INVALID_PREFIX,
+        details.join(" ")
+    ))
+}
+
+pub(crate) fn no_manifest() -> CoreError {
+    manifest_invalid(
+        "This project has no .pasokon.json, so there is nothing to set up. project_sync copies it without one.",
+    )
+}
+
+pub(crate) fn no_start_command() -> CoreError {
+    manifest_invalid(".pasokon.json has no start command.")
+}
+
+pub(crate) fn not_copied() -> CoreError {
+    sync_failed("The project was not copied yet. Use project_setup.")
+}

@@ -12,7 +12,9 @@ use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 
+mod fs;
 mod http;
+mod managed;
 mod process;
 mod upload;
 
@@ -30,6 +32,7 @@ pub enum Corrupt {
 pub(super) enum HoldWhen {
     Op(String),
     Upload(String),
+    Start(String),
 }
 
 pub(super) struct ActiveHold {
@@ -67,6 +70,7 @@ pub(super) struct Inner {
     pub(super) next_pid: AtomicU32,
     pub(super) starts: AtomicUsize,
     pub(super) missing_python: AtomicBool,
+    pub(super) managed: managed::Registry,
     pub(super) uploads: Mutex<HashMap<String, upload::Upload>>,
     pub(super) processes: Mutex<HashMap<u32, process::ProcRef>>,
     pub(super) requests: Mutex<Vec<Value>>,
@@ -102,6 +106,7 @@ impl Inner {
         let index = guard.iter().position(|hold| match (&hold.when, actual) {
             (HoldWhen::Op(wanted), HoldWhen::Op(op)) => wanted == op,
             (HoldWhen::Upload(needle), HoldWhen::Upload(path)) => path.contains(needle),
+            (HoldWhen::Start(wanted), HoldWhen::Start(tag)) => wanted == tag,
             _ => false,
         })?;
         Some(guard.remove(index))
@@ -123,6 +128,7 @@ pub struct FakeDesktop {
 
 impl Drop for FakeDesktop {
     fn drop(&mut self) {
+        self.inner.managed.kill_all();
         self.task.abort();
     }
 }
@@ -136,6 +142,7 @@ impl FakeDesktop {
             next_pid: AtomicU32::new(1000),
             starts: AtomicUsize::new(0),
             missing_python: AtomicBool::new(false),
+            managed: managed::Registry::new(),
             uploads: Mutex::new(HashMap::new()),
             processes: Mutex::new(HashMap::new()),
             requests: Mutex::new(Vec::new()),
@@ -164,6 +171,10 @@ impl FakeDesktop {
 
     pub fn hold_upload(&self, needle: &str) -> HoldHandle {
         self.add_hold(HoldWhen::Upload(needle.to_string()))
+    }
+
+    pub fn hold_start(&self, tag: &str) -> HoldHandle {
+        self.add_hold(HoldWhen::Start(tag.to_string()))
     }
 
     fn add_hold(&self, when: HoldWhen) -> HoldHandle {

@@ -52,6 +52,39 @@ async fn create_space(harness: &Harness, name: &str, workspace_id: &str, host: &
     id
 }
 
+pub fn fast_timing() {
+    pasokon::daemon::set_project_test_limits(pasokon::daemon::ProjectTiming {
+        command_each_ms: 500,
+        command_all_ms: 1_500,
+        ready_ms: 1_500,
+        ready_runner_ms: 2_000,
+        no_ready_ms: 300,
+        watch_ms: 40,
+        attach_ms: 300,
+        stop_term_ms: 300,
+        stop_kill_ms: 200,
+        stop_poll_ms: 20,
+    });
+}
+
+pub fn free_port() -> u16 {
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("free port");
+    listener.local_addr().expect("free port addr").port()
+}
+
+pub fn http_status(port: u16, path: &str) -> Option<u16> {
+    use std::io::{Read as _, Write as _};
+    let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
+    stream
+        .set_read_timeout(Some(std::time::Duration::from_secs(2)))
+        .ok()?;
+    let request = format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n");
+    stream.write_all(request.as_bytes()).ok()?;
+    let mut text = String::new();
+    stream.read_to_string(&mut text).ok()?;
+    text.split_whitespace().nth(1)?.parse().ok()
+}
+
 pub async fn setup_with_id(workspace_id: &str) -> Desk {
     let harness = crate::support::start().await;
     let host = harness.dir.path().join("host");
@@ -114,6 +147,58 @@ impl Desk {
         let response = self.sync_for(id, agent).await;
         assert_eq!(response.status, 200, "body: {}", response.text());
         response.json()["result"].clone()
+    }
+
+    pub async fn tool(&self, name: &str) -> crate::http::Response {
+        self.harness.tool_id(name, self.id, json!({})).await
+    }
+
+    pub async fn tool_ok(&self, name: &str) -> Value {
+        let response = self.tool(name).await;
+        assert_eq!(response.status, 200, "body: {}", response.text());
+        response.json()["result"].clone()
+    }
+
+    pub async fn tool_for(&self, name: &str, agent: &str) -> crate::http::Response {
+        self.harness
+            .tool(
+                name,
+                json!({"id": self.id.to_string()}),
+                json!({"id": agent, "label": "Agent"}),
+                json!({}),
+            )
+            .await
+    }
+
+    pub fn spawn_tool(
+        &self,
+        name: &'static str,
+        agent: &str,
+    ) -> tokio::task::JoinHandle<crate::http::Response> {
+        let body = json!({
+            "space": {"id": self.id.to_string()},
+            "agent": {"id": agent, "label": "Agent"},
+            "args": {}
+        })
+        .to_string();
+        crate::support::calls::spawn_tool(
+            self.harness.port(),
+            self.harness.agent_headers(),
+            name,
+            body,
+        )
+    }
+
+    pub async fn bare_space(&self, name: &str) -> SpaceId {
+        let (id, handle) = self
+            .harness
+            .hub
+            .create(name, Guest::Linux, None)
+            .await
+            .expect("create starts");
+        handle.wait().await.expect("create finishes");
+        self.harness.fake.set_client(id, self.client.clone());
+        id
     }
 
     pub fn spawn_sync(&self, agent: &str) -> tokio::task::JoinHandle<crate::http::Response> {
