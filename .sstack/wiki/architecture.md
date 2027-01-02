@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, the Mac port preview, what is in main and where to start a change
 paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/src/codemode/**, crates/pasokon/src/mcp/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, crates/pasokon/tests/codemode/**, crates/pasokon/tests/mcp/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: ac0babd
+updated: 6efc199
 ---
 
 # Architecture
@@ -93,7 +93,8 @@ preview is in the service route, hub, Cua backend and live test; see [port-previ
 Missing from `main`:
 
 - **Other requests.** `teleport.*` and `project.*` still answer
-  `not_supported` with "This isn't here yet." ([orca-worker](orca-worker.md)). The clipboard is in:
+  `not_supported` with "This isn't here yet." ([orca-worker](orca-worker.md)); the worker's vault saves, lists and
+  deletes credentials, though no agent can use one yet and there are no approvals ([vault](vault.md)). The clipboard is in:
   its two operator routes move text for a person and only its size reaches the page
   ([daemon-viewer-and-input](daemon-viewer-and-input.md)). The external viewer is in
   ([external-viewer](external-viewer.md)).

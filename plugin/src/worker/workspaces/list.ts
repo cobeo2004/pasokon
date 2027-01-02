@@ -42,6 +42,8 @@ export function isLocalWorkspace(row: { hostId: string | null; path: string }): 
 export type Workspaces = {
   refresh(): Promise<ListResult | null>
   last(): ListResult | null
+  /** The latest list answer, or null when the latest call failed. */
+  latest(): ListResult | null
   localRows(): { id: string; name: string; path: string }[]
   findLocal(id: string): WorkspaceRow | null
   findLocalForLaunch(id: string): WorkspaceRow | null
@@ -51,10 +53,11 @@ export type Workspaces = {
 
 export function createWorkspaces(
   orca: OrcaWorkerApi,
-  { onChange }: { onChange: () => void }
+  { onChange, onList }: { onChange: () => void; onList?: () => void }
 ): Workspaces {
   let rows: WorkspaceRow[] = []
   let lastResult: ListResult | null = null
+  let latestResult: ListResult | null = null
   let focusedId: string | null = null
   let asked = 0
   let applied = 0
@@ -73,6 +76,10 @@ export function createWorkspaces(
       try {
         answer = await orca.host.call('workspace.list')
       } catch {
+        if (turn >= applied) {
+          latestResult = null
+          onList?.()
+        }
         return null
       }
       // An older answer that comes last must not undo a newer one: it would sync as complete.
@@ -98,10 +105,13 @@ export function createWorkspaces(
         truncated: answer.truncated === true
       }
       lastResult = result
+      latestResult = result
+      onList?.()
       onChange()
       return result
     },
     last: () => lastResult,
+    latest: () => latestResult,
     localRows: () =>
       rows.filter((row) => row.local).map(({ id, name, path }) => ({ id, name, path })),
     findLocal: (id) => {

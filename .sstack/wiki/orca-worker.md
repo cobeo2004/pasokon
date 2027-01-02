@@ -1,7 +1,7 @@
 ---
 summary: The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention
 paths: plugin/orca-plugin.json, plugin/src/worker/**, plugin/src/ui/panel/index.html, plugin/src/ui/tab/index.html
-updated: 0c6311e
+updated: 6efc199
 ---
 
 # Orca worker
@@ -29,6 +29,7 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
 | `src/worker/requests/page-guard.ts` | the one page-key wrapper and the list of guarded requests |
 | `src/worker/remote/store.ts` | the saved remote tokens: one `remoteTokens` secret, 3 s limits through `within`, one promise queue |
 | `src/worker/remote/tokens.ts` | sends saved remote tokens after each service start and cleans up removed ones |
+| `src/worker/vault/{index-format,store,addresses,check-draft,secret-fields,vault,load,retry,cleanup,context,snapshot,view,save,delete,left-over,workspace-sync}.ts` | the saved index and `orca.secrets` through `within`; address and draft rules; the queue, start retries, unfinished rows, saves, deletes, leftOver and Snapshot rev/leftOver |
 | `src/worker/requests/clipboard.ts` | the Mac <-> desktop clipboard requests: `{}` posted, `{bytes}` checked, 30 s limit |
 | `src/worker/requests/logs.ts` | `space.logs`: GET `/spaces/<encoded>/logs` with the default limit, `lines`/`truncated` checked, only those returned, lines never logged |
 | `src/worker/requests/external.ts` | the external viewer link: `{}` posted, one-time loopback URL and expiry checked, URL never logged |
@@ -65,7 +66,7 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
 - **Rechecking.** `setup.recheck` asks for a fresh sidecar attempt, a workspace list, a PATH check and a forced snapshot; its request answers at once and `health.state` stays `checking` until they return.
 - **`.pasokon` files.** `tab.open` checks `.pasokon` and both files with `lstat` before writing anything: a symlink, directory or other file answers `backend_failed`; equal content is not rewritten.
 - **Requests never wait.** While the daemon is not ready, daemon requests answer `not_ready` at once instead of queueing. Every handler goes through one wrapper that turns any throw into `backend_failed` and logs only the request's name.
-- **The project requests.** `project.run`, `project.output` and `project.port` check their input strictly (and `project.run`'s `workspaceId` per op) and answer `not_supported` with "This isn't here yet."; `project: null` on every mapped Space. The six `credential.*` requests answer the same, with `vault: null`: see [vault](vault.md).
+- **The project requests.** `project.run`, `project.output` and `project.port` check their input strictly (and `project.run`'s `workspaceId` per op) and answer `not_supported` with "This isn't here yet."; `project: null` on every mapped Space. The six `credential.*` requests work on the vault: see [vault](vault.md).
 - **Agents and people.** `agent.launch.before` reads only cached workspaces and spaces: a local
   workspace with a bound Space gets `PASOKON_SPACE_ID` and a cleaned `PASOKON_AGENT_LABEL` (at most 80
   characters, no control characters), and the command is never changed. One `notifications.show` per
@@ -109,8 +110,7 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
   than the end. One timer from `heardAt` ends a silent viewer (`viewerSilenceMs`, 7 s) as
   `timed_out`; `viewer.heartbeat` moves `heardAt` and asks for a key frame without waiting for the
   daemon. Deactivate aborts the stream and posts nothing.
-- **The post budget.** Orca allows 200 posts per 10 s for the whole plugin and 256 KiB per post, and
-  drops over-limit posts silently. `posts.ts` keeps the last 10 s of frame, other and agent post times (state posts separately): a frame goes only while fewer than 150 frames and fewer than 190 posts of all kinds lie in the window; an agent list with actions also needs fewer than 20 agent posts, an empty list needs only the 190, and both count in the 190 for frames. `viewer.ended` and state posts always go. The publisher asks `mayPostNow` before posting a lease change at once.
+- **The post budget.** Orca allows 200 posts per 10 s for the whole plugin and 256 KiB per post, and drops over-limit posts silently. `posts.ts` keeps the last 10 s of frame, other and agent post times (state posts separately): a frame goes only while fewer than 150 frames and fewer than 190 posts of all kinds lie in the window; an agent list with actions also needs fewer than 20 agent posts, an empty list needs only the 190, and both count in the 190 for frames. `viewer.ended` and state posts always go. The publisher asks `mayPostNow` before posting a lease change at once.
 - **Agent pointer in the viewer.** `viewer.agent` records go through the same 0 ms queue as frames. `viewer/agent.ts` posts the first list at once, then at most one per 500 ms with moves joined (the later one) and at most 16; an empty list drops what waits, posts at once and a second empty list is not posted; a false `posts.agent` drops the list; every viewer end calls `stop()`. Nothing carries text, a key name or a selector, and nothing is logged.
 - **Frames and viewer requests.** A daemon frame becomes a `Frame` with base64 data and a sequence
   that rises only when the frame is posted; after an H.264 frame is dropped, frames are dropped

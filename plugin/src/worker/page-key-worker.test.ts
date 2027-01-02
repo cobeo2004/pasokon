@@ -121,11 +121,11 @@ test('an unavailable page key passes soft requests and says why a strict one can
 })
 
 test('a slow store holds requests at most 3 seconds, then counts unavailable', async () => {
-  let release: (value: unknown) => void = () => {}
+  const releases: ((value: unknown) => void)[] = []
   const r = await startWorker({
     keyed: false,
     hostResults: {
-      'secrets.protection': () => new Promise((resolve) => { release = resolve })
+      'secrets.protection': () => new Promise((resolve) => { releases.push(resolve) })
     }
   })
   rig = r
@@ -149,7 +149,7 @@ test('a slow store holds requests at most 3 seconds, then counts unavailable', a
   await r.clock.advance(1)
   await until(clipboards, (count) => count > before)
   assert.equal(soft, null, 'the test worker waits for the pending host call')
-  release({ status: 'os-keyring' })
+  for (const release of releases) release({ status: 'os-keyring' })
   await settle()
   assert.deepEqual(await softRequest, { ok: true, value: { bytes: 0 } })
   assert.deepEqual(await strictRequest, NEEDS_SECRETS_ANSWER)

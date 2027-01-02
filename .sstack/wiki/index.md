@@ -27,5 +27,5 @@
 - [setup-and-doctor](setup-and-doctor.md) — What pasokon needs on this Mac, the doctor command, and the panel's update, restart and doctor rows
 - [sidebar-and-tab](sidebar-and-tab.md) — Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
 - [ui-architecture](ui-architecture.md) — UI layers, how a Snapshot reaches the screen and a press reaches the worker, and where to start a change
-- [vault](vault.md) — Saved logins and keys: where metadata and secrets live, the sidebar's view and form, secret fields, the draft's way
+- [vault](vault.md) — Saved logins and keys: the stored index and steps, the sidebar view and form, secret rules, drafts, room and gaps
 - [viewer-and-video](viewer-and-video.md) — The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time

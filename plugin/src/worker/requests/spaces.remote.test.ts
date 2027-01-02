@@ -2,7 +2,7 @@ import { afterEach, assert, test } from 'orca/testing'
 import type { PluginRequestInput } from 'orca'
 import { errorText } from '../../ui/core/result.ts'
 import { createFakeDaemon } from '../testing/fake-daemon.ts'
-import { startWorker, stopRig, until, waitHealth, type Rig } from '../testing/rig.ts'
+import { startWorker, stopRig, until, waitHealth, waitVault, type Rig } from '../testing/rig.ts'
 import { daemonSnapshot } from '../testing/wire.ts'
 import { parseTokens, REMOTE_TOKENS_KEY } from '../remote/store.ts'
 import { REMOTE_CREATE_TIMEOUT_MS } from './spaces.ts'
@@ -78,6 +78,7 @@ test('remote validation keeps name, workspace and type checks and refuses blank 
 test('a remote create answers not_ready before the service is ready and sends nothing', async () => {
   const r = await startWorker({ spawnBehavior: { kind: 'silent' } })
   rig = r
+  await waitVault(r)
   const before = r.host.calls.length
   const answer = await r.worker.request('space.create', remoteInput)
   assert.deepEqual(answer, {
