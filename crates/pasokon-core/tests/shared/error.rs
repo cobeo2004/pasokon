@@ -24,7 +24,7 @@ fn every_error_code_serializes_to_its_contract_name() {
         (ErrorCode::VersionMismatch, "version_mismatch"),
         (ErrorCode::BackendFailed, "backend_failed"),
     ];
-    assert_eq!(cases.len(), 17);
+    assert_eq!(cases.len(), 18);
     for (code, name) in cases {
         assert_eq!(serde_json::to_value(code).unwrap(), json!(name));
         let back: ErrorCode = serde_json::from_value(json!(name)).unwrap();
