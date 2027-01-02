@@ -3,6 +3,7 @@
 pub mod cua;
 #[cfg(feature = "testing")]
 pub mod fake;
+pub mod lume;
 pub mod space_backend;
 pub mod types;
 
