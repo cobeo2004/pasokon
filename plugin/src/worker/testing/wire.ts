@@ -2,6 +2,7 @@
 
 import type { Lease, Orphan, Space, SpaceStatus } from '../../protocol.ts'
 import type { DaemonLease, DaemonOrphan, DaemonSnapshot, DaemonSpace, DaemonStatus } from '../state/map.ts'
+import type { DaemonProject } from '../state/project.ts'
 import type { PublisherParts } from '../state/publisher.ts'
 
 export const NOW = 1_000_000_000
@@ -71,6 +72,18 @@ export function daemonSnapshot(over: Partial<DaemonSnapshot> = {}): DaemonSnapsh
     maxRunning: 3,
     backendError: null,
     stateSetAside: false,
+    ...over
+  }
+}
+
+export function daemonProject(over: Partial<DaemonProject> = {}): DaemonProject {
+  return {
+    synced: null,
+    manifest: null,
+    job: null,
+    ready: false,
+    server: null,
+    failure: null,
     ...over
   }
 }

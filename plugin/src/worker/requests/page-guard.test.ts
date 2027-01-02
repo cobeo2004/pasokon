@@ -66,6 +66,7 @@ test('the guarded list names every guarded request and whether it is soft or str
     'orphan.run': 'soft',
     'space.create': 'soft',
     'space.logs': 'soft',
+    'project.output': 'soft',
     'project.run': 'strict',
     'project.port': 'strict',
     'credential.list': 'soft',
@@ -147,7 +148,7 @@ test('every guarded request is wrapped at registration and no unlisted name is c
     assert.equal(checks.length, before + 1, name)
   }
   assert.equal(isGuarded('state.get'), false)
-  assert.equal(isGuarded('project.output'), false)
+  assert.equal(isGuarded('project.output'), true)
   assert.equal(isGuarded('credential.revoke'), false)
 })
 

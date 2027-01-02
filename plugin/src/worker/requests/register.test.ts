@@ -1,9 +1,10 @@
 import { afterEach, assert, test } from 'orca/testing'
 import type { PluginRequests } from 'orca'
+import { PAGE_KEY_SECRET } from '../../protocol.ts'
 import { errorText } from '../../ui/core/result.ts'
 import { realFiles } from '../deps.ts'
 import { createFakeDaemon } from '../testing/fake-daemon.ts'
-import { startWorker, stopRig, waitHealth, type Rig } from '../testing/rig.ts'
+import { startWorker, stopRig, until, waitHealth, type Rig } from '../testing/rig.ts'
 import { daemonSnapshot, daemonSpace } from '../testing/wire.ts'
 
 type ContractKey = Exclude<keyof PluginRequests, `fixture.${string}`>
@@ -111,12 +112,19 @@ test('a handler that throws answers backend_failed and logs only the request nam
 test('requests that need the daemon answer not_ready at once and send nothing', async () => {
   const r = await startWorker({ spawnBehavior: { kind: 'silent' } })
   rig = r
+  await until(
+    () => r.host.data().secrets[PAGE_KEY_SECRET],
+    (value) => typeof value === 'string'
+  )
   const cases: [ContractKey, unknown][] = [
     ['space.create', { name: 'n', workspaceId: null, source: { kind: 'docker' } }],
     ['space.run', { spaceId: 'app', op: 'start' }],
     ['orphan.run', { runtimeId: 'r1', op: 'stop' }],
     ['lease.take', { spaceId: 'app' }],
     ['lease.handBack', { spaceId: 'app', epoch: 1, note: '' }],
+    ['project.run', { spaceId: 'app', op: 'stop', workspaceId: null }],
+    ['project.output', { spaceId: 'app' }],
+    ['project.port', { spaceId: 'app', port: null }],
     ['tab.open', { spaceId: 'app' }]
   ]
   for (const [name, input] of cases) {

@@ -73,7 +73,7 @@ export function registerRequests(parts: RequestParts): void {
   const later = createLaterRequests()
   const logs = createLogsRequests({ client })
   const clipboard = createClipboardRequests({ client })
-  const project = createProjectRequests()
+  const project = createProjectRequests({ client, workspaces })
   const vault = createVaultRequests()
   const external = createExternalRequests({ client })
   const viewer = createViewerRequests({ slot: parts.viewerSlot, client, publisher })

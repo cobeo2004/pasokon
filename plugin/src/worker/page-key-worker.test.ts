@@ -5,7 +5,7 @@ import { startWorker, stopRig, until, waitHealth, type Rig } from './testing/rig
 
 const NOT_FROM_PAGE = { code: 'not_from_page', message: 'Press it again in Pasokon.' }
 const NOT_FROM_PAGE_ANSWER = { ok: false, error: NOT_FROM_PAGE }
-const NOT_YET = { code: 'not_supported', message: "This isn't here yet." }
+const OK = { ok: true, value: null }
 const NEEDS_SECRETS_ANSWER = {
   ok: false,
   error: {
@@ -72,27 +72,48 @@ test('soft requests accept only the key, and refuse any other before the service
     assert.deepEqual(answer, NOT_FROM_PAGE_ANSWER, label)
   }
   assert.equal(clipboards(), before, 'a refused request reached the service')
+
+  assert.deepEqual(
+    await r.worker.request('project.output', { spaceId: 'app', pageKey: key }),
+    { ok: true, value: { lines: [], truncated: false } }
+  )
+  const outputs = () => r.requests().filter((request) => request.path.endsWith('/project/output')).length
+  const beforeOutputs = outputs()
+  for (const [label, input] of [
+    ['none', { spaceId: 'app' }],
+    ['null', { spaceId: 'app', pageKey: null }],
+    ['empty', { spaceId: 'app', pageKey: '' }],
+    ['wrong', { spaceId: 'app', pageKey: 'wrong-key' }]
+  ] as const) {
+    assert.deepEqual(
+      await r.worker.request('project.output', input as never),
+      NOT_FROM_PAGE_ANSWER,
+      label
+    )
+  }
+  assert.equal(outputs(), beforeOutputs, 'a refused request reached the service')
 })
 
 test('strict requests accept only ok and refuse missing, null, empty and wrong keys', async () => {
   const r = await ready()
   const key = await keyOf(r)
+  const refused = { ok: false, error: NOT_FROM_PAGE }
   const cases: [string, unknown, unknown][] = [
-    ['project.run', { spaceId: 'app', op: 'stop', workspaceId: null, pageKey: key }, NOT_YET],
-    ['project.run', { spaceId: 'app', op: 'stop', workspaceId: null }, NOT_FROM_PAGE],
-    ['project.run', { spaceId: 'app', op: 'stop', workspaceId: null, pageKey: null }, NOT_FROM_PAGE],
-    ['project.run', { spaceId: 'app', op: 'stop', workspaceId: null, pageKey: '' }, NOT_FROM_PAGE],
-    ['project.run', { spaceId: 'app', op: 'stop', workspaceId: null, pageKey: 'wrong-key' }, NOT_FROM_PAGE],
-    ['project.run', { spaceId: 'app', op: 'stop', workspaceId: null, pageKey: '0'.repeat(64) }, NOT_FROM_PAGE],
-    ['project.port', { spaceId: 'app', port: null, pageKey: key }, NOT_YET],
-    ['project.port', { spaceId: 'app', port: null }, NOT_FROM_PAGE],
-    ['project.port', { spaceId: 'app', port: null, pageKey: null }, NOT_FROM_PAGE],
-    ['project.port', { spaceId: 'app', port: null, pageKey: '' }, NOT_FROM_PAGE],
-    ['project.port', { spaceId: 'app', port: null, pageKey: 3 }, NOT_FROM_PAGE]
+    ['project.run', { spaceId: 'app', op: 'stop', workspaceId: null, pageKey: key }, OK],
+    ['project.run', { spaceId: 'app', op: 'stop', workspaceId: null }, refused],
+    ['project.run', { spaceId: 'app', op: 'stop', workspaceId: null, pageKey: null }, refused],
+    ['project.run', { spaceId: 'app', op: 'stop', workspaceId: null, pageKey: '' }, refused],
+    ['project.run', { spaceId: 'app', op: 'stop', workspaceId: null, pageKey: 'wrong-key' }, refused],
+    ['project.run', { spaceId: 'app', op: 'stop', workspaceId: null, pageKey: '0'.repeat(64) }, refused],
+    ['project.port', { spaceId: 'app', port: null, pageKey: key }, OK],
+    ['project.port', { spaceId: 'app', port: null }, refused],
+    ['project.port', { spaceId: 'app', port: null, pageKey: null }, refused],
+    ['project.port', { spaceId: 'app', port: null, pageKey: '' }, refused],
+    ['project.port', { spaceId: 'app', port: null, pageKey: 3 }, refused]
   ]
   for (const [name, input, expected] of cases) {
     const answer = await r.worker.request(name as 'project.run', input as never)
-    assert.deepEqual(answer, { ok: false, error: expected }, `${name} ${withoutKey(input)}`)
+    assert.deepEqual(answer, expected, `${name} ${withoutKey(input)}`)
   }
 })
 
@@ -104,6 +125,11 @@ test('an unavailable page key passes soft requests and says why a strict one can
     assert.deepEqual(
       await r.worker.request('clipboard.send', input as never),
       { ok: true, value: { bytes: 0 } },
+      withoutKey(input)
+    )
+    assert.deepEqual(
+      await r.worker.request('project.output', input as never),
+      { ok: true, value: { lines: [], truncated: false } },
       withoutKey(input)
     )
   }

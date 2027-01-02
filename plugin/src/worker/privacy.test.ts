@@ -2,7 +2,7 @@ import { afterEach, assert, test } from 'orca/testing'
 import type { Failure, Result } from '../protocol.ts'
 import { createFakeDaemon } from './testing/fake-daemon.ts'
 import { startWorker, stopRig, until, waitHealth, type Rig } from './testing/rig.ts'
-import { askingLease, daemonSnapshot, daemonSpace, remoteSpace } from './testing/wire.ts'
+import { askingLease, daemonProject, daemonSnapshot, daemonSpace, remoteSpace } from './testing/wire.ts'
 import { REMOTE_TOKENS_KEY } from './remote/store.ts'
 
 const NOTE = 'NOTE-MARKER-1a2b3c'
@@ -241,5 +241,54 @@ test('a remote token appears only in secrets.set and the requests that give it t
   assert.equal(wrongRequests[0]!.method, 'POST')
   assert.equal(wrongRequests[0]!.path, '/v1/operator/spaces')
   assert.equal((wrongRequests[0]!.body as { remote: { token: string } }).remote.token, WRONG)
+  assert.equal(r.worker.refusals.length, 0)
+})
+
+test('a workspace path, name, output lines and failure text reach no log', async () => {
+  const PATH = 'PRIV-PATH-MARKER-7k2m'
+  const NAME = 'PRIV-NAME-MARKER-3n8p'
+  const LINE = 'PRIV-OUTPUT-MARKER-9q4r'
+  const MESSAGE = 'PRIV-MESSAGE-MARKER-5t6s'
+  const DETAIL = 'PRIV-DETAIL-MARKER-2w1v'
+  const workspaceList = {
+    workspaces: [
+      {
+        id: 'ws', kind: 'worktree', name: NAME, project: null, projectId: null,
+        path: `/tmp/${PATH}`, branch: null, hostId: null
+      }
+    ],
+    truncated: false
+  }
+  const daemon = await createFakeDaemon({
+    snapshot: daemonSnapshot({
+      spaces: [
+        daemonSpace('app', {
+          workspace: { id: 'ws', name: NAME },
+          project: daemonProject({
+            failure: { code: 'setup_failed', message: MESSAGE, details: [DETAIL], output: true }
+          })
+        })
+      ]
+    })
+  })
+  const r = await startWorker({ daemon, workspaceList })
+  rig = r
+  await waitHealth(r)
+  r.daemon.override = (request) => {
+    if (request.path.endsWith('/project/output')) {
+      return { json: { lines: [LINE], truncated: false } }
+    }
+    if (request.path.endsWith('/project/run')) {
+      return { status: 500, json: { error: { code: 'sync_failed', message: MESSAGE } } }
+    }
+    return undefined
+  }
+  await r.worker.request('project.run', { spaceId: 'app', op: 'sync', workspaceId: 'ws' })
+  await r.worker.request('project.output', { spaceId: 'app' })
+  await r.worker.request('project.run', { spaceId: 'app', op: 'stop', workspaceId: null })
+  const logs = r.worker.logs.join('\n')
+  for (const marker of [PATH, NAME, LINE, MESSAGE, DETAIL]) {
+    assert.equal(logs.includes(marker), false, `log has ${marker}`)
+  }
   assert.equal(r.worker.refusals.length, 0)
 })

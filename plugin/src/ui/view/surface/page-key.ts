@@ -29,6 +29,7 @@ const WITHOUT_KEY: { [K in KeyedRequest]: Held<PluginRequestInput<K>> } = {
   'orphan.run': null,
   'space.create': null,
   'space.logs': null,
+  'project.output': null,
   'project.run': '',
   'project.port': '',
   'credential.list': null,

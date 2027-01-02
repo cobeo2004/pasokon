@@ -64,6 +64,38 @@ test('a lease change posts at once', async () => {
   assert.equal(clock.pending(), 0)
 })
 
+test('a change of only project.job.done posts at the usual gap, not as a lease change', async () => {
+  const progress = (done: number) =>
+    parts({
+      spaces: [
+        contractSpace('s', {
+          project: {
+            synced: null,
+            manifest: null,
+            job: { step: 'copying', by: 'person', startedAt: NOW, done, total: 10 },
+            ready: false,
+            server: null,
+            failure: null,
+            port: null
+          }
+        })
+      ]
+    })
+  const { clock, posts, publisher } = setup(5000, progress(1))
+  publisher.get()
+  assert.equal(posts.length, 1)
+  publisher.apply(progress(2))
+  publisher.apply(progress(3))
+  publisher.apply(progress(4))
+  assert.equal(posts.length, 1, 'not posted at once')
+  await clock.advance(REST_GAP_MS - 1)
+  assert.equal(posts.length, 1)
+  await clock.advance(1)
+  assert.equal(posts.length, 2)
+  assert.equal(posts[1]!.rev, 5001)
+  assert.equal(posts[1]!.spaces[0]!.project!.job!.done, 4)
+})
+
 test('only activity fields changed posts at most once per 30 s', async () => {
   const activeLease = { owner: 'agent', epoch: 1, agent: { label: 'Claude', lastActionAt: 100 } } as const
   const { clock, posts, publisher } = setup(

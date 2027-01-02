@@ -86,11 +86,12 @@ test('every daemon error maps to the contract failure', async () => {
       const answer = await client.get('/snapshot')
       assert.equal(answer.ok, false)
       assert.deepEqual(!answer.ok && answer.error, { code: expected, message: expectedMessage })
+      assert.equal(!answer.ok && answer.daemonCode, code)
     }
   })
 })
 
-test('a wrong token (401), a 403 and no connection are not_ready, and no token reaches an error', async () => {
+test('a wrong token (401), a 403 without an envelope and no connection are not_ready, and no token reaches an error', async () => {
   await withClient(async (daemon, client, setConnection) => {
     daemon.setToken('some-other-token-SECRET')
     const unauthorized = await client.get('/snapshot')
@@ -100,6 +101,7 @@ test('a wrong token (401), a 403 and no connection are not_ready, and no token r
     })
     assert.ok(!JSON.stringify(unauthorized).includes('some-other-token-SECRET'))
     assert.ok(!JSON.stringify(unauthorized).includes(FAKE_OPERATOR_TOKEN))
+    assert.equal(!unauthorized.ok && unauthorized.daemonCode, 'unauthorized')
 
     daemon.setToken(FAKE_OPERATOR_TOKEN)
     daemon.override = () => ({
@@ -107,7 +109,30 @@ test('a wrong token (401), a 403 and no connection are not_ready, and no token r
       json: { error: { code: 'forbidden', message: 'Forbidden.' } }
     })
     const forbidden = await client.get('/snapshot')
-    assert.equal(!forbidden.ok && forbidden.error.code, 'not_ready')
+    assert.deepEqual(!forbidden.ok && forbidden.error, {
+      code: 'backend_failed',
+      message: errorText('backend_failed')
+    })
+    assert.equal(!forbidden.ok && forbidden.daemonCode, 'forbidden')
+
+    daemon.override = () => ({
+      status: 403,
+      json: { error: { code: 'path_not_allowed', message: 'This computer has no workspace yet.' } }
+    })
+    const path = await client.get('/snapshot')
+    assert.deepEqual(!path.ok && path.error, {
+      code: 'invalid_input',
+      message: 'This computer has no workspace yet.'
+    })
+    assert.equal(!path.ok && path.daemonCode, 'path_not_allowed')
+
+    daemon.override = () => ({ status: 403, raw: 'no envelope' })
+    const bare = await client.get('/snapshot')
+    assert.deepEqual(!bare.ok && bare.error, {
+      code: 'not_ready',
+      message: errorText('not_ready')
+    })
+    assert.equal(!bare.ok && bare.daemonCode, null)
 
     setConnection(null)
     const before = daemon.requests.length
@@ -118,6 +143,7 @@ test('a wrong token (401), a 403 and no connection are not_ready, and no token r
     })
     assert.equal(daemon.requests.length, before)
     assert.equal(client.ready(), false)
+    assert.equal(!gone.ok && gone.daemonCode, null)
   })
 })
 
@@ -131,6 +157,7 @@ test('a timeout aborts the request and answers not_ready', async () => {
       code: 'not_ready',
       message: errorText('not_ready')
     })
+    assert.equal(!answer.ok && answer.daemonCode, null)
   })
 })
 

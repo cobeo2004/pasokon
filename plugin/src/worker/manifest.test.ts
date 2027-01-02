@@ -1,7 +1,15 @@
 import { assert, test } from 'orca/testing'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { DEFAULT_MCP_MODE, MCP_MODES, normalizeMcpMode } from './settings.ts'
+import {
+  DEFAULT_MCP_MODE,
+  DEFAULT_SYNC_MAX_FILES,
+  DEFAULT_SYNC_MAX_MEGABYTES,
+  MAX_SYNC_MAX_FILES,
+  MAX_SYNC_MAX_MEGABYTES,
+  MCP_MODES,
+  normalizeMcpMode
+} from './settings.ts'
 import { WORKER_VERSION } from './sidecar/supervisor.ts'
 
 const text = (relative: string): string =>
@@ -19,6 +27,8 @@ type Manifest = {
       description?: string
       type?: string
       default?: unknown
+      minimum?: number
+      maximum?: number
       enum?: unknown
       enumLabels?: unknown
     }[]
@@ -73,4 +83,28 @@ test('the capabilities are the same five and the engine stays the same', () => {
     { kind: 'secrets:own' }
   ])
   assert.deepEqual(parsed.engines, { orca: '>=1.4.291' })
+})
+
+test('the manifest offers the two project copy limits the worker accepts', () => {
+  const settings = manifest().contributes?.settings ?? []
+  const megabytes = settings.find((entry) => entry.key === 'syncMaxMegabytes')
+  assert.ok(megabytes)
+  assert.equal(megabytes.title, 'Largest project to copy (MB)')
+  assert.equal(
+    megabytes.description,
+    "A bigger project is not copied. Secret files, .git and ignored files don't count."
+  )
+  assert.equal(megabytes.type, 'integer')
+  assert.equal(megabytes.default, DEFAULT_SYNC_MAX_MEGABYTES)
+  assert.equal(megabytes.minimum, 1)
+  assert.equal(megabytes.maximum, MAX_SYNC_MAX_MEGABYTES)
+
+  const files = settings.find((entry) => entry.key === 'syncMaxFiles')
+  assert.ok(files)
+  assert.equal(files.title, 'Most files to copy')
+  assert.equal(files.description, 'A project with more files is not copied.')
+  assert.equal(files.type, 'integer')
+  assert.equal(files.default, DEFAULT_SYNC_MAX_FILES)
+  assert.equal(files.minimum, 1)
+  assert.equal(files.maximum, MAX_SYNC_MAX_FILES)
 })
