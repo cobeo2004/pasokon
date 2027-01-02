@@ -189,9 +189,11 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
       if (!draw) return
       // Frames that draw nothing are silence too, or deltas with no key frame would wait for ever.
       silence.restart(mine)
-      failures.drawn(mine)
+      if (failures.unread(mine)) return failure(null)
       onFrame(next)
     },
+    /** The player has read a picture of the current viewer, painted or not. */
+    decoded: () => void (viewer && failures.decoded(viewer)),
     /** A picture of the current viewer is on the canvas: only now is there something to look at. */
     painted(): void {
       if (viewer?.id && state.kind === 'connecting') setState({ kind: 'live', spaceId })

@@ -39,6 +39,7 @@ function rig() {
   })
   return {
     web,
+    clock,
     client,
     offered,
     state: () => client.state.kind,
@@ -83,4 +84,41 @@ test('a picture still to be painted goes with its viewer, and does not make the 
   r.web.paint()
   assert.deepEqual(r.web.drawn, [])
   assert.equal(r.state(), 'connecting')
+})
+
+test('a page whose animation frames are held reads its pictures and never fails for that', async () => {
+  const r = rig()
+  await r.open()
+  for (let seq = 1; seq <= 30; seq++) {
+    await r.send(jpeg(seq))
+    r.web.bitmap()
+    await r.clock.advance(2000)
+  }
+  assert.deepEqual([r.state(), r.offered.length], ['connecting', 1])
+  r.web.paint()
+  assert.equal(r.state(), 'live')
+})
+
+test('the way down to JPEG still works inside the 10 s a picture has to be read', async () => {
+  const r = rig()
+  await r.open()
+  let seq = 0
+  for (const on of ['hardware', 'software']) {
+    for (let i = 0; i < 2; i++) {
+      await r.send(key(++seq))
+      await r.clock.advance(2000)
+    }
+    r.web.decoders.at(-1)!.fail() // 4 s without a picture, then 8
+    await settle()
+    assert.equal(r.offered.length, on === 'hardware' ? 1 : 2, on)
+  }
+  assert.deepEqual(r.offered, [['h264', 'jpeg'], ['jpeg']])
+  for (let i = 0; i < 8; i++) {
+    await r.send(jpeg(++seq))
+    r.web.bitmap()
+    await settle()
+    r.web.paint()
+    await r.clock.advance(2000)
+  }
+  assert.deepEqual([r.state(), r.offered.length], ['live', 2])
 })

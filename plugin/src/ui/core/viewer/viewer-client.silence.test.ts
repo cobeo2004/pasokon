@@ -75,6 +75,42 @@ test('a picture that has lasted 10 s resets the count of failures', async () => 
   assert.equal(r.state().kind, 'connecting')
 })
 
+/** A still that reaches the player, read or not, and painted on no page. */
+async function still(r: ReturnType<typeof rig>, seq: number, read: boolean) {
+  r.client.frame(frame(seq, { viewerId: r.client.viewerId!, codec: 'jpeg', key: true }))
+  if (read) r.client.decoded()
+  await settle()
+}
+
+test('10 s of frames of which none is read is a failure, counted from the first of them', async () => {
+  const r = rig({ codecs: ['jpeg'] })
+  await r.open()
+  await r.clock.advance(3000)
+  await still(r, 1, false)
+  await r.clock.advance(9999)
+  await still(r, 2, false)
+  assert.equal(r.opens(), 1)
+  await r.clock.advance(1)
+  await still(r, 3, false)
+  assert.deepEqual([r.opens(), r.drawn], [2, [1, 2]])
+  assert.deepEqual(r.state(), { kind: 'connecting', spaceId: 'app', stalled: true })
+})
+
+test('two stream failures with over 10 s of read pictures between them both reopen, also while hidden', async () => {
+  for (const visible of [true, false]) {
+    const r = rig()
+    await r.open()
+    r.client.setVisible(visible)
+    await r.ended('stream_failed')
+    for (let seq = 1; seq <= 7; seq++) {
+      await still(r, seq, true)
+      await r.clock.advance(2000)
+    }
+    await r.ended('stream_failed')
+    assert.deepEqual([r.opens(), r.state().kind], [3, 'connecting'], visible ? 'visible' : 'hidden')
+  }
+})
+
 test('a stream that fails as soon as it shows a picture stops after 2 opens', async () => {
   const r = rig()
   await r.open()

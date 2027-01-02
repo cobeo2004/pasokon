@@ -21,7 +21,9 @@ export type Viewer = {
   /** When a picture was last drawn, or the silence clock was restarted. */
   heardAt: number
   askedKey: boolean
-  /** When the first picture was drawn. */
+  /** When the first frame for the player came. */
+  framesAt: number | null
+  /** When the player first read a picture. */
   liveAt: number | null
   /** A refused profile change is not asked again before this. */
   profileAt: number
@@ -40,6 +42,7 @@ export function newViewer(surface: 'panel' | 'tab'): Viewer {
     lastSeq: 0,
     heardAt: 0,
     askedKey: false,
+    framesAt: null,
     liveAt: null,
     profileAt: 0,
     early: []
