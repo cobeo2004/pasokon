@@ -57,7 +57,7 @@ test('the development line is there while pasokon is loaded for development', as
   const on = await credentialsPage(page.document)
   await on.open()
   const text = on.view().textContent
-  assert.equal(text.includes('Agents can use these, but never see passwords or keys.'), true)
+  assert.equal(text.includes('Agents never see passwords or keys. Programs on the computer can read test settings.'), true)
   assert.equal(text.includes('Use made-up values for now.'), true)
 })
 

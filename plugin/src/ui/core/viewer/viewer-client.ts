@@ -53,6 +53,8 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
   const current = () => viewer
   const hidden = () => hiddenAt !== null
   const retryIn = (run: () => void, ms: number) => void (cancelRetry = setTimer(run, ms))
+  /** What a retry asks of an open: its take-over, while the person's press still holds. */
+  const stillAsked = (takeOver: boolean) => takeOver && now() - pressedAt <= ASK_LASTS_MS
   const silence = createSilenceWatch({
     now, setTimer, current, hidden,
     askKey: () => void heartbeat.beat(true),
@@ -80,7 +82,7 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
     ask: () => void tryOpen((viewer = newViewer(surface)), false, false, true)
   })
   const tryOpen = createOpenTry({
-    request, now, codecs, current, drop, setState, failure, ended: ends.ended, retryIn,
+    request, now, codecs, current, drop, setState, failure, ended: ends.ended, retryIn, stillAsked,
     spaceId: () => spaceId,
     rev: () => snapshot?.rev,
     wanted: profile.wanted,
@@ -114,9 +116,6 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
     viewer = null
     if (tell && id) closeOnWorker(id)
   }
-
-  /** What a retry asks of an open: its take-over, while the person's press still holds. */
-  const stillAsked = (takeOver: boolean) => takeOver && now() - pressedAt <= ASK_LASTS_MS
 
   /**
    * No picture to be had. The first time reopens at once; the second in a row stays. `takeOver` is
@@ -232,7 +231,7 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
     contactBack(): void {
       failures.forget()
       reopen.forgetGone()
-      if (state.kind === 'failed' && !reopen.waiting()) void connect(false)
+      if (state.kind === 'failed' && !state.stays && !reopen.waiting()) void connect(false)
     },
     /** The player lost its place. */
     needKey(): void {

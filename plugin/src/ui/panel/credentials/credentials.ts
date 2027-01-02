@@ -14,7 +14,7 @@ import { createGroups } from './groups.ts'
 import { createCredentialList } from './list.ts'
 import { DEVELOPMENT_LINE, LOADED_FOR_DEVELOPMENT, UNANSWERED } from './words.ts'
 
-const NEVER_SEE = 'Agents can use these, but never see passwords or keys.'
+const NEVER_SEE = 'Agents never see passwords or keys. Programs on the computer can read test settings.'
 
 type Host = {
   say: (text: string) => void

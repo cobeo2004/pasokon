@@ -6,7 +6,9 @@ type Unkeyed<I> = I extends unknown ? ('pageKey' extends keyof I ? Omit<I, 'page
 
 export type Request = <K extends keyof PluginRequests>(
   name: K,
-  input?: Unkeyed<PluginRequestInput<K>>
+  input?: Unkeyed<PluginRequestInput<K>>,
+  /** For a request that waits for the page key: nothing is sent once `still` says no. */
+  options?: { still: () => boolean }
 ) => Promise<PluginRequestOutput<K>>
 
 const RETRY_MS = [1000, 2000, 4000, 8000]
