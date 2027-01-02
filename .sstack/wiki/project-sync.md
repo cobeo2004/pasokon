@@ -1,7 +1,7 @@
 ---
 summary: Copying the workspace project into /workspace: what is left out, steps, limits, errors and tests
 paths: crates/pasokon-core/src/project/**, crates/pasokon-core/tests/project/**, crates/pasokon-core/src/limits/settings.rs, crates/pasokon-core/src/shared/error.rs, crates/pasokon/src/daemon/desktop/project/**, crates/pasokon/src/daemon/desktop/files/host_dir.rs, crates/pasokon/src/daemon/server/agent/tools/project.rs, crates/pasokon/src/catalog/tool.rs, crates/pasokon/src/cli/args/project.rs, crates/pasokon/src/cli/request/project.rs, crates/pasokon/src/client/limit.rs, crates/pasokon/tests/agent/project/**, crates/pasokon/tests/live_docker/project.rs
-updated: ac0babd
+updated: 650c7bf
 ---
 
 # Project sync

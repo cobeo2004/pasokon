@@ -1,7 +1,7 @@
 ---
 summary: The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention
 paths: plugin/orca-plugin.json, plugin/src/worker/**, plugin/src/ui/panel/index.html, plugin/src/ui/tab/index.html
-updated: 0758228
+updated: 650c7bf
 ---
 
 # Orca worker

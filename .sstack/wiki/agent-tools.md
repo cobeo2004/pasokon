@@ -1,7 +1,7 @@
 ---
 summary: The one tool table and catalog, tool route, cached connection, input turn, time limits, commands and files
 paths: crates/pasokon/src/catalog/**, crates/pasokon/src/daemon/desktop/**, crates/pasokon/src/daemon/server/agent/**, crates/pasokon/tests/agent/**, crates/pasokon/tests/catalog/**
-updated: ac0babd
+updated: 650c7bf
 ---
 
 # Agent tools
