@@ -1,7 +1,7 @@
 ---
 summary: Copying the workspace project into /workspace: what is left out, steps, limits, errors and tests
 paths: crates/pasokon-core/src/project/**, crates/pasokon-core/tests/project/**, crates/pasokon-core/src/limits/settings.rs, crates/pasokon-core/src/shared/error.rs, crates/pasokon/src/daemon/desktop/project/**, crates/pasokon/src/daemon/desktop/files/host_dir.rs, crates/pasokon/src/daemon/server/agent/tools/project.rs, crates/pasokon/src/catalog/tool.rs, crates/pasokon/src/cli/args/project.rs, crates/pasokon/src/cli/request/project.rs, crates/pasokon/src/client/limit.rs, crates/pasokon/tests/agent/project/**, crates/pasokon/tests/live_docker/project.rs
-updated: 960c5ce
+updated: e113d7b
 ---
 
 # Project sync
@@ -101,8 +101,8 @@ after a last check that the call is not cancelled and the caller is there, with 
 and 60 s; the call waits for it and the busy guard moves into it, so a cancel during 6 lets commit finish. After a cancel
 or error before step 6 the stage is removed in a background task (one try, 5 s, without the pen); a later `begin` removes
 one over an hour old. A change on the Mac during the sync restarts from the scan once; a second change is `sync_failed`
-"The project kept changing while it was copied. Try again." The whole call has 600 s; the client gives `project_sync`
-720 s in `client/limit.rs`.
+"The project kept changing while it was copied. Try again." Only the single steps have time limits, not the whole
+call; the client gives `project_sync` 720 s in `client/limit.rs`.
 
 Errors are all `sync_failed` unless named: `no_folder` "/workspace could not be made on this computer."; `not_ours`
 "/workspace on this computer holds files that did not come from a sync. Move them away first."; `damaged` "The copy
