@@ -1,7 +1,7 @@
 ---
 summary: Sidebar and full tab: which computer shows, no-room list, setup, .pasokon file, small tabs, external viewer
 paths: plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**
-updated: b76f501
+updated: 352cf6e
 ---
 
 # Sidebar and full tab
@@ -16,7 +16,7 @@ itself is in [focus](focus.md).
 | | Sidebar (`plugin/src/ui/panel/panel.ts:29`) | Full tab (`plugin/src/ui/tab/tab.ts:18`) |
 |---|---|---|
 | Computer shown | Chosen by rules below | The one its file names (`plugin/src/ui/tab/tab.ts:25`) |
-| Picture, at most | 960 px, 12 fps | 1600 px, 15 fps (`plugin/src/protocol.ts:31`) |
+| Picture, at most | 960 px, 12 fps | 1600 px, 15 fps (`plugin/src/protocol.ts:32`) |
 | Actions | Open Full Tab; More with Logs and Delete (remote: Remove… only) | Toolbar: Clipboard, Send keys, More without Logs or Delete (`plugin/src/ui/tab/tab.ts:39`); a remote one has no More |
 | Not ready | After 3 s, Setup stands where the computer was | Says "Checking…"; after 3 s, to open the sidebar once health is `blocked` (`plugin/src/ui/view/screen/screen-model.ts:73`) |
 
@@ -140,11 +140,11 @@ first line.
 Orca refuses a link that is not opened straight from a press, so the address is asked for when
 More opens and the item waits for it (`plugin/src/ui/view/space/space-menu.ts:140`). The link
 works once. The external viewer is view only unless the person holds the lease, and hand back
-cuts it off (`plugin/src/protocol.ts:273`), which the note box says if the UI opened one
+cuts it off (`plugin/src/protocol.ts:319`), which the note box says if the UI opened one
 (`plugin/src/ui/view/lease/lease-strip.ts:120`). The worker's `external.prepare` asks the daemon for
 the one-time address; the daemon serves the page through `/x` ([external-viewer](external-viewer.md)).
 
 The clipboard's text never enters the page: the UI asks the worker to move it and learns only
-its size (`plugin/src/protocol.ts:276`). The items work only while the person has control with
+its size (`plugin/src/protocol.ts:322`). The items work only while the person has control with
 a live picture (`plugin/src/ui/tab/menus/reason.ts:21`). A send that worked also says that the text
 stays on that computer's clipboard after hand back (`plugin/src/ui/tab/menus/clipboard-model.ts:15`).

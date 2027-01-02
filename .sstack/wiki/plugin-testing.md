@@ -1,7 +1,7 @@
 ---
 summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
-updated: b76f501
+updated: 352cf6e
 ---
 
 # Plugin testing

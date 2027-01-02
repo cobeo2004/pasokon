@@ -1,54 +1,33 @@
 ---
 summary: Remote computers: addresses, tokens, saved secrets, checks, refusals and the plugin, and the example server
 paths: crates/pasokon/src/remote/**, crates/pasokon/src/daemon/hub/remote.rs, crates/pasokon/src/daemon/hub/remote_checks.rs, crates/pasokon/src/daemon/timers/remote.rs, crates/pasokon/src/daemon/server/operator/spaces.rs, crates/pasokon/src/daemon/server/operator/external.rs, crates/pasokon/src/daemon/process/environment.rs, crates/pasokon/src/daemon/desktop/viewer/media.rs, crates/pasokon-core/src/registry/record.rs, crates/pasokon-core/src/registry/state.rs, crates/pasokon/tests/remote/**, crates/pasokon-core/tests/registry/remote.rs, crates/pasokon/tests/live_docker/remote.rs, crates/pasokon/tests/live_docker/example_server.rs, crates/pasokon/tests/live_docker/example_server/**, crates/pasokon/tests/fixtures/example-server/**, examples/remote-docker-server/**, plugin/src/worker/remote/**, plugin/src/worker/requests/spaces.ts, plugin/orca-plugin.json
-updated: b76f501
+updated: 352cf6e
 ---
 
 # Remote computers
 
-The service can hold, watch and drive a computer reached by address and token: a running `cua-spacesd` on
-another machine, next to its Docker computers. The Orca plugin can add one from its New computer form: the
-worker sends the address and token to the service, keeps the token in Orca's encrypted secrets and gives it
-back after each service start. Core rules are in [control-and-limits](control-and-limits.md), the hub in
-[daemon-hub](daemon-hub.md), HTTP in [daemon-server-and-tools](daemon-server-and-tools.md), the viewer in
-[daemon-viewer-and-input](daemon-viewer-and-input.md), and the Cua client traps in
-[cua-gotchas](cua-gotchas.md).
+The service can hold, watch and drive a computer reached by address and token: a running `cua-spacesd` on another machine, next to its Docker computers. The Orca plugin can add one from its New computer form: the worker sends the address and token to the service, keeps the token in Orca's encrypted secrets and gives it back after each service start.
+Core rules are in [control-and-limits](control-and-limits.md), the hub in [daemon-hub](daemon-hub.md), HTTP in [daemon-server-and-tools](daemon-server-and-tools.md), the viewer in [daemon-viewer-and-input](daemon-viewer-and-input.md), and the Cua client traps in [cua-gotchas](cua-gotchas.md).
 
 ## What it is
 
-A remote Space is a saved `SpaceRecord` with `backend: remote` and `remote_address: <normalized base URL>`
-(`crates/pasokon-core/src/registry/record.rs`). `remote_address` is a `Private` string: it saves as a plain JSON
-string and prints `[private]` in `Debug`. `STATE_VERSION` stays 1 and old state files without the field load as
-before. A remote record without an address, or another record with one, is unreadable like other bad state;
-`State::add` refuses a second record with the same address with `invalid_input` "This computer is already in
-pasokon." (`crates/pasokon-core/src/registry/state.rs`).
+A remote Space is a saved `SpaceRecord` with `backend: remote` and `remote_address: <normalized base URL>` (`crates/pasokon-core/src/registry/record.rs`). `remote_address` is a `Private` string: it saves as a plain JSON string and prints `[private]` in `Debug`. `STATE_VERSION` stays 1 and old state files without the field load as before.
+A remote record without an address, or another record with one, is unreadable like other bad state; `State::add` refuses a second record with the same address with `invalid_input` "This computer is already in pasokon." (`crates/pasokon-core/src/registry/state.rs`).
 
-The hub keeps a `Remotes` table (a std mutex over a `BTreeMap<SpaceId, Entry>`) with each remote's endpoint,
-optional token, last trouble, consecutive misses and kept probe client (`crates/pasokon/src/remote/registry.rs`).
-The lock is never held across an await. `Hub::open` builds it from loaded records; every entry starts with no
-token and `WaitingForToken`. The `Hub::open` signature did not change.
+The hub keeps a `Remotes` table (a std mutex over a `BTreeMap<SpaceId, Entry>`) with each remote's endpoint, optional token, last trouble, consecutive misses and kept probe client (`crates/pasokon/src/remote/registry.rs`).
+The lock is never held across an await. `Hub::open` builds it from loaded records; every entry starts with no token and `WaitingForToken`. The `Hub::open` signature did not change.
 
 ## Address and token rules
 
-`crates/pasokon/src/remote/address.rs` accepts only a trimmed address of 1 to 2048 characters that starts with
-`https://` or `http://` in any letter case; otherwise `invalid_input` "Enter an address that starts with https://."
-It refuses user names or passwords, `?`, `#`, control characters and spaces (checked on the raw text because
-`Endpoint::parse` drops queries and fragments silently) with "The address is not valid." Plain `http://` works
-only when the host is exactly `127.0.0.1`, `[::1]` or `localhost`; anything else is "Use an https address. Plain
-http only works for this Mac." `EndpointKind::Relay` addresses are refused with "Cua relay addresses do not work
-here." A path prefix is kept. The saved text is the endpoint's normalized base URL
-(`Endpoint::base_url().as_str()`). That saved text, after percent-encoding, may not pass 2048 characters either;
-the error is "The address is not valid."
+`crates/pasokon/src/remote/address.rs` accepts only a trimmed address of 1 to 2048 characters that starts with `https://` or `http://` in any letter case; otherwise `invalid_input` "Enter an address that starts with https://."
+It refuses user names or passwords, `?`, `#`, control characters and spaces (checked on the raw text because `Endpoint::parse` drops queries and fragments silently) with "The address is not valid." Plain `http://` works only when the host is exactly `127.0.0.1`, `[::1]` or `localhost`; anything else is "Use an https address. Plain http only works for this Mac."
+`EndpointKind::Relay` addresses are refused with "Cua relay addresses do not work here." A path prefix is kept. The saved text is the endpoint's normalized base URL (`Endpoint::base_url().as_str()`). That saved text, after percent-encoding, may not pass 2048 characters either; the error is "The address is not valid."
 
-`crates/pasokon/src/remote/token.rs` holds a `RemoteToken` around a `Private`. It trims and accepts 1 to 4096
-visible ASCII characters (0x21 to 0x7e), else `invalid_input` "The token is not valid." It has no `Serialize` and
-its `Debug` shows only `RemoteToken`.
+`crates/pasokon/src/remote/token.rs` holds a `RemoteToken` around a `Private`. It trims and accepts 1 to 4096 visible ASCII characters (0x21 to 0x7e), else `invalid_input` "The token is not valid."
+It has no `Serialize` and its `Debug` shows only `RemoteToken`.
 
-`crates/pasokon/src/remote/trouble.rs` defines `WaitingForToken`, `TokenMissing`, `TokenRefused`, `NotAnswering`
-and `NoDesktop` with fixed sentences only. Cua's `Unauthenticated` and `PermissionDenied` map to `TokenRefused`;
-`FeatureUnsupported` and `DesktopNotReady` to `NoDesktop`; everything else to `NotAnswering`. To `CoreError`,
-`TokenRefused` is `invalid_input` and the rest `backend_failed`. Cua's own error text, the address and the token
-never enter a message or log.
+`crates/pasokon/src/remote/trouble.rs` defines `WaitingForToken`, `TokenMissing`, `TokenRefused`, `NotAnswering` and `NoDesktop` with fixed sentences only. Cua's `Unauthenticated` and `PermissionDenied` map to `TokenRefused`; `FeatureUnsupported` and `DesktopNotReady` to `NoDesktop`; everything else to `NotAnswering`.
+To `CoreError`, `TokenRefused` is `invalid_input` and the rest `backend_failed`. Cua's own error text, the address and the token never enter a message or log.
 
 ## Where the address and token live
 

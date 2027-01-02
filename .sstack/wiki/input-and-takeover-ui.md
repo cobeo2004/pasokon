@@ -1,7 +1,7 @@
 ---
 summary: Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
 paths: plugin/src/ui/core/input/**, plugin/src/ui/core/pacing.ts, plugin/src/ui/core/pacing.test.ts, plugin/src/ui/view/lease/**, plugin/src/ui/view/surface/input.ts, plugin/src/ui/view/surface/control.ts, plugin/src/ui/view/surface/focus-kept.ts, plugin/src/ui/view/screen/screen-input.ts, plugin/src/ui/core/agent/agent-model.ts, plugin/src/ui/view/screen/agent-pointer.css
-updated: b76f501
+updated: 352cf6e
 ---
 
 # Input and takeover
@@ -26,7 +26,7 @@ queued is still sent first, for up to 2 s (`plugin/src/ui/view/surface/control.t
 
 - The UI lays no lease change over the Snapshot until the worker answers
   (`plugin/src/ui/view/surface/control.ts:60`). `lease.take` answers once the backend holds the lease
-  (`plugin/src/protocol.ts:239`), so the UI claims no control that has not been given.
+  (`plugin/src/protocol.ts:285`), so the UI claims no control that has not been given.
 - The click that takes control is not sent to the computer
   (`plugin/src/ui/view/screen/screen-input.ts:69`, PR #5): it was made on a picture the person
   did not control yet. Enter on the canvas takes control the same way.
@@ -112,7 +112,7 @@ count (`plugin/src/ui/view/surface/input.ts:93`). A new lease removes the messag
   by computer and epoch (`plugin/src/ui/view/lease/lease-strip.ts:153`); the canvas click by
   computer (`plugin/src/ui/view/screen/screen-input.ts:64`).
 - **While health is not `ok`, only releases go.** Anything but `ok` stops the person's input
-  (`plugin/src/protocol.ts:144`), yet a key left down on the computer would outlive the fault,
+  (`plugin/src/protocol.ts:190`), yet a key left down on the computer would outlive the fault,
   so what is held is still let go at once, however the page is drawn
   (`plugin/src/ui/view/surface/input.ts:161`, PR #9).
 - **Hand Back stays usable.** A person must not be stuck holding a computer the agents wait
