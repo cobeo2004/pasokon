@@ -1,9 +1,12 @@
 import type { PluginRequestInput, PluginRequestOutput, PluginRequests } from 'orca'
 import type { Snapshot } from '../../../protocol.ts'
 
+/** What a caller gives: the page key is added on the way out, and no caller has it. */
+type Unkeyed<I> = I extends unknown ? ('pageKey' extends keyof I ? Omit<I, 'pageKey'> : I) : never
+
 export type Request = <K extends keyof PluginRequests>(
   name: K,
-  input?: PluginRequestInput<K>
+  input?: Unkeyed<PluginRequestInput<K>>
 ) => Promise<PluginRequestOutput<K>>
 
 const RETRY_MS = [1000, 2000, 4000, 8000]

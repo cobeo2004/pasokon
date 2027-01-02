@@ -1,4 +1,5 @@
 import { assert, test } from 'orca/testing'
+import { errorText } from '../../ui/core/result.ts'
 import { PAGE_KEY_REQUIRED, type PageKey, type PageKeyState } from '../page-key.ts'
 import {
   createPageKeyGuard,
@@ -11,6 +12,10 @@ import {
 
 const SOFT: GuardedName = 'lease.take'
 const STRICT: GuardedName = 'project.port'
+
+test('the page says a refused key in the words the worker sends', () => {
+  assert.equal(errorText('not_from_page'), NOT_FROM_PAGE_MESSAGE)
+})
 
 function fakeKey(state: PageKeyState, events?: string[], held = true): PageKey {
   return {

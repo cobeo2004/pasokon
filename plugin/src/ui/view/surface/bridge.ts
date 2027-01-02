@@ -2,7 +2,7 @@
 // and the tab's document, the settings, and the person's two asks of Orca itself.
 
 import type { OrcaFrameApi, SaveAsOptions } from 'orca/frame'
-import type { AgentAction, Frame, Snapshot, ViewerEnd } from '../../../protocol.ts'
+import { PAGE_KEY_SECRET, type AgentAction, type Frame, type Snapshot, type ViewerEnd } from '../../../protocol.ts'
 import type { Request } from '../../core/state/store.ts'
 
 /**
@@ -21,9 +21,12 @@ const TIMEOUTS: Partial<Record<string, { timeoutMs: number }>> = {
   'space.create': { timeoutMs: 60_000 }
 }
 
+/** A read of the page key that takes longer is given up: the request it holds goes without one. */
+const KEY_READ_MS = 2_000
+
 export type Bridge = ReturnType<typeof createBridge>
 
-export function createBridge(orca: OrcaFrameApi) {
+export function createBridge(orca: OrcaFrameApi, setTimer: (run: () => void, ms: number) => () => void) {
   const plugin = orca.plugin as unknown as {
     request(name: string, input?: unknown, options?: { timeoutMs: number }): Promise<unknown>
   }
@@ -31,6 +34,20 @@ export function createBridge(orca: OrcaFrameApi) {
 
   return {
     request,
+    /** The page key. Null when there is none, the read fails or it takes too long. */
+    readPageKey(): Promise<string | null> {
+      return new Promise((resolve) => {
+        const cancel = setTimer(() => resolve(null), KEY_READ_MS)
+        const have = (value: string | null) => {
+          cancel()
+          resolve(value || null)
+        }
+        // Behind a `then`, so that a frame with no secrets fails the read and not the surface.
+        Promise.resolve()
+          .then(() => orca.secrets.get(PAGE_KEY_SECRET))
+          .then(have, () => have(null))
+      })
+    },
     /** Orca's UI language. */
     get locale() {
       return orca.locale
