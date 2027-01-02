@@ -109,7 +109,9 @@ async fn dispatch(
         return super::managed::connect(inner, write, payload).await;
     }
     if path.ends_with("/ListProcesses") {
-        let answer = super::managed::list(&inner, payload);
+        let Some(answer) = super::managed::list_after_wait(&inner, payload).await else {
+            return unary(&mut write, Vec::new(), 14).await;
+        };
         return unary(&mut write, vec![answer], 0).await;
     }
     if path.ends_with("/Stat") {

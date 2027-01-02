@@ -1,7 +1,7 @@
 //! Long-running shell processes of the fake desktop.
 
 use std::collections::VecDeque;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 
@@ -12,7 +12,7 @@ mod list;
 mod start;
 
 pub(super) use connect::connect;
-pub(super) use list::{list, signal};
+pub(super) use list::{list_after_wait, signal};
 pub(super) use start::start;
 
 const SCROLLBACK_CAP: usize = 262_144;
@@ -134,6 +134,8 @@ pub(crate) struct Registry {
     pub(super) ignore_term: AtomicBool,
     pub(super) wrong_list_tag: AtomicBool,
     pub(super) hang_attach: AtomicBool,
+    pub(super) list_delay_ms: AtomicU64,
+    pub(super) list_failures: AtomicUsize,
 }
 
 impl Registry {
@@ -145,6 +147,8 @@ impl Registry {
             ignore_term: AtomicBool::new(false),
             wrong_list_tag: AtomicBool::new(false),
             hang_attach: AtomicBool::new(false),
+            list_delay_ms: AtomicU64::new(0),
+            list_failures: AtomicUsize::new(0),
         }
     }
 
@@ -184,7 +188,9 @@ impl Registry {
 
     pub(super) fn kill_all(&self) {
         for proc in self.all() {
-            let _ = proc.control.send(Control::Signal(9));
+            if proc.lock().running {
+                start::signal_group(proc.pid, 9);
+            }
         }
     }
 }
@@ -206,6 +212,23 @@ impl super::FakeDesktop {
 
     pub fn hang_attach(&self, hang: bool) {
         self.inner.managed.hang_attach.store(hang, Ordering::SeqCst);
+    }
+
+    /// Every list request takes this long from now on.
+    pub fn list_delay(&self, delay: std::time::Duration) {
+        let delay = delay.as_millis() as u64;
+        self.inner
+            .managed
+            .list_delay_ms
+            .store(delay, Ordering::SeqCst);
+    }
+
+    /// The next list requests fail.
+    pub fn fail_lists(&self, count: usize) {
+        self.inner
+            .managed
+            .list_failures
+            .store(count, Ordering::SeqCst);
     }
 
     pub fn managed_events(&self) -> Vec<String> {

@@ -190,6 +190,7 @@ impl Job {
             )
             .await
         } else {
+            self.check_caller()?;
             server::stop(&self.connection).await?;
             Ok(answer::ok(sync, commands, None, missing))
         }

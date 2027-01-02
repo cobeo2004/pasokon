@@ -93,16 +93,17 @@ were left out; `missingCredentials` is the manifest's `credentials` names.
 
 `crates/pasokon/src/daemon/desktop/project/server.rs` uses one fixed tag, `pasokon-dev-server`; Cua
 lets a tag be reused after its process exited and refuses it while one runs. Start runs
-`Command::shell(start)` in `/workspace`, no timeout, `kill_on_disconnect` false, scrollback
-262,144 bytes, stdin closed, through `command::start::run`, so a cancel during the start kills it.
-Find lists processes including exited ones within the request limit and takes the first entry with
-exactly this tag (newest first): `State { running, exit_code }`. Stop, when one is running, sends
-`Term` to the tag group, asks find every 200 ms for up to 5 s, then sends `Kill` and asks for up to
-2 s more, else answers `desktop_failed`; it answers whether one was running. Output attaches to
-the tag with `Replay::LastBytes(16_384)`, reads until the handle's offset reaches the
-`output_end_offset` that find gave or `Exit`, at most 3 s, into one `Captured` for both streams,
-then detaches; reading never kills. Everything the computer says is untrusted: bytes and time are
-bounded and its text never reaches a log or an error.
+`Command::shell(start)` in `/workspace`, no timeout, `kill_on_disconnect` false, scrollback 262,144
+bytes, stdin closed, through `command::start::run`, so a cancel during the start kills it while the
+start still holds the busy guard. Find lists processes including exited ones within the request
+limit and takes the first entry with exactly this tag (newest first): `State { running, exit_code
+}`. Stop, when one is running, sends `Term` to the tag group, asks find every 200 ms for up to 5 s,
+then sends `Kill` and asks for up to 2 s more, else answers `desktop_failed`; Cua forgets a tag's
+group once its shell has ended, so `sweep.rs` then ends the rest of the group; it answers whether
+anything was running. Output attaches to the tag with `Replay::FromOffset`, 16 KiB before the end
+that find gave, reads until the handle's offset reaches that end or `Exit`, at most 3 s, into one
+`Captured` for both streams, then detaches; reading never kills. Everything the computer says is
+untrusted: bytes and time are bounded and its text never reaches a log or an error.
 
 ## Ready
 

@@ -6,7 +6,16 @@ use super::super::{Inner, http};
 use super::{Control, process_info};
 use crate::support::grpc_web::field_msg;
 
-pub(crate) fn list(inner: &Inner, payload: &[u8]) -> Vec<u8> {
+/// The list after the wanted delay, or nothing when this request shall fail.
+pub(crate) async fn list_after_wait(inner: &Inner, payload: &[u8]) -> Option<Vec<u8>> {
+    let delay = inner.managed.list_delay_ms.load(Ordering::SeqCst);
+    tokio::time::sleep(std::time::Duration::from_millis(delay)).await;
+    let failing = &inner.managed.list_failures;
+    let left = failing.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
+    left.is_err().then(|| list(inner, payload))
+}
+
+fn list(inner: &Inner, payload: &[u8]) -> Vec<u8> {
     let fields = http::parse_fields(payload);
     let include_exited = http::value_varint(&fields, 1).unwrap_or(0) != 0;
     let prefix = http::value_str(&fields, 2).unwrap_or_default();

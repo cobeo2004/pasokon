@@ -15,6 +15,7 @@ mod retry;
 mod rules;
 mod rules_git;
 mod server;
+mod server_end;
 mod setup;
 mod status;
 mod support;

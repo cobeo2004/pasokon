@@ -1,5 +1,6 @@
 //! Starting a long-running shell process in the fake desktop.
 
+use std::os::unix::process::ExitStatusExt as _;
 use std::process::Stdio;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -13,6 +14,21 @@ use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use super::super::{HoldWhen, Inner, http};
 use super::connect::{data_msg, end_msg, start_event};
 use super::{Control, EndInfo, Proc, ProcState, SubMsg};
+
+/// How long a process that has ended still counts as running while a child holds its output.
+const DRAIN: Duration = Duration::from_millis(150);
+
+/// Signals the process group of a process that this fake started and has not reaped yet.
+pub(super) fn signal_group(pid: u32, signal: i32) {
+    let group = i32::try_from(pid)
+        .ok()
+        .filter(|pid| *pid > 1)
+        .and_then(rustix::process::Pid::from_raw);
+    let signal = rustix::process::Signal::from_named_raw(signal);
+    if let (Some(group), Some(signal)) = (group, signal) {
+        let _ = rustix::process::kill_process_group(group, signal);
+    }
+}
 
 enum OutMsg {
     Data(u8, Vec<u8>),
@@ -67,12 +83,13 @@ pub(crate) async fn start(
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
+        .process_group(0)
         .kill_on_drop(true);
-    let pid = inner.next_pid.fetch_add(1, Ordering::SeqCst);
     inner.starts.fetch_add(1, Ordering::SeqCst);
     let child = match command.spawn() {
         Ok(child) => child,
         Err(_) => {
+            let pid = inner.next_pid.fetch_add(1, Ordering::SeqCst);
             http::stream_headers(&mut write).await?;
             let _ = http::stream_message(&mut write, &start_event(pid, &tag, 0, 0)).await;
             let end = EndInfo {
@@ -86,6 +103,7 @@ pub(crate) async fn start(
             return Ok(());
         }
     };
+    let pid = child.id().expect("a child just started has an id");
     let (control_tx, control_rx) = mpsc::unbounded_channel();
     let proc = Arc::new(Proc {
         pid,
@@ -111,12 +129,13 @@ pub(crate) async fn start(
         "pid": pid,
         "line": args.get(1).cloned().unwrap_or_default(),
     }));
+    let (_tx, mut sub_rx) = proc.subscribe();
+    tokio::spawn(run_process(Arc::clone(&proc), child, control_rx));
     if let Some(hold) = inner.take_hold(&HoldWhen::Start(tag.clone())) {
         hold.entered.send_replace(true);
         let mut released = hold.released.clone();
         super::super::wait_flag(&mut released).await;
     }
-    let (_tx, mut sub_rx) = proc.subscribe();
     http::stream_headers(&mut write).await?;
     if http::stream_message(&mut write, &start_event(pid, &tag, 0, 0))
         .await
@@ -127,7 +146,6 @@ pub(crate) async fn start(
         }
         return Ok(());
     }
-    tokio::spawn(run_process(Arc::clone(&proc), child, control_rx));
     while let Some(message) = sub_rx.recv().await {
         match message {
             SubMsg::Data(chunk) => {
@@ -165,7 +183,7 @@ async fn run_process(proc: Arc<Proc>, mut child: Child, mut control: UnboundedRe
     drop(out_tx);
     let mut open = 2u32;
     let mut end: Option<EndInfo> = None;
-    let mut pending_signal: Option<i32> = None;
+    let mut ended_at = tokio::time::Instant::now();
     while end.is_none() || open > 0 {
         tokio::select! {
             message = out_rx.recv(), if open > 0 => match message {
@@ -174,28 +192,22 @@ async fn run_process(proc: Arc<Proc>, mut child: Child, mut control: UnboundedRe
             },
             message = control.recv(), if end.is_none() => match message {
                 Some(Control::Signal(signal)) => {
-                    pending_signal = Some(signal);
-                    let _ = child.start_kill();
+                    signal_group(proc.pid, signal);
                 }
                 None => {}
             },
             _ = tokio::time::sleep(Duration::from_millis(5)), if end.is_none() => {
                 if let Ok(Some(status)) = child.try_wait() {
-                    let (code, signal) = if let Some(signal) = pending_signal {
-                        (None, Some(signal))
-                    } else if let Some(code) = status.code() {
-                        (Some(code), None)
-                    } else {
-                        (None, Some(9))
-                    };
+                    ended_at = tokio::time::Instant::now();
                     end = Some(EndInfo {
-                        exit_code: code,
-                        signal,
+                        exit_code: status.code(),
+                        signal: status.signal(),
                         timed_out: false,
                         error: None,
                     });
                 }
             },
+            _ = tokio::time::sleep_until(ended_at + DRAIN), if end.is_some() => break,
         }
     }
     let end = end.unwrap_or(EndInfo {

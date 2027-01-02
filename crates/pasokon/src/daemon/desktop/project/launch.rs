@@ -1,5 +1,6 @@
 //! Starting the dev server and waiting until it is ready or gone.
 
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use pasokon_core::{CoreError, ReadyUrl};
@@ -10,6 +11,7 @@ use super::job::Job;
 use super::ready;
 use super::server;
 use super::timing;
+use crate::daemon::desktop::command::stop_process;
 
 enum ReadyOutcome {
     Ready,
@@ -30,16 +32,19 @@ impl Job {
         url: Option<String>,
         missing: Vec<String>,
     ) -> Result<serde_json::Value, CoreError> {
+        self.check_caller()?;
         server::stop(&self.connection).await?;
+        self.check_caller()?;
         if let Err(error) = server::start(
             &self.connection,
             self.server_stop.clone(),
+            Arc::clone(&self.busy),
             &self.caller_gone,
             start,
         )
         .await
         {
-            let _ = server::stop(&self.connection).await;
+            self.end_server().await;
             return Err(error);
         }
         match self.wait_ready(ready_url).await {
@@ -70,9 +75,16 @@ impl Job {
                 missing,
             )),
             Err(error) => {
-                let _ = server::stop(&self.connection).await;
+                self.end_server().await;
                 Err(error)
             }
+        }
+    }
+
+    /// Ends the server this job started; when the computer cannot be asked, by its tag at once.
+    async fn end_server(&self) {
+        if server::stop(&self.connection).await.is_err() {
+            stop_process(&self.server_stop).await;
         }
     }
 
@@ -84,7 +96,11 @@ impl Job {
             None => self.wait_stable().await?,
         };
         if ready {
-            return Ok(ReadyOutcome::Ready);
+            let state = server::find(&self.connection).await?;
+            self.check_caller()?;
+            if state.is_some_and(|state| state.running) {
+                return Ok(ReadyOutcome::Ready);
+            }
         }
         self.not_ready().await
     }
@@ -125,8 +141,8 @@ impl Job {
             });
         };
         let (output, truncated) = server::output(&self.connection, &found).await;
+        server::stop(&self.connection).await?;
         let state = if found.state.running {
-            let _ = server::stop(&self.connection).await;
             match server::find_info(&self.connection).await? {
                 Some(after) => after.state,
                 None => server::State {

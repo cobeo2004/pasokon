@@ -17,6 +17,7 @@ mod scan;
 mod server;
 mod setup;
 mod status;
+mod sweep;
 mod sync;
 #[cfg(feature = "testing")]
 mod test_limits;
