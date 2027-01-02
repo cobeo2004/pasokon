@@ -14,7 +14,7 @@ use tokio_util::sync::CancellationToken;
 use super::super::router::AppState;
 use super::headers::{is_websocket, refused, upgrade_response, ws_request_headers};
 use super::upstream;
-use crate::daemon::external::{Session, SocketGuard};
+use crate::daemon::external::{Session, SocketGuard, spawn_close_left_media};
 
 const HANDSHAKE: Duration = Duration::from_secs(10);
 const WRITE_STALL: Duration = Duration::from_secs(30);
@@ -35,14 +35,18 @@ pub(crate) async fn connect(
     let Some(ticket) = ticket_from_query(request.uri().query()) else {
         return refused(StatusCode::UNAUTHORIZED);
     };
-    if !session.media_ticket_matches(&ticket) {
+    let Some(media_id) = session.media_of_ticket(&ticket) else {
         return refused(StatusCode::UNAUTHORIZED);
-    }
+    };
     if !is_websocket(request.headers()) {
         return refused(StatusCode::BAD_REQUEST);
     }
     let Some(slot) = session.begin_socket() else {
         return refused(StatusCode::TOO_MANY_REQUESTS);
+    };
+    let left = LeftMedia {
+        session: Arc::clone(&session),
+        id: media_id,
     };
     if !session.live() {
         return refused(StatusCode::UNAUTHORIZED);
@@ -80,8 +84,25 @@ pub(crate) async fn connect(
     let response = upgrade_response(answer.status, &answer.headers);
     tokio::spawn(async move {
         splice(browser_upgrade, upstream_io, session, slot).await;
+        drop(left);
     });
     response
+}
+
+/// Closes a media session when its socket ends or never opens: Cua's page opens a
+/// new one each time, and a left one keeps encoding.
+struct LeftMedia {
+    session: Arc<Session>,
+    id: String,
+}
+
+impl Drop for LeftMedia {
+    fn drop(&mut self) {
+        // A session that has ended closes its own media.
+        if self.session.live() {
+            spawn_close_left_media(Arc::clone(&self.session), std::mem::take(&mut self.id));
+        }
+    }
 }
 
 async fn splice(

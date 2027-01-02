@@ -179,6 +179,41 @@ async fn a_fifth_socket_is_refused_and_a_closed_media_ticket_does_not_attach() {
 }
 
 #[tokio::test]
+async fn a_dropped_socket_closes_its_media_session_and_leaves_the_new_one() {
+    let h = Harness::start().await;
+    let page = h.open_page_for().await;
+    let old = h.open_media(&page, pb::SessionPolicy::ViewOnly).await;
+    let query = format!("ticket={}", old.ticket);
+    let socket = connect_ws(&h, &page, &query, Some(&h.origin()), &[])
+        .await
+        .expect("first socket");
+    h.state().wait_media_connections(1).await;
+    assert!(h.state().closes().is_empty());
+    drop(socket);
+    tokio::time::timeout(
+        std::time::Duration::from_secs(2),
+        h.state()
+            .wait(|state| (!state.closes().is_empty()).then_some(())),
+    )
+    .await
+    .expect("dropped media session closed");
+    assert_eq!(h.state().closes(), vec![old.media_session_id.clone()]);
+
+    let error = connect_ws(&h, &page, &query, Some(&h.origin()), &[])
+        .await
+        .expect_err("ticket of a dropped socket");
+    assert_eq!(http_status(error), 401);
+    let new = h.open_media(&page, pb::SessionPolicy::ViewOnly).await;
+    let query = format!("ticket={}", new.ticket);
+    let _socket = connect_ws(&h, &page, &query, Some(&h.origin()), &[])
+        .await
+        .expect("new socket");
+    h.state().wait_media_connections(2).await;
+    assert!(h.state().media_open(1));
+    assert_eq!(h.state().closes(), vec![old.media_session_id]);
+}
+
+#[tokio::test]
 async fn a_page_close_media_error_drops_the_ticket_and_hand_back_closes_again() {
     let h = Harness::start().await;
     let epoch = h.take(h.id).await;
