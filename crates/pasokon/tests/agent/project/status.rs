@@ -218,7 +218,7 @@ async fn a_list_with_a_wrong_tag_is_no_server() {
 
 #[tokio::test]
 async fn status_shows_the_open_host_port_and_null_when_closed() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let tools = tempfile::TempDir::new().expect("tools");
     desk.harness.hub.set_host_ports(allowed(tools.path()));
