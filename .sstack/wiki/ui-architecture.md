@@ -42,7 +42,7 @@ flowchart TD
 
 ## One Snapshot, from the worker to the screen
 
-1. The worker posts `state.changed` (`plugin/src/protocol.ts:374`). The surface also asks
+1. The worker posts `state.changed` (`plugin/src/protocol.ts:381`). The surface also asks
    `state.get` when it opens (`plugin/src/ui/view/surface/surface.ts:164`).
 2. The store keeps it unless its `rev` is older (`plugin/src/ui/core/state/store.ts:53`).
 3. `update` runs (`plugin/src/ui/view/surface/surface.ts:78`). The settling clock hears the health
@@ -78,7 +78,7 @@ leaves `ok`, then the parts draw what is true
 
 `plugin/src/protocol.ts` is the one file both sides share. It is frozen, and a change needs the
 UI and backend leads to agree (`plugin/src/protocol.ts:1`). It holds types and constants only,
-including the limits and video profiles (`plugin/src/protocol.ts:23`). It stays one file, over
+including the limits and video profiles (`plugin/src/protocol.ts:26`). It stays one file, over
 the 250-line guide, because it is one agreed contract (PR #14).
 
 ## `rev`
@@ -99,7 +99,7 @@ until the `rev` caught up.
 | | Means | Seen as | What the UI does |
 |---|---|---|---|
 | Lost contact | The worker did not answer | `state.get` failed for another reason than rate limit (`plugin/src/ui/core/state/store.ts:90`) | Says so, retries after 1, 2, 4, then every 8 s (`plugin/src/ui/core/state/store.ts:9`), stops input |
-| Not ready | The worker answers, but pasokon can't be trusted with input | `health.state` is not `ok` (`plugin/src/protocol.ts:197`) | Nothing new goes to a computer, releases still do, control can't be taken |
+| Not ready | The worker answers, but pasokon can't be trusted with input | `health.state` is not `ok` (`plugin/src/protocol.ts:205`) | Nothing new goes to a computer, releases still do, control can't be taken |
 | Rate limited | Orca refused the call | error code `rate_limited` | Waits `retryAfterMs`. Says nothing about the worker (`plugin/src/ui/core/state/store.ts:85`) |
 
 Two unanswered heartbeats only trigger a `state.get`; only its failure says contact is lost
