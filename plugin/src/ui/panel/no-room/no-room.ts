@@ -1,15 +1,16 @@
 // What to do when a start is refused for the limit or for memory. One list, for the newest refusal.
 
 import type { Failure } from '../../../protocol.ts'
+import { answered } from '../../core/result.ts'
 import { createConfirm } from '../../view/elements/confirm.ts'
 import { el, setChildren, setText } from '../../view/elements/el.ts'
 import type { Surface } from '../../view/surface/surface.ts'
 import { confirmText } from '../../view/words.ts'
-import { answered } from '../controls/answered.ts'
 import { focusBack, keepingFocus, typing, type Opened } from '../controls/focus.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import { isRoomError, noRoomModel, offeredOp, overtaken, type Asked, type Refusal } from './no-room-model.ts'
 import { createRoomRow } from './room-row.ts'
+import { createRowActions } from './row-actions.ts'
 
 export function createNoRoom(
   surface: Surface,
@@ -51,22 +52,18 @@ export function createNoRoom(
   let refusal: Refusal | null = null
   /** Counts refusals and closes, so the answer to an earlier try says nothing. */
   let turn = 0
-  let closes = 0
   let opened: Opened = { opener: null, shown: null }
   let repeating = false
   let repeatRefused: string | null = null
-  /** The row a question is about. */
-  let asking: string | null = null
   /** True while Reset asks before it is tried again. */
   let askingAgain = false
   /** True once the refused computer has been seen not running. */
   let down = false
-  const pending = new Set<string>()
-  const failures = new Map<string, string>()
   const rows = new Map<string, ReturnType<typeof createRoomRow>>()
 
   const computer = (spaceId: string) => surface.store.snapshot?.spaces.find((found) => found.id === spaceId)
   const offered = ({ spaceId, op }: Extract<Refusal, { kind: 'run' }>) => offeredOp(op, computer(spaceId)?.status.kind)
+  const actions = createRowActions({ surface, confirm, rest, say, computer, rowOf: (spaceId) => rows.get(spaceId)!.element, update })
 
   const target = () => {
     if (!refusal || refusal.kind === 'form') return ''
@@ -85,48 +82,11 @@ export function createNoRoom(
     if (!refusal) return
     const inside = element.contains(surface.document.activeElement)
     refusal = null
-    closes++
     reset()
-    failures.clear()
+    actions.closed()
     update()
     if (!inside) return
     if (!focusBack(opened, { pressed, shown: surface.space?.id ?? null, body: surface.document.body })) onClosed()
-  }
-
-  async function act(spaceId: string, op: 'suspend' | 'stop'): Promise<void> {
-    const since = closes
-    pending.add(spaceId)
-    failures.delete(spaceId)
-    update()
-    const result = await answered(surface.request('space.run', { spaceId, op }))
-    pending.delete(spaceId)
-    if (!result.ok) {
-      // A list closed since had the row it was about, and the next one starts without it.
-      if (since === closes) failures.set(spaceId, result.error.message)
-      say(result.error.message)
-    }
-    update()
-  }
-
-  function press(spaceId: string, button: HTMLButtonElement): void {
-    const space = computer(spaceId)
-    if (!space) return
-    if (button.textContent !== 'Stop…') return void act(spaceId, 'suspend')
-    // The question sits under the row it is about.
-    rows.get(spaceId)!.element.append(confirm.element)
-    confirm.ask(
-      {
-        ...confirmText('stop', space),
-        opener: button,
-        onAnswer: (yes) => {
-          asking = null
-          if (yes) void act(spaceId, 'stop')
-        }
-      },
-      rest
-    )
-    // Set afterwards: asking first answers any question still open, which clears this.
-    asking = spaceId
   }
 
   /** Reset erases the computer, so it is asked about again. */
@@ -172,7 +132,7 @@ export function createNoRoom(
 
   function row(spaceId: string) {
     let found = rows.get(spaceId)
-    if (!found) rows.set(spaceId, (found = createRoomRow(spaceId, (button) => press(spaceId, button), rest)))
+    if (!found) rows.set(spaceId, (found = createRoomRow(spaceId, (op, button) => actions.press(spaceId, op, button), rest)))
     return found
   }
 
@@ -186,8 +146,9 @@ export function createNoRoom(
     keepingFocus(element, heading, () => {
       element.hidden = !refusal
       if (!refusal || !snapshot) return
-      const model = noRoomModel({ refusal, snapshot, lost, pending, failures, repeating, repeatRefused })
+      const model = noRoomModel({ refusal, snapshot, lost, pending: actions.pending, failures: actions.failures, repeating, repeatRefused })
       // Nothing can be asked about a computer that has left the list, or without contact.
+      const { asking, pending } = actions
       const about = model.rows.find((next) => next.id === asking)
       if (asking && (lost || !about || about.act !== 'stop' || pending.has(asking))) confirm.cancel()
       // Nor can Reset be asked about while it cannot be tried.

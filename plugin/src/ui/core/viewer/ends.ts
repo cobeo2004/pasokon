@@ -1,8 +1,7 @@
 // What the end of a viewer leads to: a failure to count, a wait to reopen, or a state that stays.
 
 import type { createReopen } from './reopen.ts'
-import type { ViewerState } from './viewer-client.ts'
-import type { Ended, Viewer } from './viewer.ts'
+import type { Ended, Viewer, ViewerState } from './viewer.ts'
 
 export function createEnds({
   current,

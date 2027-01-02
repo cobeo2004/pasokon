@@ -3,7 +3,7 @@
 import { assert, test } from 'orca/testing'
 import type { ErrorCode, Failure, Snapshot, Space } from '../../../protocol.ts'
 import { done, fail } from '../../core/result.ts'
-import { selectSpace } from '../../core/state/store.ts'
+import { selectSpace } from '../../core/state/selection.ts'
 import { fakeClock, settle } from '../../testing/fake-clock.ts'
 import { agentLease, humanLease, snapshot, space } from '../../testing/snapshots.ts'
 import { createSurface } from './surface.ts'

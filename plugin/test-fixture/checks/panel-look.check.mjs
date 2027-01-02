@@ -2,11 +2,10 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, LIVE, textOf, shown, reads } from './harness.mjs'
+import { check, LIVE, textOf, shown, reads, openMenu } from './harness.mjs'
 
 const LONG = 'Quarterly reconciliation and reporting scratch machine'
 const row = (id) => `.pk-computer[data-id="${id}"]`
-const openMenu = { click: '.pk-menu > button' }
 
 check('one column: the row that needs you, the shown Space, then the computers', { scenario: 'another-asks' }, async (page) => {
   await page.waitFor(LIVE)

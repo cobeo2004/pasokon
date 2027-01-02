@@ -4,12 +4,13 @@ import { el, setText } from '../../view/elements/el.ts'
 import { pressButton, turnOff } from '../controls/press-button.ts'
 import type { RoomRow } from './no-room-model.ts'
 
-export function createRoomRow(id: string, run: (button: HTMLButtonElement) => void, rest: () => void) {
+export function createRoomRow(id: string, run: (act: RoomRow['act'], button: HTMLButtonElement) => void, rest: () => void) {
   const name = el('span', { class: 'pk-room-name pk-cut' })
   const who = el('span', { class: 'pk-room-who pk-muted' })
   /** What the button does now, and to a computer that whom is using. */
   let key = ''
-  const button: HTMLButtonElement = pressButton('', { target: () => key, run: () => run(button) })
+  let act: RoomRow['act']
+  const button: HTMLButtonElement = pressButton('', { target: () => key, run: () => run(act, button) })
   const failure = el('p', { class: 'pk-error pk-refused' })
   const element = el(
     'li',
@@ -19,6 +20,7 @@ export function createRoomRow(id: string, run: (button: HTMLButtonElement) => vo
   )
 
   function update(row: RoomRow): void {
+    act = row.act
     key = `${row.act} ${row.who ?? ''}`
     setText(name, row.name)
     name.title = row.name

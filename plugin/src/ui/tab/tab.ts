@@ -4,6 +4,7 @@
 import type { OrcaFrameApi } from 'orca/frame'
 import { moveFocusOnChange } from '../view/elements/computer-change.ts'
 import { el, setText } from '../view/elements/el.ts'
+import { timerOn } from '../view/elements/timer.ts'
 import { createLeaseStrip } from '../view/lease/lease-strip.ts'
 import { createScreen } from '../view/screen/screen.ts'
 import { createSpaceMenu } from '../view/space/space-menu.ts'
@@ -36,10 +37,7 @@ export function startTab({ orca, document }: { orca: OrcaFrameApi; document: Doc
   const rest = () => toolbar.name.focus()
   const screen = createScreen(surface, { rest })
   const more = createSpaceMenu(surface, { remove: false, rest })
-  const message = createMessage((run, ms) => {
-    const timer = view.setTimeout(run, ms)
-    return () => view.clearTimeout(timer)
-  })
+  const message = createMessage(timerOn(view))
   const clipboard = createClipboard(surface, {
     starting(spaceId) {
       message.clear()

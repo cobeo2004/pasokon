@@ -2,7 +2,7 @@
 // the shown Space, then the computers. Each part has a pure model that says what it shows.
 
 import type { OrcaFrameApi } from 'orca/frame'
-import { selectSpace } from '../core/state/store.ts'
+import { selectSpace } from '../core/state/selection.ts'
 import { moveFocusOnChange } from '../view/elements/computer-change.ts'
 import { el } from '../view/elements/el.ts'
 import { onShow } from '../view/elements/on-show.ts'

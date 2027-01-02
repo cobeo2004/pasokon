@@ -3,7 +3,7 @@
 
 import type { PluginRequestInput } from 'orca'
 import type { Failure } from '../../../protocol.ts'
-import { errorText, fail } from '../../core/result.ts'
+import { answered } from '../../core/result.ts'
 import { createConfirm } from '../elements/confirm.ts'
 import { el, setChildren, setText } from '../elements/el.ts'
 import { onPress } from '../elements/press.ts'
@@ -73,7 +73,7 @@ export function createScreen(
     pending.set(spaceId, op)
     failed.delete(spaceId)
     render()
-    const result = await surface.request('space.run', { spaceId, op }).catch(() => fail('backend_failed', errorText('backend_failed')))
+    const result = await answered(surface.request('space.run', { spaceId, op }))
     pending.delete(spaceId)
     if (!result.ok && !onRefused?.(spaceId, op, result.error)) failed.set(spaceId, { status, message: result.error.message })
     render()

@@ -3,10 +3,9 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { check, control, count, LIVE, reads, sent, short } from './harness.mjs'
-import { click, scenario } from './sidebar-steps.mjs'
+import { check, control, count, LIVE, reads, sent, short, scenario, fixture } from './harness.mjs'
+import { click } from './sidebar-steps.mjs'
 
-const fixture = (name, input) => ({ fixture: { name, input } })
 const remove = (spaceId) => fixture('space.run', { spaceId, op: 'delete' })
 const toDocs = { file: '{"version":1,"spaceId":"docs"}' }
 const focus = (page, selector) => page.evaluate(`document.querySelector('${selector}').focus()`)

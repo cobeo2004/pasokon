@@ -1,7 +1,7 @@
 // The setup list: its heading, one row for each health check, and Check again (plan section 8). Pure.
 
 import type { CheckId, HealthCheck, Snapshot } from '../../../protocol.ts'
-import { LOST } from '../../view/words.ts'
+import { CHECKING, LOST, NOT_READY } from '../../view/words.ts'
 
 export type SetupFix =
   | { kind: 'command'; command: string; label: 'Copy' | 'Copied'; disabled: boolean }
@@ -29,7 +29,7 @@ export type SetupModel = {
 
 const WORDS: Record<HealthCheck['status'], string> = {
   ok: 'Ready',
-  checking: 'Checking…',
+  checking: CHECKING,
   failed: 'Needs fixing',
   optional_missing: 'Optional'
 }
@@ -50,7 +50,7 @@ export function setupModel(input: SetupInput): SetupModel | null {
   const { snapshot, lost } = input
   if (!snapshot || snapshot.health.state === 'ok') return null
   const { state, checks } = snapshot.health
-  return listModel(lost ? LOST : state === 'blocked' ? "pasokon isn't ready yet" : 'Checking…', checks, input)
+  return listModel(lost ? LOST : state === 'blocked' ? NOT_READY : CHECKING, checks, input)
 }
 
 /** A row for each of these checks under this heading, and Check again. */

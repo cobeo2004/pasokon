@@ -1,7 +1,7 @@
 import { assert, test } from 'orca/testing'
 import type { Snapshot, SpaceStatus } from '../../../protocol.ts'
 import { askingLease, humanLease, snapshot, space } from '../../testing/snapshots.ts'
-import { NO_SELECTION, pickSpace, selectSpace, type Selection } from './store.ts'
+import { NO_SELECTION, pickSpace, selectSpace, type Selection } from './selection.ts'
 
 const focused = { id: 'w1', name: 'one', local: true }
 const mine = space('mine', { workspace: { id: 'w1', name: 'one' }, status: { kind: 'stopped' } })

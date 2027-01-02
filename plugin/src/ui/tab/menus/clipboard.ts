@@ -1,10 +1,11 @@
 // The Clipboard menu: it asks the worker to move the text, which never enters the page.
 
 import type { Result, Space } from '../../../protocol.ts'
-import { errorText, fail } from '../../core/result.ts'
+import { answered } from '../../core/result.ts'
 import { createMenu, type MenuItem } from '../../view/elements/menu.ts'
 import type { Surface } from '../../view/surface/surface.ts'
 import { clipboardItems, clipboardOutcome, type ClipboardOp } from './clipboard-model.ts'
+import { reachOf } from './reason.ts'
 
 export function createClipboard(
   surface: Surface,
@@ -30,7 +31,7 @@ export function createClipboard(
     // Opening the menu took the focus off the picture: typing goes on where it was.
     if (surface.controlling) surface.canvas.focus({ preventScroll: true })
     const answer: Promise<Result<{ bytes: number }>> = surface.request(`clipboard.${op}`, { spaceId })
-    const result = await answer.catch(() => fail<{ bytes: number }>('backend_failed', errorText('backend_failed')))
+    const result = await answered(answer)
     working.delete(spaceId)
     ended(spaceId, clipboardOutcome(op, result))
   }
@@ -38,13 +39,7 @@ export function createClipboard(
   return {
     menu,
     items(space: Space | null): MenuItem[] {
-      const flags = {
-        controlling: surface.controlling,
-        lost: surface.store.lost,
-        ready: surface.ready,
-        handing: surface.busy === 'handing',
-        working: space !== null && working.has(space.id)
-      }
+      const flags = { ...reachOf(surface), working: space !== null && working.has(space.id) }
       return clipboardItems(space, flags).map(({ op, ...item }) => ({ ...item, run: () => void run(op) }))
     }
   }

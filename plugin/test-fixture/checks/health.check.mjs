@@ -2,15 +2,13 @@
 
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
-import { at, check, control, count, focusIsCanvas, HELD, picture, reads, sent, short, until, YOURS } from './harness.mjs'
+import { at, check, control, count, focusIsCanvas, HELD, picture, reads, until, YOURS, health, went } from './harness.mjs'
 import { choose, listed, open, press, questionShown, row } from './tab-page.mjs'
 
 const BLOCKED = "pasokon isn't ready yet"
 const NOT_READY = "pasokon isn't ready"
 
 /** Only pasokon's health changes, to that scenario's: the lease and the viewer stay. */
-const health = (page, like) => page.act({ fixture: { name: 'fixture.act', input: { do: 'health', like } } })
-const went = async (page) => sent(await page.calls()).map(short)
 const inDocument = (selector) => `document.querySelector('${selector}')`
 const off = (page, selector) => page.evaluate(`${inDocument(selector)}.getAttribute('aria-disabled')`)
 

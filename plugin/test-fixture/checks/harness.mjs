@@ -31,6 +31,15 @@ export const sent = (calls) =>
 
 export const short = (e) => (e.kind === 'key' ? `${e.code}${e.down ? '+' : '-'}` : e.kind === 'button' ? `${e.button}${e.down ? '+' : '-'}` : e.kind)
 
+export const LOST = 'Lost contact with pasokon. Trying again…'
+export const scenario = (name) => ({ fixture: { name: 'fixture.set', input: { name } } })
+export const fixture = (name, input) => ({ fixture: { name, input } })
+export const health = (page, like) => page.act({ fixture: { name: 'fixture.act', input: { do: 'health', like } } })
+export const openMenu = { click: '.pk-menu > button' }
+export const one = (selector) => `document.querySelector('${selector}')`
+export const overPicture = (label) => `[...document.querySelectorAll('.pk-overlay button')].find((b) => b.textContent === '${label}')`
+export const went = async (page) => sent(await page.calls()).map(short)
+
 export async function until(what, probe, ms = 5000) {
   for (const end = Date.now() + ms; ; await sleep(40)) {
     const found = await probe()

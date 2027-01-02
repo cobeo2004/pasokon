@@ -3,7 +3,7 @@
 import { assert, test } from 'orca/testing'
 import type { InputEvent, Space } from '../../../protocol.ts'
 import { sendKeysFor } from '../../core/input/send-keys.ts'
-import { selectSpace } from '../../core/state/store.ts'
+import { selectSpace } from '../../core/state/selection.ts'
 import { fakeClock, settle } from '../../testing/fake-clock.ts'
 import { fakeHost } from '../../testing/fake-host.ts'
 import { createSurface } from './surface.ts'

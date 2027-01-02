@@ -10,18 +10,11 @@ import { createOpenTry } from './open.ts'
 import { createProfile, HIDDEN_MS } from './profile.ts'
 import { createReopen } from './reopen.ts'
 import { createSilenceWatch } from './silence.ts'
-import { newViewer, type Viewer } from './viewer.ts'
+import { newViewer, type Viewer, type ViewerState } from './viewer.ts'
 import type { Request } from '../state/store.ts'
 
 /** How long after a person's press a retry still takes over: later, they may have moved on. */
 const ASK_LASTS_MS = 2_000
-
-export type ViewerState =
-  | { kind: 'closed' }
-  | { kind: 'connecting'; spaceId: string; stalled: boolean }
-  | { kind: 'live'; spaceId: string }
-  | { kind: 'ended'; spaceId: string; why: ViewerEnd; message: string }
-  | { kind: 'failed'; spaceId: string; message: string | null }
 
 export function createViewerClient({ request, now, setTimer, surface, codecs, onFrame, onState, onRev, onUnanswered }: {
   request: Request

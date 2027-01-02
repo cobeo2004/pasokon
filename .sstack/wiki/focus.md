@@ -1,7 +1,7 @@
 ---
 summary: Where the focus goes when something changes by itself: computer on show, menus, questions, closing lists, forms
 paths: plugin/src/ui/view/elements/computer-change.ts, plugin/src/ui/view/elements/menu.ts, plugin/src/ui/view/elements/confirm.ts, plugin/src/ui/panel/**, plugin/src/ui/tab/**, plugin/src/ui/view/space/**, plugin/src/ui/view/screen/screen.ts
-updated: 526868f
+updated: 32c7adc
 ---
 
 # Focus when something changes by itself
@@ -23,9 +23,9 @@ strip and picture) goes to the new one's name, or stays on the strip's words whi
   strip or a menu redraws. It moves it once all have
   (`plugin/src/ui/view/elements/computer-change.ts:43`).
 - A menu closed by the change does not focus its button
-  (`plugin/src/ui/view/space/space-menu.ts:160`, `plugin/src/ui/tab/toolbar/toolbar.ts:29`).
+  (`plugin/src/ui/view/space/space-menu.ts:158`, `plugin/src/ui/tab/toolbar/toolbar.ts:29`).
 - With no computer to show, the sidebar rests the focus as below and the full tab blurs
-  (`plugin/src/ui/tab/tab.ts:32`).
+  (`plugin/src/ui/tab/tab.ts:33`).
 - The list of computers, New computer, the logs and other parts are left alone.
 
 ## Menus and questions
@@ -45,7 +45,7 @@ strip and picture) goes to the new one's name, or stays on the strip's words whi
 - The shown computer withdraws More's question before it blurs what hides, so the question can
   still place the focus (`plugin/src/ui/panel/shown-space/shown-space.ts:54-55`).
 - A No room button that would now do something else, as Stop… turning into Suspend, gives the focus
-  to that list's heading (`plugin/src/ui/panel/no-room/room-row.ts:27-30`).
+  to that list's heading (`plugin/src/ui/panel/no-room/room-row.ts:29-32`).
 
 ## Where the sidebar rests it
 
@@ -59,7 +59,7 @@ and another computer coming on show. Left over and the fixes row, as they go, gi
 
 - The No room list and the logs give the focus back to what opened them only when the person
   pressed Close, on the computer they were opened on. An opener in the refused New computer form
-  counts on any, since the form belongs to none (`plugin/src/ui/panel/no-room/no-room.ts:233`).
+  counts on any, since the form belongs to none (`plugin/src/ui/panel/no-room/no-room.ts:194`).
 - Otherwise, as when one closes by itself, the logs give it to the list's heading and No room rests
   it as above (`plugin/src/ui/panel/controls/focus.ts:28`): a key meant for the list would press
   whatever got the focus. Never to the picture, where what is typed next goes to the computer.

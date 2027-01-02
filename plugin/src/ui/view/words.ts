@@ -2,7 +2,7 @@
 
 import type { Lease, Space, SpaceOp, SpaceStatus } from '../../protocol.ts'
 import type { WordKey } from '../core/agent/agent-model.ts'
-import type { ViewerState } from '../core/viewer/viewer-client.ts'
+import type { ViewerState } from '../core/viewer/viewer.ts'
 
 type Surface = 'panel' | 'tab'
 
@@ -36,6 +36,11 @@ export const STOP = 'Stop'
 export const RESUME = 'Resume'
 export const RESTART = 'Restart'
 export const LOGS = 'Logs'
+export const SUSPEND = 'Suspend'
+export const RESET = 'Reset'
+export const LOADING = 'Loading…'
+/** As why an item cannot run: the short form of `LOST`. */
+export const LOST_CONTACT = 'Lost contact'
 
 /** The word beside the agent's pointer. It never says what was typed. */
 export const AGENT_WORDS: Record<WordKey, string> = {
@@ -120,16 +125,23 @@ export function heardText(lease: Lease): string {
   return lease.owner === 'human' && !lease.request ? `${leaseText(lease)}. ${AGENTS_WAIT}` : leaseText(lease)
 }
 
-export function waitsUntil(expiresAt: number, locale: string): string {
-  const clock: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' }
+/** A time as `locale` writes it. Throws for one no date can hold. */
+export function timeText(time: number, locale: string, style: Intl.DateTimeFormatOptions): string {
   let format: Intl.DateTimeFormat
   try {
-    format = new Intl.DateTimeFormat(locale, clock)
+    format = new Intl.DateTimeFormat(locale, style)
   } catch {
-    format = new Intl.DateTimeFormat(undefined, clock) // a tag this browser does not know
+    format = new Intl.DateTimeFormat(undefined, style) // a tag this browser does not know
   }
-  return `Waits until ${format.format(expiresAt)}`
+  return format.format(time)
 }
+
+export function waitsUntil(expiresAt: number, locale: string): string {
+  return `Waits until ${timeText(expiresAt, locale, { hour: 'numeric', minute: '2-digit' })}`
+}
+
+/** What takes a computer away. A remote one is only taken out of pasokon. */
+export const removeLabel = (backend: Space['backend']): 'Delete…' | 'Remove…' => (backend === 'remote' ? 'Remove…' : 'Delete…')
 
 /** Command+V pastes the computer's own clipboard, so this says how to paste the Mac's. */
 export function pasteNotice(surface: Surface): string {
@@ -146,7 +158,7 @@ export function confirmText(
     case 'stop':
       return { question: `Stop ${name}? Its files are kept, but open apps close and unsaved work is lost.`, yes: STOP }
     case 'reset':
-      return { question: `Reset ${name}? Everything on it is erased and it starts fresh.`, yes: 'Reset' }
+      return { question: `Reset ${name}? Everything on it is erased and it starts fresh.`, yes: RESET }
     case 'delete':
       return space?.backend === 'remote'
         ? { question: 'This removes it from pasokon. The remote computer keeps running.', yes: 'Remove' }

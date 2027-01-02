@@ -5,6 +5,13 @@ import type { createFrameGate } from './frame-gate.ts'
 
 export type Ended = { viewerId: string; why: ViewerEnd; message: string }
 
+export type ViewerState =
+  | { kind: 'closed' }
+  | { kind: 'connecting'; spaceId: string; stalled: boolean }
+  | { kind: 'live'; spaceId: string }
+  | { kind: 'ended'; spaceId: string; why: ViewerEnd; message: string }
+  | { kind: 'failed'; spaceId: string; message: string | null }
+
 export type Viewer = {
   /** Null until `viewer.open` answers. */
   id: string | null
