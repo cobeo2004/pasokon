@@ -7,7 +7,9 @@ use cua_sdk::{Cua, CuaConfig};
 use cua_spacesd_client::SpacesdClient;
 use pasokon_core::{Backend, CoreError, DockerMemory, SpaceId};
 
-use super::{create, creating::Creating, errors, home::CuaHome, list, logs, memory, power};
+use super::{
+    create, creating::Creating, errors, home::CuaHome, list, logs, memory, network, power,
+};
 use crate::backend::space_backend::SpaceBackend;
 use crate::backend::types::{CreateRequest, ProgressSink, SpaceLogs, SpaceRuntime};
 
@@ -95,5 +97,9 @@ impl SpaceBackend for DockerBackend {
 
     async fn logs(&self, id: SpaceId) -> Result<SpaceLogs, CoreError> {
         logs::logs(self.home.tag(), id).await
+    }
+
+    async fn set_host_port(&self, id: SpaceId, port: Option<u16>) -> Result<(), CoreError> {
+        network::set_host_port(&self.cua, self.home.tag(), id, port).await
     }
 }

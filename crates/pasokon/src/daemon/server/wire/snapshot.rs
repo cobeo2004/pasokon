@@ -39,6 +39,7 @@ struct SpaceWire {
     last_active_at: u64,
     memory_mb: u64,
     project: project::ProjectWire,
+    host_port: Option<u16>,
 }
 
 #[derive(Serialize)]
@@ -101,6 +102,7 @@ pub(crate) fn response(version: u64, snapshot: &HubSnapshot) -> SnapshotResponse
                     last_active_at: space.last_active_at,
                     memory_mb: space.memory_mb,
                     project: project::wire(&space.project),
+                    host_port: space.host_port,
                 })
                 .collect(),
             orphans: snapshot

@@ -1,7 +1,7 @@
 ---
 summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
-updated: b885531
+updated: bad94ef
 ---
 
 # Plugin testing
@@ -33,14 +33,14 @@ computer status and lease shape to have a shared scenario (`plugin/test-fixture/
 
 For a moment rather than a state, such as a lost frame, a stall, lost contact or a refusal, use `fixture.act`
 (`plugin/test-fixture/worker/acts.ts:19`). `fixture.calls` reads back the requests the UI made, the last 5,000 of them
-(`plugin/test-fixture/worker/requests.ts:10`). Its `do: 'agent'` posts `viewer.agent` to the live viewer's page: the
+(`plugin/test-fixture/worker/requests.ts:11`). Its `do: 'agent'` posts `viewer.agent` to the live viewer's page: the
 actions without `seq` and `at`, which the stand-in adds, `at` rising by `apartMs`
 (`plugin/test-fixture/worker/stream.ts:159`). While `offline` the stand-in posts nothing, neither pictures nor these
 (`plugin/test-fixture/worker/stream.ts:160-161`). `do: 'connect'` makes the next connection to a remote computer, by
 Create or Connect again, take `ms` and fail with `trouble` if that is given (`plugin/test-fixture/scripted.ts:11`). A
 [project](project-setup.md#trying-it) has its own two.
 
-The stand-in writes a page key at start, one secret store for a worker and its page, and refuses a missing or wrong key as [pasokon's worker](orca-worker.md#who-may-act-as-the-person) does (`plugin/test-fixture/worker/page-key.ts:30`). `do: 'page_key'` gives a new key, as a restart does; `do: 'no_secrets'` is a Mac that cannot encrypt: every read fails and no key is asked for. A page reads its key as it opens, so a check of the second reloads the page after the act (`plugin/test-fixture/checks/page-key.check.mjs`). `fixture.calls` leaves the key out and says `keyed: true`.
+The stand-in writes a page key at start, one secret store for a worker and its page, and refuses a missing or wrong key as [pasokon's worker](orca-worker.md#who-may-act-as-the-person) does (`plugin/test-fixture/worker/page-key.ts:35`). `do: 'page_key'` gives a new key, as a restart does; `do: 'no_secrets'` is a Mac that cannot encrypt: every read fails and no key is asked for. A page reads its key as it opens, so a check of the second reloads the page after the act (`plugin/test-fixture/checks/page-key.check.mjs`). `fixture.calls` leaves the key out and says `keyed: true`.
 
 ## Adding a unit test
 

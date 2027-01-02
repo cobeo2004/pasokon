@@ -6,7 +6,7 @@ import { PAGE_KEY_SECRET, type Result } from '../../src/protocol.ts'
 import { errorText, fail } from '../../src/ui/core/result.ts'
 import type { KeyedRequest } from '../../src/ui/view/surface/page-key.ts'
 
-/** What `project.run` and `project.port` are told on a Mac that cannot encrypt. */
+/** What a strict request is told on a Mac that cannot encrypt. */
 export const NEEDS_SECRETS = "This needs Orca to keep secrets safely on this Mac, and it can't right now."
 
 /** The type holds the list to the requests whose input has `pageKey`. */
@@ -22,7 +22,12 @@ export const GUARDED: Record<KeyedRequest, 'soft' | 'strict'> = {
   'space.create': 'soft',
   'space.logs': 'soft',
   'project.run': 'strict',
-  'project.port': 'strict'
+  'project.port': 'strict',
+  'credential.list': 'soft',
+  'credential.save': 'strict',
+  'credential.delete': 'strict',
+  'credential.answer': 'strict',
+  'credential.leftOver': 'strict'
 }
 
 export const isGuarded = (name: string): name is KeyedRequest => Object.hasOwn(GUARDED, name)
@@ -33,8 +38,11 @@ export function createPageKey(orca: OrcaWorkerApi) {
   let asks = true
 
   function renew(): void {
+    // A Mac that cannot encrypt stays one: nothing is written and no key is asked for.
+    if (!asks) return
     key = crypto.randomUUID()
-    void orca.secrets.set(PAGE_KEY_SECRET, key)
+    // Where Orca cannot keep it no page can read it, so none is asked for.
+    orca.secrets.set(PAGE_KEY_SECRET, key).catch(() => void (asks = false))
   }
   renew()
 
@@ -43,7 +51,7 @@ export function createPageKey(orca: OrcaWorkerApi) {
     /** Every read fails from now, and no key is asked for. */
     cannotKeep(): void {
       asks = false
-      void orca.secrets.delete(PAGE_KEY_SECRET)
+      orca.secrets.delete(PAGE_KEY_SECRET).catch(() => {})
       // The preview's store can fail its reads. Orca's has no such switch: there the key is gone.
       ;(orca.secrets as { fail?: () => void }).fail?.()
     },

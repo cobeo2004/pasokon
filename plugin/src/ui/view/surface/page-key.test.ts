@@ -26,7 +26,12 @@ const KEYED: Record<KeyedRequest, object> = {
   'space.create': { name: 'n', workspaceId: null, source: { kind: 'docker' } },
   'space.logs': { spaceId: 'app' },
   'project.run': { spaceId: 'app', op: 'stop', workspaceId: null },
-  'project.port': { spaceId: 'app', port: null }
+  'project.port': { spaceId: 'app', port: null },
+  'credential.list': {},
+  'credential.save': { id: null, draft: {}, secretsId: null },
+  'credential.delete': { id: 'c1' },
+  'credential.answer': { approvalId: 'a1', answer: 'deny' },
+  'credential.leftOver': { workspaceId: 'ws', op: 'keep' }
 }
 const OTHERS: Record<Exclude<keyof PluginRequests, KeyedRequest | `fixture.${string}`>, object | undefined> = {
   'state.get': undefined,
@@ -41,7 +46,8 @@ const OTHERS: Record<Exclude<keyof PluginRequests, KeyedRequest | `fixture.${str
   'teleport.apps': { spaceId: 'app' },
   'teleport.plan': { spaceId: 'app', appId: 'a' },
   'teleport.run': { spaceId: 'app', planId: 'p', include: [] },
-  'project.output': { spaceId: 'app' }
+  'project.output': { spaceId: 'app' },
+  'credential.revoke': undefined
 }
 
 const label = (key: unknown) =>

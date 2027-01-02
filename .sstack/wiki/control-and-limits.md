@@ -1,7 +1,7 @@
 ---
-summary: Core rules: takeover lease, limits and start gate, Space lookup, saved state and the idle pause
+summary: Core rules: takeover lease, limits and start gate, Space lookup, saved state, the idle pause and Mac port rules
 paths: crates/pasokon-core/src/**, crates/pasokon-core/tests/**, crates/pasokon/src/daemon/gate/run.rs, crates/pasokon/src/daemon/hub/takeover.rs
-updated: c41aa66
+updated: b37b216
 ---
 
 # Control and limits
@@ -147,3 +147,5 @@ orphan (`crates/pasokon-core/src/registry/reconcile.rs:33-67`, `crates/pasokon-c
 Container names must arrive without Docker's leading `/` (`crates/pasokon-core/src/registry/reconcile.rs:31-33`); the
 backend normalizes them (`crates/pasokon/src/backend/cua/owned.rs:46-52`). The hub opens the saved state, lists runtimes
 and keeps missing Spaces as failed and extra runtimes as orphans; see [daemon-hub](daemon-hub.md).
+
+The one Mac port rules (range, reserved ports and blocked program names) are in [port-preview](port-preview.md).

@@ -42,3 +42,7 @@ test('the shot states hold what their names say', () => {
   assert.ok(SCENARIOS['removed-workspace'].spaces.some((s) => s.removedWorkspace !== null))
   assert.ok(!SCENARIOS['unknown-space'].spaces.some((s) => s.id === 'app'))
 })
+
+test('no scenario has saved credentials yet', () => {
+  for (const [name, scenario] of Object.entries(SCENARIOS)) assert.equal(scenario.vault, null, name)
+})

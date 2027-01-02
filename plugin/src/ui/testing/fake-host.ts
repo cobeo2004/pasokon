@@ -24,7 +24,12 @@ const KEYED: Record<KeyedRequest, true> = {
   'space.create': true,
   'space.logs': true,
   'project.run': true,
-  'project.port': true
+  'project.port': true,
+  'credential.list': true,
+  'credential.save': true,
+  'credential.delete': true,
+  'credential.answer': true,
+  'credential.leftOver': true
 }
 
 export function fakeHost(

@@ -6,6 +6,7 @@ mod clock;
 mod desktop;
 pub(crate) mod external;
 mod gate;
+mod host_ports;
 mod hub;
 pub mod log;
 pub mod process;
@@ -21,6 +22,8 @@ pub use self::desktop::project::{
 };
 pub use clock::{Clock, SystemClock};
 pub use gate::CallContext;
+#[cfg(feature = "testing")]
+pub use host_ports::HostPorts;
 pub use hub::{
     BindingView, Hub, HubSnapshot, LeaseView, Operation, OperationHandle, SpaceStatus, SpaceView,
     TakeOutcome, TakeoverAnswer, TakeoverState,

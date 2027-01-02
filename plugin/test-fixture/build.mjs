@@ -13,6 +13,7 @@ rmSync(out, { recursive: true, force: true })
 mkdirSync(join(out, 'test-fixture'), { recursive: true })
 // Only the contract and the UI: the fixture has its own worker.
 cpSync(join(plugin, 'src/protocol.ts'), join(out, 'src/protocol.ts'))
+cpSync(join(plugin, 'src/vault-protocol.ts'), join(out, 'src/vault-protocol.ts'))
 cpSync(join(plugin, 'src/ui'), join(out, 'src/ui'), { recursive: true })
 // The preview and the checks drive a browser from Node, and are not part of the plugin.
 for (const folder of ['', 'pages', 'media', 'worker']) {

@@ -23,6 +23,7 @@ import { createProjectRequests } from './project.ts'
 import { createSetupRequests } from './setup.ts'
 import { createSpaceRequests } from './spaces.ts'
 import { createTabRequests } from './tab.ts'
+import { createVaultRequests } from './vault.ts'
 import { createViewerRequests } from './viewer.ts'
 
 type ContractKey = Exclude<keyof PluginRequests, `fixture.${string}`>
@@ -73,6 +74,7 @@ export function registerRequests(parts: RequestParts): void {
   const logs = createLogsRequests({ client })
   const clipboard = createClipboardRequests({ client })
   const project = createProjectRequests()
+  const vault = createVaultRequests()
   const external = createExternalRequests({ client })
   const viewer = createViewerRequests({ slot: parts.viewerSlot, client, publisher })
 
@@ -101,7 +103,13 @@ export function registerRequests(parts: RequestParts): void {
     'teleport.run': (input) => later.teleportRun(input),
     'project.run': (input) => project.run(input),
     'project.output': (input) => project.output(input),
-    'project.port': (input) => project.port(input)
+    'project.port': (input) => project.port(input),
+    'credential.list': () => vault.list(),
+    'credential.save': () => vault.save(),
+    'credential.delete': () => vault.delete(),
+    'credential.answer': () => vault.answer(),
+    'credential.revoke': () => vault.revoke(),
+    'credential.leftOver': () => vault.leftOver()
   }
 
   const register = orca.panels.handle as unknown as (

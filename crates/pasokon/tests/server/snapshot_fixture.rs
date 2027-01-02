@@ -156,6 +156,7 @@ pub fn space(id: SpaceId, name: &str, status: Value, lease: Value) -> Value {
             "ready": false,
             "server": null,
             "failure": null
-        }
+        },
+        "hostPort": null
     })
 }

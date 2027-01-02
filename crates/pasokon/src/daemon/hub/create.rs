@@ -179,6 +179,7 @@ impl Hub {
                         inner.failures.remove(&id);
                         inner.cancel_errors.remove(&id);
                         inner.runtime.insert(id, created.clone());
+                        inner.ports_checked.insert(id);
                         if let Some(record) = inner.state.spaces.get_mut(&id) {
                             record.last_active_at = now;
                             inner.dirty = true;

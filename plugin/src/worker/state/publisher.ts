@@ -106,7 +106,8 @@ export function createPublisher(options: Options): Publisher {
     spaces: parts.spaces,
     orphans: parts.orphans,
     focused: parts.focused,
-    running: parts.running
+    running: parts.running,
+    vault: null
   })
 
   const clearTimer = (): void => {

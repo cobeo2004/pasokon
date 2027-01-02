@@ -41,14 +41,14 @@ async function ready(options: Parameters<typeof startWorker>[0] = {}): Promise<R
 test('a worker start writes a new 64-character hex page key each time', async () => {
   const first = await ready()
   const keyOne = await keyOf(first)
-  assert.match(keyOne, /^[0-9a-f]{64}$/)
+  assert.ok(/^[0-9a-f]{64}$/.test(keyOne), 'the first key is 64 hex characters')
   await stopRig(rig)
   rig = null
 
   const second = await ready()
   const keyTwo = await keyOf(second)
-  assert.match(keyTwo, /^[0-9a-f]{64}$/)
-  assert.notEqual(keyOne, keyTwo)
+  assert.ok(/^[0-9a-f]{64}$/.test(keyTwo), 'the second key is 64 hex characters')
+  assert.ok(keyOne !== keyTwo, 'the next one is another')
 })
 
 test('soft requests accept only the key, and refuse any other before the service', async () => {

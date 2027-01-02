@@ -196,6 +196,8 @@ pub struct SpaceView {
     pub memory_mb: u64,
     /// The project state of the Space.
     pub project: ProjectSnapshot,
+    /// The Mac port open for this Space, if any.
+    pub host_port: Option<u16>,
 }
 
 /// Everything the hub can report at one moment.

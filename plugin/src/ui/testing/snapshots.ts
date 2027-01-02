@@ -56,6 +56,7 @@ export function snapshot(rev: number, over: Partial<Snapshot> = {}): Snapshot {
     orphans: [],
     focused: null,
     running: { count: 0, max: 3 },
+    vault: null,
     ...over
   }
 }

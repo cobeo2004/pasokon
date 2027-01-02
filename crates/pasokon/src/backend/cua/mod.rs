@@ -9,6 +9,7 @@ pub mod home;
 mod list;
 pub mod logs;
 pub mod memory;
+mod network;
 pub mod owned;
 mod power;
 mod ready;

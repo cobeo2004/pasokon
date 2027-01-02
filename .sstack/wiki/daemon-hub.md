@@ -1,7 +1,7 @@
 ---
-summary: The hub: one operation per Space, state and reconciliation, pause ownership, call gate and close
+summary: The hub: one operation per Space, the Mac port, state and reconciliation, pause ownership, call gate and close
 paths: crates/pasokon/src/backend/mod.rs, crates/pasokon/src/backend/space_backend.rs, crates/pasokon/src/backend/types.rs, crates/pasokon/src/backend/fake/**, crates/pasokon/src/daemon/hub/**, crates/pasokon/src/daemon/gate/**, crates/pasokon/src/daemon/store/**, crates/pasokon/src/daemon/timers/**, crates/pasokon/src/daemon/clock.rs, crates/pasokon/tests/backend/fake*.rs, crates/pasokon/tests/support/contract/**, crates/pasokon/tests/daemon/**
-updated: 5d7ddb1
+updated: 3e8b440
 ---
 
 # Daemon hub
@@ -110,7 +110,7 @@ subscribe to it (`crates/pasokon/src/daemon/server/operator/snapshot.rs:25-39`,
 the saved `synced` lives in `SpaceRecord`. One job is registered right after the busy guard and gate admission and
 removed by a guard on every end; copy progress bumps at most twice a second while a step change bumps at once. The
 commit task of a sync reports its own success or failure so a Take Control during the last step still records the
-copy; reset and delete clear everything of the computer, stop and restart clear the server view where power becomes Stopped, and the snapshot shows `server` null unless the computer is Running or Paused. Each job carries its serial; step, progress, commit and server updates from a job apply only while it is current, only a new job or a clear raises the serial, and the server watcher captures it when scheduling and drops a stale answer; the person's stop and the agent stop tool raise it when they stopped the server. The file and server watchers (`daemon/project_watch/`, started and ended with the server) update views without bumping when nothing changed, and the server watcher does not touch `last_active_at`, so it never keeps a computer from its idle pause. Details are in [project-setup-service](project-setup-service.md).
+copy; reset and delete clear everything of the computer and its Mac port, stop and restart clear the server view and drop the Mac port where power becomes Stopped, and the snapshot shows `server` null unless the computer is Running or Paused. Each job carries its serial; step, progress, commit and a job's server view apply only while that job serial is current, and only a new job or a clear raises the job serial. The server has its own serial: a stop or restart raises it without raising the job serial, so a late commit still records itself, the server watcher captures both serials when scheduling and drops an answer if either changed, and the person's stop and the agent stop tool also raise the server serial. The file and server watchers (`daemon/project_watch/`, started and ended with the server) update views without bumping when nothing changed, and the server watcher does not touch `last_active_at`, so it never keeps a computer from its idle pause. Details are in [project-setup-service](project-setup-service.md).
 
 ## What close waits for
 
@@ -144,3 +144,5 @@ change when it was one, updates `last_active_at` and bumps the counter (`crates/
 `space_not_running` "The call was cancelled." (`crates/pasokon/src/daemon/gate/running.rs:131-154`). The idle-start wait
 and busy limit share one 30-second deadline; time a person has control is added back
 (`crates/pasokon/tests/daemon/busy_limit.rs:27-111`).
+
+A Space's one Mac port rules, state and lifecycle are in [port-preview](port-preview.md).

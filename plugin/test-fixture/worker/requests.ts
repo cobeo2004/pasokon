@@ -6,6 +6,7 @@ import { done } from '../../src/ui/core/result.ts'
 import type { PageKey } from './page-key.ts'
 import { registerProject } from './project.ts'
 import { stale, type State, type Time } from './state.ts'
+import { registerVault } from './vault.ts'
 
 const KEPT_CALLS = 5000
 
@@ -42,7 +43,7 @@ export function createRequests(orca: OrcaWorkerApi, state: State, pageKey: PageK
 export type Requests = ReturnType<typeof createRequests>
 export type Answer = Requests['answer']
 
-/** `state.get`, and setup, tab, external viewer, clipboard, teleport and project. */
+/** `state.get`, and setup, tab, external viewer, clipboard, teleport, project and credentials. */
 export function registerRest(answer: Answer, state: State, time: Time): void {
   answer('state.get', () => state.snapshot)
   answer('setup.recheck', () => done(null))
@@ -70,4 +71,5 @@ export function registerRest(answer: Answer, state: State, time: Time): void {
   answer('teleport.run', () => done(null))
 
   registerProject(answer, state, time)
+  registerVault(answer)
 }

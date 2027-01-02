@@ -182,4 +182,11 @@ impl SpaceBackend for Chaos {
     async fn logs(&self, id: SpaceId) -> Result<SpaceLogs> {
         self.inner.logs(id).await
     }
+
+    async fn set_host_port(&self, id: SpaceId, port: Option<u16>) -> Result<()> {
+        let _busy = self.enter(id, false);
+        let after = self.before().await?;
+        self.inner.set_host_port(id, port).await?;
+        if after { Err(boom()) } else { Ok(()) }
+    }
 }

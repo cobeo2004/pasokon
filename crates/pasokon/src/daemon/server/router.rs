@@ -62,6 +62,7 @@ pub(super) fn build_router(
         .route("/spaces/{id}/run", post(operator::run_space))
         .route("/spaces/{id}/project/run", post(operator::run_project))
         .route("/spaces/{id}/project/output", get(operator::project_output))
+        .route("/spaces/{id}/port", put(operator::put_port))
         .route("/spaces/{id}/take", post(operator::take_control))
         .route("/spaces/{id}/hand-back", post(operator::hand_back_control))
         .route(
