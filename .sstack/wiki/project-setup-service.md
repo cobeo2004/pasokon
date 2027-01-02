@@ -1,7 +1,7 @@
 ---
 summary: The .pasokon.json file, project setup and start, the dev server, ready checks, limits and errors
 paths: crates/pasokon-core/src/project/manifest.rs, crates/pasokon-core/src/project/ready_url.rs, crates/pasokon-core/tests/project/manifest.rs, crates/pasokon/src/daemon/desktop/project/**, crates/pasokon/src/daemon/server/agent/tools/project.rs, crates/pasokon/src/cli/args/project.rs, crates/pasokon/src/cli/request/project.rs, crates/pasokon/src/client/limit.rs, crates/pasokon/tests/agent/project/**, crates/pasokon/tests/live_docker/project_setup.rs
-updated: bfe5359
+updated: 04fbc60
 ---
 
 # Project setup in the service
@@ -143,7 +143,7 @@ Core tests in `crates/pasokon-core/tests/project/manifest.rs` cover every field 
 status}.rs` use the fake desktop (now with list, attach, group signals and long-running processes) and
 cover a whole setup with a real Python HTTP server, failed and timed-out commands, server/ready shapes,
 Take Control and caller-gone cases, two jobs, manifests, status and stop, hostile list/attach answers
-and bounded output; limits are shortened by `set_project_test_limits` (`project/timing.rs`). The ignored
+and bounded output; limits are patient, at most four shared tests run at once, and tests about a limit running out run alone on short limits (`set_project_test_limits`, `tests/agent/project/limits_guard.rs`). The ignored
 live test `tests/live_docker/project_setup.rs` runs a Python project through setup, ready, status, a second setup and stop.
 
 See [project-sync](project-sync.md), [agent-tools](agent-tools.md), [cli-and-client](cli-and-client.md),
