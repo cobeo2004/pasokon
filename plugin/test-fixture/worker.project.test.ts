@@ -24,7 +24,7 @@ async function on(name: keyof typeof PROJECT_SCENARIOS) {
     return answer.ok ? 'ok' : answer.error.code
   }
   const output = async () => {
-    const answer = await f.w.request('project.output', { spaceId: 'app' })
+    const answer = await f.w.request('project.output', { spaceId: 'app', pageKey: null })
     assert.ok(answer.ok)
     return answer.value.lines
   }

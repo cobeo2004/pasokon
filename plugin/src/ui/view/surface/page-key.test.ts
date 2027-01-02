@@ -25,6 +25,7 @@ const KEYED: Record<KeyedRequest, object> = {
   'orphan.run': { runtimeId: 'r1', op: 'delete' },
   'space.create': { name: 'n', workspaceId: null, source: { kind: 'docker' } },
   'space.logs': { spaceId: 'app' },
+  'project.output': { spaceId: 'app' },
   'project.run': { spaceId: 'app', op: 'stop', workspaceId: null },
   'project.port': { spaceId: 'app', port: null },
   'credential.list': {},
@@ -46,7 +47,6 @@ const OTHERS: Record<Exclude<keyof PluginRequests, KeyedRequest | `fixture.${str
   'teleport.apps': { spaceId: 'app' },
   'teleport.plan': { spaceId: 'app', appId: 'a' },
   'teleport.run': { spaceId: 'app', planId: 'p', include: [] },
-  'project.output': { spaceId: 'app' },
   'credential.revoke': undefined
 }
 
@@ -193,14 +193,18 @@ test('a slow read holds only these requests, for 2 s, and then they go with no k
   const r = rig({ read: () => new Promise(() => {}) })
   const take = r.ask('lease.take', KEYED['lease.take'])
   const port = r.ask('project.port', KEYED['project.port'])
+  const output = r.ask('project.output', KEYED['project.output'])
   void r.ask('viewer.input', OTHERS['viewer.input'])
-  void r.ask('project.output', OTHERS['project.output'])
   await r.clock.advance(1999)
-  assert.deepEqual(r.sent.map((call) => call.name), ['viewer.input', 'project.output'])
+  assert.deepEqual(r.sent.map((call) => call.name), ['viewer.input'])
   await r.clock.advance(1)
-  assert.deepEqual(r.keys().slice(2), [['lease.take', 'null'], ['project.port', 'empty']])
+  assert.deepEqual(r.keys().slice(1), [
+    ['lease.take', 'null'],
+    ['project.port', 'empty'],
+    ['project.output', 'null']
+  ])
   await r.clock.advance(2000) // each refusal reads the key again, which takes as long
-  assert.deepEqual([await take, await port], [REFUSED, REFUSED])
+  assert.deepEqual([await take, await port, await output], [REFUSED, REFUSED, REFUSED])
 })
 
 for (const [how, options] of [

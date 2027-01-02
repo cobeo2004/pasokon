@@ -20,6 +20,7 @@ const INPUTS: Record<KeyedRequest, object> = {
   'orphan.run': { runtimeId: 'r1', op: 'delete' },
   'space.create': { name: 'n', workspaceId: null, source: { kind: 'docker' } },
   'space.logs': { spaceId: 'app' },
+  'project.output': { spaceId: 'app' },
   'project.run': { spaceId: 'app', op: 'stop', workspaceId: null },
   'project.port': { spaceId: 'app', port: null },
   'credential.list': {},

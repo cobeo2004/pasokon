@@ -14,7 +14,7 @@ import { createTokenStore } from './remote/store.ts'
 import { createRemoteTokens } from './remote/tokens.ts'
 import { registerRequests } from './requests/register.ts'
 import {
-  createPendingSettings, DEFAULT_SETTINGS, readSettings, watchSettings,
+  createPendingSettings, DEFAULT_SETTINGS, readSettings, settingsBody, watchSettings,
   type SettingsWatcher, type WorkerSettings
 } from './settings.ts'
 import { checkPathCommand } from './sidecar/find.ts'
@@ -54,7 +54,7 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
   const pageKey = createPageKey({ orca, clock: deps.clock })
   const posts = createPosts({ orca, clock: deps.clock })
   const pendingSettings = createPendingSettings(
-    (settings) => void client.put('/settings', settings, TIMEOUTS.change)
+    (settings) => void client.put('/settings', settingsBody(settings), TIMEOUTS.change)
   )
   const workspaces: Workspaces = createWorkspaces(orca, {
     onChange: () => render(),
@@ -218,7 +218,7 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
       void pageKey.start()
       void vault.start()
       registerRequests({
-        orca, client, workspaces, publisher,
+        orca, client, workspaces, publisher, clock: deps.clock,
         files: deps.files, clipboard: deps.clipboard,
         recheckSetup: () => recheck?.start(),
         restartSidecar: () => supervisor.restart(),

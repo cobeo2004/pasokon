@@ -80,7 +80,7 @@ const EVERY: { [K in Exclude<keyof PluginRequests, `fixture.${string}`>]: Plugin
   'teleport.plan': { spaceId: 'app', appId: 'a' },
   'teleport.run': { spaceId: 'app', planId: 'p', include: [] },
   'project.run': { spaceId: 'app', op: 'sync', workspaceId: 'ws', pageKey: 'k' },
-  'project.output': { spaceId: 'app' },
+  'project.output': { spaceId: 'app', pageKey: null },
   'project.port': { spaceId: 'app', port: null, pageKey: 'k' },
   'credential.list': { pageKey: null },
   'credential.save': {

@@ -4,6 +4,7 @@ import { mapSnapshot } from './map.ts'
 import {
   askingLease,
   agentLease,
+  daemonProject,
   daemonOrphan,
   daemonSnapshot,
   daemonSpace,
@@ -232,4 +233,133 @@ test('every Space maps with project null until the worker learns it', () => {
     })
   )
   assert.deepEqual(mapped.spaces.map((space) => space.project), [null, null])
+})
+
+test('a full project maps field by field with port from hostPort', () => {
+  const project = {
+    synced: { workspace: { id: 'ws', name: 'Work' }, at: NOW, files: 12, bytes: 3456 },
+    manifest: { kind: 'ok', previewPort: 5173, start: true },
+    job: { step: 'copying', by: 'agent', startedAt: NOW + 1, done: 3, total: 9 },
+    ready: true,
+    server: { state: 'running', url: 'http://localhost:5173' },
+    failure: { code: 'setup_failed', message: 'Broke.', details: ['one'], output: true },
+    extra: 'dropped'
+  }
+  const mapped = mapSnapshot(
+    daemonSnapshot({
+      spaces: [daemonSpace('s', { project: project as never, hostPort: 6000 })]
+    })
+  )
+  const out = mapped.spaces[0]!.project!
+  assert.deepEqual(out, {
+    synced: project.synced,
+    manifest: project.manifest,
+    job: project.job,
+    ready: true,
+    server: project.server,
+    failure: project.failure,
+    port: 6000
+  })
+  assert.notEqual(out, project)
+  assert.equal('extra' in out, false)
+})
+
+test('no project is null, and a project without hostPort has port null', () => {
+  const mapped = mapSnapshot(
+    daemonSnapshot({
+      spaces: [
+        daemonSpace('none'),
+        daemonSpace('null', { project: null, hostPort: 5173 }),
+        daemonSpace('bare', { project: daemonProject() })
+      ]
+    })
+  )
+  assert.equal(mapped.spaces[0]!.project, null)
+  assert.equal(mapped.spaces[1]!.project, null)
+  assert.deepEqual(mapped.spaces[2]!.project, {
+    synced: null,
+    manifest: null,
+    job: null,
+    ready: false,
+    server: null,
+    failure: null,
+    port: null
+  })
+})
+
+test('unknown job step, failure code and manifest kind map to their fallbacks', () => {
+  const mapped = mapSnapshot(
+    daemonSnapshot({
+      spaces: [
+        daemonSpace('s', {
+          project: daemonProject({
+            manifest: { kind: 'strange' },
+            job: { step: 'flying', by: 'person', startedAt: NOW, done: null, total: null },
+            failure: { code: 'not_a_code', message: 'Kept message.', details: [], output: false }
+          })
+        })
+      ]
+    })
+  )
+  const project = mapped.spaces[0]!.project!
+  assert.equal(project.manifest, null)
+  assert.deepEqual(project.job, {
+    step: 'checking',
+    by: 'person',
+    startedAt: NOW,
+    done: null,
+    total: null
+  })
+  assert.deepEqual(project.failure, {
+    code: 'backend_failed',
+    message: 'Kept message.',
+    details: [],
+    output: false
+  })
+})
+
+test('numbers that are not finite whole numbers become null or 0', () => {
+  for (const bad of [NaN, Infinity, -Infinity, 1.5, -5, '3', null] as unknown[]) {
+    const mapped = mapSnapshot(
+      daemonSnapshot({
+        spaces: [
+          daemonSpace('s', {
+            project: {
+              synced: {
+                workspace: { id: 'ws', name: 'Work' },
+                at: bad as number,
+                files: bad as number,
+                bytes: bad as number
+              },
+              manifest: { kind: 'ok', previewPort: bad as number, start: false },
+              job: {
+                step: 'copying',
+                by: 'person',
+                startedAt: bad as number,
+                done: bad as number,
+                total: bad as number
+              },
+              ready: false,
+              server: null,
+              failure: null
+            },
+            hostPort: bad as number
+          })
+        ]
+      })
+    )
+    const project = mapped.spaces[0]!.project!
+    assert.equal(project.port, null, String(bad))
+    assert.deepEqual(
+      project.synced,
+      { workspace: { id: 'ws', name: 'Work' }, at: 0, files: 0, bytes: 0 },
+      String(bad)
+    )
+    assert.deepEqual(project.manifest, { kind: 'ok', previewPort: null, start: false }, String(bad))
+    assert.deepEqual(
+      project.job,
+      { step: 'copying', by: 'person', startedAt: 0, done: null, total: null },
+      String(bad)
+    )
+  }
 })

@@ -43,6 +43,24 @@
         "default": "codemode",
         "enum": ["codemode", "direct"],
         "enumLabels": ["Search and scripts (fewer tokens)", "Every tool by itself"]
+      },
+      {
+        "key": "syncMaxMegabytes",
+        "title": "Largest project to copy (MB)",
+        "description": "A bigger project is not copied. Secret files, .git and ignored files don't count.",
+        "type": "integer",
+        "default": 100,
+        "minimum": 1,
+        "maximum": 1024
+      },
+      {
+        "key": "syncMaxFiles",
+        "title": "Most files to copy",
+        "description": "A project with more files is not copied.",
+        "type": "integer",
+        "default": 5000,
+        "minimum": 1,
+        "maximum": 50000
       }
     ],
     "statusBarItems": [

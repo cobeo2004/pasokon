@@ -5,7 +5,7 @@ import type { OrcaWorkerApi, PanelRequestContext } from 'orca/worker'
 import type { HealthCheck } from '../../protocol.ts'
 import type { Client } from '../daemon/client.ts'
 import { backendFailed } from '../daemon/errors.ts'
-import type { Clipboard, Files } from '../deps.ts'
+import type { Clipboard, Clock, Files } from '../deps.ts'
 import type { PageKey } from '../page-key.ts'
 import type { TokenStore } from '../remote/store.ts'
 import type { RemoteTokens } from '../remote/tokens.ts'
@@ -40,6 +40,7 @@ export type RequestParts = {
   orca: OrcaWorkerApi
   client: Client
   workspaces: Workspaces
+  clock: Clock
   publisher: Publisher
   files: Files
   clipboard: Clipboard
@@ -75,7 +76,7 @@ export function registerRequests(parts: RequestParts): void {
   const later = createLaterRequests()
   const logs = createLogsRequests({ client })
   const clipboard = createClipboardRequests({ client })
-  const project = createProjectRequests()
+  const project = createProjectRequests({ client, workspaces, clock: parts.clock })
   const vault = createVaultRequests(parts.vault)
   const external = createExternalRequests({ client })
   const viewer = createViewerRequests({ slot: parts.viewerSlot, client, publisher })

@@ -66,7 +66,12 @@ function scriptHarness(mode: string, extraEnv: Record<string, string> = {}, cloc
 function start(
   deps: Deps,
   log: (line: string) => void,
-  settings: WorkerSettings = { idleSuspendMinutes: 30, mcpMode: 'codemode' }
+  settings: WorkerSettings = {
+    idleSuspendMinutes: 30,
+    mcpMode: 'codemode',
+    syncMaxMegabytes: 100,
+    syncMaxFiles: 5000
+  }
 ): {
   proc: ReturnType<typeof startProcess>
   first: Deferred<FirstLine>
@@ -90,7 +95,12 @@ function start(
 
 test('start writes the settings line, reads the ready line, and stop closes stdin without a signal', async () => {
   const h = scriptHarness('ready')
-  const run = start(h.deps, h.log, { idleSuspendMinutes: 45, mcpMode: 'direct' })
+  const run = start(h.deps, h.log, {
+    idleSuspendMinutes: 45,
+    mcpMode: 'direct',
+    syncMaxMegabytes: 12,
+    syncMaxFiles: 34
+  })
   const line = await run.first.promise
   assert.ok(line.ready)
   assert.equal(typeof line.port, 'number')
@@ -99,7 +109,7 @@ test('start writes the settings line, reads the ready line, and stop closes stdi
   assert.equal(line.version, '0.1.0')
   assert.equal(line.protocol, 1)
   assert.deepEqual(h.settings, [
-    '{"protocol":1,"settings":{"idleSuspendMinutes":45,"mcpMode":"direct"}}\n'
+    '{"protocol":1,"settings":{"idleSuspendMinutes":45,"mcpMode":"direct","syncMaxBytes":12582912,"syncMaxFiles":34}}\n'
   ])
 
   await run.proc.stop()

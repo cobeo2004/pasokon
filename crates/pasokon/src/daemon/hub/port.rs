@@ -12,6 +12,11 @@ use super::remote::is_remote;
 use super::state::{Hub, ensure_open};
 
 impl Hub {
+    /// The Mac port currently shown open for this Space, if any.
+    pub fn host_port(&self, id: SpaceId) -> Option<u16> {
+        self.lock().ports.get(&id).map(|entry| entry.port)
+    }
+
     pub async fn open_port(self: &Arc<Self>, id: SpaceId, port: u16) -> Result<(), CoreError> {
         check_port(port)?;
         Self::check_local_space(&self.lock(), id)?;

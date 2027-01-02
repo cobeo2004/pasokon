@@ -17,6 +17,7 @@ export type GuardedName =
   | 'orphan.run'
   | 'space.create'
   | 'space.logs'
+  | 'project.output'
   | 'project.run'
   | 'project.port'
   | 'credential.list'
@@ -36,6 +37,7 @@ export const GUARDED_REQUESTS: Readonly<Record<GuardedName, GuardKind>> = {
   'orphan.run': 'soft',
   'space.create': 'soft',
   'space.logs': 'soft',
+  'project.output': 'soft',
   'project.run': 'strict',
   'project.port': 'strict',
   'credential.list': 'soft',

@@ -13,7 +13,11 @@ const KEPT: ReadonlySet<string> = new Set<ErrorCode>([
   'stale_lease',
   'viewer_gone',
   'invalid_input',
-  'backend_failed'
+  'backend_failed',
+  'sync_too_large',
+  'sync_failed',
+  'manifest_invalid',
+  'port_blocked'
 ])
 
 const text = (value: unknown): string | null => (typeof value === 'string' && value.length > 0 ? value : null)
@@ -28,20 +32,29 @@ export function mapDaemonFailure(code: unknown, message: unknown): Failure {
   const name = typeof code === 'string' ? code : ''
   if (KEPT.has(name)) return { code: name as ErrorCode, message: said ?? errorText(name as ErrorCode) }
   if (name === 'file_too_large') return { code: 'too_large', message: said ?? errorText('too_large') }
+  if (name === 'path_not_allowed') return { code: 'invalid_input', message: said ?? errorText('invalid_input') }
   if (name === 'human_in_control') return { code: 'space_busy', message: said ?? errorText('space_busy') }
   if (name === 'daemon_not_running' || name === 'version_mismatch') return notReady()
   return backendFailed()
 }
 
+/** The code text of a service error envelope, or null when there was none. */
+export function envelopeCode(parsed: unknown): string | null {
+  if (!parsed || typeof parsed !== 'object' || !('error' in parsed)) return null
+  const detail = (parsed as { error?: unknown }).error
+  if (!detail || typeof detail !== 'object') return null
+  const { code } = detail as { code?: unknown }
+  return typeof code === 'string' ? code : null
+}
+
 /** Maps a non-2xx HTTP answer, with its parsed envelope when it has one. */
 export function failureForAnswer(status: number, parsed: unknown): Failure {
-  if (status === 401 || status === 403) return notReady()
-  if (parsed && typeof parsed === 'object' && 'error' in parsed) {
-    const detail = (parsed as { error?: unknown }).error
-    if (detail && typeof detail === 'object') {
-      const { code, message } = detail as { code?: unknown; message?: unknown }
-      if (typeof code === 'string') return mapDaemonFailure(code, message)
-    }
+  if (status === 401) return notReady()
+  const code = envelopeCode(parsed)
+  if (status === 403 && code === null) return notReady()
+  if (code !== null) {
+    const message = (parsed as { error?: { message?: unknown } }).error?.message
+    return mapDaemonFailure(code, message)
   }
   if (status === 413) return { code: 'too_large', message: errorText('too_large') }
   return backendFailed()

@@ -63,7 +63,8 @@ test('each daemon error keeps its contract code and message', async () => {
     [500, { code: 'backend_failed', message: 'Your clipboard could not be read.' }, { code: 'backend_failed', message: 'Your clipboard could not be read.' }],
     [409, { code: 'human_in_control', message: 'Human is in control.' }, { code: 'space_busy', message: 'Human is in control.' }],
     [401, { code: 'unauthorized', message: 'Unauthorized.' }, { code: 'not_ready', message: errorText('not_ready') }],
-    [403, { code: 'forbidden', message: 'Forbidden.' }, { code: 'not_ready', message: errorText('not_ready') }],
+    [403, { code: 'path_not_allowed', message: 'This computer has no workspace yet.' }, { code: 'invalid_input', message: 'This computer has no workspace yet.' }],
+    [403, { code: 'forbidden', message: 'Forbidden.' }, { code: 'backend_failed', message: errorText('backend_failed') }],
     [404, {}, { code: 'backend_failed', message: errorText('backend_failed') }]
   ]
   for (const [status, error, expected] of cases) {
