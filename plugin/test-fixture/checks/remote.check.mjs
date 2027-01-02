@@ -73,6 +73,26 @@ for (const surface of ['panel', 'tab']) {
     assert.equal(count(await page.calls(), 'space.run'), 1)
   })
 
+  check(`remote: a start that fails at once shows Connecting… for about a second, then the button again (${surface})`, failed, async (page) => {
+    await onFar(page, surface)
+    await connect(page, 0, UNANSWERED)
+    await page.clearCalls()
+    await page.evaluate(`(window.__pressed = ${overPicture('Connect again')}).focus()`)
+    const held = () => page.evaluate(`[document.activeElement === window.__pressed, window.__pressed.textContent]`)
+    const from = Date.now()
+    await page.act({ key: 'Enter' })
+    await sleep(300)
+    await page.act({ key: 'Enter' })
+    assert.deepEqual(await held(), [true, CONNECTING])
+    assert.equal(await page.evaluate(`window.__pressed.getAttribute('aria-disabled')`), 'true')
+    await reads(page, '.pk-overlay-text', UNANSWERED)
+    await until('the button again', async () => (await held())[1] === 'Connect again')
+    const took = Date.now() - from
+    assert.ok(took >= 1000 && took < 3000, `${took} ms`)
+    assert.deepEqual(await held(), [true, 'Connect again'])
+    assert.equal(count(await page.calls(), 'space.run'), 1)
+  })
+
   check(`remote: take control, type and hand back (${surface})`, { ...OPTIONS[surface], scenario: 'with-remote' }, async (page) => {
     await onFar(page, surface)
     await control(page)
