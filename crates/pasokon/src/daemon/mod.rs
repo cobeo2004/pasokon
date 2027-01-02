@@ -22,3 +22,5 @@ pub use hub::{
 pub use server::RunningServer;
 pub use store::{Loaded, Store};
 pub use timers::run_timers;
+#[cfg(feature = "testing")]
+pub use self::desktop::project::set_test_limits as set_project_test_limits;

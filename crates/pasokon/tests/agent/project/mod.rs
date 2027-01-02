@@ -12,4 +12,7 @@ mod links;
 mod privacy;
 mod retry;
 mod rules;
+mod server;
+mod setup;
+mod status;
 mod support;

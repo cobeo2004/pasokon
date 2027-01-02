@@ -222,6 +222,30 @@ pub(super) fn cases(cwd: &str) -> Vec<Case> {
             args: &["sync"],
             expected: json!({}),
         },
+        Case {
+            command: "project",
+            tool: "project_setup",
+            args: &["setup"],
+            expected: json!({}),
+        },
+        Case {
+            command: "project",
+            tool: "project_start",
+            args: &["start"],
+            expected: json!({}),
+        },
+        Case {
+            command: "project",
+            tool: "project_status",
+            args: &["status"],
+            expected: json!({}),
+        },
+        Case {
+            command: "project",
+            tool: "project_stop",
+            args: &["stop"],
+            expected: json!({}),
+        },
     ];
     all.extend(super::browser_cases::browser_cases());
     all

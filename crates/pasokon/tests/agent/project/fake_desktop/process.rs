@@ -196,6 +196,9 @@ pub(super) async fn start(
         .map(http::parse_fields)
         .unwrap_or_default();
     let command = http::value_str(&config, 1).unwrap_or_default();
+    if command != "python3" {
+        return super::managed::start(inner, write, payload).await;
+    }
     let args = http::all_strings(&config, 2);
     let tag = http::value_str(&fields, 3).unwrap_or_default();
     let stdin_on = http::value_varint(&fields, 4).unwrap_or(0) != 0;

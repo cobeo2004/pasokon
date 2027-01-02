@@ -102,7 +102,9 @@ impl Packer {
         let parts = path_parts(&pack.path).map_err(StepError::Failed)?;
         let (file, size, _exec) = match host_dir::open_file(&self.root, &parts) {
             Ok(value) => value,
-            Err(error) if error.code == ErrorCode::PathNotAllowed => {
+            Err(error)
+                    if matches!(error.code, ErrorCode::PathNotAllowed | ErrorCode::InvalidInput) =>
+                {
                 return Err(StepError::Changed);
             }
             Err(error) => return Err(StepError::Failed(error)),
