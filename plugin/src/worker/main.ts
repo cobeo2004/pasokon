@@ -216,11 +216,7 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
   return {
     async start() {
       void pageKey.start()
-      const vaultStart = vault.start()
-      await Promise.race([
-        vaultStart,
-        new Promise<void>((resolve) => setImmediate(resolve))
-      ])
+      void vault.start()
       registerRequests({
         orca, client, workspaces, publisher,
         files: deps.files, clipboard: deps.clipboard,

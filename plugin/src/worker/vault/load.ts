@@ -44,6 +44,7 @@ export async function ensureIndexLoaded(
   if (text === null) {
     host.setRows([])
     host.setIndexKnown(true)
+    host.refreshView()
     return 'ok'
   }
   const parsed = parseIndex(text)
@@ -59,6 +60,7 @@ export async function ensureIndexLoaded(
   }
   host.setRows(parsed.rows)
   host.setIndexKnown(true)
+  host.refreshView()
   return 'ok'
 }
 

@@ -2,6 +2,7 @@
 
 import { afterEach, assert, test } from 'orca/testing'
 import { until } from '../testing/rig.ts'
+import { parseIndex } from './index-format.ts'
 import { startStoreWorker, type StoreRig } from './store-rig.ts'
 import { DRAFT_ID, ID_A, draftJson, loginDraft, savedRowJson } from './fixtures.ts'
 
@@ -18,7 +19,8 @@ test('an index that does not understand is unavailable for good and nothing is w
     '[]',
     JSON.stringify({ v: 2, rows: [] }),
     JSON.stringify({ v: 1, rows: [good, { state: 'saved', id: ID_A }] }),
-    JSON.stringify({ v: 1, rows: [{ ...good, version: 0 }] })
+    JSON.stringify({ v: 1, rows: [{ ...good, version: 0 }] }),
+    JSON.stringify({ v: 1, rows: [good, { ...good, name: 'Other' }] })
   ]
   for (const credentials of broken) {
     const draft = draftJson(DRAFT_ID, { kind: 'login', password: 'pw' })
@@ -125,4 +127,39 @@ test('stop leaves no timer and no write after it', async () => {
   assert.equal(r.secrets.calls.length, calls, 'no store call after stop')
   assert.deepEqual(r.secrets.snapshot(), before)
   assert.equal(r.clock.pending(), 0)
+})
+
+test('a timed-out index write that landed refreshes the view once on reload', async () => {
+  const r = await startStoreWorker({})
+  current = r
+  await r.rig.worker.request('state.get')
+  const before = await r.rig.worker.request('state.get')
+  const beforeRev = before.vault!.rev
+  r.secrets.map.set('draft:0', draftJson(DRAFT_ID, { kind: 'login', password: 'pw' }))
+  r.secrets.arm({ at: 1, method: 'set', key: 'credentials', mode: 'hang', land: true })
+  const pending = r.request('credential.save', {
+    id: null, draft: loginDraft(), secretsId: DRAFT_ID
+  })
+  for (let i = 0; i < 2000 && !r.secrets.hanging; i++) {
+    await new Promise<void>((resolve) => setImmediate(resolve))
+  }
+  assert.equal(r.secrets.hanging, true, 'the commit call hangs after it landed')
+  await r.clock.advance(3_000)
+  r.secrets.releaseHang()
+  const answer = await pending as { ok: boolean; error: { code: string } }
+  assert.equal(answer.ok, false)
+  assert.equal(answer.error.code, 'not_supported')
+  assert.equal((await r.rig.worker.request('state.get')).vault!.rev, beforeRev)
+
+  await r.clock.advance(1_000)
+  await until(
+    () => parseIndex(r.secrets.map.get('credentials') ?? '')?.rows[0],
+    (row) => row !== undefined && row.state === 'saved' && row.pending === null
+  )
+  const after = await r.rig.worker.request('state.get')
+  assert.equal(after.vault!.rev, beforeRev + 1)
+  const list = await r.request('credential.list', {}) as {
+    ok: true; value: { credentials: Array<{ name: string }> }
+  }
+  assert.deepEqual(list.value.credentials.map((item) => item.name), ['Staging'])
 })

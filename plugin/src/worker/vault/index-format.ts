@@ -160,9 +160,11 @@ export function parseIndex(text: string): StoredIndex | null {
   if (!isRecord(value) || !hasExactKeys(value, ['v', 'rows'])) return null
   if (value.v !== 1 || !Array.isArray(value.rows)) return null
   const rows: IndexRow[] = []
+  const ids = new Set<string>()
   for (const raw of value.rows) {
     const row = parseRow(raw)
-    if (row === null) return null
+    if (row === null || ids.has(row.id)) return null
+    ids.add(row.id)
     rows.push(row)
   }
   return { v: 1, rows }

@@ -57,6 +57,7 @@ test('anything that is not a complete v1 index parses to null', () => {
     JSON.stringify({ v: 1, rows: [{ state: 'other', id: 'a'.repeat(32) }] }),
     JSON.stringify({ v: 1, rows: [null] }),
     JSON.stringify({ v: 1, rows: [good, { ...good, id: 'bad' }] }),
+    JSON.stringify({ v: 1, rows: [good, { ...good, name: 'Other' }] }),
     JSON.stringify({ v: 1, rows: [{ ...good, extra: 1 }] }),
     JSON.stringify({ v: 1, rows: [{ ...good, state: undefined }] }),
     JSON.stringify({ v: 1, rows: [{ ...good, id: 5 }] }),
