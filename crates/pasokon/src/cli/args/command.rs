@@ -50,6 +50,9 @@ pub enum Command {
     /// Run the MCP server over stdin and stdout.
     #[command(name = "mcp")]
     Mcp(McpArgs),
+    /// Check what pasokon needs on this Mac.
+    #[command(name = "doctor", about = "Check what pasokon needs on this Mac.")]
+    Doctor,
     #[command(name = "script-worker", hide = true)]
     ScriptWorker,
 }
