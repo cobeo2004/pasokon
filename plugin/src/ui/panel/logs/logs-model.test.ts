@@ -70,3 +70,11 @@ test('a cut log of only blank lines says there are none, without saying it was c
   }
   assert.equal(model({ lines: ['', 'one'], truncated: true }).note, 'Only the last lines are shown.')
 })
+
+test('the project’s output has its own title, words and file', () => {
+  assert.equal(model({ source: 'output' }).title, 'Output on app')
+  assert.equal(model({ source: 'output', lines: [] }).empty, 'No output yet.')
+  assert.equal(model({ source: 'output', saved: 'failed' }).status, "Couldn't save the output.")
+  assert.equal(model({ source: 'output', saved: 'saved' }).status, 'Saved')
+  assert.equal(fileName('my/app', 'output'), 'my-app-output.txt')
+})

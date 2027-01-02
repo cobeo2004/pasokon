@@ -77,7 +77,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
   const fixes = createFixes(surface, { say: news.say, onGone: toList })
   const logs = createLogs(surface, { say: news.say, onToggle: () => render(), onClosed: () => computers.focus() })
   const shown = createShownSpace(surface, { under: startOne.element, onRefused, onLogs: logs.open })
-  const project = createProject(surface, { say: news.say, rest: () => rest(), onOutput: () => {} })
+  const project = createProject(surface, { say: news.say, rest: () => rest(), onOutput: (spaceId) => logs.open(spaceId, 'output') })
   const needsYou = createNeedsYou((spaceId) => {
     show(spaceId)
     // The row has gone, and its button with it: the focus goes to what was asked for.
