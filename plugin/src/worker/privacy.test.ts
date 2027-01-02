@@ -4,6 +4,8 @@ import { createFakeDaemon } from './testing/fake-daemon.ts'
 import { startWorker, stopRig, until, waitHealth, type Rig } from './testing/rig.ts'
 import { askingLease, daemonProject, daemonSnapshot, daemonSpace, remoteSpace } from './testing/wire.ts'
 import { REMOTE_TOKENS_KEY } from './remote/store.ts'
+import { startStoreWorker } from './vault/store-rig.ts'
+import { DRAFT_ID, draftJson, loginDraft, apiDraft, envDraft } from './vault/fixtures.ts'
 
 const NOTE = 'NOTE-MARKER-1a2b3c'
 const REASON = 'REASON-MARKER-4d5e6f'
@@ -291,4 +293,115 @@ test('a workspace path, name, output lines and failure text reach no log', async
     assert.equal(logs.includes(marker), false, `log has ${marker}`)
   }
   assert.equal(r.worker.refusals.length, 0)
+})
+
+test('credential values reach no log, Snapshot, post or answer except metadata in credential.list', async () => {
+  const marks = {
+    name: 'pname-marker-1a',
+    notes: 'pnotes-marker-2b',
+    user: 'puser-marker-3c',
+    address: 'paddress-marker-4d',
+    password: 'PASSWORD-MARKER-5E',
+    totp: 'TOTPMARKERJBSWY3DP',
+    token: 'TOKEN-MARKER-6F',
+    settingName: 'SETTING_MARKER_7G',
+    settingValue: 'setting-value-marker-8h',
+    storeError: 'STORE-ERROR-MARKER-9I'
+  }
+  const secretMarks = [marks.password, marks.totp, marks.token, marks.settingValue, marks.storeError]
+  const metaMarks = [marks.name, marks.notes, marks.user, marks.address, marks.settingName]
+  const r = await startStoreWorker({})
+  try {
+    const answers: unknown[] = []
+    const ask = async (name: string, input: unknown): Promise<unknown> => {
+      const answer = await r.request(name, input)
+      answers.push(answer)
+      return answer
+    }
+    const seedDraft = (fields: unknown) => r.secrets.map.set('draft:0', draftJson(DRAFT_ID, fields))
+    const what = (kind: 'login' | 'api_key') => kind === 'login'
+      ? { kind: 'login' as const, allowedOrigins: [`https://${marks.address}.example`], username: marks.user, totp: false }
+      : { kind: 'api_key' as const, allowedHosts: [`${marks.address}.example`], header: 'X-Api-Key', scheme: 'Bearer' }
+
+    seedDraft({ kind: 'login', password: marks.password, totpSecret: marks.totp })
+    const login = await ask('credential.save', {
+      id: null,
+      draft: loginDraft({ name: marks.name, notes: marks.notes, what: what('login') }),
+      secretsId: DRAFT_ID
+    }) as { ok: true; value: { id: string } }
+    seedDraft({ kind: 'api_key', token: marks.token })
+    const api = await ask('credential.save', {
+      id: null,
+      draft: apiDraft({ name: `api-${marks.name}`, notes: marks.notes, what: what('api_key') }),
+      secretsId: DRAFT_ID
+    }) as { ok: true; value: { id: string } }
+    seedDraft({
+      kind: 'env_bundle',
+      values: { [marks.settingName]: marks.settingValue, OTHER: 'other' }
+    })
+    const env = await ask('credential.save', {
+      id: null,
+      draft: envDraft({
+        name: `env-${marks.name}`,
+        notes: marks.notes,
+        what: { kind: 'env_bundle', keys: [marks.settingName, 'OTHER'] }
+      }),
+      secretsId: DRAFT_ID
+    }) as { ok: true; value: { id: string } }
+    assert.equal(login.ok && api.ok && env.ok, true)
+
+    const listMid = await r.request('credential.list', {})
+
+    seedDraft({ kind: 'login', password: marks.password })
+    answers.push(await r.request('credential.save', {
+      id: null,
+      draft: loginDraft({ name: `${marks.name}/bad`, notes: marks.notes, what: what('login') }),
+      secretsId: DRAFT_ID
+    }))
+    answers.push(await r.request('credential.save', {
+      id: 'f'.repeat(32),
+      draft: loginDraft({ name: 'unknown', notes: marks.notes, what: what('login') }),
+      secretsId: DRAFT_ID
+    }))
+    r.secrets.arm({ at: 1, method: 'set', key: 'credentials', mode: 'throw', message: marks.storeError })
+    answers.push(await r.request('credential.save', {
+      id: null,
+      draft: apiDraft({ name: `fail-${marks.name}`, notes: marks.notes, what: what('api_key') }),
+      secretsId: DRAFT_ID
+    }))
+    r.secrets.arm(null)
+    r.secrets.arm({ at: 1, method: 'set', key: 'credentials', mode: 'throw', message: marks.storeError })
+    answers.push(await r.request('credential.delete', { id: api.value.id }))
+    r.secrets.arm(null)
+    answers.push(await r.request('credential.delete', { id: api.value.id }))
+    const listFinal = await r.request('credential.list', {})
+    const snapshot = await r.rig.worker.request('state.get')
+
+    const logs = r.rig.worker.logs.join('\n')
+    const posts = JSON.stringify(r.rig.worker.posts)
+    const snapshots = JSON.stringify(
+      r.rig.worker.posts.filter((post) => post.event === 'state.changed').map((post) => post.payload)
+    ) + JSON.stringify(snapshot)
+    const otherAnswers = JSON.stringify(answers)
+    const listText = JSON.stringify(listMid) + JSON.stringify(listFinal)
+    for (const marker of secretMarks) {
+      for (const [where, text] of Object.entries({ logs, posts, snapshots, otherAnswers, listText })) {
+        assert.equal(text.includes(marker), false, `${where} has ${marker}`)
+      }
+    }
+    for (const marker of metaMarks) {
+      assert.ok(listText.includes(marker), `credential.list has the metadata ${marker}`)
+      for (const [where, text] of Object.entries({ logs, posts, snapshots, otherAnswers })) {
+        assert.equal(text.includes(marker), false, `${where} has ${marker}`)
+      }
+    }
+    for (const id of [login.value.id, env.value.id]) {
+      for (const [where, text] of Object.entries({ logs, posts, snapshots })) {
+        assert.equal(text.includes(id), false, `${where} has an id`)
+      }
+    }
+    assert.equal(r.rig.worker.refusals.length, 0)
+  } finally {
+    await r.stop()
+  }
 })

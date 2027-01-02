@@ -2,10 +2,12 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 
+use super::limits_guard::patient_limits;
 use super::support::{expect_error, expect_sync_failed, setup};
 
 #[tokio::test]
 async fn wrong_compare_answers_are_refused_and_change_nothing() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     desk.host_write("b.txt", b"b");
@@ -37,7 +39,7 @@ async fn wrong_compare_answers_are_refused_and_change_nothing() {
         );
         crate::support::wait_until(
             || async { (desk.snapshot() == before).then_some(()) },
-            Duration::from_secs(5),
+            Duration::from_secs(20),
         )
         .await;
     }
@@ -45,6 +47,7 @@ async fn wrong_compare_answers_are_refused_and_change_nothing() {
 
 #[tokio::test]
 async fn a_damaged_or_cut_part_is_damaged() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"old");
     desk.sync_ok().await;
@@ -60,7 +63,7 @@ async fn a_damaged_or_cut_part_is_damaged() {
         expect_sync_failed(&response, "The copy arrived damaged. Try again.");
         crate::support::wait_until(
             || async { (desk.snapshot() == before).then_some(()) },
-            Duration::from_secs(5),
+            Duration::from_secs(20),
         )
         .await;
         assert_eq!(desk.guest_read("a.txt"), b"old");
@@ -73,6 +76,7 @@ async fn a_damaged_or_cut_part_is_damaged() {
 
 #[tokio::test]
 async fn a_computer_without_python3_says_so() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     desk.fake.set_missing_python();

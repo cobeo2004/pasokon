@@ -53,21 +53,6 @@ async fn create_space(harness: &Harness, name: &str, workspace_id: &str, host: &
     id
 }
 
-pub fn fast_timing() {
-    pasokon::daemon::set_project_test_limits(pasokon::daemon::ProjectTiming {
-        command_each_ms: 500,
-        command_all_ms: 1_500,
-        ready_ms: 1_500,
-        ready_runner_ms: 2_000,
-        no_ready_ms: 300,
-        watch_ms: 40,
-        attach_ms: 300,
-        stop_term_ms: 300,
-        stop_kill_ms: 200,
-        stop_poll_ms: 20,
-    });
-}
-
 pub fn free_port() -> u16 {
     let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("free port");
     listener.local_addr().expect("free port addr").port()

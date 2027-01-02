@@ -25,6 +25,7 @@ import { applyHealth, healthDeadline, healthOf, initialHealth, type HealthRecord
 import { mapSnapshot, type DaemonSnapshot } from './state/map.ts'
 import { createPublisher } from './state/publisher.ts'
 import { createViewerSlot, type ViewerSlot } from './viewer/slot.ts'
+import { createVault, type VaultService } from './vault/vault.ts'
 import { followWorkspaces, type Follow } from './workspaces/follow.ts'
 import { createWorkspaces, type Workspaces } from './workspaces/list.ts'
 
@@ -48,17 +49,34 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
   let pathGen = 0
   let remoteTokens!: ReturnType<typeof createRemoteTokens>
   let update: UpdateWatcher | null = null, doctor: DoctorRunner | null = null
+  let vault: VaultService
 
   const pageKey = createPageKey({ orca, clock: deps.clock })
   const posts = createPosts({ orca, clock: deps.clock })
   const pendingSettings = createPendingSettings(
     (settings) => void client.put('/settings', settingsBody(settings), TIMEOUTS.change)
   )
+  const workspaces: Workspaces = createWorkspaces(orca, {
+    onChange: () => render(),
+    onList: () => vault.workspacesChanged()
+  })
+  vault = createVault({
+    orca,
+    clock: deps.clock,
+    workspaces,
+    onChange: () => render()
+  })
   const publisher = createPublisher({
     deps, post: (snapshot) => posts.state(snapshot), mayPostNow: () => posts.mayPostNow(),
-    initial: { health: healthOf(health), spaces: [], orphans: [], focused: null, running: { count: 0, max: 0 } }
+    initial: {
+      health: healthOf(health),
+      spaces: [],
+      orphans: [],
+      focused: null,
+      running: { count: 0, max: 0 },
+      vault: vault.snapshot()
+    }
   })
-  const workspaces: Workspaces = createWorkspaces(orca, { onChange: () => render() })
 
   function scheduleHealthTimer(deadline: number | null): void {
     healthTimer?.(); healthTimer = null
@@ -78,7 +96,14 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
       health = applyHealth(health, { type: 'tick' }, deps.clock.now())
       deadline = healthDeadline(health)
     }
-    publisher.apply({ health: healthOf(health), spaces, orphans, focused: workspaces.focused(), running })
+    publisher.apply({
+      health: healthOf(health),
+      spaces,
+      orphans,
+      focused: workspaces.focused(),
+      running,
+      vault: vault.snapshot()
+    })
     scheduleHealthTimer(deadline)
   }
 
@@ -191,13 +216,14 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
   return {
     async start() {
       void pageKey.start()
+      void vault.start()
       registerRequests({
         orca, client, workspaces, publisher, clock: deps.clock,
         files: deps.files, clipboard: deps.clipboard,
         recheckSetup: () => recheck?.start(),
         restartSidecar: () => supervisor.restart(),
         healthChecks: (): readonly HealthCheck[] => health.checks,
-        log, viewerSlot, tokenStore, remoteTokens, pageKey
+        log, viewerSlot, tokenStore, remoteTokens, pageKey, vault
       })
       registerLaunchHook(orca, { workspaces, spaces: () => spaces })
       initialSettings = await readSettings(orca)
@@ -216,6 +242,7 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
       stopped = true
       viewerSlot.deactivate()
       pageKey.stop()
+      vault.stop()
       remoteTokens.stop()
       stopWatch()
       recheck?.stop()

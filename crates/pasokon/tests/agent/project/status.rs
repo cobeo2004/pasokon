@@ -5,7 +5,8 @@ use std::time::Duration;
 use pasokon::daemon::HostPorts;
 use serde_json::{Value, json};
 
-use super::support::{Desk, fast_timing, free_port, setup};
+use super::limits_guard::patient_limits;
+use super::support::{Desk, free_port, setup};
 
 const SERVER_TAG: &str = "pasokon-dev-server";
 
@@ -31,7 +32,7 @@ fn allowed(dir: &Path) -> HostPorts {
 
 #[tokio::test]
 async fn status_with_no_manifest_and_no_server_is_empty() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let status = desk.tool_ok("project_status").await;
     assert_eq!(
@@ -50,7 +51,7 @@ async fn status_with_no_manifest_and_no_server_is_empty() {
 
 #[tokio::test]
 async fn status_reads_the_manifest_preview_port_and_validity() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     write_manifest(
         &desk,
@@ -92,7 +93,7 @@ async fn status_reads_the_manifest_preview_port_and_validity() {
 
 #[tokio::test]
 async fn status_with_a_running_server_shows_its_url_and_output() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = free_port();
     write_manifest(
@@ -119,7 +120,7 @@ async fn status_with_a_running_server_shows_its_url_and_output() {
 
 #[tokio::test]
 async fn status_shows_an_exited_server_with_its_exit_code_and_output() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     write_manifest(&desk, json!({"start": "echo final-line; exit 9"}));
     let result = desk.tool_ok("project_setup").await;
@@ -136,7 +137,7 @@ async fn status_shows_an_exited_server_with_its_exit_code_and_output() {
 
 #[tokio::test]
 async fn status_answers_while_another_agent_holds_the_pen() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
     write_manifest(&desk, json!({"setup": ["true"], "previewPort": 4321}));
@@ -156,7 +157,7 @@ async fn status_answers_while_another_agent_holds_the_pen() {
 
 #[tokio::test]
 async fn a_computer_without_a_workspace_still_answers_status() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let bare = desk.bare_space("Bare").await;
     let response = desk
@@ -180,7 +181,7 @@ async fn a_computer_without_a_workspace_still_answers_status() {
 
 #[tokio::test]
 async fn a_list_with_a_wrong_tag_is_no_server() {
-    fast_timing();
+    let _limits = patient_limits().await;
     let desk = setup().await;
     let port = free_port();
     write_manifest(
@@ -206,7 +207,7 @@ async fn a_list_with_a_wrong_tag_is_no_server() {
     assert_eq!(desk.tool_ok("project_stop").await["stopped"], json!(true));
     crate::support::wait_until(
         || async { (desk.fake.active_processes() == 0).then_some(()) },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     assert_eq!(

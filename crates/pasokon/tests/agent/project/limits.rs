@@ -3,10 +3,12 @@ use std::io::Write as _;
 use pasokon_core::Limits;
 use serde_json::json;
 
+use super::limits_guard::patient_limits;
 use super::support::{expect_error, setup};
 
 #[tokio::test]
 async fn too_many_files_is_refused_before_any_desktop_request() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.set_limits(Limits {
         sync_max_files: 2,
@@ -30,6 +32,7 @@ async fn too_many_files_is_refused_before_any_desktop_request() {
 
 #[tokio::test]
 async fn too_many_bytes_is_refused_before_any_desktop_request() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.set_limits(Limits {
         sync_max_files: 100,
@@ -50,6 +53,7 @@ async fn too_many_bytes_is_refused_before_any_desktop_request() {
 
 #[tokio::test]
 async fn a_file_that_grows_while_reading_hits_the_running_limit() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.set_limits(Limits {
         sync_max_files: 100,
@@ -79,6 +83,7 @@ async fn a_file_that_grows_while_reading_hits_the_running_limit() {
 
 #[tokio::test]
 async fn a_project_at_the_limits_is_accepted() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.set_limits(Limits {
         sync_max_files: 2,

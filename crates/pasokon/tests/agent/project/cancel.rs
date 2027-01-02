@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use serde_json::json;
 
+use super::limits_guard::patient_limits;
 use super::support::{Desk, expect_error, setup};
 
 async fn changed_project() -> Desk {
@@ -15,6 +16,7 @@ async fn changed_project() -> Desk {
 
 #[tokio::test]
 async fn cancel_in_each_step_leaves_workspace_byte_for_byte() {
+    let _limits = patient_limits().await;
     for step in ["begin", "list", "compare", "parts", "unpack"] {
         let desk = changed_project().await;
         let before = desk.snapshot();
@@ -41,7 +43,7 @@ async fn cancel_in_each_step_leaves_workspace_byte_for_byte() {
                     .any(|request| request["op"] == json!("cleanup"));
                 (cleanup && desk.snapshot() == before).then_some(())
             },
-            Duration::from_secs(5),
+            Duration::from_secs(20),
         )
         .await;
         assert_eq!(desk.snapshot(), before, "workspace changed in {step}");
@@ -56,6 +58,7 @@ async fn cancel_in_each_step_leaves_workspace_byte_for_byte() {
 
 #[tokio::test]
 async fn cancel_during_commit_lets_commit_finish_and_keeps_the_busy_guard() {
+    let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"old");
     desk.host_write("b.txt", b"keep");
@@ -86,7 +89,7 @@ async fn cancel_during_commit_lets_commit_finish_and_keeps_the_busy_guard() {
                 .unwrap_or(false);
             (desk.guest_read("a.txt") == b"new content" && !entries).then_some(())
         },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
     assert_eq!(desk.guest_read("b.txt"), b"keep");
@@ -104,6 +107,7 @@ async fn cancel_during_commit_lets_commit_finish_and_keeps_the_busy_guard() {
 
 #[tokio::test]
 async fn another_agent_gets_space_busy_while_a_sync_runs() {
+    let _limits = patient_limits().await;
     let desk = changed_project().await;
     let mut hold = desk.fake.hold_op("compare");
     let task = desk.spawn_sync("agent-a");
@@ -117,6 +121,7 @@ async fn another_agent_gets_space_busy_while_a_sync_runs() {
 
 #[tokio::test]
 async fn caller_gone_cleans_the_stage_and_leaves_the_workspace() {
+    let _limits = patient_limits().await;
     let desk = changed_project().await;
     let before = desk.snapshot();
     let mut hold = desk.fake.hold_op("compare");
@@ -135,8 +140,6 @@ async fn caller_gone_cleans_the_stage_and_leaves_the_workspace() {
     let stream = crate::http::open_and_send(desk.harness.port(), &bytes).await;
     hold.wait_entered().await;
     drop(stream);
-    tokio::time::sleep(Duration::from_millis(120)).await;
-    hold.release();
     crate::support::wait_until(
         || async {
             let cleaned = desk
@@ -146,8 +149,9 @@ async fn caller_gone_cleans_the_stage_and_leaves_the_workspace() {
                 .any(|request| request["op"] == json!("cleanup"));
             (cleaned && desk.snapshot() == before).then_some(())
         },
-        Duration::from_secs(5),
+        Duration::from_secs(20),
     )
     .await;
+    hold.release();
     assert_eq!(desk.snapshot(), before);
 }

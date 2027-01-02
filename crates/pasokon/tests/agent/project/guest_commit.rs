@@ -10,6 +10,7 @@ use tempfile::TempDir;
 use super::guest_support::{
     file_entry, link_entry, ok, run, stage_dir, synced, write_list, write_stage_file,
 };
+use super::limits_guard::patient_limits;
 
 fn mode(path: &Path) -> u32 {
     std::fs::symlink_metadata(path)
@@ -26,8 +27,9 @@ fn fresh_root() -> (TempDir, std::path::PathBuf) {
     (temp, root)
 }
 
-#[test]
-fn commit_places_files_links_modes_times_and_marks_done() {
+#[tokio::test]
+async fn commit_places_files_links_modes_times_and_marks_done() {
+    let _limits = patient_limits().await;
     let (_temp, root) = fresh_root();
     let stage = "aaaaaaaaaaaaaaaa";
     let files = vec![
@@ -144,8 +146,9 @@ fn commit_places_files_links_modes_times_and_marks_done() {
     );
 }
 
-#[test]
-fn commit_never_follows_a_link_when_making_or_removing_folders() {
+#[tokio::test]
+async fn commit_never_follows_a_link_when_making_or_removing_folders() {
+    let _limits = patient_limits().await;
     let (temp, root) = fresh_root();
     let outside = temp.path().join("outside");
     std::fs::create_dir_all(&outside).expect("outside");
@@ -187,8 +190,9 @@ fn commit_never_follows_a_link_when_making_or_removing_folders() {
     assert_eq!(outside_names, vec!["keep.txt"]);
 }
 
-#[test]
-fn commit_clears_files_folders_and_links_in_its_way() {
+#[tokio::test]
+async fn commit_clears_files_folders_and_links_in_its_way() {
+    let _limits = patient_limits().await;
     let (_temp, root) = fresh_root();
     std::fs::write(root.join("block"), b"block").expect("block file");
     std::fs::create_dir_all(root.join("dirfile")).expect("dirfile");
@@ -230,8 +234,9 @@ fn commit_clears_files_folders_and_links_in_its_way() {
     );
 }
 
-#[test]
-fn commit_waits_for_no_lock_and_answers_busy() {
+#[tokio::test]
+async fn commit_waits_for_no_lock_and_answers_busy() {
+    let _limits = patient_limits().await;
     let (_temp, root) = fresh_root();
     let stage = "ffffffffffffffff";
     write_list(
@@ -272,8 +277,9 @@ fn commit_waits_for_no_lock_and_answers_busy() {
     assert_eq!(waited, json!({"changed": 0, "removed": 0}));
 }
 
-#[test]
-fn cleanup_removes_only_the_stage_and_never_follows_a_link() {
+#[tokio::test]
+async fn cleanup_removes_only_the_stage_and_never_follows_a_link() {
+    let _limits = patient_limits().await;
     let (temp, root) = fresh_root();
     let outside = temp.path().join("outside");
     std::fs::create_dir_all(&outside).expect("outside");

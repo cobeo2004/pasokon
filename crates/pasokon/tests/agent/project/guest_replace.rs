@@ -4,6 +4,7 @@ use tempfile::TempDir;
 use super::guest_support::{
     begin_stage, err, file_entry, ok, stage_dir, synced, write_list, write_stage_file,
 };
+use super::limits_guard::patient_limits;
 
 fn workspace() -> (TempDir, std::path::PathBuf) {
     let temp = TempDir::new().expect("temp");
@@ -16,8 +17,9 @@ fn pasokon(root: &std::path::Path) {
     std::fs::create_dir_all(root.join(".pasokon")).expect("pasokon");
 }
 
-#[test]
-fn holds_reports_the_marker_without_following_links() {
+#[tokio::test]
+async fn holds_reports_the_marker_without_following_links() {
+    let _limits = patient_limits().await;
     let (_temp, root) = workspace();
     let holds = |source: &str| {
         ok(&root, json!({"op": "holds", "source": source}))["holds"]
@@ -54,8 +56,9 @@ fn holds_reports_the_marker_without_following_links() {
     );
 }
 
-#[test]
-fn begin_without_replace_refuses_another_marker_and_touches_nothing() {
+#[tokio::test]
+async fn begin_without_replace_refuses_another_marker_and_touches_nothing() {
+    let _limits = patient_limits().await;
     let (_temp, root) = workspace();
     pasokon(&root);
     synced(&root, "other", "done", &["keep.txt"]);
@@ -87,8 +90,9 @@ fn begin_without_replace_refuses_another_marker_and_touches_nothing() {
     assert!(stage_dir(&root, "cccccccccccccccc").exists());
 }
 
-#[test]
-fn begin_without_replace_allows_an_empty_folder_or_empty_marker() {
+#[tokio::test]
+async fn begin_without_replace_allows_an_empty_folder_or_empty_marker() {
+    let _limits = patient_limits().await;
     let (_temp, root) = workspace();
     ok(
         &root,
@@ -117,8 +121,9 @@ fn begin_without_replace_allows_an_empty_folder_or_empty_marker() {
     assert!(root.join("keep.txt").exists());
 }
 
-#[test]
-fn commit_without_replace_refuses_another_marker_after_the_lock() {
+#[tokio::test]
+async fn commit_without_replace_refuses_another_marker_after_the_lock() {
+    let _limits = patient_limits().await;
     let (_temp, root) = workspace();
     pasokon(&root);
     synced(&root, "other", "done", &["keep.txt"]);
@@ -154,8 +159,9 @@ fn commit_without_replace_refuses_another_marker_after_the_lock() {
     assert_eq!(marker["state"], json!("done"));
 }
 
-#[test]
-fn commit_without_replace_allows_an_empty_workspace() {
+#[tokio::test]
+async fn commit_without_replace_allows_an_empty_workspace() {
+    let _limits = patient_limits().await;
     let (_temp, root) = workspace();
     pasokon(&root);
     let stage = "aaaaaaaaaaaaaaaa";
