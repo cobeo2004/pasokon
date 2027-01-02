@@ -8,7 +8,7 @@
 - [cli-and-client](cli-and-client.md) — The pasokon CLI and shared daemon client: token, Space, retries, limits, exit codes, takeover waiting and run
 - [codemode](codemode.md) — Code Mode scripts in QuickJS: what JS sees, limits, stopping, control number, report, pasokon run and MCP
 - [control-and-limits](control-and-limits.md) — Core rules: takeover lease, limits and start gate, Space lookup, saved state and the idle pause
-- [cua-gotchas](cua-gotchas.md) — What real Docker desktops taught us: stop, firewall helper, ownership, held input, screenless start, memory, pins
+- [cua-gotchas](cua-gotchas.md) — What real Docker desktops taught us: stop, firewall helper, ownership, held input, screenless start, memory, pins [stale]
 - [daemon-hub](daemon-hub.md) — The hub: one operation per Space, state and reconciliation, pause ownership, call gate and close
 - [daemon-server-and-tools](daemon-server-and-tools.md) — The daemon process, its two HTTP doors, the /x viewer surface, request checks and safe errors
 - [daemon-viewer-and-input](daemon-viewer-and-input.md) — The daemon's live picture, agent pointer, person input and clipboard: routes, one viewer, gate, stills and release

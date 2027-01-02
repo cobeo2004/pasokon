@@ -1,7 +1,7 @@
 ---
 summary: Remote computers: addresses, tokens, saved state, checks, refusals and what is not here yet
-paths: crates/pasokon/src/remote/**, crates/pasokon/src/daemon/hub/remote.rs, crates/pasokon/src/daemon/hub/remote_checks.rs, crates/pasokon/src/daemon/timers/remote.rs, crates/pasokon/src/daemon/server/operator/spaces.rs, crates/pasokon/src/daemon/server/operator/external.rs, crates/pasokon/src/daemon/process/environment.rs, crates/pasokon/src/daemon/desktop/viewer/media.rs, crates/pasokon-core/src/registry/record.rs, crates/pasokon-core/src/registry/state.rs, crates/pasokon/tests/remote/**, crates/pasokon-core/tests/registry/remote.rs, crates/pasokon/tests/live_docker/remote.rs
-updated: d46123b
+paths: crates/pasokon/src/remote/**, crates/pasokon/src/daemon/hub/remote.rs, crates/pasokon/src/daemon/hub/remote_checks.rs, crates/pasokon/src/daemon/timers/remote.rs, crates/pasokon/src/daemon/server/operator/spaces.rs, crates/pasokon/src/daemon/server/operator/external.rs, crates/pasokon/src/daemon/process/environment.rs, crates/pasokon/src/daemon/desktop/viewer/media.rs, crates/pasokon-core/src/registry/record.rs, crates/pasokon-core/src/registry/state.rs, crates/pasokon/tests/remote/**, crates/pasokon-core/tests/registry/remote.rs, crates/pasokon/tests/live_docker/remote.rs, crates/pasokon/tests/live_docker/example_server.rs, crates/pasokon/tests/live_docker/example_server/**, crates/pasokon/tests/fixtures/example-server/**, examples/remote-docker-server/**
+updated: f590cf1
 ---
 
 # Remote computers
@@ -115,6 +115,20 @@ Cua sends even loopback calls through `HTTP_PROXY`, which would hand a token to 
 service re-executes itself it sets `NO_PROXY` to the existing `NO_PROXY` (or else `no_proxy`) plus
 `127.0.0.1,localhost,::1`, without repeats; an existing `*` stays as it is
 (`crates/pasokon/src/daemon/process/environment.rs`).
+
+## Example server
+
+`examples/remote-docker-server/` has Compose (desktop and Caddy on ports 80 and 443), Caddy routes,
+`.env.example`, `firewall.sh` and a short README; the live test is
+`crates/pasokon/tests/live_docker/example_server.rs`, with its override and test Caddyfile in
+`crates/pasokon/tests/fixtures/example-server/`. It has three networks: `web` for Caddy's public ports, `edge`
+(internal) between Caddy and the desktop so only Caddy reaches port 3211, and `desktop` (bridge `pasokon-desk`)
+for the desktop's outbound traffic and to match the firewall rules. Caddy's log filter deletes `request>headers`
+and `request>uri` because Caddy hides `Authorization` itself but not `x-cua-env-authorization`, and media
+tickets are in the address; there is no access log. Not tested: a real public certificate and live video over
+it, Tailscale Serve or Cloudflare Tunnel, and `firewall.sh` on a real VM (it was tested only in a throwaway
+container). The test compares the desktop image in `compose.yaml` with `DESKTOP_IMAGE`, so a new desktop image
+means changing both.
 
 ## What does not work, and why
 
