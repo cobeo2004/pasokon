@@ -1,7 +1,7 @@
 ---
 summary: Saved logins and keys: the index, secret steps and recovery, drafts, room, the worker and what is still missing
 paths: plugin/src/vault-protocol.ts, plugin/src/worker/vault/**, plugin/src/worker/requests/vault.ts, plugin/test-fixture/worker/vault.ts
-updated: 24cdf7a
+updated: 27793e0
 ---
 
 # Vault (saved logins and keys)
@@ -36,7 +36,7 @@ remove-workspace credential the person chose to keep. `version` is a whole numbe
 credential has 1, every later save of it adds 1 (also one that changes only a secret, or repairs a
 missing one), and nothing else changes it: not `lastUsed`, `kept` or a new workspace name. It is
 checked when reading like the other fields and is never given to a page. Reading checks every field
-of every row strictly. No value is an empty index; anything else that is not a complete v1 index makes the vault
+of every row strictly, and two rows with the same id make the index not understood. No value is an empty index; anything else that is not a complete v1 index makes the vault
 `unavailable` for good, and nothing is ever written over it. Setting names may be `__proto__` or
 `constructor`, so records are built with `Object.fromEntries` and looked up with `Object.hasOwn`.
 
