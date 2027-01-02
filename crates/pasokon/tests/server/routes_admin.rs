@@ -185,3 +185,67 @@ async fn settings_success_and_refusal_are_exact() {
         &error_body("invalid_input", "memory_mb must be between 1024 and 16384."),
     );
 }
+
+#[tokio::test]
+async fn settings_take_the_sync_limits_in_camel_case_and_check_their_bounds() {
+    let harness = super::support::start().await;
+    for body in [
+        r#"{"syncMaxBytes":1048576,"syncMaxFiles":1}"#,
+        r#"{"syncMaxBytes":1073741824,"syncMaxFiles":50000}"#,
+    ] {
+        let response = harness.op("PUT", "/v1/operator/settings", body).await;
+        assert_json(&response, 200, &serde_json::json!({}));
+    }
+    let response = harness
+        .op(
+            "PUT",
+            "/v1/operator/settings",
+            r#"{"syncMaxBytes":1048575}"#,
+        )
+        .await;
+    assert_json(
+        &response,
+        400,
+        &error_body(
+            "invalid_input",
+            "sync_max_bytes must be between 1048576 and 1073741824.",
+        ),
+    );
+    let response = harness
+        .op("PUT", "/v1/operator/settings", r#"{"syncMaxFiles":0}"#)
+        .await;
+    assert_json(
+        &response,
+        400,
+        &error_body(
+            "invalid_input",
+            "sync_max_files must be between 1 and 50000.",
+        ),
+    );
+    let response = harness
+        .op(
+            "PUT",
+            "/v1/operator/settings",
+            r#"{"syncMaxBytes":1073741825}"#,
+        )
+        .await;
+    assert_json(
+        &response,
+        400,
+        &error_body(
+            "invalid_input",
+            "sync_max_bytes must be between 1048576 and 1073741824.",
+        ),
+    );
+    let response = harness
+        .op("PUT", "/v1/operator/settings", r#"{"syncMaxFiles":50001}"#)
+        .await;
+    assert_json(
+        &response,
+        400,
+        &error_body(
+            "invalid_input",
+            "sync_max_files must be between 1 and 50000.",
+        ),
+    );
+}

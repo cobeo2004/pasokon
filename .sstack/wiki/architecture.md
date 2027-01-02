@@ -1,7 +1,7 @@
 ---
 summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
 paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/src/codemode/**, crates/pasokon/src/mcp/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, crates/pasokon/tests/codemode/**, crates/pasokon/tests/mcp/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: 352cf6e
+updated: e113d7b
 ---
 
 # Architecture
@@ -27,7 +27,7 @@ flowchart LR
 
 ## Parts and who talks to whom
 
-- **Agents** call the daemon's `/v1/agent/tools/{name}` route with an agent key. The 30 tools sit in one table in
+- **Agents** call the daemon's `/v1/agent/tools/{name}` route with an agent key. The 31 tools sit in one table in
   `crates/pasokon/src/daemon/server/agent/tools/mod.rs` with catalog metadata and search in `crates/pasokon/src/catalog/`;
   `dispatch.rs` runs the entry it finds (`crates/pasokon/src/daemon/server/agent/dispatch.rs:20-30`). The `pasokon` CLI drives
   them through the shared `src/client/`, and `pasokon tools` reads the catalog without a daemon; `pasokon run` executes
@@ -37,7 +37,8 @@ flowchart LR
   pass the [hub](daemon-hub.md) gate; the server is in [daemon-server-and-tools](daemon-server-and-tools.md), the tool
   route, commands and files are in [agent-tools](agent-tools.md), the browser tools are in
   [agent-browser](agent-browser.md), the CLI and client are in [cli-and-client](cli-and-client.md), scripts and
-  `pasokon run` are in [codemode](codemode.md), and the MCP server is in [mcp](mcp.md).
+  `pasokon run` are in [codemode](codemode.md), the MCP server is in [mcp](mcp.md), and the workspace project sync is in
+  [project-sync](project-sync.md).
 - **The Orca worker** (`plugin/src/worker/main.ts:1`) starts the daemon as a child, sends the
   settings line on stdin, holds the operator token in memory, maps the daemon's snapshot and answers
   every request of `plugin/src/protocol.ts`. It is tested over a fake loopback daemon and against the
@@ -50,7 +51,7 @@ flowchart LR
   before clap; every other command goes to the CLI (`crates/pasokon/src/main.rs:5-22`,
   `crates/pasokon/src/cli/run.rs:17-51`).
 - **`pasokon-core`** holds pure rules with no Cua, network or file system: the lease, limits, start
-  gate, Space ids and lookup, saved state and reconciliation. The daemon applies them; see
+  gate, project rules, Space ids and lookup, saved state and reconciliation. The daemon applies them; see
   [control-and-limits](control-and-limits.md).
 - **The Docker and Cua backend** sits behind the `SpaceBackend` trait so the daemon can run on the
   in-memory fake in tests and the real Docker backend in production
@@ -69,7 +70,7 @@ Both keys are 32 random bytes as 64 lowercase hex, made new at each daemon start
 | Key | Where it goes | What it may do |
 |---|---|---|
 | Operator | Printed once on stdout in the daemon's ready line; held by the Orca worker by design (`crates/pasokon/src/daemon/process/run.rs:101-107`). Never in `daemon.json` | `/v1/operator`: read snapshot and long-poll; create Space; run start, resume, restart, suspend, stop, reset, delete, keep; take and hand back control; send or fetch the clipboard for a person; attach, stop or delete an orphan; sync or remove workspaces; change settings (`crates/pasokon/src/daemon/server/router.rs:48-72`) |
-| Agent | Written to the 0600 `daemon.json` in the data folder, readable by local agent clients (`crates/pasokon/src/daemon/auth/info_file.rs:14-22`, `crates/pasokon/src/daemon/process/run.rs:92-100`). Never on stdout | `/v1/agent/info` and `/v1/agent/tools/{name}`: the 30 desktop, look, manage, input, command, browser, file and takeover tools (`crates/pasokon/src/daemon/server/router.rs:73-78`, `crates/pasokon/src/daemon/server/agent/tools/mod.rs:17-39`) |
+| Agent | Written to the 0600 `daemon.json` in the data folder, readable by local agent clients (`crates/pasokon/src/daemon/auth/info_file.rs:14-22`, `crates/pasokon/src/daemon/process/run.rs:92-100`). Never on stdout | `/v1/agent/info` and `/v1/agent/tools/{name}`: the 31 desktop, look, manage, input, command, browser, file, project and takeover tools (`crates/pasokon/src/daemon/server/router.rs:73-78`, `crates/pasokon/src/daemon/server/agent/tools/mod.rs:17-39`) |
 
 A key for one route group is refused on the other. Both require the exact loopback `Host` and refuse any `Origin`
 (`crates/pasokon/src/daemon/server/guard.rs:18-52`); details are in
@@ -109,6 +110,7 @@ Missing from `main`:
 | Hub operations, state file, reconciliation, call gate | [daemon-hub](daemon-hub.md) |
 | Daemon start/stop, HTTP checks and errors | [daemon-server-and-tools](daemon-server-and-tools.md) |
 | Agent tool route, connection, input, commands, files | [agent-tools](agent-tools.md) |
+| Workspace project sync, guest steps, limits and tests | [project-sync](project-sync.md) |
 | Browser tools, Chromium helper, privacy and cookies | [agent-browser](agent-browser.md) |
 | Real Docker/Cua traps and the backend | [cua-gotchas](cua-gotchas.md) |
 | Orca worker, manifest and requests | [orca-worker](orca-worker.md) |

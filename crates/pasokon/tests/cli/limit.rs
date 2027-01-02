@@ -14,3 +14,15 @@ fn exec_client_limit_is_the_commands_own_time_plus_120_seconds() {
         Duration::from_secs(86_400)
     );
 }
+
+#[test]
+fn project_sync_client_limit_is_720_seconds() {
+    assert_eq!(
+        pasokon::client::limit::tool_limit("project_sync", &serde_json::json!({})),
+        Duration::from_secs(720)
+    );
+    assert_eq!(
+        pasokon::client::limit::tool_limit("fs_list", &serde_json::json!({})),
+        Duration::from_secs(180)
+    );
+}

@@ -1,7 +1,7 @@
 ---
 summary: The agent browser: our own Chromium in the desktop, the embedded Python CDP helper, five tools, privacy and survival
 paths: crates/pasokon/src/daemon/desktop/browser/**, crates/pasokon/src/daemon/desktop/command/runner.rs, crates/pasokon/tests/agent/browser/**, crates/pasokon/tests/live_docker/browser/**
-updated: 5f33918
+updated: 51b1018
 ---
 
 # Agent browser
@@ -56,7 +56,7 @@ a command for each tool: `browser-open`, `browser-state`, `browser-click`, `brow
   (`crates/pasokon/src/daemon/desktop/browser/helper.rs:19-40`, `helper.rs:132-133`). One JSON request arrives on stdin and
   one JSON answer leaves on stdout; exceptions become a generic `backend` answer (`helper/main.py:117-141`); nothing private
   is ever an argument or a file (`helper.rs:132-145`).
-- It uses the command runner shared with `exec`: the runner takes command, limits, stream capture sizes and optional
+- It uses the command runner shared with `exec`: the runner takes command, limits, stream capture sizes, optional `kill_on_disconnect` and optional
   stdin bytes, writes stdin once after start and closes it, and kills by tag on cancel or a caller who leaves
   (`crates/pasokon/src/daemon/desktop/command/runner.rs:17-43`, `runner.rs:79-82`, `runner.rs:128-193`). The browser
   call allows 30 s (`helper.rs:41-43`, `helper.rs:134-145`).

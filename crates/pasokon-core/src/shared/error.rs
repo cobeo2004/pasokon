@@ -27,6 +27,10 @@ pub enum ErrorCode {
     StaleLease,
     /// A file exceeds the maximum transfer size.
     FileTooLarge,
+    /// A project exceeds the maximum sync size.
+    SyncTooLarge,
+    /// A project sync failed.
+    SyncFailed,
     /// A path is outside the allowed workspace.
     PathNotAllowed,
     /// The pasokon daemon is not running.

@@ -96,6 +96,22 @@ impl Call {
         Fut: Future<Output = Result<T, CoreError>>,
         R: Future<Output = ()>,
     {
+        self.change_with_release_ctx(id, turn, |connection, _| work(connection), release)
+            .await
+    }
+
+    pub(crate) async fn change_with_release_ctx<T, F, Fut, R>(
+        &self,
+        id: SpaceId,
+        turn: Turn,
+        work: F,
+        release: R,
+    ) -> Result<T, CoreError>
+    where
+        F: FnOnce(Connection, CancellationToken) -> Fut,
+        Fut: Future<Output = Result<T, CoreError>>,
+        R: Future<Output = ()>,
+    {
         let hub = Arc::clone(&self.hub);
         let connections = Arc::clone(&self.connections);
         let agent = self.agent.clone();
@@ -105,7 +121,7 @@ impl Call {
             agent,
             CallKind::Change,
             self.expected_epoch,
-            move |_ctx| async move {
+            move |context| async move {
                 let _turn = match turn {
                     Turn::Take => Some(wait_turn(&connections, id, &caller_gone).await?),
                     Turn::Skip => None,
@@ -114,7 +130,7 @@ impl Call {
                 if caller_gone.is_cancelled() {
                     return Err(errors::caller_gone_error());
                 }
-                work(connection).await
+                work(connection, context.cancelled).await
             },
             release,
         )

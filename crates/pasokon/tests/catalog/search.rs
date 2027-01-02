@@ -28,7 +28,8 @@ fn list_groups_every_tool_in_table_order() {
             {"name": "input", "tools": ["click", "move_mouse", "drag", "scroll", "type_text", "press_key"]},
             {"name": "command", "tools": ["exec"]},
             {"name": "browser", "tools": ["browser_open", "browser_state", "browser_click", "browser_type", "browser_eval"]},
-            {"name": "files", "tools": ["fs_read", "fs_write", "fs_copy_in", "fs_copy_out", "fs_list"]}
+            {"name": "files", "tools": ["fs_read", "fs_write", "fs_copy_in", "fs_copy_out", "fs_list"]},
+            {"name": "project", "tools": ["project_sync"]}
         ]})
     );
 }
@@ -44,7 +45,7 @@ fn blank_queries_list_or_filter_by_category() {
         answer_json(catalog::list())
     );
     for category in [
-        "control", "look", "apps", "input", "command", "browser", "files",
+        "control", "look", "apps", "input", "command", "browser", "files", "project",
     ] {
         let answer = search("", Some(category), false);
         let value = answer_json(answer);

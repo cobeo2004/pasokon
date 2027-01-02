@@ -149,6 +149,7 @@ async fn invoke(
             stderr: KEEP_STDERR_BYTES,
         },
         stdin: Some(stdin),
+        kill_on_disconnect: true,
     };
     let output = runner::run(request, connection, shared, caller_gone).await?;
     if output.status.timed_out {

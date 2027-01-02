@@ -10,6 +10,8 @@ fn limits_defaults_match_the_contract_and_validate() {
     assert_eq!(limits.takeover_timeout_s, 900);
     assert_eq!(limits.human_wait_s, 10);
     assert_eq!(limits.max_file_bytes, 10_485_760);
+    assert_eq!(limits.sync_max_bytes, 104_857_600);
+    assert_eq!(limits.sync_max_files, 5_000);
     assert_eq!(limits.validate(), Ok(()));
 }
 
@@ -99,4 +101,34 @@ fn limits_validate_max_file_bytes_at_both_ends_and_one_past() {
     assert_validate_error(&limits, "max_file_bytes", "1", "104857600");
     limits.max_file_bytes = 104_857_601;
     assert_validate_error(&limits, "max_file_bytes", "1", "104857600");
+}
+
+#[test]
+fn limits_validate_sync_max_bytes_at_both_ends_and_one_past() {
+    let mut limits = Limits {
+        sync_max_bytes: 1_048_576,
+        ..Limits::default()
+    };
+    assert_eq!(limits.validate(), Ok(()));
+    limits.sync_max_bytes = 1_073_741_824;
+    assert_eq!(limits.validate(), Ok(()));
+    limits.sync_max_bytes = 1_048_575;
+    assert_validate_error(&limits, "sync_max_bytes", "1048576", "1073741824");
+    limits.sync_max_bytes = 1_073_741_825;
+    assert_validate_error(&limits, "sync_max_bytes", "1048576", "1073741824");
+}
+
+#[test]
+fn limits_validate_sync_max_files_at_both_ends_and_one_past() {
+    let mut limits = Limits {
+        sync_max_files: 1,
+        ..Limits::default()
+    };
+    assert_eq!(limits.validate(), Ok(()));
+    limits.sync_max_files = 50_000;
+    assert_eq!(limits.validate(), Ok(()));
+    limits.sync_max_files = 0;
+    assert_validate_error(&limits, "sync_max_files", "1", "50000");
+    limits.sync_max_files = 50_001;
+    assert_validate_error(&limits, "sync_max_files", "1", "50000");
 }

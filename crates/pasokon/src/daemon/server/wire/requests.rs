@@ -139,6 +139,10 @@ pub(crate) struct SettingsInput {
     #[serde(default, deserialize_with = "de_value")]
     max_file_bytes: Option<u64>,
     #[serde(default, deserialize_with = "de_value")]
+    sync_max_bytes: Option<u64>,
+    #[serde(default, deserialize_with = "de_value")]
+    sync_max_files: Option<u64>,
+    #[serde(default, deserialize_with = "de_value")]
     mcp_mode: Option<String>,
 }
 
@@ -162,6 +166,12 @@ impl SettingsInput {
         }
         if let Some(value) = self.max_file_bytes {
             limits.max_file_bytes = value;
+        }
+        if let Some(value) = self.sync_max_bytes {
+            limits.sync_max_bytes = value;
+        }
+        if let Some(value) = self.sync_max_files {
+            limits.sync_max_files = value;
         }
         limits
     }

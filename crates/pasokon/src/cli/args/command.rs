@@ -12,6 +12,7 @@ use super::desktop::{
     ScreenshotArgs, ScrollArgs, SetWindowFrameArgs, TypeTextArgs, WindowIdArgs,
 };
 use super::files::{CopyArgs, PathArgs, WriteArgs};
+use super::project::ProjectArgs;
 use super::run::RunArgs;
 use super::tools::ToolsArgs;
 
@@ -47,6 +48,9 @@ pub enum Command {
     /// Run a JavaScript file, stdin or -e script; other programs of this user can see arguments, so put secrets in a file or stdin.
     #[command(name = "run")]
     Run(RunArgs),
+    /// Copy the workspace's project into /workspace on the desktop.
+    #[command(name = "project")]
+    Project(ProjectArgs),
     /// Run the MCP server over stdin and stdout.
     #[command(name = "mcp")]
     Mcp(McpArgs),

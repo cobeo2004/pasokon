@@ -32,6 +32,7 @@ pub(crate) struct Request {
     pub(crate) limits: Limits,
     pub(crate) capture: Capture,
     pub(crate) stdin: Option<Vec<u8>>,
+    pub(crate) kill_on_disconnect: bool,
 }
 
 /// A finished command's capture, exit status and dropped output bytes.
@@ -48,10 +49,22 @@ pub(crate) async fn run(
     shared: stop::Handle,
     caller_gone: CancellationToken,
 ) -> Result<Output, CoreError> {
+    let output = run_raw(request, connection, shared, caller_gone).await?;
+    status::check(&output.status)?;
+    Ok(output)
+}
+
+/// Runs a command and returns its status even when it failed to start.
+pub(crate) async fn run_raw(
+    request: Request,
+    connection: Connection,
+    shared: stop::Handle,
+    caller_gone: CancellationToken,
+) -> Result<Output, CoreError> {
     let mut cmd = request.command;
     let tag = stop::new_tag();
     cmd = cmd.tag(tag.clone()).timeout(request.limits.timeout);
-    cmd.kill_on_disconnect = true;
+    cmd.kill_on_disconnect = request.kill_on_disconnect;
     if request.stdin.is_some() {
         cmd.stdin = true;
     }
@@ -116,7 +129,6 @@ pub(crate) async fn run(
         }
     };
     let dropped = lost_before_start.saturating_add(handle.dropped_bytes());
-    status::check(&status)?;
     Ok(Output {
         status,
         stdout,

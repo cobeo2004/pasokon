@@ -16,7 +16,7 @@ fn schema_for(name: &str) -> Value {
 #[test]
 fn cli_cases_only_use_schema_properties_and_cover_required_ones() {
     let all = cases::cases("/tmp/workspace");
-    assert_eq!(all.len(), 30, "CLI cases cover every tool");
+    assert_eq!(all.len(), 31, "CLI cases cover every tool");
     let table_names: Vec<&str> = pasokon::catalog::table()
         .iter()
         .map(|info| info.name)
