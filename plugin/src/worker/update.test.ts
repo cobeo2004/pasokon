@@ -80,6 +80,28 @@ test('an installed update shows the row, setup.run restarts once, and the row re
   assert.equal(final.health.state, 'ok')
 })
 
+test('a program that changes again between spawn and ready still shows the row', async () => {
+  const f = mutableFiles()
+  const r = await startWorker({ files: f.files, env: { PATH: '/first/bin:/second/bin' } })
+  rig = r
+  await waitHealth(r)
+  const row = async () =>
+    (await r.worker.request('state.get')).health.checks.find((c) => c.id === 'sidecar')
+  f.setIdentity(FIRST, 'dev:1:200:2000')
+  await r.worker.request('setup.recheck')
+  await until(row, (sidecar) => sidecar?.fix?.kind === 'action')
+
+  const readyFor = r.spawner.readyFor
+  r.spawner.readyFor = () => {
+    f.setIdentity(FIRST, 'dev:1:300:3000')
+    return readyFor()
+  }
+  await r.worker.request('setup.run', { check: 'sidecar' })
+  await until(() => r.spawner.children.length, (count) => count === 2)
+  await waitHealth(r, 'ok')
+  assert.equal((await row())!.fix?.kind, 'action')
+})
+
 test('the 30 s check finds a program installed at another path, and a missing file is not an update', async () => {
   const f = mutableFiles()
   const r = await startWorker({ files: f.files, env: { PATH: '/first/bin:/second/bin' } })

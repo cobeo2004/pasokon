@@ -1,5 +1,7 @@
 use std::time::{Duration, Instant};
 
+use pasokon_core::{DockerMemory, Limits, SpaceId, StartGate};
+
 use crate::fake_docker::{DockerConfig, FakeDocker, ImageReply, hung_docker};
 use crate::fake_service::FakeService;
 use crate::support::{TestEnv, VERSION, check, json_output, stderr_text, stdout_text};
@@ -52,6 +54,36 @@ fn hung_docker_ends_within_twelve_seconds() {
 }
 
 #[test]
+fn memory_is_ok_exactly_when_the_start_gate_lets_a_first_computer_start() {
+    for total_mb in [2048, 2559, 2560] {
+        let mut env = TestEnv::new();
+        env.link_current_exe();
+        let docker = FakeDocker::start(
+            &env.root.join("docker.sock"),
+            DockerConfig {
+                mem_total: Some(total_mb * 1024 * 1024),
+                image: ImageReply::Present,
+            },
+        );
+        env.docker_host = docker.host.clone();
+        let value = json_output(&env.run(&["doctor", "--json"]));
+        let starts = StartGate::default()
+            .reserve(
+                SpaceId::from_bytes([1; 8]),
+                &[],
+                Some(DockerMemory {
+                    total_mb,
+                    used_by_others_mb: 0,
+                }),
+                &Limits::default(),
+            )
+            .is_ok();
+        let status = if starts { "ok" } else { "failed" };
+        assert_eq!(check(&value, "memory")["status"], status, "{total_mb} MB");
+    }
+}
+
+#[test]
 fn low_memory_fails_with_the_needed_amount() {
     let mut env = TestEnv::new();
     env.link_current_exe();
@@ -73,12 +105,12 @@ fn low_memory_fails_with_the_needed_amount() {
     assert_eq!(memory["status"], "failed");
     assert_eq!(
         memory["detail"],
-        "Docker has 1024 MB of memory. A computer needs 2048 MB. Give Docker more memory in its settings."
+        "Docker has 1024 MB of memory. A computer needs 2560 MB. Give Docker more memory in its settings."
     );
     assert_eq!(memory["command"], serde_json::Value::Null);
     let plain = stdout_text(&env.run(&["doctor"]));
     assert!(plain.contains(
-        "fix       Docker memory: Docker has 1024 MB of memory. A computer needs 2048 MB. Give Docker more memory in its settings.\n"
+        "fix       Docker memory: Docker has 1024 MB of memory. A computer needs 2560 MB. Give Docker more memory in its settings.\n"
     ));
 }
 

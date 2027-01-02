@@ -12,8 +12,8 @@ writing a file or starting anything. It ignores `--space`. Its checks are always
 regular executable `pasokon` on the absolute PATH folders must have the same device and inode as
 `current_exe`, links followed), `service` ("pasokon service", `client::read_info`, its version must
 match ours, then one `space_list` call through `DaemonClient` with a 5-second limit), `docker`
-("Docker", `connect_docker()` within 10 seconds), `memory` ("Docker memory", only when Docker is ok,
-comparing Docker's total against `Limits::default().memory_mb`), `image` ("Desktop image", only when
+("Docker", `connect_docker()` within 9 seconds), `memory` ("Docker memory", only when Docker is ok,
+comparing Docker's total against `Limits::default().memory_mb + RESERVE_MB`, as the start gate does), `image` ("Desktop image", only when
 Docker is ok; 404 is `optional_missing` with `docker pull <DESKTOP_IMAGE>`), and `scripts` ("Script
 engine", `codemode::self_check()` building QuickJS with the script heap and stack limits, without
 the bridge or a service call, and evaluating `1 + 1`). Service and Docker checks run together; all

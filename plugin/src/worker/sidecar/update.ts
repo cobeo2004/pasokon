@@ -7,6 +7,8 @@ export const UPDATE_CHECK_MS = 30_000
 export type UpdateWatcher = {
   start(): void
   check(): void
+  /** A new service run: health forgot the row, so ask as if for the first time. */
+  ready(): void
   stop(): void
 }
 
@@ -49,6 +51,10 @@ export function createUpdateWatcher({
     },
     check() {
       if (!stopped) ask()
+    },
+    ready() {
+      last = false
+      ask()
     },
     stop() {
       stopped = true

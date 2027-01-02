@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use bollard::Docker;
-use pasokon_core::Limits;
+use pasokon_core::{Limits, RESERVE_MB};
 
 use super::checks::{Check, Status};
 use crate::backend::cua::connect_docker;
@@ -58,7 +58,8 @@ async fn memory_check(docker: &Docker) -> Check {
         return unreadable_memory();
     };
     let total_mb = bytes / MIB;
-    let needed = Limits::default().memory_mb;
+    // The same sum the start gate asks for before it starts a computer.
+    let needed = Limits::default().memory_mb.saturating_add(RESERVE_MB);
     if total_mb < needed {
         Check::failed(
             "memory",

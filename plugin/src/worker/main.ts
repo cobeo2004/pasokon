@@ -117,7 +117,7 @@ function createApp(orca: OrcaWorkerApi, deps: Deps): App {
     if (stopped) return
     health = applyHealth(health, { type: 'daemonReady', run: connection.run }, deps.clock.now())
     render()
-    update?.check()
+    update?.ready()
     doctor?.wish()
     startWatchNow()
     follow.syncLast()
