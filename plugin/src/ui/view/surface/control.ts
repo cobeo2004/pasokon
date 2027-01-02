@@ -5,7 +5,7 @@ import { answered, errorText, fail } from '../../core/result.ts'
 import type { createStore, Request } from '../../core/state/store.ts'
 import { focusKept } from './focus-kept.ts'
 import type { createInput } from './input.ts'
-import type { createShownSpace } from './shown-space.ts'
+import type { createSelectedSpace } from './selected-space.ts'
 
 export function createControl({
   request,
@@ -21,7 +21,7 @@ export function createControl({
 }: {
   request: Request
   store: Pick<ReturnType<typeof createStore>, 'refresh'>
-  shown: ReturnType<typeof createShownSpace>
+  shown: ReturnType<typeof createSelectedSpace>
   input: ReturnType<typeof createInput>
   canvas: HTMLCanvasElement
   document: Document

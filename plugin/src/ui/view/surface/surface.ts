@@ -12,8 +12,8 @@ import { createControl } from './control.ts'
 import { createIdleSetting } from './idle-setting.ts'
 import { createInput } from './input.ts'
 import { createPicture } from './picture.ts'
+import { createSelectedSpace } from './selected-space.ts'
 import { createSettling } from './settling.ts'
-import { createShownSpace } from './shown-space.ts'
 
 /** Which Space to show. `file` is the full tab's document: undefined until it arrives. */
 export type Choose = (snapshot: Snapshot, selection: Selection, file: string | null | undefined) => Selection
@@ -121,7 +121,7 @@ export function createSurface({
 
   const settling = createSettling({ setTimer, changed })
   const store = createStore({ request, now, setTimer, onChange: update })
-  const shown = createShownSpace({ store, request, update, isDisposed })
+  const shown = createSelectedSpace({ store, request, update, isDisposed })
 
   const { client, player } = createPicture({
     view, canvas, request, now, setTimer,

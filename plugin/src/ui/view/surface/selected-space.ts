@@ -4,7 +4,7 @@ import type { Lease, Snapshot, Space } from '../../../protocol.ts'
 import { NO_SELECTION, pickSpace, type Selection } from '../../core/state/selection.ts'
 import type { createStore, Request } from '../../core/state/store.ts'
 
-export function createShownSpace({
+export function createSelectedSpace({
   store,
   request,
   update,

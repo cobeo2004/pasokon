@@ -2,7 +2,7 @@
 
 import { el, setText } from '../../view/elements/el.ts'
 import { onPress } from '../../view/elements/press.ts'
-import { closeUp } from './close-up.ts'
+import { trimToFit } from './trim-to-fit.ts'
 import { needsYouNews, type NeedsYou } from './needs-you-model.ts'
 
 export function createNeedsYou(onShow: (spaceId: string) => void) {
@@ -18,7 +18,7 @@ export function createNeedsYou(onShow: (spaceId: string) => void) {
   const live = el('div', { class: 'pk-sr', 'aria-live': 'polite' })
   let spaceId: string | null = null
   // The room for the name is the row's, which changes with the panel's width.
-  new ResizeObserver(() => closeUp(name)).observe(element)
+  new ResizeObserver(() => trimToFit(name)).observe(element)
 
   onPress(show, () => spaceId, onShow)
 
@@ -35,7 +35,7 @@ export function createNeedsYou(onShow: (spaceId: string) => void) {
       setText(name, model?.name ?? '')
       if (name.title !== (model?.name ?? '')) {
         name.title = model?.name ?? ''
-        closeUp(name)
+        trimToFit(name)
       }
     }
   }
