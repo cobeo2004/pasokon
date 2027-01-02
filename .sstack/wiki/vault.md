@@ -1,7 +1,7 @@
 ---
 summary: Saved logins and keys: where metadata and secrets live, the sidebar's view and form, secret fields, the draft's way
 paths: plugin/src/vault-protocol.ts, plugin/src/worker/requests/vault.ts, plugin/src/ui/panel/credentials/**, plugin/src/ui/view/surface/vault-secrets.ts, plugin/test-fixture/worker/vault.ts, plugin/test-fixture/vault-scenarios.ts
-updated: 08697e7
+updated: cd34d14
 ---
 
 # Vault (saved logins and keys)
