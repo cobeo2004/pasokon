@@ -27,6 +27,8 @@
   padding: 4px 8px;
   font: inherit;
   text-align: left;
+  /* A long name with no place to break wraps here: a menu never scrolls sideways. */
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 .pk-menu-item:hover,

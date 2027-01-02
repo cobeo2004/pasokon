@@ -1,5 +1,4 @@
 // A computer's project on both surfaces, from a first sync to a narrow frame of long names.
-
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { check, focused, LIVE, reads } from './harness.mjs'
@@ -245,6 +244,7 @@ tab('what the project says is text, and the menu lies inside a 320 px tab', 'pro
   await nothingSticksOut(page, 'with the menu closed')
   await open(page, 'Project')
   await listInFrame(page, 'the Project menu')
+  assert.equal(await page.evaluate(`((list) => list.scrollWidth - list.clientWidth)(document.querySelector('.pk-menu-list:not([hidden])'))`), 0)
   assert.equal(await page.evaluate(`document.querySelectorAll('.pk-menu-list :is(a, b, i, u, img, script)').length`), 0)
   assert.ok((await listed(page)).some(([label]) => label.includes('<img src=x')))
 }, 320)
