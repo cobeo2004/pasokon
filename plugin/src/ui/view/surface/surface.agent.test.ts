@@ -1,5 +1,5 @@
 import { assert, test } from 'orca/testing'
-import type { AgentAction } from '../../../protocol.ts'
+import { LIMITS, type AgentAction } from '../../../protocol.ts'
 import { settle } from '../../testing/fake-clock.ts'
 import { rig } from '../../testing/surface-rig.ts'
 
@@ -20,6 +20,13 @@ test('the actions for the viewer on show are passed on, an empty list too', asyn
   post('v1')
   post('v1', [])
   assert.deepEqual(got, [[click], []])
+})
+
+test('only the last of a post with too many are passed on', async () => {
+  const { got, post } = await watching()
+  const many = Array.from({ length: LIMITS.maxAgentActions + 4 }, (_, i) => ({ ...click, seq: i + 1 }))
+  post('v1', many)
+  assert.deepEqual(got, [many.slice(4)])
 })
 
 test('actions for another viewer are not', async () => {

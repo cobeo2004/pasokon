@@ -42,13 +42,56 @@ test('the layer is exactly the drawn picture, and the pointer is placed in perce
 
 test('a resize moves the layer and places the word again', () => {
   const s = setUp()
-  assert.equal(s.watched(), 1)
+  assert.equal(s.watched(), 2, 'its size, and its shape')
   s.post(action('click'))
   s.resize({ width: 800 })
   const { left, top, width, height } = s.layer.style
   assert.deepEqual([left, top, width, height], ['80px', '0px', '640px', '400px'])
   assert.deepEqual(s.tip(), ['25%', '50%'])
   assert.deepEqual(s.pill(), ['176px', '218px'])
+})
+
+test('a new shape of picture in the same box moves the layer onto it and places the word again', () => {
+  const s = setUp()
+  assert.deepEqual(s.asked(), { attributes: true, attributeFilter: ['width', 'height'] })
+  s.post(action('click'))
+  s.reshape({ width: 400 }) // a square now: 400 by 400, filling the box
+  const { left, top, width, height } = s.layer.style
+  assert.deepEqual([left, top, width, height], ['0px', '0px', '400px', '400px'])
+  assert.deepEqual(s.pill(), ['116px', '218px'])
+})
+
+test('a resize or a new shape takes the pointer to its end at once, and the next action moves as ever', () => {
+  const s = setUp()
+  const drag = action('drag', { toX: 0.75, toY: 0.25 })
+  for (const change of [() => s.resize({ width: 800 }), () => s.reshape({ width: 400 })]) {
+    s.post(drag)
+    assert.equal(s.gait(), 'pk-agent-pointer pk-agent-pointer--drag')
+    change()
+    assert.equal(s.gait(), 'pk-agent-pointer pk-agent-pointer--jump')
+    assert.deepEqual(s.tip(), ['75%', '25%'])
+  }
+  s.post(action('click'))
+  assert.equal(s.gait(), 'pk-agent-pointer')
+})
+
+test('a hidden page takes it away at once, timers and all, and nothing comes back by itself', () => {
+  const s = setUp()
+  s.post(action('double_click'), action('drag', { seq: 2, at: 1100, toX: 1, toY: 1 }))
+  s.hide()
+  assert.deepEqual([s.shown(), s.rings().length, s.lines().length, s.clock.pending()], [false, 0, 0, 0])
+  s.hide(false)
+  s.change()
+  assert.equal(s.shown(), false)
+  s.post(action('click'))
+  assert.equal(s.shown(), true)
+})
+
+test('a visibility change that leaves it showing leaves it', () => {
+  const s = setUp()
+  s.post(action('click'))
+  s.hide(false)
+  assert.equal(s.shown(), true)
 })
 
 test('a click has one ring for 450 ms, a double click two, 120 ms apart', async () => {
@@ -186,6 +229,7 @@ test('nothing is drawn for actions that come while it may not show', () => {
 test('dispose takes it away, stops its timers and stops listening', () => {
   const s = setUp()
   s.post(action('double_click'), action('drag', { seq: 2, at: 1100, toX: 1, toY: 1 }))
+  assert.equal(s.listeningForHidden(), 1)
   s.pointer.dispose()
-  assert.deepEqual([s.shown(), s.clock.pending(), s.listening(), s.watched()], [false, 0, false, 0])
+  assert.deepEqual([s.shown(), s.clock.pending(), s.listening(), s.watched(), s.listeningForHidden()], [false, 0, false, 0, 0])
 })
