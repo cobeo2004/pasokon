@@ -1,7 +1,7 @@
 ---
 summary: Project section and menu: what shows when, which workspace, the question, the port, why a button is off
 paths: plugin/src/ui/view/project/**, plugin/src/ui/panel/project/**, plugin/src/ui/tab/menus/project.ts, plugin/test-fixture/worker/project.ts, plugin/test-fixture/project-scenarios.ts
-updated: 15fd256
+updated: 2f5e2c3
 ---
 
 # Project: sync, setup, server and port
@@ -107,7 +107,7 @@ Where the focus goes is in [focus](focus.md#the-project).
 - `project.run` and `project.port` need a `pageKey` that `surface.request` does not add yet.
   `plugin/src/ui/view/project/person-request.ts:8` puts a stand-in there, and only that file names
   it. The stand-in worker takes it; a worker that checks the key answers `not_from_page`
-  (`plugin/src/protocol.ts:74`). The file goes once the real key is added.
+  (`plugin/src/protocol.ts:77`). The file goes once the real key is added.
 
 ## Trying it
 
