@@ -153,7 +153,7 @@ async fn stopping_a_computer_during_a_job_leaves_no_process_or_registration() {
     let _limits = patient_limits().await;
     let desk = setup().await;
     desk.host_write("a.txt", b"a");
-    write_manifest(&desk, json!({"setup": ["sleep 3"]}));
+    write_manifest(&desk, json!({"setup": ["sleep 60"]}));
     let response = desk.project_run("setup", desk.workspace_json()).await;
     assert_eq!(response.status, 200, "{}", response.text());
     wait_until(

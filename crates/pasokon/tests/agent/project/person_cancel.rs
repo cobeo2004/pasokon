@@ -92,7 +92,7 @@ async fn cancel_stops_a_persons_setup_command_and_server_start() {
     write_manifest(
         &desk,
         json!({
-            "setup": ["sleep 3"],
+            "setup": ["sleep 60"],
             "start": format!("python3 -m http.server {port} --bind 127.0.0.1"),
             "readyUrl": format!("http://127.0.0.1:{port}/")
         }),

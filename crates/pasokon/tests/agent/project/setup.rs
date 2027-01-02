@@ -434,7 +434,7 @@ async fn take_control_during_a_command_cancels_it_and_leaves_no_process() {
     let desk = setup().await;
     write_manifest(
         &desk,
-        json!({"setup": ["echo started > started.txt; exec sleep 5"]}),
+        json!({"setup": ["echo started > started.txt; exec sleep 60"]}),
     );
     let task = desk.spawn_tool("project_setup", "agent-a");
     crate::support::wait_until(
@@ -462,7 +462,7 @@ async fn take_control_while_waiting_for_ready_kills_the_ready_step_and_server() 
     write_manifest(
         &desk,
         json!({
-            "start": "echo started > server.txt; exec sleep 5",
+            "start": "echo started > server.txt; exec sleep 60",
             "readyUrl": format!("http://127.0.0.1:{port}/")
         }),
     );
@@ -498,7 +498,7 @@ async fn a_caller_that_goes_away_during_a_command_kills_it() {
     let desk = setup().await;
     write_manifest(
         &desk,
-        json!({"setup": ["echo gone > gone.txt; exec sleep 5"]}),
+        json!({"setup": ["echo gone > gone.txt; exec sleep 60"]}),
     );
     let payload = json!({
         "space": {"id": desk.id.to_string()},

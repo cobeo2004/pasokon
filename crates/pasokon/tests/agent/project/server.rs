@@ -178,7 +178,7 @@ async fn a_redirect_is_ready() {
 async fn without_a_ready_url_the_server_is_ready_when_it_still_runs() {
     let _limits = patient_limits().await;
     let desk = setup().await;
-    write_manifest(&desk, json!({"start": "echo stable; exec sleep 5"}));
+    write_manifest(&desk, json!({"start": "echo stable; exec sleep 60"}));
     let result = desk.tool_ok("project_setup").await;
     assert_eq!(result["ok"], json!(true), "{result}");
     assert_eq!(result["server"]["state"], json!("running"));
@@ -440,7 +440,7 @@ async fn endless_output_stays_bounded_and_returns_promptly() {
 async fn an_attach_that_never_ends_returns_within_the_limit() {
     let _limits = short_limits(|limits| limits.attach_ms = 300).await;
     let desk = setup().await;
-    write_manifest(&desk, json!({"start": "echo marker; exec sleep 5"}));
+    write_manifest(&desk, json!({"start": "echo marker; exec sleep 60"}));
     let result = desk.tool_ok("project_setup").await;
     assert_eq!(result["ok"], json!(true), "{result}");
     desk.fake.hang_attach(true);

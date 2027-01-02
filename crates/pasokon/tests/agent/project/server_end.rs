@@ -198,7 +198,7 @@ async fn a_server_is_ended_although_the_computer_cannot_be_asked() {
     write_manifest(
         &desk,
         json!({
-            "start": "echo up > up.txt; exec sleep 5",
+            "start": "echo up > up.txt; exec sleep 60",
             "readyUrl": format!("http://127.0.0.1:{port}/")
         }),
     );
@@ -235,7 +235,7 @@ async fn output_of_a_loud_server_is_shown_and_missing_output_is_said() {
     assert_eq!(status["truncated"], json!(true), "{status}");
     desk.tool_ok("project_stop").await;
 
-    write_manifest(&desk, json!({"start": "echo important; exec sleep 5"}));
+    write_manifest(&desk, json!({"start": "echo important; exec sleep 60"}));
     assert_eq!(desk.tool_ok("project_setup").await["ok"], json!(true));
     let status = crate::support::wait_until(
         || async {
