@@ -7,6 +7,7 @@ import { existsSync } from 'node:fs'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { until } from '../../../../plugin/test-fixture/checks/harness.mjs'
 import { startChrome } from '../../../../plugin/test-fixture/preview/chrome.mjs'
+import { MEDIA_SOCKETS_SCRIPT, runReconnectCheck } from './external_reconnect.mjs'
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 const CLOSED = 'This viewer is closed. Open it again from Orca.'
@@ -48,6 +49,9 @@ try {
   await send('Runtime.enable')
   await send('Page.enable')
   await send('Log.enable')
+  if (mode === 'hand-back') {
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: MEDIA_SOCKETS_SCRIPT })
+  }
   await send('Page.navigate', { url })
   if (mode === 'hand-back') {
     await until(
@@ -106,6 +110,7 @@ try {
       `document.querySelector('.cua-dot')?.dataset.state === 'streaming'`
     )
     if (!stillStreaming) throw new Error('the stream stopped after the picture came back')
+    await runReconnectCheck({ send, evaluate, until })
     process.stdout.write('STREAMING\n')
     await until(
       'the closed viewer',
