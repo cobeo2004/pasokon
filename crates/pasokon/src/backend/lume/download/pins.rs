@@ -133,6 +133,10 @@ pub(crate) fn manifest_path(home: &Path) -> PathBuf {
     download_dir(home).join("manifest.json")
 }
 
+pub(crate) fn lock_path(home: &Path) -> PathBuf {
+    download_dir(home).join("lock")
+}
+
 pub(crate) fn part_path(home: &Path, hex: &str) -> PathBuf {
     download_dir(home).join(format!("{hex}.part"))
 }

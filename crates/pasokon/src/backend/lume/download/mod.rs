@@ -6,6 +6,7 @@ mod error;
 mod files;
 pub mod gateway;
 mod job;
+mod lock;
 pub mod manifest;
 pub mod pins;
 mod registry;

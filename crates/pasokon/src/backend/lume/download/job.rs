@@ -1,6 +1,5 @@
 //! Everything together: fetch the image and gateway, or check their sizes.
 
-use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -11,6 +10,7 @@ use super::blob::{self, Destination, FileContext, FilePlan, Update};
 use super::error::FetchError;
 use super::files::{self, Entry};
 use super::gateway;
+use super::lock;
 use super::manifest::{self, bare_hex, digest_hex};
 use super::pins::{self, Source};
 use super::registry::Registry;
@@ -45,6 +45,7 @@ pub async fn fetch(
     let manifest_hex = digest_hex(&source.manifest_digest)?.to_owned();
     let package_hex = bare_hex(&source.package_sha256)?.to_owned();
     files::ensure_dir_under(home, Path::new("lume-download"))?;
+    let _lock = lock::take(&pins::lock_path(home))?;
     let registry = Arc::new(Registry::new(source)?);
     let manifest = tokio::select! {
         _ = cancel.cancelled() => return Err(FetchError::Cancelled),
@@ -119,15 +120,8 @@ pub async fn fetch(
         done: initial_done,
         total,
     });
-    if let Err(error) = room::check(source, home, missing) {
-        progress(Progress {
-            done: initial_done,
-            total,
-        });
-        return Err(error);
-    }
     if plans.is_empty() {
-        if let Err(error) = cleanup_parts(home, &unique, &package_hex).await {
+        if let Err(error) = clean_up(home).await {
             progress(Progress {
                 done: initial_done,
                 total,
@@ -139,6 +133,13 @@ pub async fn fetch(
             total,
         });
         return Ok(());
+    }
+    if let Err(error) = room::check(source, home, missing) {
+        progress(Progress {
+            done: initial_done,
+            total,
+        });
+        return Err(error);
     }
     let local = CancellationToken::new();
     let _guard = CancelGuard(local.clone());
@@ -163,7 +164,7 @@ pub async fn fetch(
         progress: &progress,
     };
     let values = watcher.run().await?;
-    if let Err(error) = cleanup_parts(home, &unique, &package_hex).await {
+    if let Err(error) = clean_up(home).await {
         let done = watch::current_done(&values, total);
         progress(Progress { done, total });
         return Err(error);
@@ -217,32 +218,27 @@ async fn scan_part(part: &Path, size: u64) -> Result<u64, FetchError> {
     }
 }
 
-async fn cleanup_parts(
-    home: &Path,
-    unique: &[manifest::Layer],
-    package_hex: &str,
-) -> Result<(), FetchError> {
-    let mut allowed: BTreeSet<&str> = BTreeSet::new();
-    for layer in unique {
-        allowed.insert(layer.digest.as_str());
-    }
-    allowed.insert(package_hex);
-    let dir = pins::download_dir(home);
-    for name in files::read_dir_names(&dir)? {
-        let Some(stem) = name.strip_suffix(".part") else {
-            continue;
-        };
-        if allowed.contains(stem) {
-            continue;
-        }
-        let path = dir.join(&name);
-        match files::inspect(&path) {
-            Ok(Entry::File(_)) => {
-                let _ = files::remove_regular(&path).await?;
+/// Everything is in its place, so no part is needed any more, nor a temporary file of a process that
+/// was stopped.
+async fn clean_up(home: &Path) -> Result<(), FetchError> {
+    let ours = |name: &str| {
+        name.ends_with(".part")
+            || name.starts_with(".manifest.tmp-")
+            || name.starts_with(".cua-netgw.tmp-")
+    };
+    for dir in [pins::download_dir(home), home.join("bin")] {
+        for name in files::read_dir_names(&dir)? {
+            if !ours(&name) {
+                continue;
             }
-            Ok(_) => {}
-            Err(FetchError::Blocked) => {}
-            Err(error) => return Err(error),
+            let path = dir.join(&name);
+            match files::inspect(&path) {
+                Ok(Entry::File(_)) => {
+                    let _ = files::remove_regular(&path).await?;
+                }
+                Ok(_) | Err(FetchError::Blocked) => {}
+                Err(error) => return Err(error),
+            }
         }
     }
     Ok(())

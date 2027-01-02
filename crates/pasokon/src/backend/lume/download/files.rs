@@ -159,15 +159,28 @@ pub(crate) fn open_write(
     if create {
         flags |= OFlags::CREATE;
     }
-    if truncate {
-        flags |= OFlags::TRUNC;
-    }
     if append {
         flags |= OFlags::APPEND;
     }
     let fd = rustix::fs::open(path, flags, mode_private()).map_err(open_err)?;
+    // Before anything is changed: a second name would be somebody else's file.
+    let stat = rustix::fs::fstat(&fd).map_err(FetchError::from_errno)?;
+    if !matches!(classify(stat)?, Entry::File(_)) || stat.st_nlink > 1 {
+        return Err(FetchError::Blocked);
+    }
     rustix::fs::fchmod(&fd, mode_private()).map_err(FetchError::from_errno)?;
+    if truncate {
+        rustix::fs::ftruncate(&fd, 0).map_err(FetchError::from_errno)?;
+    }
     Ok(StdFile::from(fd))
+}
+
+/// Sets the mode of a file that is there already.
+pub(crate) fn set_mode(path: &Path, mode: Mode) -> Result<(), FetchError> {
+    match open_read(path)? {
+        Some(file) => rustix::fs::fchmod(&file, mode).map_err(FetchError::from_errno),
+        None => Err(FetchError::Io),
+    }
 }
 
 pub(crate) fn open_append(path: &Path) -> Result<StdFile, FetchError> {

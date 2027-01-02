@@ -62,7 +62,7 @@ async fn folder_and_file_modes_are_private() {
     assert_eq!(mode(&gateway_path(home.path())), 0o755);
     assert_eq!(
         names(&home.path().join("lume-download")),
-        BTreeSet::from(["manifest.json".to_string()])
+        BTreeSet::from(["lock".to_string(), "manifest.json".to_string()])
     );
     assert_eq!(
         names(&home.path().join("bin")),

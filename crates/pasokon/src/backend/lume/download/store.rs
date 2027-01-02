@@ -37,15 +37,17 @@ pub(crate) fn read_limited(path: &Path, limit: usize) -> Result<Option<Vec<u8>>,
     Ok(Some(out))
 }
 
+/// The hash of what the file holds, and how many bytes that were.
 pub(crate) async fn hash_state(
     path: &Path,
     cancel: &CancellationToken,
-) -> Result<Sha256, FetchError> {
+) -> Result<(Sha256, u64), FetchError> {
     let Some(std) = files::open_read(path)? else {
         return Err(FetchError::Io);
     };
     let mut file = tokio::fs::File::from_std(std);
     let mut hasher = Sha256::new();
+    let mut hashed = 0u64;
     let mut buf = vec![0u8; pins::CHUNK_BYTES];
     loop {
         let count = tokio::select! {
@@ -56,15 +58,16 @@ pub(crate) async fn hash_state(
             break;
         }
         hasher.update(&buf[..count]);
+        hashed = hashed.saturating_add(count as u64);
     }
-    Ok(hasher)
+    Ok((hasher, hashed))
 }
 
 pub(crate) async fn hash_file(
     path: &Path,
     cancel: &CancellationToken,
 ) -> Result<String, FetchError> {
-    let state = hash_state(path, cancel).await?;
+    let (state, _) = hash_state(path, cancel).await?;
     Ok(hex(&state.finalize()))
 }
 
@@ -76,6 +79,15 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
         out.push(DIGITS[(byte & 0x0f) as usize] as char);
     }
     out
+}
+
+/// Unlinks a temporary file when its write failed or was dropped half way.
+struct TempGuard<'a>(&'a Path);
+
+impl Drop for TempGuard<'_> {
+    fn drop(&mut self) {
+        let _ = rustix::fs::unlink(self.0);
+    }
 }
 
 fn create_temp(dir: &Path, prefix: &str) -> Result<(PathBuf, std::fs::File), FetchError> {
@@ -109,7 +121,9 @@ pub(crate) async fn write_atomic(
         files::Entry::File(_) | files::Entry::Missing => {}
     }
     let (temp, std) = create_temp(dir, prefix)?;
-    let result = async {
+    // After the rename there is nothing left under this name.
+    let _guard = TempGuard(&temp);
+    async {
         let mut file = tokio::fs::File::from_std(std);
         for piece in bytes.chunks(pins::CHUNK_BYTES) {
             file.write_all(piece)
@@ -126,9 +140,5 @@ pub(crate) async fn write_atomic(
         drop(file);
         files::rename_replace(&temp, target)
     }
-    .await;
-    if result.is_err() {
-        let _ = rustix::fs::unlink(&temp);
-    }
-    result
+    .await
 }

@@ -70,7 +70,6 @@ impl Registry {
         match status {
             200 => {}
             404 | 410 => return Err(AttemptError::Fatal(FetchError::Gone)),
-            401 | 403 => return Err(AttemptError::Fatal(FetchError::Unreachable)),
             _ => return Err(AttemptError::Retry),
         }
         let mut response = response;
@@ -85,15 +84,16 @@ impl Registry {
                 },
             };
             if body.len().saturating_add(chunk.len()) > MAX_TOKEN_BYTES {
-                return Err(AttemptError::Fatal(FetchError::Corrupt));
+                return Err(AttemptError::Retry);
             }
             body.extend_from_slice(&chunk);
         }
-        let value: serde_json::Value = serde_json::from_slice(&body)
-            .map_err(|_| AttemptError::Fatal(FetchError::Unreachable))?;
+        // One bad answer among many renewals must not end the download: the stall limit does.
+        let value: serde_json::Value =
+            serde_json::from_slice(&body).map_err(|_| AttemptError::Retry)?;
         let token = match value.get("token").and_then(|item| item.as_str()) {
             Some(token) if !token.is_empty() => token.to_owned(),
-            _ => return Err(AttemptError::Fatal(FetchError::Unreachable)),
+            _ => return Err(AttemptError::Retry),
         };
         let ttl = match value.get("expires_in").and_then(|item| item.as_u64()) {
             Some(seconds) => seconds,

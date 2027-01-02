@@ -49,8 +49,11 @@ pub(crate) async fn try_file(ctx: &FileContext, plan: &FilePlan) -> Result<Outco
             return Ok(Outcome::WrongHash { new_bytes: false });
         }
         Entry::File(len) => {
-            have = len;
-            hasher = store::hash_state(&plan.part, &ctx.cancel).await?;
+            // What was hashed, not `len`: a write of a cancelled download may still have landed.
+            (hasher, have) = store::hash_state(&plan.part, &ctx.cancel).await?;
+            if have != len {
+                return Ok(Outcome::Retry { new_bytes: false });
+            }
             set_progress(ctx, plan, have);
         }
     }
@@ -116,9 +119,10 @@ pub(crate) async fn try_file(ctx: &FileContext, plan: &FilePlan) -> Result<Outco
         while offset < chunk.len() {
             let room = plan.size.saturating_sub(have);
             if room == 0 {
+                // As a wrong hash: a server that always sends more would be asked for ever.
                 drop(file);
                 discard(ctx, plan).await?;
-                return Ok(Outcome::Retry { new_bytes: true });
+                return Ok(Outcome::WrongHash { new_bytes: true });
             }
             let remaining = chunk.len().saturating_sub(offset);
             let piece_len = remaining.min(room as usize).min(pins::CHUNK_BYTES);
@@ -145,7 +149,9 @@ pub(crate) async fn try_file(ctx: &FileContext, plan: &FilePlan) -> Result<Outco
         .map_err(|err| AttemptError::Fatal(FetchError::from_io(&err)))?;
     drop(file);
     let got = store::hex(&hasher.finalize());
-    if got != plan.hex {
+    // The hash covers what came; the length says that nothing else is in the file.
+    let whole = files::inspect(&plan.part).map_err(AttemptError::Fatal)? == Entry::File(plan.size);
+    if got != plan.hex || !whole {
         discard(ctx, plan).await?;
         return Ok(Outcome::WrongHash { new_bytes });
     }

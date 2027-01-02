@@ -33,7 +33,11 @@ pub(crate) async fn existing_good(
         return Ok(false);
     }
     let digest = store::hash_file(&path, cancel).await?;
-    Ok(digest == expected)
+    if digest != expected {
+        return Ok(false);
+    }
+    files::set_mode(&path, files::mode_executable())?;
+    Ok(true)
 }
 
 pub(crate) async fn extract(

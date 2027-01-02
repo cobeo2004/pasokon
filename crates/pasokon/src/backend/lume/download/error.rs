@@ -20,6 +20,8 @@ pub enum FetchError {
     Corrupt,
     /// The caller cancelled or dropped the download.
     Cancelled,
+    /// Another download into the same home is running.
+    Busy,
     /// A link, folder or other thing is in the way of one of our paths.
     Blocked,
     /// A local file operation failed.
@@ -34,6 +36,7 @@ impl fmt::Display for FetchError {
             Self::Gone => "The download is no longer available.",
             Self::Corrupt => "The downloaded data is not valid.",
             Self::Cancelled => "The download was cancelled.",
+            Self::Busy => "The download is already running.",
             Self::Blocked => "A file or folder is in the way of the download.",
             Self::Io => "The download could not be saved.",
         };
@@ -103,6 +106,7 @@ mod tests {
             FetchError::Gone,
             FetchError::Corrupt,
             FetchError::Cancelled,
+            FetchError::Busy,
             FetchError::Blocked,
             FetchError::Io,
         ];
