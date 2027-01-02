@@ -93,6 +93,7 @@ impl Hub {
     async fn execute_delete(&self, id: SpaceId) -> Result<(), CoreError> {
         self.cancel_and_wait(id, space_not_running_error(), Duration::from_millis(500))
             .await;
+        self.close_port_best_effort(id).await;
         let remote = {
             let inner = self.lock();
             inner.state.spaces.get(&id).is_some_and(is_remote)
@@ -104,6 +105,7 @@ impl Hub {
                 Err(error) => return Err(error),
             }
         }
+        self.remove_entry(id);
         let mut inner = self.lock();
         let previous = inner.state.clone();
         if inner.state.remove(id).is_err() {
@@ -140,6 +142,7 @@ impl Hub {
         };
         self.cancel_and_wait(id, space_not_running_error(), Duration::from_millis(500))
             .await;
+        self.close_port_best_effort(id).await;
         match self.backend.delete(id).await {
             Ok(()) => {}
             Err(error) if error.code == ErrorCode::SpaceNotFound => {}
@@ -150,6 +153,7 @@ impl Hub {
         }
         {
             let mut inner = self.lock();
+            inner.ports.remove(&id);
             if inner.ops.get(&id).is_some_and(|op| op.serial == serial) {
                 inner.runtime.remove(&id);
                 touch_op_version(&mut inner, id);
@@ -183,6 +187,7 @@ impl Hub {
             let mut inner = self.lock();
             if inner.ops.get(&id).is_some_and(|op| op.serial == serial) {
                 inner.runtime.insert(id, created);
+                inner.ports_checked.insert(id);
                 touch_op_version(&mut inner, id);
             }
         }

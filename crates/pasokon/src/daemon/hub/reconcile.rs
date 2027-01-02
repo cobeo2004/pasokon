@@ -59,11 +59,20 @@ impl Hub {
                 remote_round_running: false,
                 listed_once: false,
                 closing: false,
+                ports: BTreeMap::new(),
+                ports_checked: BTreeSet::new(),
+                ports_worker: false,
             }),
             start_gate: TokioMutex::new(StartGate::new()),
             changes,
             remotes,
+            host_ports: Mutex::new(crate::daemon::host_ports::HostPorts::default()),
+            port_turns: Mutex::new(BTreeMap::new()),
+            self_ref: Mutex::new(None),
         });
+        if let Ok(mut slot) = hub.self_ref.lock() {
+            *slot = Some(Arc::downgrade(&hub));
+        }
         hub.lock().refresh_running = true;
         let runner = Arc::clone(&hub);
         let watcher = Arc::clone(&hub);
@@ -153,6 +162,7 @@ impl Hub {
                 inner.refresh_running = false;
                 drop(inner);
                 self.bump();
+                self.after_refresh(true);
             }
             Err(error) => {
                 inner.backend_error = Some(error.message);
@@ -160,6 +170,7 @@ impl Hub {
                 inner.refresh_running = false;
                 drop(inner);
                 self.bump();
+                self.after_refresh(false);
             }
         }
     }

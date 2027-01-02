@@ -1,7 +1,7 @@
 ---
-summary: Parts of pasokon, who talks to whom, the two keys, what is in main and where to start a change
+summary: Parts of pasokon, who talks to whom, the two keys, the Mac port preview, what is in main and where to start a change
 paths: crates/pasokon/src/main.rs, crates/pasokon/src/lib.rs, crates/pasokon/src/daemon/mod.rs, crates/pasokon/src/cli/**, crates/pasokon/src/client/**, crates/pasokon/src/codemode/**, crates/pasokon/src/mcp/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/tests/cli/**, crates/pasokon/tests/client/**, crates/pasokon/tests/codemode/**, crates/pasokon/tests/mcp/**, plugin/orca-plugin.json, plugin/src/worker/main.ts
-updated: 87f4789
+updated: 3e8b440
 ---
 
 # Architecture
@@ -86,7 +86,9 @@ daemon client, the Code Mode QuickJS engine with its `pasokon run` command, and 
 the plugin side the worker, manifest, real pages, `plugin/src/ui` and `plugin/test-fixture` are present. The external
 viewer page surface is in the daemon and worker; see [external-viewer](external-viewer.md). The computer logs are in:
 the operator route reads only each Space's own container console and the worker answers `space.logs`. Remote
-computers are in the service, hub and plugin worker; see [remote-computers](remote-computers.md).
+computers are in the service, hub and plugin worker; see [remote-computers](remote-computers.md). The Mac port
+preview is in the service route, hub, Cua backend and live test; see [port-preview](port-preview.md),
+[daemon-hub](daemon-hub.md), [daemon-server-and-tools](daemon-server-and-tools.md) and [cua-gotchas](cua-gotchas.md).
 
 Missing from `main`:
 
@@ -119,6 +121,7 @@ Missing from `main`:
 | UI wiring and worker protocol | [ui-architecture](ui-architecture.md) |
 | Live picture, profiles and reopening | [viewer-and-video](viewer-and-video.md) |
 | Remote computers, addresses, tokens and checks | [remote-computers](remote-computers.md) |
+| One Mac port for a computer, route and backend | [port-preview](port-preview.md) |
 | Daemon viewer routes and person input | [daemon-viewer-and-input](daemon-viewer-and-input.md) |
 | External viewer pages, keys and closing | [external-viewer](external-viewer.md) |
 | Takeover strip, input queue and held keys | [input-and-takeover-ui](input-and-takeover-ui.md) |

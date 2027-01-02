@@ -34,6 +34,21 @@ pub fn mcp_file_failed() {
     write_line("mcp_file_failed", None);
 }
 
+/// Writes a log line when a person opens a Space's Mac port.
+pub fn port_opened(id: SpaceId) {
+    write_line("port_opened", Some(Detail::Space(id)));
+}
+
+/// Writes a log line when a person closes a Space's Mac port.
+pub fn port_closed(id: SpaceId) {
+    write_line("port_closed", Some(Detail::Space(id)));
+}
+
+/// Writes a log line when closing a Space's Mac port failed.
+pub fn port_close_failed(id: SpaceId) {
+    write_line("port_close_failed", Some(Detail::Space(id)));
+}
+
 /// Writes a log line for a refused HTTP request with its status only.
 pub fn refused(status: u16) {
     let mut text = String::new();
@@ -61,10 +76,52 @@ fn write_raw(event: &'static str, detail: Option<&str>) {
         line.push(' ');
         line.push_str(detail);
     }
+    #[cfg(feature = "testing")]
+    capture::push(&line);
     line.push('\n');
     let stderr = std::io::stderr();
     let mut lock = stderr.lock();
     let _ = lock.write_all(line.as_bytes());
+}
+
+#[cfg(feature = "testing")]
+mod capture {
+    use std::sync::Mutex;
+
+    static LINES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+    pub(super) fn start() {
+        match LINES.lock() {
+            Ok(mut lines) => lines.clear(),
+            Err(poisoned) => poisoned.into_inner().clear(),
+        }
+    }
+
+    pub(super) fn push(line: &str) {
+        match LINES.lock() {
+            Ok(mut lines) => lines.push(line.to_string()),
+            Err(poisoned) => poisoned.into_inner().push(line.to_string()),
+        }
+    }
+
+    pub(super) fn take() -> Vec<String> {
+        match LINES.lock() {
+            Ok(mut lines) => std::mem::take(&mut *lines),
+            Err(poisoned) => std::mem::take(&mut *poisoned.into_inner()),
+        }
+    }
+}
+
+/// Clears the test log capture.
+#[cfg(feature = "testing")]
+pub fn capture_start() {
+    capture::start();
+}
+
+/// Returns and clears the test log capture.
+#[cfg(feature = "testing")]
+pub fn capture_take() -> Vec<String> {
+    capture::take()
 }
 
 /// Returns the snake_case name of an error code.
@@ -84,6 +141,7 @@ pub fn code_name(code: ErrorCode) -> &'static str {
         ErrorCode::SyncFailed => "sync_failed",
         ErrorCode::ManifestInvalid => "manifest_invalid",
         ErrorCode::PathNotAllowed => "path_not_allowed",
+        ErrorCode::PortBlocked => "port_blocked",
         ErrorCode::DaemonNotRunning => "daemon_not_running",
         ErrorCode::VersionMismatch => "version_mismatch",
         ErrorCode::BackendFailed => "backend_failed",

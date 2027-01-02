@@ -37,3 +37,16 @@ itself) for agents started afterwards. If you added `pasokon mcp` to an agent by
 entry or the agent sees it twice. `--mode` overrides the mode; when left out, `pasokon mcp` reads
 the 0600 `mcp.json` the daemon keeps in its data folder and uses `codemode` when it is missing,
 unreadable or holds an unknown word; see `.sstack/wiki/mcp.md`.
+
+## Open one Mac port
+
+A person can let one Docker computer reach one port of this Mac's localhost, for example a dev
+server, so the browser inside the computer can open it. The operator route
+`PUT /v1/operator/spaces/<id>/port` takes `{"port": 5173}` or `{"port": null}`, and the snapshot
+shows the open port as `hostPort`. Only ports 1024 to 49151 can be opened; reserved ports and ports
+used by Orca, Docker, remote-access or other protected programs and system services are refused.
+The dev server must listen on 127.0.0.1 on that port. It is one port per computer, kept through a
+pause, and it is off after a stop, a delete, a reset, a restart and after every start of the
+service. While the port is open, agents in that computer can use whatever answers on it; the
+program check works by name. See `.sstack/wiki/daemon-hub.md` and
+`.sstack/wiki/daemon-server-and-tools.md`.
