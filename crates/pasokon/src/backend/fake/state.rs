@@ -22,6 +22,7 @@ pub(super) struct State {
     pub(super) port_hold: Option<u64>,
     pub(super) next_port_hold: u64,
     pub(super) fail: BTreeMap<Op, VecDeque<CoreError>>,
+    pub(super) panics: BTreeMap<Op, u32>,
     pub(super) calls: Vec<Call>,
     pub(super) host_port_calls: Vec<(SpaceId, Option<u16>)>,
 }

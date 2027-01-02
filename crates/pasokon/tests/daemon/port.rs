@@ -425,6 +425,42 @@ async fn a_failed_close_stays_shown_and_a_later_refresh_closes_it() {
 }
 
 #[tokio::test]
+async fn a_panicking_port_worker_releases_the_flag_and_the_next_refresh_closes_the_port() {
+    let f = fixture().await;
+    let id = create_desk(&f.hub, "Desk").await;
+    assert_eq!(f.hub.open_port(id, 5173).await, Ok(()));
+    f.fake.fail_next(
+        Op::SetHostPort,
+        CoreError::new(ErrorCode::BackendFailed, "The port could not be closed."),
+    );
+    let _ = f.hub.close_port(id).await.expect_err("failed close");
+    f.fake.panic_next(Op::SetHostPort);
+    f.hub.refresh().await;
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while f.fake.host_port_calls().len() < 3 {
+        assert!(
+            Instant::now() < deadline,
+            "worker did not panic in set_host_port"
+        );
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    assert_eq!(f.fake.host_port(id), Some(5173));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        f.hub.refresh().await;
+        if f.fake.host_port(id).is_none() {
+            break;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "port stayed stuck after a panicking worker"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    wait_snapshot_port(&f.hub, id, None).await;
+}
+
+#[tokio::test]
 async fn stop_restart_reset_and_delete_close_before_the_backend_call() {
     for op in ["stop", "restart", "reset", "delete"] {
         let f = fixture().await;

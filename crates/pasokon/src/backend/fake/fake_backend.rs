@@ -45,9 +45,23 @@ impl FakeBackend {
     }
 
     pub(super) fn begin(&self, op: Op, id: Option<SpaceId>) -> Result<(), CoreError> {
-        let mut state = self.lock();
-        state.calls.push((op, id));
-        match state.fail.get_mut(&op).and_then(|queue| queue.pop_front()) {
+        let (panic, error) = {
+            let mut state = self.lock();
+            state.calls.push((op, id));
+            let panic = match state.panics.get_mut(&op) {
+                Some(left) if *left > 0 => {
+                    *left -= 1;
+                    true
+                }
+                _ => false,
+            };
+            let error = state.fail.get_mut(&op).and_then(|queue| queue.pop_front());
+            (panic, error)
+        };
+        if panic {
+            panic!("test fake panicked on {op:?}");
+        }
+        match error {
             Some(error) => Err(error),
             None => Ok(()),
         }
@@ -188,17 +202,10 @@ impl SpaceBackend for FakeBackend {
     }
 
     async fn set_host_port(&self, id: SpaceId, port: Option<u16>) -> Result<(), CoreError> {
+        self.lock().host_port_calls.push((id, port));
+        self.begin(Op::SetHostPort, Some(id))?;
         let held = {
-            let mut state = self.lock();
-            state.calls.push((Op::SetHostPort, Some(id)));
-            state.host_port_calls.push((id, port));
-            if let Some(error) = state
-                .fail
-                .get_mut(&Op::SetHostPort)
-                .and_then(|queue| queue.pop_front())
-            {
-                return Err(error);
-            }
+            let state = self.lock();
             let entry = state.entry(id)?;
             if port.is_some() && entry.runtime.power != Power::Running {
                 return Err(space_not_running());

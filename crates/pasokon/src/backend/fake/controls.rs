@@ -110,6 +110,11 @@ impl FakeBackend {
         self.lock().fail.entry(op).or_default().push_back(error);
     }
 
+    /// Makes the next call of `op` panic once.
+    pub fn panic_next(&self, op: Op) {
+        *self.lock().panics.entry(op).or_insert(0) += 1;
+    }
+
     /// Makes creates wait after `Creating` until the guard is released or cancelled.
     pub fn hold_create(&self) -> CreateHoldGuard {
         let hold = {

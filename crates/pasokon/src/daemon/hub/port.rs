@@ -7,7 +7,7 @@ use pasokon_core::{CoreError, ErrorCode, Power, SpaceId};
 
 use crate::daemon::log;
 
-use super::port_support::{PortEntry, admit_open};
+use super::port_support::{PortEntry, PortWorkerGuard, admit_open};
 use super::remote::is_remote;
 use super::state::{Hub, ensure_open};
 
@@ -144,7 +144,9 @@ impl Hub {
         }
         inner.ports_worker = true;
         drop(inner);
+        let guard = PortWorkerGuard::new(Arc::clone(&hub));
         tokio::spawn(async move {
+            let _guard = guard;
             hub.port_worker(closing, startup, recheck).await;
         });
     }
@@ -164,7 +166,6 @@ impl Hub {
         for (id, port) in recheck {
             self.recheck_one(id, port).await;
         }
-        self.lock().ports_worker = false;
     }
 
     async fn retry_closing(&self, id: SpaceId) {

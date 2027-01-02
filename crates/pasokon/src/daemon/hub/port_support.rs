@@ -26,6 +26,23 @@ pub(crate) struct PortEntry {
     pub(crate) closing: bool,
 }
 
+/// Clears the port worker flag when its task ends, even by a panic.
+pub(super) struct PortWorkerGuard {
+    hub: Arc<Hub>,
+}
+
+impl PortWorkerGuard {
+    pub(super) fn new(hub: Arc<Hub>) -> Self {
+        Self { hub }
+    }
+}
+
+impl Drop for PortWorkerGuard {
+    fn drop(&mut self) {
+        self.hub.lock().ports_worker = false;
+    }
+}
+
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     match mutex.lock() {
         Ok(guard) => guard,
