@@ -1,7 +1,7 @@
 ---
 summary: The live picture: Orca's post limits, key frames, JPEG fallback, silence, reopening, one viewer at a time
 paths: plugin/src/ui/core/viewer/**, plugin/src/ui/view/screen/player.ts, plugin/src/ui/view/screen/player.test.ts, plugin/src/ui/view/screen/player.fallback.test.ts, plugin/src/ui/view/screen/screen.ts, plugin/src/ui/view/screen/screen-model.ts, plugin/src/ui/view/screen/screen.css, plugin/src/ui/view/surface/picture.ts, plugin/src/ui/view/surface/agent-posts.ts, plugin/src/ui/core/agent/**, plugin/src/ui/view/screen/agent-pointer.ts, plugin/src/worker/viewer/**, plugin/src/worker/requests/viewer.ts, plugin/src/worker/posts.ts
-updated: 526868f
+updated: fcc8e08
 ---
 
 # Viewer and video
@@ -54,7 +54,7 @@ A hidden frame paints nothing, so its viewer stays `connecting` until the page s
 fails for that: the silence watch goes by the frames the gate accepts, the failure count by the
 pictures decoded (`plugin/src/ui/view/screen/player.ts:81`). Ten seconds of accepted frames
 without one decoded picture (unreadable stills, a silent decoder, a canvas with no 2D context) is
-a failure like any other (`plugin/src/ui/core/viewer/failures.ts:25-27`).
+a failure like any other (`plugin/src/ui/core/viewer/failures.ts:29-31`).
 
 ### The way down to JPEG
 
