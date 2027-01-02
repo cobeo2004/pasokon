@@ -73,6 +73,34 @@ try {
     if (!controls.clipboardPresent) throw new Error('the clipboard button is missing')
     if (controls.clipboardVisible) throw new Error('the clipboard button is visible')
     if (controls.soundLabel !== 'Sound off') throw new Error('the sound button is not Sound off')
+    await evaluate(`(async () => {
+      const app = document.getElementById('app')
+      if (!app) throw new Error('the viewer has no app')
+      const seen = []
+      const observer = new MutationObserver(() => {
+        seen.push(app.style.visibility)
+      })
+      observer.observe(app, { attributes: true, attributeFilter: ['style'] })
+      const target = new URL('../media?ticket=none', location.href)
+      target.protocol = 'ws:'
+      const socket = new WebSocket(target.href)
+      try {
+        const deadline = Date.now() + 3000
+        while (Date.now() < deadline) {
+          const hidden = seen.indexOf('hidden')
+          if (hidden >= 0 && seen.slice(hidden + 1).includes('')) return
+          await new Promise((resolve) => setTimeout(resolve, 25))
+        }
+        throw new Error('the picture did not hide and come back: ' + JSON.stringify(seen))
+      } finally {
+        observer.disconnect()
+        socket.close()
+      }
+    })()`)
+    const stillStreaming = await evaluate(
+      `document.querySelector('.cua-dot')?.dataset.state === 'streaming'`
+    )
+    if (!stillStreaming) throw new Error('the stream stopped after the picture came back')
     process.stdout.write('STREAMING\n')
     await until(
       'the closed viewer',
