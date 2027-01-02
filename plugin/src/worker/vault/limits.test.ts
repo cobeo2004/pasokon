@@ -103,7 +103,7 @@ test('3 MiB in the store counts index text and all bytes, at the edge and one ov
   const what = loginDraft().what
   const bytes = bytesStored(fields)
   const makeNext = (name: string): SavedRow => ({
-    state: 'saved', id: '0'.repeat(32), bytes, name, notes: '',
+    state: 'saved', id: '0'.repeat(32), version: 1, bytes, name, notes: '',
     policy: 'ask_per_session', workspace: null, what, lastUsed: null, kept: false, pending: fields
   })
   const makeRow = (x: number): SavedRow =>

@@ -129,6 +129,7 @@ export async function saveCredential(
   const newRow: SavedRow = {
     state: 'saved',
     id: newId,
+    version: existing ? existing.version + 1 : 1,
     bytes,
     name: draft.name,
     notes: draft.notes,

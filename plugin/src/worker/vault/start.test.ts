@@ -17,7 +17,8 @@ test('an index that does not understand is unavailable for good and nothing is w
     '{',
     '[]',
     JSON.stringify({ v: 2, rows: [] }),
-    JSON.stringify({ v: 1, rows: [good, { state: 'saved', id: ID_A }] })
+    JSON.stringify({ v: 1, rows: [good, { state: 'saved', id: ID_A }] }),
+    JSON.stringify({ v: 1, rows: [{ ...good, version: 0 }] })
   ]
   for (const credentials of broken) {
     const draft = draftJson(DRAFT_ID, { kind: 'login', password: 'pw' })

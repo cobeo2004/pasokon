@@ -5,6 +5,7 @@ import type { Credential, SecretFields } from '../../vault-protocol.ts'
 export type SavedRow = {
   state: 'saved'
   id: string
+  version: number
   bytes: number
   name: string
   notes: string
@@ -123,12 +124,13 @@ const parseRow = (value: unknown): IndexRow | null => {
   if (value.state !== 'saved') return null
   if (
     !hasExactKeys(value, [
-      'state', 'id', 'bytes', 'name', 'notes', 'policy',
+      'state', 'id', 'version', 'bytes', 'name', 'notes', 'policy',
       'workspace', 'what', 'lastUsed', 'kept', 'pending'
     ])
   ) return null
-  const { id, bytes, name, notes, policy, kept } = value
+  const { id, version, bytes, name, notes, policy, kept } = value
   if (!isHexId(id)) return null
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) return null
   if (typeof bytes !== 'number' || !Number.isInteger(bytes) || bytes < 0) return null
   if (typeof name !== 'string' || typeof notes !== 'string') return null
   if (policy !== 'ask_per_session' && policy !== 'auto_allow_workspace') return null
@@ -144,7 +146,7 @@ const parseRow = (value: unknown): IndexRow | null => {
     pending = parseSecretFields(value.pending)
     if (pending === null || pending.kind !== what.kind) return null
   }
-  return { state: 'saved', id, bytes, name, notes, policy, workspace, what, lastUsed, kept, pending }
+  return { state: 'saved', id, version, bytes, name, notes, policy, workspace, what, lastUsed, kept, pending }
 }
 
 /** The parsed index, or null for anything that is not fully a v1 index. */
@@ -173,6 +175,7 @@ export function serializeIndex(index: StoredIndex): string {
     return {
       state: 'saved',
       id: row.id,
+      version: row.version,
       bytes: row.bytes,
       name: row.name,
       notes: row.notes,

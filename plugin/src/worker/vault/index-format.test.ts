@@ -13,6 +13,7 @@ test('an index round-trips with every row field and canonical text', () => {
       {
         ...row({
           id: 'a'.repeat(32),
+          version: 3,
           name: 'Staging',
           workspace: { id: 'ws-1', name: 'Work' },
           kept: true,
@@ -44,6 +45,7 @@ test('an index round-trips with every row field and canonical text', () => {
 
 test('anything that is not a complete v1 index parses to null', () => {
   const good = row({ what: loginDraft().what })
+  const { version: _version, ...withoutVersion } = good
   const cases: unknown[] = [
     '', '{', '[]', 'null',
     JSON.stringify({ v: 2, rows: [] }),
@@ -58,6 +60,11 @@ test('anything that is not a complete v1 index parses to null', () => {
     JSON.stringify({ v: 1, rows: [{ ...good, extra: 1 }] }),
     JSON.stringify({ v: 1, rows: [{ ...good, state: undefined }] }),
     JSON.stringify({ v: 1, rows: [{ ...good, id: 5 }] }),
+    JSON.stringify({ v: 1, rows: [withoutVersion] }),
+    JSON.stringify({ v: 1, rows: [{ ...good, version: 0 }] }),
+    JSON.stringify({ v: 1, rows: [{ ...good, version: -1 }] }),
+    JSON.stringify({ v: 1, rows: [{ ...good, version: 1.5 }] }),
+    JSON.stringify({ v: 1, rows: [{ ...good, version: '1' }] }),
     JSON.stringify({ v: 1, rows: [{ ...good, bytes: -1 }] }),
     JSON.stringify({ v: 1, rows: [{ ...good, bytes: 1.5 }] }),
     JSON.stringify({ v: 1, rows: [{ ...good, bytes: '5' }] }),

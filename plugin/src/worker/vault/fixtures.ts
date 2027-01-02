@@ -65,6 +65,7 @@ export const envFields = (values: Record<string, string>): SecretFields => ({
 
 export const savedRowJson = ({
   id = ID_A,
+  version = 1,
   name = 'Staging',
   workspace = null,
   kept = false,
@@ -74,6 +75,7 @@ export const savedRowJson = ({
   lastUsed = null
 }: {
   id?: string
+  version?: number
   name?: string
   workspace?: { id: string; name: string } | null
   kept?: boolean
@@ -84,6 +86,7 @@ export const savedRowJson = ({
 }): SavedRow => ({
   state: 'saved',
   id,
+  version,
   bytes: bytes ?? 80,
   name,
   notes: '',
