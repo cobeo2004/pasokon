@@ -9,6 +9,11 @@
 //    the current `rev`, and the UI refetches when it is behind.
 // 3. Nothing here is logged: input events, notes, clipboard results, frames, tokens.
 
+import type { Vault } from './vault-protocol.ts'
+
+/** Saved logins and keys: their types and constants. */
+export * from './vault-protocol.ts'
+
 export const PROTOCOL_VERSION = 1
 
 /**
@@ -76,6 +81,13 @@ export type ErrorCode =
   | 'human_in_control' // the person is in control: hand back first
   | 'port_blocked' // the Mac port is in use, reserved or belongs to another service
   | 'not_from_page' // the page key is wrong: read the secret again and repeat once
+  | 'approval_ended' // the question for a credential has ended: nothing was changed
+  | 'credential_not_found'
+  | 'credential_name_taken'
+  // These three are what an agent gets; a `Project.failure` can carry them.
+  | 'credential_approval_denied'
+  | 'credential_approval_timeout'
+  | 'origin_mismatch'
 
 export type Failure = {
   code: ErrorCode
@@ -209,6 +221,8 @@ export type Snapshot = {
   /** The focused workspace, and whether it can have a Space (local ones only). */
   focused: { id: string; name: string; local: boolean } | null
   running: { count: number; max: number }
+  /** Saved logins and keys. Null: this pasokon has none yet, and the page shows nothing of them. */
+  vault: Vault | null
 }
 
 // ---------------------------------------------------------------- viewer

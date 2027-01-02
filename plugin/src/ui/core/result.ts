@@ -32,7 +32,13 @@ const TEXT: Record<ErrorCode, string> = {
   manifest_invalid: 'The project manifest is not valid.',
   human_in_control: "You're in control: hand back first.",
   port_blocked: 'That port is in use or not allowed.',
-  not_from_page: 'Press it again in Pasokon.'
+  not_from_page: 'Press it again in Pasokon.',
+  approval_ended: 'That question has ended.',
+  credential_not_found: "That credential isn't there any more.",
+  credential_name_taken: 'Another credential already has that name.',
+  credential_approval_denied: "You didn't allow that credential.",
+  credential_approval_timeout: "Nobody answered in time, so the credential wasn't used.",
+  origin_mismatch: "That credential isn't allowed on that address."
 }
 
 export function errorText(code: ErrorCode): string {
