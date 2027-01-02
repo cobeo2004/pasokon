@@ -199,3 +199,15 @@ test('a new computer is given 60 s, and what a computer is asked to do the usual
   const options = (name: string) => r.calls.find((call) => call.name === name)!.options
   assert.deepEqual([options('space.create'), options('space.run')], [{ timeoutMs: 60_000 }, undefined])
 })
+
+test('each project request is given 10 s', async () => {
+  const r = rig()
+  await settle()
+  const names = ['project.run', 'project.output', 'project.port'] as const
+  for (const name of names) r.answers[name] = () => done(null)
+  for (const name of names) await r.surface.request(name, { spaceId: 'app' } as never)
+  assert.deepEqual(
+    names.map((name) => r.calls.find((call) => call.name === name)!.options),
+    names.map(() => ({ timeoutMs: 10_000 }))
+  )
+})
