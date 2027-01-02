@@ -41,10 +41,6 @@ export type FormErrors = Partial<Record<Plain | 'settings' | 'total', string>> &
 /** A field by name, a setting's by its row, or the Add setting button. */
 export type FieldKey = Plain | 'add' | `name-${number}` | `value-${number}`
 
-// The contract's `usernameChars`, `originChars` and `hostChars`, which this base does not have yet.
-const USERNAME_CHARS = 256
-const LINE_CHARS = 300
-
 const NAME = /^[A-Za-z0-9._-](?:[A-Za-z0-9._ -]*[A-Za-z0-9._-])?$/
 const SETTING = /^[A-Za-z_][A-Za-z0-9_]*$/
 const HEADER = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/
@@ -57,7 +53,7 @@ const blank = ({ name, value }: Setting) => name.trim() === '' && !value.has && 
 
 /** https, or http on this Mac, with no user name, path, query or wildcard. */
 function isOrigin(line: string): boolean {
-  if (line.length > LINE_CHARS || !/^https?:\/\//i.test(line)) return false
+  if (line.length > VAULT_LIMITS.originChars || !/^https?:\/\//i.test(line)) return false
   let url: URL
   try {
     url = new URL(line)
@@ -71,7 +67,7 @@ function isOrigin(line: string): boolean {
 
 /** `host` or `host:port`: a name, not an address in numbers and not localhost. */
 function isHost(line: string): boolean {
-  if (line.length > LINE_CHARS || !/^[^\s/\\?#@*:]+(:\d+)?$/.test(line)) return false
+  if (line.length > VAULT_LIMITS.hostChars || !/^[^\s/\\?#@*:]+(:\d+)?$/.test(line)) return false
   let host: string
   try {
     // It writes every address in numbers as four of them, and throws for a port that is too high.
@@ -157,7 +153,7 @@ export function formErrors(form: CredentialForm): FormErrors {
   if (form.kind === 'login') {
     const address = "isn't an address like https://example.com. http:// works only for localhost."
     set('addresses', listError(form.addresses, isOrigin, VAULT_LIMITS.origins, 'Enter at least one address.', address))
-    if (form.username.length > USERNAME_CHARS) errors.username = `Use at most ${USERNAME_CHARS} characters.`
+    if (form.username.length > VAULT_LIMITS.usernameChars) errors.username = `Use at most ${VAULT_LIMITS.usernameChars} characters.`
     if (!form.editing && !form.password.has) errors.password = 'Enter the password.'
     if (form.totp.has && form.totp.form === 'otpauth') errors.totp = 'Enter only the secret, not the whole otpauth address.'
     if (form.totp.has && form.totp.form === 'wrong') errors.totp = "That isn't an authenticator secret."
