@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { check, focused, LIVE, reads } from './harness.mjs'
 import { act, button, click, onShow } from './sidebar-steps.mjs'
-import { choose, listed, listInFrame, nothingSticksOut, open, press, row } from './tab-page.mjs'
+import { choose, GROUPS, listed, listInFrame, nothingSticksOut, open, press, row } from './tab-page.mjs'
 
 const panel = (name, scenario, run, width = 280) => check(`project: ${name} (panel)`, { page: 'panel', width, scenario }, run)
-const tab = (name, scenario, run, width = 1280) => check(`project: ${name} (tab)`, { page: 'tab', width, scenario, file: '{"version":1,"spaceId":"app"}' }, run)
+const tab = (name, scenario, run, width = 1280) => check(`project: ${name} (tab, ${width})`, { page: 'tab', width, scenario, file: '{"version":1,"spaceId":"app"}' }, run)
 
 /** Long enough for a button that has just appeared to take a press. */
 const later = () => sleep(600)
@@ -248,3 +248,14 @@ tab('what the project says is text, and the menu lies inside a 320 px tab', 'pro
   assert.equal(await page.evaluate(`document.querySelectorAll('.pk-menu-list :is(a, b, i, u, img, script)').length`), 0)
   assert.ok((await listed(page)).some(([label]) => label.includes('<img src=x')))
 }, 320)
+
+for (const width of [280, 320, 480, 520]) {
+  tab('each of the four menus lies inside the frame', 'project-ready', async (page) => {
+    await page.waitFor(LIVE)
+    for (const group of ['Project', ...GROUPS]) {
+      await open(page, group)
+      await listInFrame(page, `${group} at ${width}`)
+      await page.act({ key: 'Escape' })
+    }
+  }, width)
+}

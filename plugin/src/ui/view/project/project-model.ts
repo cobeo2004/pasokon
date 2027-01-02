@@ -44,6 +44,8 @@ export type ProjectButton = {
   label: string
   /** What goes with the press: the workspace the button showed, or null. */
   workspaceId: string | null
+  /** What the press would act on, as shown: a press that began on something else does nothing. */
+  on: string
   off: boolean
   /** Why it is off, for where each one says its own. Null while it is on, or only waits. */
   why: string | null
@@ -83,6 +85,10 @@ const SHOWN = 5
 /** What the person's control holds back. The rest stays on. */
 const HELD_BACK: readonly ProjectOp[] = ['sync', 'setup', 'start']
 
+/** One failure, told from another. */
+export const failureKey = (failure: Project['failure']) =>
+  failure && JSON.stringify([failure.code, failure.message, failure.details])
+
 const listed = (details: string[]): Listed => ({
   details: details.slice(0, SHOWN),
   more: details.length > SHOWN ? moreText(details.length - SHOWN) : null
@@ -114,13 +120,15 @@ export function projectModel(input: ProjectInput): ProjectModel | null {
     const holds = held && HELD_BACK.includes(op)
     const unopened = op === 'sync' && !forSync
     const why = group ?? (holds ? HAND_BACK_FIRST : unopened ? OPEN_WORKSPACE_FIRST : null)
-    return { op, label: words, workspaceId, off: allOff || holds || unopened, why, question: null }
+    return { op, label: words, workspaceId, on: workspaceId ?? '', off: allOff || holds || unopened, why, question: null }
   }
 
   function sync(): ProjectButton {
     const label = forSync ? syncName(forSync.name, synced?.workspace.id === forSync.id) : SYNC
     const made = button('sync', label, forSync?.id ?? null)
     if (forSync && synced && synced.workspace.id !== forSync.id) {
+      // Two workspaces can have one name, which the question alone would not tell apart.
+      made.on += `>${synced.workspace.id}`
       made.question = replaceQuestion(synced.workspace.name, forSync.name, space.name)
     }
     return made
@@ -136,7 +144,7 @@ export function projectModel(input: ProjectInput): ProjectModel | null {
     return found
   }
 
-  const buttons = job ? [button('cancel', CANCEL)] : idle()
+  const buttons = job ? [{ ...button('cancel', CANCEL), on: String(job.startedAt) }] : idle()
   const has = (ops: readonly ProjectOp[]) => buttons.some((found) => ops.includes(found.op))
   const reason =
     group ?? (held && has(HELD_BACK) ? HAND_BACK_FIRST : !forSync && has(['sync']) ? OPEN_WORKSPACE_FIRST : null)
@@ -155,7 +163,7 @@ export function projectModel(input: ProjectInput): ProjectModel | null {
       ...listed(failed.details),
       output: failed.output,
       outputOff: lost || !ready,
-      dismiss: button('dismiss', DISMISS)
+      dismiss: { ...button('dismiss', DISMISS), on: failureKey(failed)! }
     },
     mistake: invalid && !failed && manifest.kind === 'invalid' ? listed(manifest.details) : null,
     mistakenSetup: invalid

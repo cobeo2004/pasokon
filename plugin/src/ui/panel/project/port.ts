@@ -27,9 +27,10 @@ export function createPort({
   /** Whether the person last asked here for a port to be allowed, until it shows. */
   let wanted: boolean | null = null
 
-  const allow = pressButton(ALLOW, { target: () => `${computer}:port:allow`, run: submit })
+  // With the port it showed: a Snapshot can bring another one while the button is held down.
+  const allow = pressButton(ALLOW, { target: () => `${computer}:port:allow:${field.value}`, run: submit })
   const stop = pressButton(STOP_ALLOWING, {
-    target: () => `${computer}:port:stop`,
+    target: () => `${computer}:port:stop:${model?.on}`,
     run: () => {
       wanted = false
       send(null)

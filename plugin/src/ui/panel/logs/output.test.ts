@@ -88,10 +88,12 @@ test('changing between logs and output starts afresh, and a late answer for the 
   await r.answer(lines('an output line'))
   assert.equal(r.text(), 'an output line')
   r.logs.open('app', 'output')
-  assert.equal(r.calls.length, 2, 'the same again asks for nothing more')
+  assert.deepEqual([r.calls.length, r.text()], [3, ''], 'another run may have failed since, so it is asked again')
+  await r.answer(lines('of the later run'))
+  assert.equal(r.text(), 'of the later run')
   r.logs.open('app')
   assert.deepEqual([r.heading().textContent, r.text()], ['Logs for my/app', ''])
-  assert.equal(r.element.textContent!.includes('an output line'), false)
+  assert.equal(r.element.textContent!.includes('of the later run'), false)
 })
 
 test('Close leaves no line of it in the page', async () => {

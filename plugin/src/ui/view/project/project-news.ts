@@ -2,6 +2,7 @@
 // a change seen while that computer was on show, and never how far a job has got. No DOM.
 
 import type { Project, Space } from '../../../protocol.ts'
+import { failureKey } from './project-model.ts'
 import { serverText, SETUP_FINISHED, syncedText } from './project-words.ts'
 
 export type Told = { text: string; failed: boolean }
@@ -16,9 +17,6 @@ type Job = {
 
 /** A Cancel this page sent. `held` is what would be said, until the answer tells whether to. */
 type Cancel = { startedAt: number; accepted: boolean; held: Told | null }
-
-const failureKey = (failure: Project['failure']) =>
-  failure && JSON.stringify([failure.code, failure.message, failure.details])
 
 export function createProjectNews() {
   /** The computer on show, once something is known of its project. */

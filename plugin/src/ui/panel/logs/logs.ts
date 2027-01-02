@@ -163,7 +163,8 @@ export function createLogs(
     },
     open(spaceId: string, source: LogsSource = 'logs'): void {
       if (surface.store.lost) return
-      if (view?.spaceId === spaceId && view.source === source) return heading.focus()
+      // Output is asked for again: another run may have failed since.
+      if (source === 'logs' && view?.spaceId === spaceId && view.source === source) return heading.focus()
       opened = { opener: surface.document.activeElement as HTMLElement | null, shown: surface.space?.id ?? null }
       window.clearTimeout(timer)
       if (view) view.lines = null

@@ -79,14 +79,16 @@ export function createProjectRequests(
   const runs = createOnItsWay<ProjectOp>(surface, changed)
   const ports = createOnItsWay<PortOp>(surface, changed)
   let refused: Partial<Record<'run' | 'port', { spaceId: string; message: string }>> = {}
+  /** The port last asked for, whatever became of it. */
+  let asked: number | null | undefined
   /** The computer on show, as last seen. */
   let shown: string | null = null
 
   /** Takes in the answer. Of a computer that is no longer on show nothing is kept or said. */
-  function answer(kind: 'run' | 'port', spaceId: string, message: string | null): void {
+  function answer(kind: 'run' | 'port', spaceId: string, message: string | null, said = false): void {
     if (message !== null && shown === spaceId) {
       refused[kind] = { spaceId, message }
-      tell(spaceId, { text: message, failed: true })
+      if (!said) tell(spaceId, { text: message, failed: true })
     }
     changed()
   }
@@ -101,22 +103,25 @@ export function createProjectRequests(
       refused = {}
       const cancelling = op === 'cancel' && space.project?.job
       if (cancelling) news.cancelSent(spaceId, cancelling.startedAt)
+      let held: Told | null = null
       const why = await runs.send(
         spaceId,
         op,
         () => personRequest(surface.request, 'project.run', { spaceId, op, workspaceId }),
         (ok) => {
-          const held = cancelling ? news.cancelAnswered(spaceId, ok) : null
+          held = cancelling ? news.cancelAnswered(spaceId, ok) : null
           if (held) tell(spaceId, held)
         }
       )
-      answer('run', spaceId, why)
+      // What the job achieved is the news then, not that it could not be cancelled.
+      answer('run', spaceId, why, held !== null)
     },
     /** Lets the computer open this port on the Mac, or none with null. */
     async port(space: Space, port: number | null): Promise<void> {
       const spaceId = space.id
       if (ports.op(spaceId)) return
       refused = {}
+      asked = port
       const why = await ports.send(spaceId, port === null ? 'stop' : 'allow', () =>
         personRequest(surface.request, 'project.port', { spaceId, port })
       )
@@ -128,6 +133,8 @@ export function createProjectRequests(
       ports.see()
       const id = space?.id ?? null
       if (id !== shown) refused = {}
+      // It came about all the same, as after an answer that took too long.
+      if (space?.project && space.project.port === asked) delete refused.port
       shown = id
       const told = news.watch(space, surface.locale, Date.now())
       if (told) tell(space!.id, told)

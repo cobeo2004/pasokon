@@ -43,7 +43,7 @@ export function createProjectMenu(
   /** What the question on show asks about. */
   let asking: string | null = null
 
-  const keyOf = ({ workspaceId, question }: ProjectButton) => `${space?.id}:${workspaceId}:${question?.question}`
+  const keyOf = ({ on, question }: ProjectButton) => `${space?.id}:${on}:${question?.question}`
 
   /** What a question would ask about now, or null where none can. */
   function questionNow(): string | null {
@@ -77,8 +77,9 @@ export function createProjectMenu(
   /** `working` is why every item is off while a request is on its way, or null. */
   function itemsOf(found: ProjectModel, working: string | null): MenuItem[] {
     const item = (button: ProjectButton, label = button.label, detail: string | null = null): MenuItem => ({
-      // Another workspace is another item, so a press that began on the first never runs the second.
-      id: `project-${button.op}-${button.workspaceId ?? ''}`,
+      // Another workspace, job or failure is another item, so a press that began on the first never
+      // runs the second.
+      id: `project-${button.op}-${button.on}`,
       label,
       detail,
       disabled: working ?? (button.off ? (button.why ?? NOT_READY_WHY) : null),

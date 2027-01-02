@@ -95,8 +95,9 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     needsYou.update(snapshot ? needsYouModel(snapshot.spaces, space?.id ?? null) : null)
     const model = shownModel({ snapshot, lost, space, settling: surface.settling })
     shown.update(model, space)
-    project.update(model.kind === 'space' ? space : null)
     setup.update()
+    // After Setup, which takes the focus when the section goes from under it.
+    project.update(model.kind === 'space' ? space : null)
     startOne.update()
     newComputer.update()
     noRoom.update()

@@ -152,3 +152,12 @@ test('a request that fails after the Snapshot says running is not said', async (
   await page.becomes(docker(STOPPED))
   assert.equal(page.said(), '')
 })
+
+test('a refused Stop is said though the computer runs by then: it was not to', async () => {
+  const page = await onShow(space('app', { status: { kind: 'suspended', why: 'person' } }))
+  press(page.button('Stop', page.part('pk-overlay')))
+  press(page.body.all((node) => node.className === 'pk-confirm' && seen(node))[0]!.all((node) => node.textContent === 'Stop')[0]!)
+  await page.becomes(space('app', { status: { kind: 'running' } }))
+  await page.answer(fail('backend_failed', REFUSAL))
+  assert.ok(page.body.textContent!.includes(REFUSAL))
+})

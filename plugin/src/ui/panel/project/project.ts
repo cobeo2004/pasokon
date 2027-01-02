@@ -45,9 +45,11 @@ export function createProject(
   const made = new Map<ProjectOp, HTMLButtonElement>()
   const requests = createProjectRequests(surface, { changed: render, tell: (_, { text }) => say(text) })
 
-  /** What a button stands for: a press that began on another computer or workspace does nothing. */
-  const targetOf = (op: ProjectOp | 'output') =>
-    `${space?.id}:${op}:${model?.buttons.find((found) => found.op === op)?.workspaceId ?? ''}`
+  /** What a button stands for: a press that began on another computer, workspace, job or failure does nothing. */
+  function targetOf(op: ProjectOp | 'output'): string {
+    const found = op === 'output' || op === 'dismiss' ? model?.failure?.dismiss : model?.buttons.find((button) => button.op === op)
+    return `${space?.id}:${op}:${found?.on ?? ''}`
+  }
 
   /** What a question would ask about now, or null where none can. */
   function questionNow(): string | null {
