@@ -117,6 +117,7 @@ Missing from `main`:
 | Project setup, .pasokon.json, dev server and ready checks | [project-setup-service](project-setup-service.md) |
 | Browser tools, Chromium helper, privacy and cookies | [agent-browser](agent-browser.md) |
 | Real Docker/Cua traps and the backend | [cua-gotchas](cua-gotchas.md) |
+| macOS image and gateway download: pins, resume, hashes, cancel | [macos-image](macos-image.md) |
 | Orca worker, manifest and requests | [orca-worker](orca-worker.md) |
 | UI wiring and worker protocol | [ui-architecture](ui-architecture.md) |
 | Live picture, profiles and reopening | [viewer-and-video](viewer-and-video.md) |
