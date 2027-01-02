@@ -1,7 +1,7 @@
 ---
 summary: Project section and menu: what shows when, which workspace, the question, the port, why a button is off
 paths: plugin/src/ui/view/project/**, plugin/src/ui/panel/project/**, plugin/src/ui/tab/menus/project.ts, plugin/test-fixture/worker/project.ts, plugin/test-fixture/project-scenarios.ts
-updated: 2f5e2c3
+updated: 6d1b0e2
 ---
 
 # Project: sync, setup, server and port
@@ -12,7 +12,7 @@ open one port on this Mac. This page is the page side. What a sync copies is in
 (`plugin/src/ui/view/project/project-model.ts:109`), so it stays away until the service sends one.
 
 Both surfaces use one model (`plugin/src/ui/view/project/project-model.ts:106`), one set of requests
-each (`plugin/src/ui/view/project/project-requests.ts:67`) and one rule for what to say
+each (`plugin/src/ui/view/project/project-requests.ts:66`) and one rule for what to say
 (`plugin/src/ui/view/project/project-news.ts:21`). See [ui-architecture](ui-architecture.md) and
 [sidebar-and-tab](sidebar-and-tab.md).
 
@@ -66,7 +66,7 @@ The first that holds (`plugin/src/ui/view/project/project-model.ts:114-122`): `L
 server only: Stop server, Cancel and Dismiss stay on), and for Sync alone
 `Open a workspace on this Mac first`. While health is only settling, buttons are off with no reason.
 
-A computer has one request on its way at a time (`plugin/src/ui/view/project/project-requests.ts:29-64`).
+A computer has one request on its way at a time (`plugin/src/ui/view/project/project-requests.ts:28-64`).
 It ends at a refusal, at the first Snapshot after the ok answer, or 2 s after that answer. So where
 the Snapshot beats the answer, buttons stay off up to 2 s. The sidebar's pressed button reads
 `Syncing…` and the like. The tab's items keep their words and each says `Working…`
@@ -104,10 +104,9 @@ Where the focus goes is in [focus](focus.md#the-project).
 
 - Names, details, output, the address and a failure's message come from the project. They go in as
   text, never markup or a link, and never into a log (`plugin/src/ui/privacy.test.ts`).
-- `project.run` and `project.port` need a `pageKey` that `surface.request` does not add yet.
-  `plugin/src/ui/view/project/person-request.ts:8` puts a stand-in there, and only that file names
-  it. The stand-in worker takes it; a worker that checks the key answers `not_from_page`
-  (`plugin/src/protocol.ts:77`). The file goes once the real key is added.
+- `project.run` and `project.port` carry the [page key](ui-architecture.md#a-request-only-a-person-may-make), which
+  `surface.request` adds (`plugin/src/ui/view/surface/page-key.ts:42`). Where Orca cannot encrypt they answer
+  `not_supported`, and the pages show that sentence.
 
 ## Trying it
 
