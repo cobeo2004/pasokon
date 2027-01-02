@@ -230,13 +230,15 @@ impl Hub {
             .await;
         self.close_port_best_effort(id).await;
         self.backend.stop(id).await?;
-        let mut inner = self.lock();
-        inner.drop_stopped_port(id);
-        if let Some(runtime) = inner.runtime.get_mut(&id) {
-            runtime.runtime.power = Power::Stopped;
+        {
+            let mut inner = self.lock();
+            inner.drop_stopped_port(id);
+            if let Some(runtime) = inner.runtime.get_mut(&id) {
+                runtime.runtime.power = Power::Stopped;
+            }
+            touch_op_version(&mut inner, id);
         }
-        touch_op_version(&mut inner, id);
-        drop(inner);
+        self.project_clear_server(id);
         Ok(())
     }
 }

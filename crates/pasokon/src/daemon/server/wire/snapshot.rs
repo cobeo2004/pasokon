@@ -5,6 +5,7 @@ use serde::Serialize;
 
 use crate::backend::CreatePhase;
 use crate::daemon::server::wire::lease::{self, LeaseWire};
+use crate::daemon::server::wire::project;
 use crate::daemon::{HubSnapshot, Operation, SpaceStatus};
 
 #[derive(Serialize)]
@@ -37,6 +38,7 @@ struct SpaceWire {
     lease: LeaseWire,
     last_active_at: u64,
     memory_mb: u64,
+    project: project::ProjectWire,
     host_port: Option<u16>,
 }
 
@@ -99,6 +101,7 @@ pub(crate) fn response(version: u64, snapshot: &HubSnapshot) -> SnapshotResponse
                     lease: lease::from_view(&space.lease),
                     last_active_at: space.last_active_at,
                     memory_mb: space.memory_mb,
+                    project: project::wire(&space.project),
                     host_port: space.host_port,
                 })
                 .collect(),

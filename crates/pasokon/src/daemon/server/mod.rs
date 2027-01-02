@@ -2,6 +2,7 @@
 
 pub(crate) mod agent;
 mod body;
+mod clipboard_default;
 mod error;
 mod external;
 mod guard;

@@ -4,7 +4,7 @@ use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
-use pasokon_core::{AgentRef, CallKind, CoreError, ErrorCode, Owner, Power, SpaceId};
+use pasokon_core::{Actor, AgentRef, CallKind, CoreError, ErrorCode, Owner, Power, SpaceId};
 use tokio_util::sync::CancellationToken;
 
 use crate::daemon::hub::{
@@ -13,6 +13,7 @@ use crate::daemon::hub::{
 };
 
 use super::action::{Action, Outcome};
+use super::actor;
 use super::running::{
     CallContext, CallGuard, StartWait, cancel_reason, owner_is_agent, running_call, wait_for_start,
     wait_human_takeover,
@@ -31,15 +32,22 @@ impl Hub {
         F: FnOnce(CallContext) -> Fut,
         Fut: Future<Output = Result<T, CoreError>>,
     {
-        self.run_call_with_release(id, agent, kind, None, work, std::future::ready(()))
-            .await
+        self.run_call_with_release(
+            id,
+            Actor::Agent(agent),
+            kind,
+            None,
+            work,
+            std::future::ready(()),
+        )
+        .await
     }
 
     /// Admits an agent call, then releases held input before the guard drops on cancel.
     pub async fn run_call_with_release<T, F, Fut, R>(
         self: &Arc<Self>,
         id: SpaceId,
-        agent: AgentRef,
+        actor: Actor,
         kind: CallKind,
         expected_epoch: Option<u64>,
         work: F,
@@ -50,6 +58,7 @@ impl Hub {
         Fut: Future<Output = Result<T, CoreError>>,
         R: Future<Output = ()>,
     {
+        actor::validate(&actor)?;
         let mut receiver = self.changes.subscribe();
         let busy_limit = Duration::from_secs(30);
         let mut busy_deadline: Option<tokio::time::Instant> = None;
@@ -75,6 +84,9 @@ impl Hub {
                     return Err(human_in_control_error());
                 }
                 if owner != Owner::Agent {
+                    if matches!(actor, Actor::Person) {
+                        return Err(human_in_control_error());
+                    }
                     human_since.get_or_insert(instant);
                     let human_wait = Duration::from_secs(u64::from(inner.limits.human_wait_s));
                     if human_wait.is_zero() {
@@ -131,9 +143,7 @@ impl Hub {
                             }
                             Some(Power::Running) => {
                                 let epoch = match inner.state.spaces.get_mut(&id) {
-                                    Some(record) => {
-                                        record.lease.check_call(agent.clone(), kind, now)?
-                                    }
+                                    Some(record) => actor::begin(record, &actor, kind, now)?,
                                     None => return Err(space_not_found_error()),
                                 };
                                 inner.dirty = true;
@@ -212,7 +222,7 @@ impl Hub {
             }
         };
         self.bump();
-        let guard = CallGuard::new(Arc::clone(self), id, call_id, agent.id.clone(), epoch, kind);
+        let guard = CallGuard::new(Arc::clone(self), id, call_id, actor, epoch, kind);
         let context = CallContext {
             epoch,
             cancelled: cancelled.clone(),

@@ -26,7 +26,7 @@ fn sync_failed(message: &str) -> CoreError {
 pub(crate) fn no_workspace() -> CoreError {
     CoreError::new(
         ErrorCode::PathNotAllowed,
-        "This computer belongs to no workspace, so there is no project to copy.",
+        crate::daemon::hub::NO_WORKSPACE_MESSAGE,
     )
 }
 
@@ -110,6 +110,31 @@ pub(crate) fn no_start_command() -> CoreError {
     manifest_invalid(".pasokon.json has no start command.")
 }
 
-pub(crate) fn not_copied() -> CoreError {
-    sync_failed("The project was not copied yet. Use project_setup.")
+pub(crate) fn not_copied(person: bool) -> CoreError {
+    if person {
+        sync_failed("Press Sync first.")
+    } else {
+        sync_failed("The project was not copied yet. Use project_setup.")
+    }
+}
+
+const OTHER_PROJECT_PERSON: &str = "This computer holds another project. Press Sync to replace it.";
+const OTHER_PROJECT_AGENT: &str =
+    "This computer holds another project. Use project_sync to replace it.";
+
+pub(crate) fn other_project(person: bool) -> CoreError {
+    sync_failed(if person {
+        OTHER_PROJECT_PERSON
+    } else {
+        OTHER_PROJECT_AGENT
+    })
+}
+
+pub(crate) fn is_other_project(error: &CoreError) -> bool {
+    error.code == ErrorCode::SyncFailed
+        && (error.message == OTHER_PROJECT_PERSON || error.message == OTHER_PROJECT_AGENT)
+}
+
+pub(crate) fn person_cancelled() -> CoreError {
+    CoreError::new(ErrorCode::BackendFailed, "A person cancelled this run.")
 }

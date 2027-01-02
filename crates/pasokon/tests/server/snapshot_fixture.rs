@@ -149,6 +149,14 @@ pub fn space(id: SpaceId, name: &str, status: Value, lease: Value) -> Value {
         "lease": lease,
         "lastActiveAt": 1_000_000u64,
         "memoryMb": 2048u64,
+        "project": {
+            "synced": null,
+            "manifest": null,
+            "job": null,
+            "ready": false,
+            "server": null,
+            "failure": null
+        },
         "hostPort": null
     })
 }

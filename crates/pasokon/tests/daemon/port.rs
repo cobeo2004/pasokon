@@ -346,6 +346,7 @@ async fn open_refuses_unknown_remote_stopped_paused_and_busy_spaces() {
             created_at: 1_000,
             last_active_at: 1_000,
             remote_address: Some(Private::new("http://127.0.0.1:3211/".to_string())),
+            synced: None,
         })
         .expect("remote record");
     store(&dir).save(&state).expect("save state");

@@ -121,6 +121,7 @@ impl Hub {
         inner.runtime.remove(&id);
         inner.failures.remove(&id);
         inner.cancel_errors.remove(&id);
+        inner.projects.remove(&id);
         inner
             .orphans
             .retain(|orphan| SpaceId::from_container_name(&orphan.runtime.name) != Some(id));
@@ -151,6 +152,7 @@ impl Hub {
                 return OpEnd::Finish(Err(error));
             }
         }
+        self.project_clear_all(id);
         {
             let mut inner = self.lock();
             inner.ports.remove(&id);

@@ -1,6 +1,9 @@
 //! Agent call checks, the writer pen and human input epoch checks.
 
-use super::{AgentRef, CallKind, Lease, Owner, Seen, WRITER_HOLD_MS, Writer};
+use super::person::check_actor;
+use super::{
+    Actor, AgentRef, CallKind, Lease, Owner, PERSON_AGENT_ID, Seen, WRITER_HOLD_MS, Writer,
+};
 use crate::shared::{CoreError, ErrorCode};
 
 impl Lease {
@@ -11,6 +14,7 @@ impl Lease {
         kind: CallKind,
         now: u64,
     ) -> Result<u64, CoreError> {
+        check_actor(&Actor::Agent(agent.clone()))?;
         if self.owner != Owner::Agent {
             return Err(CoreError::new(
                 ErrorCode::HumanInControl,
@@ -18,6 +22,12 @@ impl Lease {
             ));
         }
         if kind == CallKind::Change {
+            if self.person_run {
+                return Err(CoreError::new(
+                    ErrorCode::SpaceBusy,
+                    "A person is setting up this computer's project. Try again in a moment.",
+                ));
+            }
             let busy = self
                 .pen_holder_at(now)
                 .is_some_and(|holder| holder != agent.id.as_str());
@@ -66,7 +76,13 @@ impl Lease {
     }
 
     fn pen_holder_at(&self, now: u64) -> Option<&str> {
+        if self.person_run {
+            return None;
+        }
         let writer = self.writer.as_ref()?;
+        if writer.agent_id == PERSON_AGENT_ID {
+            return None;
+        }
         if self.running_changes > 0 || now < writer.last_change_at.saturating_add(WRITER_HOLD_MS) {
             Some(writer.agent_id.as_str())
         } else {

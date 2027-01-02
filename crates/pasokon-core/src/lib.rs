@@ -7,8 +7,8 @@ pub mod registry;
 pub mod shared;
 
 pub use lease::{
-    AgentRef, CallKind, Lease, MAX_NOTE_CHARS, MAX_REASON_CHARS, MAX_TAKEOVER_MS, MIN_TAKEOVER_MS,
-    Note, Owner, Request, Seen, WRITER_HOLD_MS, Writer,
+    Actor, AgentRef, CallKind, Lease, MAX_NOTE_CHARS, MAX_REASON_CHARS, MAX_TAKEOVER_MS,
+    MIN_TAKEOVER_MS, Note, Owner, PERSON_AGENT_ID, Request, Seen, WRITER_HOLD_MS, Writer,
 };
 pub use limits::{
     DockerMemory, Limits, LiveSpace, Power, RESERVE_MB, StartGate, check_file_size, should_pause,
@@ -19,6 +19,6 @@ pub use project::{
 };
 pub use registry::{
     Backend, Binding, Guest, Reconciled, Runtime, STATE_VERSION, SpaceId, SpaceRecord, State,
-    reconcile,
+    Synced, reconcile,
 };
 pub use shared::{CoreError, ErrorCode, Private};

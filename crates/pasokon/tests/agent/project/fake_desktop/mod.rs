@@ -33,6 +33,7 @@ pub(super) enum HoldWhen {
     Op(String),
     Upload(String),
     Start(String),
+    List,
 }
 
 pub(super) struct ActiveHold {
@@ -107,6 +108,7 @@ impl Inner {
             (HoldWhen::Op(wanted), HoldWhen::Op(op)) => wanted == op,
             (HoldWhen::Upload(needle), HoldWhen::Upload(path)) => path.contains(needle),
             (HoldWhen::Start(wanted), HoldWhen::Start(tag)) => wanted == tag,
+            (HoldWhen::List, HoldWhen::List) => true,
             _ => false,
         })?;
         Some(guard.remove(index))
@@ -175,6 +177,10 @@ impl FakeDesktop {
 
     pub fn hold_start(&self, tag: &str) -> HoldHandle {
         self.add_hold(HoldWhen::Start(tag.to_string()))
+    }
+
+    pub fn hold_list(&self) -> HoldHandle {
+        self.add_hold(HoldWhen::List)
     }
 
     fn add_hold(&self, when: HoldWhen) -> HoldHandle {

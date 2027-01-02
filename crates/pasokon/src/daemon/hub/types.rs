@@ -5,6 +5,7 @@ use std::fmt;
 use pasokon_core::{CoreError, ErrorCode, Private, Request, Seen, SpaceId};
 use tokio::sync::oneshot;
 
+use super::project_view::ProjectSnapshot;
 use crate::backend::CreateProgress;
 
 /// An operation that can be running on a Space.
@@ -193,6 +194,8 @@ pub struct SpaceView {
     pub last_active_at: u64,
     /// Memory assigned to the Space, in MB.
     pub memory_mb: u64,
+    /// The project state of the Space.
+    pub project: ProjectSnapshot,
     /// The Mac port open for this Space, if any.
     pub host_port: Option<u16>,
 }

@@ -14,6 +14,7 @@ use crate::mcp::Mode;
 use crate::remote::Remotes;
 
 use super::port_support::PortEntry;
+use super::project_types::ProjectLive;
 use super::types::{Operation, OperationHandle, daemon_not_running_error, save_failed};
 
 /// How the start gate should treat a Space's listed entry before reserving.
@@ -55,6 +56,7 @@ pub(crate) struct Inner {
     pub(crate) ops: BTreeMap<SpaceId, OpState>,
     pub(crate) op_versions: BTreeMap<SpaceId, u64>,
     pub(crate) failures: BTreeMap<SpaceId, String>,
+    pub(crate) projects: BTreeMap<SpaceId, ProjectLive>,
     pub(crate) calls: BTreeMap<u64, RunningCall>,
     pub(crate) next_call_id: u64,
     pub(crate) next_op_serial: u64,
