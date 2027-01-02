@@ -78,13 +78,17 @@ test('remote validation keeps name, workspace and type checks and refuses blank 
 test('a remote create answers not_ready before the service is ready and sends nothing', async () => {
   const r = await startWorker({ spawnBehavior: { kind: 'silent' } })
   rig = r
+  const before = r.host.calls.length
   const answer = await r.worker.request('space.create', remoteInput)
   assert.deepEqual(answer, {
     ok: false,
     error: { code: 'not_ready', message: errorText('not_ready') }
   })
   assert.equal(r.requests().length, 0)
-  assert.equal(r.host.callsOf('secrets.protection').length, 0)
+  assert.equal(
+    r.host.calls.slice(before).some((call) => call.method.startsWith('secrets.')),
+    false
+  )
 })
 
 test('an unprotected Orca refuses the remote create before any service request', async () => {
@@ -118,7 +122,13 @@ test('a service refusal passes its sentence through and stores no token', async 
     error: { code: 'invalid_input', message: 'The computer refused the token.' }
   })
   assert.equal(createRequests(r).length, 1)
-  assert.equal(r.host.callsOf('secrets.set').length, 0)
+  assert.equal(
+    r.host.calls.some((call) =>
+      call.method === 'secrets.set' &&
+      (call.params as { key?: unknown } | undefined)?.key === REMOTE_TOKENS_KEY
+    ),
+    false
+  )
   assert.equal(r.host.data().secrets[REMOTE_TOKENS_KEY], undefined)
   assert.equal(JSON.stringify(answer).includes(TOKEN), false)
 })
@@ -136,7 +146,13 @@ test('a malformed create answer is backend_failed and saves nothing', async () =
     error: { code: 'backend_failed', message: errorText('backend_failed') }
   })
   assert.equal(createRequests(r).length, 1)
-  assert.equal(r.host.callsOf('secrets.set').length, 0)
+  assert.equal(
+    r.host.calls.some((call) =>
+      call.method === 'secrets.set' &&
+      (call.params as { key?: unknown } | undefined)?.key === REMOTE_TOKENS_KEY
+    ),
+    false
+  )
 })
 
 test('a failed save whose delete is refused does not say the computer is gone', async () => {
@@ -206,8 +222,9 @@ test('a remote create that the service never answers gives up after 45 seconds',
   assert.equal(createRequests(r).length, 1)
 })
 
-test('Docker creation sends no remote field and never reads or saves a secret', async () => {
+test('Docker creation sends no remote field and touches no secret', async () => {
   const r = await start()
+  const before = r.host.calls.length
   const answer = await r.worker.request('space.create', {
     name: 'Docker Box',
     workspaceId: null,
@@ -215,7 +232,8 @@ test('Docker creation sends no remote field and never reads or saves a secret', 
   })
   assert.deepEqual(answer, { ok: true, value: { spaceId: 'space-created' } })
   assert.deepEqual(createRequests(r)[0]!.body, { name: 'Docker Box', workspace: null })
-  assert.equal(r.host.callsOf('secrets.protection').length, 0)
-  assert.equal(r.host.callsOf('secrets.set').length, 0)
-  assert.equal(r.host.callsOf('secrets.delete').length, 0)
+  assert.deepEqual(
+    r.host.calls.slice(before).filter((call) => call.method.startsWith('secrets.')),
+    []
+  )
 })

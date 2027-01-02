@@ -31,7 +31,6 @@ export function createProjectRequests() {
     if (!isNonEmpty(raw.spaceId)) return invalid()
     if (!isOp(raw.op)) return invalid()
     if (!isWorkspaceId(raw.op, raw.workspaceId)) return invalid()
-    if (!isNonEmpty(raw.pageKey)) return invalid()
     return notYet()
   }
 
@@ -42,7 +41,6 @@ export function createProjectRequests() {
 
   async function port(raw: unknown): Promise<Output<'project.port'>> {
     if (!isRecord(raw) || !isNonEmpty(raw.spaceId)) return invalid()
-    if (!isNonEmpty(raw.pageKey)) return invalid()
     if (!isPort(raw.port)) return invalid()
     return notYet()
   }
