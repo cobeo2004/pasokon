@@ -3,6 +3,7 @@ mod cookies;
 mod dialogs;
 mod interact;
 mod layout;
+mod login;
 mod privacy;
 pub(crate) mod server;
 mod start;
