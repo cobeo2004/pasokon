@@ -37,6 +37,7 @@ struct SpaceWire {
     lease: LeaseWire,
     last_active_at: u64,
     memory_mb: u64,
+    host_port: Option<u16>,
 }
 
 #[derive(Serialize)]
@@ -98,6 +99,7 @@ pub(crate) fn response(version: u64, snapshot: &HubSnapshot) -> SnapshotResponse
                     lease: lease::from_view(&space.lease),
                     last_active_at: space.last_active_at,
                     memory_mb: space.memory_mb,
+                    host_port: space.host_port,
                 })
                 .collect(),
             orphans: snapshot

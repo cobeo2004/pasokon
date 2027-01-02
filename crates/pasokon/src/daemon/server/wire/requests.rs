@@ -1,10 +1,8 @@
 //! Request bodies and small response shapes for the local HTTP API.
 
+use crate::mcp::Mode;
 use pasokon_core::{CoreError, ErrorCode, Limits};
 use serde::{Deserialize, Deserializer, Serialize};
-
-use crate::mcp::Mode;
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct WorkspaceInput {
@@ -12,7 +10,6 @@ pub(crate) struct WorkspaceInput {
     pub name: String,
     pub path: String,
 }
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct CreateSpaceBody {
@@ -22,18 +19,15 @@ pub(crate) struct CreateSpaceBody {
     #[serde(default, deserialize_with = "de_nullable")]
     pub remote: Option<RemoteInput>,
 }
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RemoteInput {
     pub url: String,
     pub token: String,
 }
-
 pub(crate) struct SetTokenBody {
     pub token: Option<String>,
 }
-
 impl<'de> Deserialize<'de> for SetTokenBody {
     fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
     where
@@ -70,7 +64,32 @@ impl<'de> Deserialize<'de> for SetTokenBody {
         deserializer.deserialize_map(BodyVisitor)
     }
 }
-
+pub(crate) struct PortBody {
+    pub port: Option<u16>,
+}
+impl<'de> Deserialize<'de> for PortBody {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        let object = value
+            .as_object()
+            .ok_or_else(|| serde::de::Error::custom("port body"))?;
+        if object.len() != 1 || !object.contains_key("port") {
+            return Err(serde::de::Error::custom("port body"));
+        }
+        let port = match object.get("port") {
+            Some(serde_json::Value::Null) => None,
+            Some(serde_json::Value::Number(number)) => match number.as_u64() {
+                Some(raw) if raw <= u16::MAX as u64 => Some(raw as u16),
+                _ => return Err(serde::de::Error::custom("port")),
+            },
+            _ => return Err(serde::de::Error::custom("port")),
+        };
+        Ok(PortBody { port })
+    }
+}
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum RunOp {
@@ -83,24 +102,20 @@ pub(crate) enum RunOp {
     Delete,
     Keep,
 }
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RunBody {
     pub op: RunOp,
 }
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct EmptyBody {}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct HandBackBody {
     pub epoch: u64,
     pub note: String,
 }
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct OrphanRunBody {
@@ -108,20 +123,17 @@ pub(crate) struct OrphanRunBody {
     #[serde(default)]
     pub name: Option<String>,
 }
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct SyncBody {
     pub workspaces: Vec<WorkspaceInput>,
     pub complete: bool,
 }
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct RemovedBody {
     pub id: String,
 }
-
 /// Optional limit fields; a field left out keeps its default.
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -145,7 +157,6 @@ pub(crate) struct SettingsInput {
     #[serde(default, deserialize_with = "de_value")]
     mcp_mode: Option<String>,
 }
-
 impl SettingsInput {
     pub(crate) fn to_limits(&self) -> Limits {
         let mut limits = Limits::default();
@@ -175,7 +186,6 @@ impl SettingsInput {
         }
         limits
     }
-
     pub(crate) fn to_mcp_mode(&self) -> Result<Mode, CoreError> {
         match self.mcp_mode.as_deref() {
             None => Ok(Mode::CodeMode),
@@ -189,7 +199,6 @@ impl SettingsInput {
         }
     }
 }
-
 fn de_value<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: Deserializer<'de>,
@@ -197,7 +206,6 @@ where
 {
     T::deserialize(deserializer).map(Some)
 }
-
 fn de_nullable<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
 where
     D: Deserializer<'de>,
@@ -205,27 +213,22 @@ where
 {
     Option::<T>::deserialize(deserializer)
 }
-
 #[derive(Serialize)]
 pub(crate) struct Empty {}
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SpaceIdValue {
     pub space_id: String,
 }
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SpaceIdMaybe {
     pub space_id: Option<String>,
 }
-
 #[derive(Serialize)]
 pub(crate) struct SyncResponse {
     pub removed: Vec<String>,
 }
-
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TakeResponse {
@@ -234,13 +237,11 @@ pub(crate) struct TakeResponse {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub start_error: Option<StartError>,
 }
-
 #[derive(Serialize)]
 pub(crate) struct StartError {
     pub code: &'static str,
     pub message: String,
 }
-
 #[derive(Serialize)]
 pub(crate) struct LeaseResponse {
     pub lease: crate::daemon::server::wire::lease::LeaseWire,
