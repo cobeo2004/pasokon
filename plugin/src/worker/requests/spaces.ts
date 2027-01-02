@@ -89,18 +89,16 @@ export function createSpaceRequests({
       try {
         await store.save(spaceId, token)
       } catch {
-        try {
-          await client.post(
-            `/spaces/${encodeURIComponent(spaceId)}/run`,
-            { op: 'delete' },
-            REMOTE_DELETE_TIMEOUT_MS
-          )
-        } catch {
-          // The computer was never added from the person's point of view; the delete is best effort.
-        }
+        const removed = await client.post(
+          `/spaces/${encodeURIComponent(spaceId)}/run`,
+          { op: 'delete' },
+          REMOTE_DELETE_TIMEOUT_MS
+        )
         outcome = fail(
           'backend_failed',
-          'Orca could not save the token, so the computer was not added. Try again.'
+          removed.ok
+            ? 'Orca could not save the token, so the computer was not added. Try again.'
+            : 'Orca could not save the token. If the computer is in the list, remove it, then try again.'
         )
         return null
       }

@@ -245,3 +245,18 @@ test('cleanup runs once more after a create, failed or not', async () => {
     assert.equal(keeps.length, 2)
   }
 })
+
+test('a created computer that no snapshot ever showed is cleaned in the next run', async () => {
+  const { client } = fakeClient()
+  const { store, keeps } = fakeStore()
+  const tokens = createRemoteTokens({ client, store })
+  tokens.ready()
+  await tokens.create(async () => ({ spaceId: 'gone-1' }))
+  tokens.snapshot(daemonSnapshot({ spaces: [] }))
+  await settle()
+  assert.deepEqual(keeps.at(-1)?.ids, ['gone-1'], 'an older snapshot keeps it')
+  tokens.ready()
+  tokens.snapshot(daemonSnapshot({ spaces: [] }))
+  await settle()
+  assert.deepEqual(keeps.at(-1)?.ids, [])
+})

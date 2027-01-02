@@ -106,6 +106,8 @@ export function createRemoteTokens({
       run += 1
       sent = new Set()
       sending = new Set()
+      // Every computer of an older run is in this run's first snapshot, or gone.
+      fresh = new Set()
       latest = null
       cleanedKey = null
     },

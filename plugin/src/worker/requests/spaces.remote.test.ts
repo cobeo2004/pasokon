@@ -139,6 +139,29 @@ test('a malformed create answer is backend_failed and saves nothing', async () =
   assert.equal(r.host.callsOf('secrets.set').length, 0)
 })
 
+test('a failed save whose delete is refused does not say the computer is gone', async () => {
+  const daemon = await createFakeDaemon({ snapshot: daemonSnapshot() })
+  daemon.override = (request) =>
+    request.method === 'POST' && request.path.endsWith('/run')
+      ? { status: 500, json: { error: { code: 'backend_failed', message: 'No.' } } }
+      : undefined
+  const r = await start({
+    daemon,
+    hostResults: {
+      'secrets.set': () => {
+        throw new Error('vault refused')
+      }
+    }
+  })
+  assert.deepEqual(await r.worker.request('space.create', remoteInput), {
+    ok: false,
+    error: {
+      code: 'backend_failed',
+      message: 'Orca could not save the token. If the computer is in the list, remove it, then try again.'
+    }
+  })
+})
+
 test('a failed save deletes the computer and answers the fixed message', async () => {
   const r = await start({
     hostResults: {
