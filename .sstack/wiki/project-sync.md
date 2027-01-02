@@ -1,7 +1,7 @@
 ---
 summary: Copying the workspace project into /workspace: what is left out, steps, limits, errors and tests
 paths: crates/pasokon-core/src/project/**, crates/pasokon-core/tests/project/**, crates/pasokon-core/src/limits/settings.rs, crates/pasokon-core/src/shared/error.rs, crates/pasokon/src/daemon/desktop/project/**, crates/pasokon/src/daemon/desktop/files/host_dir.rs, crates/pasokon/src/daemon/server/agent/tools/project.rs, crates/pasokon/src/catalog/tool.rs, crates/pasokon/src/cli/args/project.rs, crates/pasokon/src/cli/request/project.rs, crates/pasokon/src/client/limit.rs, crates/pasokon/tests/agent/project/**, crates/pasokon/tests/live_docker/project.rs
-updated: 51b1018
+updated: 960c5ce
 ---
 
 # Project sync
@@ -63,18 +63,24 @@ is made 0700 with an empty `parts` folder.
 4. Pack and upload `parts/0000`, `parts/0001`, ... each with `transfer::upload` (one try, 60 s); none when nothing is needed.
 5. `unpack {stage, need}`: read the parts in order as one zlib stream, write `files/<index>`, check each size and SHA-256
    and that the stream ends there; limited to the list's total size; wrong is `damaged`.
-6. `commit {stage, source, need}`: take `lock` (`fcntl.flock`, no wait, else `busy`); write `synced.json` applying with
-   old and new paths; when `source` differs wipe everything in `/workspace` except `.pasokon`; for each needed file make
-   its parent folders (a file or link in the way is removed), chmod 0644 or 0755, `os.replace` into place (a folder in
-   the way is removed first); set links the same way through a temporary name; remove old paths not in the new list and
-   their empty parent folders; write `synced.json` done; remove the stage; answer `{changed, removed}`. Modification
-   times are the time of the sync. Never follow a link when removing or making folders.
+6. `commit {stage, source, need}`: take `lock` (`fcntl.flock`, no wait, else `busy`). When `source` differs from
+   `synced.json`, write applying with the old source (an empty string when there is no old record) and the joined old
+   and new paths, wipe everything in `/workspace` except `.pasokon`, then write applying with the new source and the new
+   paths; otherwise write applying with the source and the joined paths. For each needed file make its parent folders
+   (a file or link in the way is removed), chmod 0644 or 0755, `os.replace` into place (a folder in the way is removed
+   first); set links the same way through a temporary name; when the source is the same remove old paths not in the new
+   list and their empty parent folders; write `synced.json` done; remove the stage; answer `{changed, removed}`.
+   Modification times are the time of the sync. Never follow a link when removing or making folders. Every
+   `synced.json` write is inside the error handling, so a full disk answers `disk_full` and the lock is closed.
 
-`guest.py` is one Python program run as `python3 -I -c PROGRAM` through `command::runner::run`: one small JSON request on
-stdin and one JSON answer on stdout, `{ok:true,result}` or `{ok:false,error:"<code>"}`. Answers are untrusted: strict
-types, indexes inside the list, rising, no doubles. Guest errors map `no_folder`, `not_ours`, `damaged`, `disk_full` and
-`no_python3` to fixed `sync_failed` sentences, `busy` to `space_busy`, and anything else to `desktop_failed`; the
-computer's own text never reaches a client or the log. Each guest step has 120 s.
+`crates/pasokon/src/daemon/desktop/project/guest/` holds the guest Python in topic files: `common.py` (imports,
+constants, errors and shared helpers), `begin.py`, `unpack.py`, `commit.py` and `main.py`. `guest/program.rs` joins them
+with newlines into `PROGRAM`, which `guest.rs` and the tests use, as one program run as `python3 -I -c PROGRAM` through
+`command::runner::run`: one small JSON request on stdin and one JSON answer on stdout, `{ok:true,result}` or
+`{ok:false,error:"<code>"}`. Answers are untrusted: strict types, indexes inside the list, rising, no doubles. Guest
+errors map `no_folder`, `not_ours`, `damaged`, `disk_full` and `no_python3` to fixed `sync_failed` sentences, `busy` to
+`space_busy`, and anything else to `desktop_failed`; the computer's own text never reaches a client or the log. Each
+guest step has 120 s.
 
 ## Cancel, control, retry and errors
 
@@ -98,12 +104,14 @@ a sync needs."; other trouble uses the existing desktop and connection errors. `
 
 Core tests in `crates/pasokon-core/tests/project/` cover every left-out name in other letter cases, files against
 folders, limits, messages and bounds. Service tests in `crates/pasokon/tests/agent/project/` use the in-process harness
-and a fake desktop that runs the real `guest.py` on a temporary folder given by a test-only argument, so this Mac's
-`/workspace` is never touched; direct guest tests also run it on a temporary folder. They cover `.gitignore` with and
+and a fake desktop that runs the real guest program from `guest/` (through `guest/program.rs`) on a temporary folder
+given by a test-only argument, so this Mac's `/workspace` is never touched; direct guest tests also run it on a
+temporary folder. They cover `.gitignore` with and
 without `.git`, nested and negated rules, `.env`, `.env.local`, keys, `.git` as file and folder, links inside, outside,
 absolute and in place of a folder, limits and a growing file, first sync/no change/one changed/one removed/file becomes
-folder and back/x bit, `node_modules` and new computer files staying, another source emptying, foreign content refused
-and untouched, cancels in steps 1 to 5 byte for byte, cancel during 6 finishing, Take Control, space busy and another
+folder and back/x bit, `node_modules` and new computer files staying, another source emptying, an interrupted switch
+keeping the old source until a retry wipes, foreign content refused and untouched, cancels in steps 1 to 5 byte for
+byte, cancel during 6 finishing, Take Control, space busy and another
 agent, caller gone, damaged and cut parts, wrong answers, killed commit repair, changed packing retried once then failed,
 and no path, name or content in the service log. Ignored live Docker tests in `crates/pasokon/tests/live_docker/project.rs`
 check a sample project with `.env`, `.git` and `node_modules`, hashes inside, `.env` nowhere in the computer, second sync
