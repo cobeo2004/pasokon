@@ -135,3 +135,8 @@ test('while pasokon is not ready every item says so, and lost contact is said be
   assert.deepEqual(reasons({ ready: false }), ["pasokon isn't ready"])
   assert.deepEqual(reasons({ ready: false, lost: true }), ['Lost contact'])
 })
+
+test('while a remote computer is starting, the reason says Connecting…', () => {
+  const starting = { status: { kind: 'busy', op: 'starting' }, backend: 'remote' } as const
+  assert.deepEqual([...new Set(items(starting).map((item) => item.disabled))], ['Connecting…'])
+})

@@ -1,6 +1,6 @@
 // What lies over the picture, and when a press takes control. Pure.
 
-import type { Snapshot, Space, SpaceStatus } from '../../../protocol.ts'
+import type { Snapshot, Space, SpaceOp, SpaceStatus } from '../../../protocol.ts'
 import type { ViewerState } from '../../core/viewer/viewer.ts'
 import {
   busyText,
@@ -34,12 +34,8 @@ const LABELS: Record<ActionId, string> = {
   restart: RESTART,
   logs: LOGS
 }
-const PENDING: Record<Run, string> = {
-  resume: busyText('resuming'),
-  stop: busyText('stopping'),
-  start: busyText('starting'),
-  restart: busyText('restarting')
-}
+/** What a button reads until its request is answered: the words of what it asks for. */
+const PENDING: Record<Run, SpaceOp> = { resume: 'resuming', stop: 'stopping', start: 'starting', restart: 'restarting' }
 /** What lies over the picture. `text` is null when there is a live picture and nothing to say. */
 export function pictureModel({
   space,
@@ -64,13 +60,13 @@ export function pictureModel({
   const say = (text: string | null, ids: ActionId[] = [], detail: string | null = null) => ({
     text,
     detail,
-    actions: ids.map((id) => ({ id, label: id === pending ? PENDING[pending] : LABELS[id], disabled: pending !== null }))
+    actions: ids.map((id) => ({ id, label: space && id === pending ? busyText(PENDING[pending], space.backend) : LABELS[id], disabled: pending !== null }))
   })
   if (lost) return say(LOST)
   if (!space) return say(null)
   if (health === 'blocked') return say(NOT_READY, [], FIX_IN_SIDEBAR)
   if (health === 'checking') return say(CHECKING)
-  const status = statusText(space.status, idleMinutes)
+  const status = statusText(space, idleMinutes)
   if (status !== null) return say(status, statusActions(space.status, hasLogs))
   const text = viewerText(viewer, kind)
   if (viewer.kind === 'failed') return say(text, ['tryAgain'], viewer.message)

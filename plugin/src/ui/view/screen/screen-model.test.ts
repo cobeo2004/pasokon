@@ -97,3 +97,8 @@ test('a press takes control only of a live picture someone else holds', () => {
   assert.equal(of({ space: space('app', { status: { kind: 'stopped' } }) }), false)
   assert.equal(of({ space: null }), false)
 })
+
+test('a remote computer that is starting is connecting over its picture', () => {
+  const far = space('app', { backend: 'remote', status: { kind: 'busy', op: 'starting' } })
+  assert.deepEqual([model({ space: far }).text, model({ space: far }).buttons], ['Connecting…', []])
+})

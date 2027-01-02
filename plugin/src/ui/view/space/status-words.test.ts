@@ -15,7 +15,7 @@ test('every status has its word, and a busy one says what is happening', () => {
     [{ kind: 'stopped' }, 'Off'],
     [{ kind: 'failed', message: 'It broke.' }, 'Failed']
   ]
-  for (const [status, word] of plain) assert.equal(statusWord(status), word)
+  for (const [status, word] of plain) assert.equal(statusWord(status, 'docker'), word)
 
   const busy: Record<SpaceOp, string> = {
     creating: 'Creating…',
@@ -27,5 +27,10 @@ test('every status has its word, and a busy one says what is happening', () => {
     resetting: 'Resetting…',
     deleting: 'Deleting…'
   }
-  for (const [op, word] of Object.entries(busy)) assert.equal(statusWord({ kind: 'busy', op: op as SpaceOp }), word)
+  for (const [op, word] of Object.entries(busy)) assert.equal(statusWord({ kind: 'busy', op: op as SpaceOp }, 'docker'), word)
+})
+
+test('a remote computer that is starting says Connecting…', () => {
+  assert.equal(statusWord({ kind: 'busy', op: 'starting' }, 'remote'), 'Connecting…')
+  assert.equal(statusWord({ kind: 'running' }, 'remote'), 'Running')
 })

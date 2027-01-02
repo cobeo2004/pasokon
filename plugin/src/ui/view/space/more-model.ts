@@ -41,7 +41,7 @@ export function moreItems(
 ): MoreItem[] {
   const { status, can } = space
   const refusal = (id: Exclude<MoreId, 'logs'>) =>
-    status.kind === 'busy' ? busyText(status.op) : RUNS_IN[id].includes(status.kind) ? null : NOT_RUNNING
+    status.kind === 'busy' ? busyText(status.op, space.backend) : RUNS_IN[id].includes(status.kind) ? null : NOT_RUNNING
   const item = (id: Exclude<MoreId, 'logs'>, label: string): MoreItem => ({ id, label, detail: null, disabled: refusal(id) })
 
   const items: MoreItem[] = []

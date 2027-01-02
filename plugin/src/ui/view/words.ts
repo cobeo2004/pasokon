@@ -1,6 +1,6 @@
 // Every sentence both surfaces share (ui-plan sections 4, 5, 7 and 8). Pure.
 
-import type { Lease, Space, SpaceOp, SpaceStatus } from '../../protocol.ts'
+import type { Backend, Lease, Space, SpaceOp } from '../../protocol.ts'
 import type { WordKey } from '../core/agent/agent-model.ts'
 import type { ViewerState } from '../core/viewer/viewer.ts'
 
@@ -53,6 +53,8 @@ export const AGENT_WORDS: Record<WordKey, string> = {
   key: 'Key'
 }
 
+export const CONNECTING = 'Connecting…'
+
 const BUSY: Record<SpaceOp, string> = {
   creating: 'Creating…',
   starting: 'Starting…',
@@ -64,7 +66,9 @@ const BUSY: Record<SpaceOp, string> = {
   deleting: 'Deleting…'
 }
 
-export const busyText = (op: SpaceOp): string => BUSY[op]
+/** pasokon does not start a remote computer, it connects to one, so that is what it says. */
+export const busyText = (op: SpaceOp, backend: Backend): string =>
+  backend === 'remote' && op === 'starting' ? CONNECTING : BUSY[op]
 
 const KEEPS = 'Apps stay open and it still uses memory.'
 
@@ -75,7 +79,10 @@ export function idleText(minutes: number | null): string {
 }
 
 /** What a Space that is not running says over its picture; null when it is running. */
-export function statusText(status: SpaceStatus, idleMinutes: number | null): string | null {
+export function statusText(
+  { status, backend }: Pick<Space, 'status' | 'backend'>,
+  idleMinutes: number | null
+): string | null {
   switch (status.kind) {
     case 'running':
       return null
@@ -84,13 +91,13 @@ export function statusText(status: SpaceStatus, idleMinutes: number | null): str
     case 'stopped':
       return 'This computer is off. Its files are kept.'
     case 'busy':
-      return busyText(status.op)
+      return busyText(status.op, backend)
     case 'failed':
       return status.message
   }
 }
 
-const CONNECTING = 'Connecting to the desktop…'
+const TO_THE_DESKTOP = 'Connecting to the desktop…'
 
 /** What the picture of a running Space says while the viewer is not showing it; null when it is. */
 export function viewerText(viewer: ViewerState, surface: Surface): string | null {
@@ -98,14 +105,14 @@ export function viewerText(viewer: ViewerState, surface: Surface): string | null
     case 'live':
       return null
     case 'closed':
-      return CONNECTING
+      return TO_THE_DESKTOP
     case 'connecting':
-      return viewer.stalled ? 'The picture has stopped. Reconnecting…' : CONNECTING
+      return viewer.stalled ? 'The picture has stopped. Reconnecting…' : TO_THE_DESKTOP
     case 'failed':
       return "Can't show the desktop right now."
     case 'ended':
       if (viewer.why === 'displaced') return surface === 'panel' ? 'Live in the full tab' : 'Live in another view'
-      if (viewer.why === 'timed_out' || viewer.why === 'stream_failed') return CONNECTING
+      if (viewer.why === 'timed_out' || viewer.why === 'stream_failed') return TO_THE_DESKTOP
       return viewer.message
   }
 }
