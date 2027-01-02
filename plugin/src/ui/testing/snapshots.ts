@@ -1,4 +1,4 @@
-import type { Lease, Project, Snapshot, Space } from '../../protocol.ts'
+import type { Approval, Lease, Project, Snapshot, Space, Vault } from '../../protocol.ts'
 
 export function space(id: string, over: Partial<Space> = {}): Space {
   return {
@@ -59,4 +59,22 @@ export function snapshot(rev: number, over: Partial<Snapshot> = {}): Snapshot {
     vault: null,
     ...over
   }
+}
+
+/** A question for the login `Staging login` on the computer `app`, which waits until 900 000. */
+export function approval(over: Partial<Approval> = {}): Approval {
+  return {
+    id: 'a1',
+    spaceId: 'app',
+    agentLabel: 'Claude',
+    credential: { id: 'c1', name: 'Staging login', kind: 'login' },
+    target: { kind: 'origin', text: 'https://staging.example.com' },
+    askedAt: 1_000,
+    expiresAt: 900_000,
+    ...over
+  }
+}
+
+export function vault(over: Partial<Vault> = {}): Vault {
+  return { state: 'ok', rev: 1, approvals: [], grants: 0, leftOver: [], ...over }
 }
