@@ -21,6 +21,10 @@ export function createFailures(now: () => number) {
       viewer.liveAt ??= now()
       if (now() - viewer.liveAt >= LASTED_MS) failures = 0
     },
+    /** The page shows again: while hidden it may have got no frames, so their 10 s start over. */
+    restart(viewer: Viewer): void {
+      viewer.framesAt = null
+    },
     /** A frame came. True once they have come for 10 s without one picture read. */
     unread(viewer: Viewer): boolean {
       viewer.framesAt ??= now()

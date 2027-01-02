@@ -221,7 +221,7 @@ export function createViewerClient({ request, now, setTimer, surface, codecs, on
         return
       }
       hiddenAt = null
-      if (viewer) silence.restart(viewer)
+      if (viewer) (silence.restart(viewer), failures.restart(viewer))
       profile.sync()
       silence.watch()
       reopen.visible()

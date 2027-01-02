@@ -198,3 +198,16 @@ test('refused profile changes never restart the silence clock, so a dead picture
   await r.clock.advance(10_000)
   assert.equal(r.opens(), 2)
 })
+
+test('time hidden is no time without a picture read: a page that shows again reads its first frame', async () => {
+  const r = rig()
+  await r.open()
+  await r.ended('stream_failed') // one failure is already counted
+  const unread = (seq: number) => r.client.frame(frame(seq, { viewerId: r.client.viewerId!, key: true }))
+  unread(1)
+  r.client.setVisible(false)
+  await r.clock.advance(20_000) // and no frame comes meanwhile
+  r.client.setVisible(true)
+  await r.picture(2)
+  assert.deepEqual([r.state().kind, r.drawn.at(-1)], ['live', 2])
+})
