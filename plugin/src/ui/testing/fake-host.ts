@@ -21,6 +21,8 @@ const KEYED: Record<KeyedRequest, true> = {
   'clipboard.fetch': true,
   'space.run': true,
   'orphan.run': true,
+  'space.create': true,
+  'space.logs': true,
   'project.run': true,
   'project.port': true
 }

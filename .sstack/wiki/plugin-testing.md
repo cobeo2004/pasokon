@@ -1,7 +1,7 @@
 ---
 summary: UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
 paths: plugin/test-fixture/**, plugin/src/ui/testing/**, plugin/src/ui/privacy.test.ts, plugin/src/ui/view/surface/surface.random.test.ts, plugin/src/ui/view/surface/surface.health.random.test.ts
-updated: 6d1b0e2
+updated: f9d9ad0
 ---
 
 # Plugin testing
@@ -40,7 +40,7 @@ actions without `seq` and `at`, which the stand-in adds, `at` rising by `apartMs
 Create or Connect again, take `ms` and fail with `trouble` if that is given (`plugin/test-fixture/scripted.ts:11`). A
 [project](project-setup.md#trying-it) has its own two.
 
-The stand-in writes a page key at start, one secret store for a worker and its page, and refuses a missing or wrong key as [pasokon's worker](orca-worker.md#who-may-act-as-the-person) does (`plugin/test-fixture/worker/page-key.ts:28`). `do: 'page_key'` gives a new key, as a restart does; `do: 'no_secrets'` is a Mac that cannot encrypt: every read fails and no key is asked for. A page reads its key as it opens, so a check of the second reloads the page after the act (`plugin/test-fixture/checks/page-key.check.mjs`). `fixture.calls` leaves the key out and says `keyed: true`.
+The stand-in writes a page key at start, one secret store for a worker and its page, and refuses a missing or wrong key as [pasokon's worker](orca-worker.md#who-may-act-as-the-person) does (`plugin/test-fixture/worker/page-key.ts:30`). `do: 'page_key'` gives a new key, as a restart does; `do: 'no_secrets'` is a Mac that cannot encrypt: every read fails and no key is asked for. A page reads its key as it opens, so a check of the second reloads the page after the act (`plugin/test-fixture/checks/page-key.check.mjs`). `fixture.calls` leaves the key out and says `keyed: true`.
 
 ## Adding a unit test
 
@@ -66,7 +66,7 @@ The stand-in writes a page key at start, one secret store for a worker and its p
   canvas with no 2D context (`plugin/src/ui/testing/page-host.ts:10`).
 - `privacy.test.ts` holds the rule that typed text, tokens, the page key, log and output lines and a failure's details
   reach no log, storage or error (`plugin/src/ui/privacy.test.ts:25`), nor an element what an agent's post carries beyond
-  its own fields (`plugin/src/ui/privacy.test.ts:210`).
+  its own fields (`plugin/src/ui/privacy.test.ts:202`).
 
 ## Adding a page check and taking shots
 
