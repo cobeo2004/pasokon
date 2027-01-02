@@ -10,6 +10,7 @@ import { timerOn } from '../elements/timer.ts'
 import { createAgentPosts } from './agent-posts.ts'
 import { createBridge } from './bridge.ts'
 import { createControl } from './control.ts'
+import { BLANK, createFollow } from './follow.ts'
 import { createIdleSetting } from './idle-setting.ts'
 import { createInput } from './input.ts'
 import { createPicture } from './picture.ts'
@@ -21,8 +22,6 @@ export type Choose = (snapshot: Snapshot, selection: Selection, file: string | n
 
 export type Surface = ReturnType<typeof createSurface>
 
-/** The picture's shape before the first frame: 16:10. */
-const BLANK = { width: 1280, height: 800 }
 const USE_EVENTS = ['pointermove', 'pointerdown', 'keydown']
 
 export function createSurface({
@@ -53,13 +52,6 @@ export function createSurface({
 
   const listeners = new Set<() => void>()
   const subscriptions: { dispose(): void }[] = []
-  /** The Space the viewer client was last opened for. */
-  let followed: string | null = null
-  /**
-   * Opening the surface and picking a Space are a person asking; what follows by itself is not. When
-   * the ask not yet acted on was made: the viewer client says how long one holds.
-   */
-  let askedAt: number | null = now()
   let boundLease = ''
   let wasLost = false
   let file: string | null | undefined
@@ -83,33 +75,11 @@ export function createSurface({
     input.rebind(lease)
   }
 
-  /** Watches the chosen Space. The client itself reopens one that stops and starts again. */
-  function follow(): void {
-    const snapshot = store.snapshot
-    if (!snapshot) return
-    shown.choose(snapshot, (next, selection) => choose(next, selection, file))
-    if (followed !== null && shown.id !== followed) {
-      followed = null
-      client.close()
-      canvas.width = BLANK.width // also clears the old picture
-      canvas.height = BLANK.height
-    }
-    client.onSnapshot(snapshot)
-    const space = shown.space()
-    if (!followed && space?.status.kind === 'running' && snapshot.health.state === 'ok') {
-      followed = space.id
-      client.open(space.id, askedAt !== null, askedAt ?? undefined)
-    }
-    // An ask is for this moment only, or a Space that starts much later would take the picture from
-    // another surface. The tab's moment is when its file is in.
-    if (kind === 'panel' || file !== undefined) askedAt = null
-  }
-
   function update(): void {
     if (disposed) return
     // Before anything that draws, or what is about to be kept is taken away for a moment.
     if (store.snapshot) settling.seen(store.snapshot.health.state)
-    follow()
+    follow.watch()
     bind()
     const back = wasLost && !store.lost
     wasLost = store.lost
@@ -124,7 +94,7 @@ export function createSurface({
   const { client, player } = createPicture({
     view, canvas, request, now, setTimer,
     surface: kind,
-    followed: () => followed,
+    followed: () => follow.followed,
     onState: () => {
       bind()
       changed()
@@ -134,6 +104,12 @@ export function createSurface({
     onUnanswered: () => {
       if (!store.lost) void store.refresh()
     }
+  })
+
+  const follow = createFollow({
+    store, shown, client, canvas, now, update,
+    choose: (next, selection) => choose(next, selection, file),
+    askSpent: () => kind === 'panel' || file !== undefined
   })
 
   const handing = () => control.busy === 'handing'
@@ -225,20 +201,8 @@ export function createSurface({
     get externalOpened() { return control.externalOpened },
     set externalOpened(opened: boolean) { control.setExternalOpened(opened) },
 
-    /** The person picked a Space. */
-    show(spaceId: string): void {
-      const snapshot = store.snapshot
-      if (!snapshot) return
-      askedAt = now()
-      const gone = client.state.kind === 'ended' || client.state.kind === 'failed'
-      shown.pick(snapshot, spaceId)
-      if (spaceId === followed && gone) client.open(spaceId, true)
-      update()
-    },
-    /** Show here, and Try again: the person asks for the picture. */
-    showHere(): void {
-      if (followed) client.open(followed, true)
-    },
+    show: follow.show,
+    showHere: follow.showHere,
     takeControl, handBack, keyDown, keyUp, sendKeys, mods, pointer, releaseAll, openExternal, saveFile,
     dispose
   }
