@@ -139,3 +139,28 @@ test('after draft_gone the form saves once more by itself', async () => {
   await rig.answer(ok)
   assert.deepEqual(rig.told, ['saved Staging login'])
 })
+
+test('saving again after no answer saves into the one that was saved then', async () => {
+  const taken = { ok: false, error: { code: 'credential_name_taken', message: 'Another credential already has that name.' } }
+  rig.form.open(null)
+  rig.fill()
+  await rig.save()
+  await rig.answer(lost())
+  rig.listed.now = [credential({ what: { kind: 'login', allowedOrigins: ['https://staging.example.com'], username: '', totp: false } })]
+  await rig.save()
+  await rig.answer(taken)
+  await rig.settle()
+  assert.deepEqual(rig.calls.map((call) => call[1].id), [null, null, 'c1'])
+  await rig.answer(ok)
+  assert.deepEqual(rig.told, ['stale', 'saved Staging login'])
+})
+
+test('each form has new inputs for its secrets, so Undo has nothing of the last one', () => {
+  rig.form.open(null)
+  const first = rig.byId('password')
+  rig.type('password', 'made-up-password')
+  rig.press('Cancel')
+  rig.form.open(credential())
+  assert.deepEqual([rig.byId('password') === first, first.value === '', rig.byId('password').value === ''], [false, true, true])
+  assert.equal(rig.byId('password').placeholder, 'Saved')
+})

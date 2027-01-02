@@ -61,7 +61,7 @@ export function createCredentials(surface: Surface, { say, unsay, onToggle, onCl
     saved(name) {
       update()
       void list.ask()
-      heading.focus()
+      rest()
       say(`${name} saved`)
     },
     left() {
@@ -80,6 +80,12 @@ export function createCredentials(surface: Surface, { say, unsay, onToggle, onCl
     listPart,
     form.element
   )
+
+  /** The heading takes a focus that nothing has. One that went elsewhere meanwhile, another frame too, stays. */
+  function rest(): void {
+    const { activeElement, body } = surface.document
+    if (activeElement === body && surface.document.hasFocus()) heading.focus()
+  }
 
   function show(): void {
     const vault = surface.store.snapshot?.vault
@@ -152,7 +158,7 @@ export function createCredentials(surface: Surface, { say, unsay, onToggle, onCl
       say(`${name} deleted`)
       if (!open) return
       update()
-      if (!form.showing) heading.focus()
+      rest()
     } else {
       const why = answer ? answer.error.message : UNANSWERED
       say(why)
@@ -203,7 +209,7 @@ export function createCredentials(surface: Surface, { say, unsay, onToggle, onCl
     turnOff(button, lost)
     element.hidden = !open
     if (!open) return
-    const due = !lost && (seen.lost || vault!.rev !== seen.rev || (seen.state === 'starting' && vault!.state === 'ok'))
+    const due = !lost && (seen.lost || vault!.rev !== seen.rev || (seen.state !== 'ok' && vault!.state === 'ok'))
     seen = { rev: vault!.rev, state: vault!.state, lost }
     if (due) void list.ask()
     keepingFocus(element, heading, draw)

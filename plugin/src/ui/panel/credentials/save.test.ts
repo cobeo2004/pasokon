@@ -28,9 +28,10 @@ type Given = {
   draft?: CredentialDraft
   fields?: DraftFields | null
   left?: () => boolean
+  unsure?: boolean
 }
 
-async function save({ answers = [ok], list = [], id = null, draft = DRAFT, fields = FIELDS, left = () => false }: Given = {}, store = vaultStore()) {
+async function save({ answers = [ok], list = [], id = null, draft = DRAFT, fields = FIELDS, left = () => false, unsure }: Given = {}, store = vaultStore()) {
   const sent: any[] = []
   let lists = 0
   let made = 0
@@ -46,7 +47,7 @@ async function save({ answers = [ok], list = [], id = null, draft = DRAFT, field
       vault,
       list: async () => (lists++, list)
     },
-    { id, draft, fields: () => fields },
+    { id, draft, fields: () => fields, unsure },
     left
   )
   const drafts = () => DRAFT_SECRETS.filter((key) => store.kept.has(key)).length
@@ -123,11 +124,12 @@ test('a form that was left is not saved again after draft_gone', async () => {
 
 const SAVED = credential()
 
-test('a repeat that finds the name taken counts as saved when that credential is this one', async () => {
-  const { outcome, lists } = await save({ answers: [gone, taken], list: [keyCredential(), SAVED] })
-  assert.deepEqual([outcome, lists()], [{ kind: 'saved' }, 1])
+test('a repeat that finds the name taken by this very credential saves what is typed into it', async () => {
+  const { outcome, lists, sent, store } = await save({ answers: [gone, taken, ok], list: [keyCredential(), SAVED] })
+  assert.deepEqual([outcome, lists(), sent.map((call) => call[1].id)], [{ kind: 'saved' }, 1, [null, null, SAVED.id]])
+  assert.equal(JSON.parse(store.kept.get('draft:0')!).id === sent[2][1].secretsId, true)
   const hosts = { ...DRAFT, name: 'Payments key', what: { kind: 'api_key' as const, allowedHosts: ['API.example.com:443', 'api.example.com:8443'], header: 'Authorization', scheme: 'Bearer' } }
-  assert.equal((await save({ answers: [gone, taken], draft: hosts, list: [keyCredential()] })).outcome.kind, 'saved')
+  assert.equal((await save({ answers: [gone, taken, ok], draft: hosts, list: [keyCredential()] })).outcome.kind, 'saved')
 })
 
 test('it is the refusal when any of name, kind, scope, policy, notes or addresses differs, or there is no list', async () => {
@@ -138,6 +140,8 @@ test('it is the refusal when any of name, kind, scope, policy, notes or addresse
     policy: [credential({ policy: 'auto_allow_workspace' })],
     notes: [credential({ notes: 'made-up note' })],
     addresses: [credential({ what: { kind: 'login', allowedOrigins: ['https://other.example.com'], username: 'made-up-user', totp: false } })],
+    username: [credential({ what: { kind: 'login', allowedOrigins: ['https://staging.example.com'], username: 'made-up-other', totp: false } })],
+    authenticator: [credential({ what: { kind: 'login', allowedOrigins: ['https://staging.example.com'], username: 'made-up-user', totp: true } })],
     'no list': null,
     empty: []
   }
@@ -145,6 +149,12 @@ test('it is the refusal when any of name, kind, scope, policy, notes or addresse
     const { outcome } = await save({ answers: [gone, taken], list })
     assert.deepEqual([outcome.kind, 'message' in outcome && outcome.message], ['failed', 'Another credential already has that name.'], differs)
   }
+})
+
+test('the first name taken is this one after a save that was not answered', async () => {
+  const { outcome, sent } = await save({ answers: [taken, ok], list: [SAVED], unsure: true })
+  assert.deepEqual([outcome.kind, sent.map((call) => call[1].id)], ['saved', [null, SAVED.id]])
+  assert.equal((await save({ answers: [taken, taken], list: [SAVED], unsure: true })).outcome.kind, 'failed')
 })
 
 test('the first name taken is always shown, and so is any for a change of a saved one', async () => {

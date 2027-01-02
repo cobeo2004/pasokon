@@ -74,7 +74,7 @@ and another computer coming on show. Left over and the fixes row, as they go, gi
 
 - Opening the view puts the focus on its heading, opening the form on Name, and Cancel or Escape on
   what opened the form; a saved form puts it on the heading
-  (`plugin/src/ui/panel/credentials/credentials.ts:98`).
+  (`plugin/src/ui/panel/credentials/credentials.ts:104`).
 - A row is kept by its credential's id, so a new list leaves the focus where it was; a row that goes
   gives it to the heading (`plugin/src/ui/panel/credentials/groups.ts`). The same after a delete.
 - Close gives it back to the button, as for the logs. A view that closes by itself rests it below.

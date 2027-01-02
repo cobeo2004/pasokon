@@ -28,8 +28,8 @@ that reveals a secret.
 
 With `vault` null, which is what the real worker sends, there is nothing of it. Else a
 `Credentials` button stands beside New computer, and the view takes the place of the computers, as
-the logs do (`plugin/src/ui/panel/credentials/credentials.ts:197`). The list is asked for when the
-view opens, when `vault.rev` moves, when contact is back and when a starting store turns ok; only
+the logs do (`plugin/src/ui/panel/credentials/credentials.ts:203`). The list is asked for when the
+view opens, when `vault.rev` moves, when contact is back and when the store turns ok; only
 the latest answer counts (`plugin/src/ui/panel/credentials/list.ts:18`). The form takes the list's
 place. A line says to use made-up values while `LOADED_FOR_DEVELOPMENT` is true
 (`plugin/src/ui/panel/credentials/words.ts:9`). The full tab shows nothing of credentials.
@@ -47,8 +47,9 @@ being read: never an attribute, text, title, live region, log, error, storage, S
 - A shown field hides after 30 s, on window blur, a hidden page or `pagehide`, lost contact, a save,
   and when the form or view is left (`plugin/src/ui/panel/credentials/secret-field.ts:41`). A fetched,
   unchanged value is then taken out; a fetched one the person edits counts as typed.
-- The input is kept, not replaced: Chrome 159's Undo did not give back a value a script had put in
-  and cleared (3 Jan 2027). The page check tries it again in whatever Chrome runs it.
+- Hide keeps the input: Chrome 159's Undo did not give back a value a script had put in and cleared
+  (3 Jan 2027). Each form gets new inputs, since Undo did give back what was typed and deleted in
+  the last one. The page checks try both again in whatever Chrome runs them.
 - A paste ending in one line break loses it; one with a break inside is refused.
 
 ## The draft's way from page to worker
@@ -85,8 +86,8 @@ An approval "for this session" covers one credential, on one computer, for exact
 Saving or deleting the credential ends it, and ends its waiting question.
 
 A save that worked although its answer was lost looks like a new one that finds its name taken, so
-after a repeat the page asks for the list and counts a credential just like it as saved
-(`plugin/src/ui/panel/credentials/save.ts:99`).
+after a repeat, or a save that was not answered, the page asks for the list and saves what is typed
+into the credential just like it (`plugin/src/ui/panel/credentials/save.ts:110`).
 
 ## Trying it
 

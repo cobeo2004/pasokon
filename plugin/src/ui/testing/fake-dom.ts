@@ -59,6 +59,11 @@ export class FakeElement {
     this.parent?.children.splice(this.parent.children.indexOf(this), 1)
     this.parent = null
   }
+  replaceWith(node: FakeElement): void {
+    this.parent?.insertBefore(node, this)
+    this.remove()
+    if (this.ownerDocument.activeElement === this) this.ownerDocument.activeElement = this.ownerDocument.body
+  }
   replaceChildren(...nodes: (FakeElement | string)[]): void {
     this.textContent = ''
     this.append(...nodes)

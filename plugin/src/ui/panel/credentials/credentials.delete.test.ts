@@ -76,3 +76,12 @@ test('the question is withdrawn when contact is lost, or when the form opens', a
   await on.clock.advance(5_000)
   assert.equal(on.part('pk-confirm'), undefined)
 })
+
+test('a delete answered late leaves the focus where the person went', async () => {
+  const on = await asked()
+  press(yes(on))
+  press(on.named('Delete Payments key…')!)
+  const at = on.focused()
+  await on.answer({ ok: true, value: null })
+  assert.deepEqual([on.rowNames(), on.focused() === at, at.textContent], [['Payments key'], true, 'Cancel'])
+})

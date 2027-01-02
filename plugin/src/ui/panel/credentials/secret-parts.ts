@@ -30,7 +30,7 @@ type Events = {
 }
 
 export function createSecretParts(document: Document, { id, label, hint, removable }: Shape, on: Events) {
-  const input = make()
+  let input = make()
   const eye = pressButton('Show', { target: () => eye.textContent!, run: on.eye })
   const remove = pressButton('Remove', { target: () => remove.textContent!, run: on.remove })
   const row = el('div', { class: 'pk-secret-row' }, input, eye, remove)
@@ -63,7 +63,16 @@ export function createSecretParts(document: Document, { id, label, hint, removab
 
   return {
     element,
-    input,
+    get input(): HTMLInputElement {
+      return input
+    },
+    /** An empty input in the old one's place. Undo belongs to an input, and would give back what was typed. */
+    renew(): void {
+      input.value = ''
+      const next = make()
+      input.replaceWith(next)
+      input = next
+    },
     draw({ name, status, saved, removing, lost, busy, problem }: Drawn): void {
       const [text, spoken] =
         status === 'shown' ? ['Hide', `Hide ${name}`] : status === 'showing' ? ['Showing…', `Showing ${name}…`] : ['Show', `Show ${name}`]
