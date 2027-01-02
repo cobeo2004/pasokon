@@ -3,7 +3,6 @@
 import type { Project, Snapshot, Space } from '../../protocol.ts'
 import { done, fail } from '../core/result.ts'
 import { SETTLE_MS } from '../panel/project/new-buttons.ts'
-import { personInput } from '../view/project/person-request.ts'
 import type { fakeDocument } from './fake-dom.ts'
 import { buttons, press, read, seen } from './fake-surface.ts'
 import { panelPage } from './panel-page.ts'
@@ -35,7 +34,7 @@ export const job = (step: NonNullable<Project['job']>['step'], startedAt = 1) =>
 /** What goes with a `project.run` of `bot`. */
 export const ran = (op: string, workspaceId: string | null = null) => [
   'project.run',
-  personInput({ spaceId: 'bot', op, workspaceId })
+  { spaceId: 'bot', op, workspaceId }
 ]
 
 /** The sidebar with `bot` on show, `web` beside it and the workspace `docs` in focus. */

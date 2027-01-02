@@ -7,6 +7,7 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import type { Frame, InputEvent } from '../protocol.ts'
 import { realDeps } from './deps.ts'
 import { dockerContextHost, runDocker } from './testing/live-env.ts'
+import { keyedWorker } from './testing/rig.ts'
 import activate, { deactivate } from './main.ts'
 
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
@@ -60,7 +61,7 @@ test('the live viewer streams a tab, takes input, hands back, goes idle, pauses 
       'statusBar.update': { ok: true }
     }
   })
-  const worker = await mountWorker(
+  const mounted = await mountWorker(
     { default: (orca: OrcaWorkerApi) => activate(orca, realDeps({ env })), deactivate: () => deactivate() },
     {
       host,
@@ -68,6 +69,7 @@ test('the live viewer streams a tab, takes input, hands back, goes idle, pauses 
       hooks: [{ event: 'agent.launch.before', onError: 'pass' }]
     }
   )
+  const worker = keyedWorker(mounted, host)
   let spaceId: string | null = null
   let mover: ReturnType<typeof spawnExec> | null = null
   const stopMover = async (): Promise<void> => {

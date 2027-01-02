@@ -24,7 +24,7 @@ test('fixture.calls lists what the UI sent, in order, until cleared', async () =
   await f.w.request('lease.take', { spaceId: 'app' })
   assert.deepEqual(await f.w.request('fixture.calls'), [
     { name: 'state.get', input: null },
-    { name: 'lease.take', input: { spaceId: 'app' } }
+    { name: 'lease.take', input: { spaceId: 'app' }, keyed: true }
   ])
   await f.w.request('fixture.clear')
   assert.deepEqual(await f.w.request('fixture.calls'), [])
@@ -61,27 +61,38 @@ const EVERY: { [K in Exclude<keyof PluginRequests, `fixture.${string}`>]: Plugin
   'setup.recheck': null,
   'setup.run': { check: 'image' },
   'setup.copyCommand': { check: 'sidecar' },
-  'space.create': { name: 'n', workspaceId: null, source: { kind: 'remote', url: 'u', token: 'SECRET-TOKEN' } },
-  'space.run': { spaceId: 'app', op: 'keep' },
-  'space.logs': { spaceId: 'app' },
-  'orphan.run': { runtimeId: 'r1', op: 'stop' },
-  'lease.take': { spaceId: 'app' },
-  'lease.handBack': { spaceId: 'app', epoch: 1, note: 'SECRET-NOTE' },
-  'viewer.open': { spaceId: 'app', profile: 'tab', codecs: ['h264'], takeOver: true },
+  'space.create': { name: 'n', workspaceId: null, source: { kind: 'remote', url: 'u', token: 'SECRET-TOKEN' }, pageKey: null },
+  'space.run': { spaceId: 'app', op: 'keep', pageKey: null },
+  'space.logs': { spaceId: 'app', pageKey: null },
+  'orphan.run': { runtimeId: 'r1', op: 'stop', pageKey: null },
+  'lease.take': { spaceId: 'app', pageKey: null },
+  'lease.handBack': { spaceId: 'app', epoch: 1, note: 'SECRET-NOTE', pageKey: null },
+  'viewer.open': { spaceId: 'app', profile: 'tab', codecs: ['h264'], takeOver: true, pageKey: null },
   'viewer.setProfile': { viewerId: 'x', profile: 'tab' },
   'viewer.heartbeat': { viewerId: null, lastSeq: 0, needKey: false },
   'viewer.close': { viewerId: 'x' },
   'viewer.input': { viewerId: 'x', epoch: 1, events: [{ kind: 'key', key: 'SECRET-KEY', code: 'KeyS', down: true, repeat: false, mods: [] }] },
   'tab.open': { spaceId: 'app' },
-  'external.prepare': { spaceId: 'app' },
-  'clipboard.send': { spaceId: 'app' },
-  'clipboard.fetch': { spaceId: 'app' },
+  'external.prepare': { spaceId: 'app', pageKey: null },
+  'clipboard.send': { spaceId: 'app', pageKey: null },
+  'clipboard.fetch': { spaceId: 'app', pageKey: null },
   'teleport.apps': { spaceId: 'app' },
   'teleport.plan': { spaceId: 'app', appId: 'a' },
   'teleport.run': { spaceId: 'app', planId: 'p', include: [] },
   'project.run': { spaceId: 'app', op: 'sync', workspaceId: 'ws', pageKey: 'k' },
   'project.output': { spaceId: 'app' },
-  'project.port': { spaceId: 'app', port: null, pageKey: 'k' }
+  'project.port': { spaceId: 'app', port: null, pageKey: 'k' },
+  'credential.list': { pageKey: null },
+  'credential.save': {
+    id: null,
+    draft: { name: 'n', notes: '', policy: 'ask_per_session', workspaceId: null, what: { kind: 'env_bundle', keys: ['A'] } },
+    secretsId: null,
+    pageKey: 'k'
+  },
+  'credential.delete': { id: 'c1', pageKey: 'k' },
+  'credential.answer': { approvalId: 'a1', answer: 'once', pageKey: 'k' },
+  'credential.revoke': null,
+  'credential.leftOver': { workspaceId: 'ws', op: 'keep', pageKey: 'k' }
 }
 
 test('every request in the contract is answered, and nothing sent is logged', async () => {

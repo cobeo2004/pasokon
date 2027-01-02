@@ -7,7 +7,6 @@ import { useFakeDocument, type FakeElement } from '../../testing/fake-dom.ts'
 import { press } from '../../testing/fake-surface.ts'
 import { humanLease, project, snapshot, space } from '../../testing/snapshots.ts'
 import { naming, tabPage } from '../../testing/tab-page.ts'
-import { personInput } from '../../view/project/person-request.ts'
 import type { Surface } from '../../view/surface/surface.ts'
 import { createProjectMenu } from './project.ts'
 
@@ -25,7 +24,7 @@ const failure = (output: boolean) => ({ code: 'setup_failed' as const, message: 
 
 const box = (over: Partial<Project> | null, extra: Partial<Space> = {}) =>
   space('app', { name: 'Build box', project: over && project(over), ...extra })
-const ran = (op: string, workspaceId: string | null = null) => ['project.run', personInput({ spaceId: 'app', op, workspaceId })]
+const ran = (op: string, workspaceId: string | null = null) => ['project.run', { spaceId: 'app', op, workspaceId }]
 
 async function setUp(first: Space = box({}), over: Partial<Snapshot> = {}) {
   const page = await tabPage(fake.document, snapshot(1, { spaces: [first, space('web')], focused: { ...DOCS, local: true }, ...over }))
@@ -135,6 +134,7 @@ test('a sync sends the workspace it showed, and one for another workspace is ano
   assert.deepEqual([docs.isConnected, page.row('Sync app') === docs], [false, false])
   page.choose('Sync app')
   assert.deepEqual(page.calls, [ran('sync', 'ws-app')])
+  assert.deepEqual(page.keyed, ['project.run'], 'with the page’s key')
 })
 
 test('a refusal, a new failure and a finished job are said on the message line', async () => {

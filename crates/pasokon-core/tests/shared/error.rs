@@ -17,6 +17,7 @@ fn every_error_code_serializes_to_its_contract_name() {
         (ErrorCode::FileTooLarge, "file_too_large"),
         (ErrorCode::SyncTooLarge, "sync_too_large"),
         (ErrorCode::SyncFailed, "sync_failed"),
+        (ErrorCode::ManifestInvalid, "manifest_invalid"),
         (ErrorCode::PathNotAllowed, "path_not_allowed"),
         (ErrorCode::PortBlocked, "port_blocked"),
         (ErrorCode::DaemonNotRunning, "daemon_not_running"),

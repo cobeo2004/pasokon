@@ -6,13 +6,12 @@ import { useFakeDocument, type FakeElement } from '../../testing/fake-dom.ts'
 import { off, press, read, seen } from '../../testing/fake-surface.ts'
 import { bot, projectPage, web } from '../../testing/project-page.ts'
 import { humanLease, remoteSpace, project } from '../../testing/snapshots.ts'
-import { personInput } from '../../view/project/person-request.ts'
 
 let fake: ReturnType<typeof useFakeDocument>
 beforeEach(() => void (fake = useFakeDocument()))
 afterEach(() => fake.restore())
 
-const allowed = (port: number | null) => ['project.port', personInput({ spaceId: 'bot', port })]
+const allowed = (port: number | null) => ['project.port', { spaceId: 'bot', port }]
 const manifest = (previewPort: number | null) => ({ kind: 'ok' as const, previewPort, start: true })
 
 async function setUp(...args: Parameters<typeof projectPage> extends [unknown, ...infer Rest] ? Rest : never) {
@@ -120,6 +119,7 @@ test('Enter in the field does what Allow does, once, and not while a character i
   const event = page.enter()
   page.enter()
   assert.deepEqual([event.defaultPrevented, page.calls], [true, [allowed(5173)]])
+  assert.deepEqual(page.keyed, ['project.port'], 'with the page’s key')
 })
 
 test('on, there is no field: the port is named and Stop allowing sends null', async () => {

@@ -14,7 +14,8 @@ pub use limits::{
     DockerMemory, Limits, LiveSpace, Power, RESERVE_MB, StartGate, check_file_size, should_pause,
 };
 pub use project::{
-    Left, MAX_PORT, MIN_PORT, blocked_program, check_port, check_project_size, left_out,
+    Left, MAX_MANIFEST_BYTES, MAX_PORT, MIN_PORT, Manifest, ReadyUrl, blocked_program, check_port,
+    check_project_size, left_out, parse_manifest,
 };
 pub use registry::{
     Backend, Binding, Guest, Reconciled, Runtime, STATE_VERSION, SpaceId, SpaceRecord, State,

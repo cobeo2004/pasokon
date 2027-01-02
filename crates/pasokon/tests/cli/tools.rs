@@ -33,7 +33,7 @@ fn tools_work_without_a_daemon_json_or_network() {
             "command   exec\n",
             "browser   browser_open, browser_state, browser_click, browser_type, browser_eval\n",
             "files   fs_read, fs_write, fs_copy_in, fs_copy_out, fs_list\n",
-            "project   project_sync\n"
+            "project   project_sync, project_setup, project_start, project_status, project_stop\n"
         )
     );
 }

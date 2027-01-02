@@ -91,7 +91,8 @@ pub(crate) fn open_file(root: &Path, parts: &[OsString]) -> Result<(File, u64, b
     let dir = open_required(root, dirs)?;
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
     let fd = openat(&dir, last.as_os_str(), flags, Mode::empty()).map_err(|errno| match errno {
-        Errno::NOENT | Errno::LOOP | Errno::NOTDIR => errors::path_not_allowed(),
+        Errno::NOENT => errors::file_not_found(),
+        Errno::LOOP | Errno::NOTDIR => errors::path_not_allowed(),
         _ => map_err(errno),
     })?;
     let stat = fstat(&fd).map_err(map_err)?;

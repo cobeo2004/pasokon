@@ -3,14 +3,17 @@
 import type { PluginRequestInput, PluginRequestOutput, PluginRequests } from 'orca'
 import type { OrcaWorkerApi, PanelRequestContext } from 'orca/worker'
 import { done } from '../../src/ui/core/result.ts'
+import type { PageKey } from './page-key.ts'
 import { registerProject } from './project.ts'
 import { stale, type State, type Time } from './state.ts'
+import { registerVault } from './vault.ts'
 
 const KEPT_CALLS = 5000
 
-export type Call = { name: string; input: unknown }
+/** `keyed`: the key came with it. The key itself is left out of `input`, so no test can print it. */
+export type Call = { name: string; input: unknown; keyed?: true }
 
-export function createRequests(orca: OrcaWorkerApi, state: State) {
+export function createRequests(orca: OrcaWorkerApi, state: State, pageKey: PageKey) {
   let calls: Call[] = []
 
   /** Registers a contract request, noting that the UI made it. */
@@ -19,15 +22,17 @@ export function createRequests(orca: OrcaWorkerApi, state: State) {
     handler: (input: PluginRequestInput<K>, context: PanelRequestContext) => PluginRequestOutput<K> | Promise<PluginRequestOutput<K>>
   ): void {
     orca.panels.handle(name, (input: PluginRequestInput<K>, context: PanelRequestContext) => {
-      calls.push({ name, input: input ?? null })
+      const { pageKey: given, ...said } = (input ?? {}) as { pageKey?: unknown }
+      calls.push({ name, input: input ? said : null, ...(pageKey.came(name, given) && { keyed: true as const }) })
       if (calls.length > KEPT_CALLS) calls.shift()
       if (state.offline) throw new Error('The fixture is offline.')
-      return handler(input, context)
+      return (pageKey.refusal(name, given) as PluginRequestOutput<K> | null) ?? handler(input, context)
     })
   }
 
   return {
     answer,
+    pageKey,
     calls: () => calls,
     clear(): void {
       calls = []
@@ -38,7 +43,7 @@ export function createRequests(orca: OrcaWorkerApi, state: State) {
 export type Requests = ReturnType<typeof createRequests>
 export type Answer = Requests['answer']
 
-/** `state.get`, and setup, tab, external viewer, clipboard, teleport and project. */
+/** `state.get`, and setup, tab, external viewer, clipboard, teleport, project and credentials. */
 export function registerRest(answer: Answer, state: State, time: Time): void {
   answer('state.get', () => state.snapshot)
   answer('setup.recheck', () => done(null))
@@ -66,4 +71,5 @@ export function registerRest(answer: Answer, state: State, time: Time): void {
   answer('teleport.run', () => done(null))
 
   registerProject(answer, state, time)
+  registerVault(answer)
 }

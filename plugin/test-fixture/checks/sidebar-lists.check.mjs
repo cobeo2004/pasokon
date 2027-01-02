@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { LIVE, textOf, shown, reads, until, scenario } from './harness.mjs'
-import { act, active, asked, both, button, click, isOff } from './sidebar-steps.mjs'
+import { act, active, asked, both, button, click, isOff, openLogs } from './sidebar-steps.mjs'
 
 const orphan = (n) => `.pk-orphan:nth-child(${n})`
 const orphanRun = (op, runtimeId = 'r1') => ['orphan.run', { runtimeId, op }]
@@ -107,11 +107,6 @@ both('removed workspace: the row still shows the computer, and a Snapshot keeps 
   await reads(page, '.pk-heading', 'old-feature')
 })
 
-const openLogs = async (page) => {
-  await page.act({ click: '.pk-menu > button' })
-  await page.evaluate(`[...document.querySelectorAll('.pk-menu-item')].find((n) => n.firstElementChild.textContent === 'Logs').click()`)
-  await page.waitFor(`document.querySelector('.pk-logs-box').textContent !== ''`, { what: 'the lines' })
-}
 const logs = ['space.logs', { spaceId: 'app' }]
 
 both('logs: More opens them once, in the computers’ place, and Refresh asks once more', {}, async (page) => {

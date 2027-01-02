@@ -1,7 +1,7 @@
 ---
 summary: Core rules: takeover lease, limits and start gate, Space lookup, saved state, the idle pause and Mac port rules
 paths: crates/pasokon-core/src/**, crates/pasokon-core/tests/**, crates/pasokon/src/daemon/gate/run.rs, crates/pasokon/src/daemon/hub/takeover.rs
-updated: dc3a8f0
+updated: b5201fc
 ---
 
 # Control and limits
@@ -101,7 +101,7 @@ others' use minus active Space memory (counted once per id) minus reservations a
 memory total the check is skipped. `release` removes the reservation
 (`crates/pasokon-core/src/limits/start_gate.rs:145-147`). `check_file_size` refuses a transfer over `max_file_bytes`
 with `file_too_large` (`crates/pasokon-core/src/limits/files.rs:7-15`), and `check_project_size` refuses a project over
-the sync limits with `sync_too_large` (`crates/pasokon-core/src/project/size.rs`). The hub resolves and reserves Spaces; see
+the sync limits with `sync_too_large` (`crates/pasokon-core/src/project/size.rs`); `parse_manifest` checks `.pasokon.json` with fixed sentences and `manifest_invalid` (`crates/pasokon-core/src/project/manifest.rs`). The hub resolves and reserves Spaces; see
 [daemon-hub](daemon-hub.md).
 
 ## Activity and the idle pause

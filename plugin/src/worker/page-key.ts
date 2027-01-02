@@ -6,17 +6,20 @@ import { PAGE_KEY_SECRET } from '../protocol.ts'
 import { realClock, type Clock } from './deps.ts'
 import { LIMIT_MS, within } from './within.ts'
 
-// true once the pages send the key.
-export const PAGE_KEY_REQUIRED = false
+/** A request only a person may make is refused without the key, wherever Orca can keep one. */
+export const PAGE_KEY_REQUIRED = true
 
 export type PageKeyState = 'ok' | 'missing' | 'wrong' | 'unavailable'
+
+/** Reading the key back: a page can read it, the store is only slower than `HELD_MS`, or it failed. */
+export type KeyRead = 'held' | 'slow' | 'failed'
 
 export type PageKey = {
   start(): Promise<void>
   wait(): Promise<void>
   check(key: unknown): PageKeyState
   /** Whether the store holds the key now, so that a page can read it. Puts a lost key back. */
-  held(): Promise<boolean>
+  held(): Promise<KeyRead>
   stop(): void
 }
 
@@ -24,6 +27,8 @@ export type PageKey = {
 const RETRY_AFTER_MS = [1_000, 5_000, 30_000] as const
 // Shorter than the page's own 2 s for a read, so a store too slow for the page is too slow here.
 const HELD_MS = 1_000
+/** How long a page waits for its own read. */
+const PAGE_READ_MS = 2_000
 
 export function createPageKey({
   orca,
@@ -38,7 +43,9 @@ export function createPageKey({
   let cancelRetry: (() => void) | null = null
   let attempt: Promise<void> = Promise.resolve()
   let settleAttempt: (() => void) | null = null
-  let looking: Promise<boolean> | null = null
+  let looking: Promise<KeyRead> | null = null
+  /** When the oldest call to the store that is still unanswered began. */
+  let unansweredSince: number | null = null
 
   function endAttempt(): void {
     const resolve = settleAttempt
@@ -119,22 +126,38 @@ export function createPageKey({
     return timingSafeEqual(given, stored) ? 'ok' : 'wrong'
   }
 
-  async function look(): Promise<boolean> {
+  async function look(): Promise<KeyRead> {
     const gen = generation
     const value = current
-    if (value === null) return false
+    if (value === null) return 'failed'
+    // `within` rejects alike for a refusal and for time running out, so a refusal is noted here.
+    let refused = false
+    const ask = <T>(work: () => Promise<T>): Promise<T> =>
+      within(clock, async () => {
+        unansweredSince ??= clock.now()
+        try {
+          return await work()
+        } catch (error) {
+          refused = true
+          throw error
+        } finally {
+          unansweredSince = null
+        }
+      }, HELD_MS)
     try {
-      const stored = await within(clock, () => orca.secrets.get(PAGE_KEY_SECRET), HELD_MS)
-      if (gen === generation && stored !== value) {
-        await within(clock, () => orca.secrets.set(PAGE_KEY_SECRET, value), HELD_MS)
-      }
-      return true
+      const stored = await ask(() => orca.secrets.get(PAGE_KEY_SECRET))
+      if (gen === generation && stored !== value) await ask(() => orca.secrets.set(PAGE_KEY_SECRET, value))
+      return 'held'
     } catch {
-      return gen !== generation
+      // A newer start has its own key: pressing again reads that one.
+      if (gen !== generation) return 'held'
+      // Unanswered for longer than a page waits: no page gets the key from this store.
+      const hangs = unansweredSince !== null && clock.now() - unansweredSince >= PAGE_READ_MS
+      return refused || hangs ? 'failed' : 'slow'
     }
   }
 
-  function held(): Promise<boolean> {
+  function held(): Promise<KeyRead> {
     looking ??= look().finally(() => { looking = null })
     return looking
   }

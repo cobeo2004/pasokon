@@ -4,6 +4,7 @@
 
 import type { OrcaWorkerApi } from 'orca/worker'
 import { registerActs } from './worker/acts.ts'
+import { createPageKey } from './worker/page-key.ts'
 import { createRequests, registerRest } from './worker/requests.ts'
 import { registerSpaces } from './worker/spaces.ts'
 import { createState, type Time } from './worker/state.ts'
@@ -24,7 +25,7 @@ export default function activate(orca: OrcaWorkerApi, time: Time = realTime): vo
   const state = createState(orca, time)
   const streams = createStreams(orca, time, state)
   shutDown = streams.stop
-  const requests = createRequests(orca, state)
+  const requests = createRequests(orca, state, createPageKey(orca))
   registerRest(requests.answer, state, time)
   registerSpaces(requests.answer, state, streams, time)
   const viewers = registerViewer(requests.answer, state, streams, time)

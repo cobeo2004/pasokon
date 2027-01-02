@@ -1,7 +1,7 @@
 ---
 summary: The daemon process, its two HTTP doors, the Mac port route, the /x viewer surface, request checks and safe errors
 paths: crates/pasokon/src/daemon/auth/**, crates/pasokon/src/daemon/log.rs, crates/pasokon/src/daemon/process/**, crates/pasokon/src/daemon/server/*.rs, crates/pasokon/src/daemon/server/operator/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/wire/**, crates/pasokon/tests/process/**, crates/pasokon/tests/server/**, crates/pasokon/tests/external/**
-updated: a0cb750
+updated: b5201fc
 ---
 
 # Daemon and server
@@ -83,7 +83,7 @@ key never opens `/v1`. Its answers are fixed HTML or filtered headers, and it lo
 [external-viewer](external-viewer.md).
 
 Bodies are capped at 256 KiB on every route except the agent tool route, which takes 6 MiB + 256 KiB, and a body over
-the limit is 413 `file_too_large`; bad JSON is 400 `invalid_input` "The request is not valid." Project sync errors use the same envelope: 413 `sync_too_large` and 500 `sync_failed`; a port rule error is 409 `port_blocked` (`crates/pasokon-core/src/shared/error.rs`, `crates/pasokon/src/daemon/server/error.rs`).
+the limit is 413 `file_too_large`; bad JSON is 400 `invalid_input` "The request is not valid." Project sync errors use the same envelope: 413 `sync_too_large` and 500 `sync_failed`; project setup adds 400 `manifest_invalid`; a port rule error is 409 `port_blocked` (`crates/pasokon-core/src/shared/error.rs`, `crates/pasokon/src/daemon/server/error.rs`).
 (`crates/pasokon/src/daemon/server/body.rs:13-14`, `body.rs:19-57`). The agent key guard runs before the tool body is
 read (`crates/pasokon/src/daemon/server/router.rs:75-80`). Path Space ids must be 16 lowercase hex, `waitMs` at most
 30,000, and unknown or duplicate query keys are refused (`crates/pasokon/src/daemon/server/body.rs:59-91`,

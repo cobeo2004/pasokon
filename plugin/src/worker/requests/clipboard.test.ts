@@ -99,7 +99,9 @@ test('a wrong answer is backend_failed and input mistakes stay local', async () 
   for (const input of [null, {}, { spaceId: '' }, { spaceId: 1 }]) {
     for (const name of ['clipboard.send', 'clipboard.fetch'] as const) {
       const answer = await r.worker.request(name, input as never)
-      assert.deepEqual(answer, failure('invalid_input', errorText('invalid_input')), name)
+      // Null carries no key, so it is refused before it is read.
+      const code = input === null ? 'not_from_page' : 'invalid_input'
+      assert.deepEqual(answer, failure(code, errorText(code)), name)
     }
   }
   assert.equal(r.requests().length, before)

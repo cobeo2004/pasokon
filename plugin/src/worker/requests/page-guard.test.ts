@@ -1,5 +1,6 @@
 import { assert, test } from 'orca/testing'
-import { PAGE_KEY_REQUIRED, type PageKey, type PageKeyState } from '../page-key.ts'
+import { errorText } from '../../ui/core/result.ts'
+import { PAGE_KEY_REQUIRED, type KeyRead, type PageKey, type PageKeyState } from '../page-key.ts'
 import {
   createPageKeyGuard,
   GUARDED_REQUESTS,
@@ -12,7 +13,11 @@ import {
 const SOFT: GuardedName = 'lease.take'
 const STRICT: GuardedName = 'project.port'
 
-function fakeKey(state: PageKeyState, events?: string[], held = true): PageKey {
+test('the page says a refused key in the words the worker sends', () => {
+  assert.equal(errorText('not_from_page'), NOT_FROM_PAGE_MESSAGE)
+})
+
+function fakeKey(state: PageKeyState, events?: string[], held: KeyRead = 'held'): PageKey {
   return {
     start: async () => {},
     wait: async () => {
@@ -32,6 +37,15 @@ const refused = {
   error: { code: 'not_from_page', message: NOT_FROM_PAGE_MESSAGE }
 }
 
+/** A strict request on a Mac that cannot encrypt: the page shows this and repeats nothing. */
+const needsSecrets = {
+  ok: false,
+  error: {
+    code: 'not_supported',
+    message: "This needs Orca to keep secrets safely on this Mac, and it can't right now."
+  }
+}
+
 function allowed(kind: GuardKind, state: PageKeyState, required: boolean): boolean {
   if (state === 'ok') return true
   if (kind === 'strict') return false
@@ -48,8 +62,17 @@ test('the guarded list names every guarded request and whether it is soft or str
     'external.prepare': 'soft',
     'clipboard.send': 'soft',
     'clipboard.fetch': 'soft',
+    'space.run': 'soft',
+    'orphan.run': 'soft',
+    'space.create': 'soft',
+    'space.logs': 'soft',
     'project.run': 'strict',
-    'project.port': 'strict'
+    'project.port': 'strict',
+    'credential.list': 'soft',
+    'credential.save': 'strict',
+    'credential.delete': 'strict',
+    'credential.answer': 'strict',
+    'credential.leftOver': 'strict'
   })
   assert.equal(NOT_FROM_PAGE_MESSAGE, 'Press it again in Pasokon.')
 })
@@ -67,7 +90,8 @@ test('soft and strict allow and refuse each key state, including PAGE_KEY_REQUIR
         if (allowed(kind, state, required)) {
           assert.equal(answer, null, label)
         } else {
-          assert.deepEqual(answer, refused, label)
+          const strictWithoutStore = kind === 'strict' && state === 'unavailable'
+          assert.deepEqual(answer, strictWithoutStore ? needsSecrets : refused, label)
         }
       }
     }
@@ -75,15 +99,12 @@ test('soft and strict allow and refuse each key state, including PAGE_KEY_REQUIR
 })
 
 test('the guard uses PAGE_KEY_REQUIRED by default and waits before checking the key', async () => {
-  assert.equal(PAGE_KEY_REQUIRED, false)
+  assert.equal(PAGE_KEY_REQUIRED, true)
   const events: string[] = []
   const guard = createPageKeyGuard(fakeKey('missing', events))
-  assert.equal(await guard(SOFT, { spaceId: 'app' }), null)
+  assert.deepEqual(await guard(SOFT, { spaceId: 'app' }), refused)
   assert.deepEqual(events, ['wait', 'check'])
-  assert.deepEqual(
-    await createPageKeyGuard(fakeKey('missing'), true)(SOFT, { spaceId: 'app' }),
-    refused
-  )
+  assert.equal(await createPageKeyGuard(fakeKey('missing'), false)(SOFT, { spaceId: 'app' }), null)
 })
 
 test('the guard reads only the pageKey of a record and treats absent or null as missing', async () => {
@@ -95,7 +116,7 @@ test('the guard reads only the pageKey of a record and treats absent or null as 
       seen.push(value)
       return value === undefined || value === null ? 'missing' : 'ok'
     },
-    held: async () => true,
+    held: async () => 'held' as const,
     stop: () => {}
   }
   const guard = createPageKeyGuard(key, false)
@@ -116,7 +137,7 @@ test('every guarded request is wrapped at registration and no unlisted name is c
       checks.push('checked')
       return 'ok'
     },
-    held: async () => true,
+    held: async () => 'held' as const,
     stop: () => {}
   }
   const guard = createPageKeyGuard(key)
@@ -127,11 +148,20 @@ test('every guarded request is wrapped at registration and no unlisted name is c
   }
   assert.equal(isGuarded('state.get'), false)
   assert.equal(isGuarded('project.output'), false)
+  assert.equal(isGuarded('credential.revoke'), false)
 })
 
-test('a store that stopped working never refuses the person, and never passes a strict request', async () => {
+test('a store that stopped working never refuses the person, and a strict request says why it cannot run', async () => {
   for (const state of ['missing', 'wrong'] as const) {
-    const guard = createPageKeyGuard(fakeKey(state, undefined, false), true)
+    const guard = createPageKeyGuard(fakeKey(state, undefined, 'failed'), true)
+    assert.equal(await guard(SOFT, { pageKey: null }), null, state)
+    assert.deepEqual(await guard(STRICT, { pageKey: null }), needsSecrets, state)
+  }
+})
+
+test('a store that is only slow never refuses the person, and a strict request asks for another press', async () => {
+  for (const state of ['missing', 'wrong'] as const) {
+    const guard = createPageKeyGuard(fakeKey(state, undefined, 'slow'), true)
     assert.equal(await guard(SOFT, { pageKey: null }), null, state)
     assert.deepEqual(await guard(STRICT, { pageKey: null }), refused, state)
   }

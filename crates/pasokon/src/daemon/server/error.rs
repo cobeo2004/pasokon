@@ -174,6 +174,7 @@ fn status_for(code: ErrorCode) -> StatusCode {
         ErrorCode::SyncTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
         ErrorCode::BackendFailed => StatusCode::INTERNAL_SERVER_ERROR,
         ErrorCode::SyncFailed => StatusCode::INTERNAL_SERVER_ERROR,
+        ErrorCode::ManifestInvalid => StatusCode::BAD_REQUEST,
         _ => StatusCode::CONFLICT,
     }
 }

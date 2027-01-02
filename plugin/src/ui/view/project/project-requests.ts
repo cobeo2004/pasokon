@@ -6,7 +6,6 @@ import type { Result, Snapshot, Space } from '../../../protocol.ts'
 import { answered } from '../../core/result.ts'
 import { timerOn } from '../elements/timer.ts'
 import type { Surface } from '../surface/surface.ts'
-import { personRequest } from './person-request.ts'
 import type { ProjectButton, ProjectOp } from './project-model.ts'
 import { createProjectNews, type Told } from './project-news.ts'
 
@@ -107,7 +106,7 @@ export function createProjectRequests(
       const why = await runs.send(
         spaceId,
         op,
-        () => personRequest(surface.request, 'project.run', { spaceId, op, workspaceId }),
+        () => surface.request('project.run', { spaceId, op, workspaceId }),
         (ok) => {
           held = cancelling ? news.cancelAnswered(spaceId, ok) : null
           if (held) tell(spaceId, held)
@@ -123,7 +122,7 @@ export function createProjectRequests(
       refused = {}
       asked = port
       const why = await ports.send(spaceId, port === null ? 'stop' : 'allow', () =>
-        personRequest(surface.request, 'project.port', { spaceId, port })
+        surface.request('project.port', { spaceId, port })
       )
       answer('port', spaceId, why)
     },

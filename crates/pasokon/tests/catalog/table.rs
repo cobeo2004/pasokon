@@ -1,6 +1,6 @@
 use pasokon::catalog::{self, Answer};
 
-const EXPECTED: [&str; 31] = [
+const EXPECTED: [&str; 35] = [
     "space_list",
     "space_info",
     "request_human_takeover",
@@ -32,6 +32,10 @@ const EXPECTED: [&str; 31] = [
     "fs_copy_out",
     "fs_list",
     "project_sync",
+    "project_setup",
+    "project_start",
+    "project_status",
+    "project_stop",
 ];
 
 fn described(name: &str) -> catalog::ToolAnswer {

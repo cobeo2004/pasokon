@@ -38,7 +38,7 @@ function fakeOrca(options: FakeOptions = {}) {
 }
 
 test('start asks protection, writes a fresh 32-byte hex key, and check tells each state', async () => {
-  assert.equal(PAGE_KEY_REQUIRED, false)
+  assert.equal(PAGE_KEY_REQUIRED, true)
   const { orca, state } = fakeOrca()
   const key = createPageKey({ orca, clock: fakeClock() })
   assert.equal(key.check('anything'), 'unavailable')
@@ -244,7 +244,7 @@ test('a protection question that failed or took too long is asked again, an unpr
   assert.equal(state.protections, 1)
 })
 
-test('held tells whether a page can read the key, within 1 s, and puts a lost one back', async () => {
+test('held tells a key a page can read from a slow and a failing store, and puts a lost one back', async () => {
   const clock = fakeClock(0)
   let get: () => Promise<string | null> = async () => null
   const { orca, state } = fakeOrca({ get: () => get() })
@@ -252,18 +252,38 @@ test('held tells whether a page can read the key, within 1 s, and puts a lost on
   await key.start()
   const value = state.writes[0]!.value
   get = async () => value
-  assert.equal(await key.held(), true)
+  assert.equal(await key.held(), 'held')
   assert.equal(state.writes.length, 1)
   get = async () => null
-  assert.equal(await key.held(), true)
+  assert.equal(await key.held(), 'held')
   assert.deepEqual(state.writes.map((write) => write.value === value), [true, true])
   get = async () => { throw new Error('vault refused') }
-  assert.equal(await key.held(), false)
+  assert.equal(await key.held(), 'failed')
   get = () => new Promise(() => {})
-  let answer: boolean | null = null
+  let answer: string | null = null
   void key.held().then((held) => { answer = held })
   await clock.advance(999)
   assert.equal(answer, null)
   await clock.advance(1)
-  assert.equal(answer, false)
+  assert.equal(answer, 'slow')
+})
+
+test('a store that never answers counts as failing once a page would have given up, and as well when it answers', async () => {
+  const clock = fakeClock(0)
+  let get: () => Promise<string | null> = () => new Promise(() => {})
+  const { orca, state } = fakeOrca({ get: () => get() })
+  const key = createPageKey({ orca, clock })
+  await key.start()
+  const look = async () => {
+    const answer = key.held()
+    await clock.advance(1_000)
+    return answer
+  }
+  assert.equal(await look(), 'slow')
+  await clock.advance(1_000)
+  assert.equal(await look(), 'failed')
+  get = async () => state.writes[0]!.value
+  assert.equal(await look(), 'held')
+  get = () => new Promise(() => {})
+  assert.equal(await look(), 'slow')
 })

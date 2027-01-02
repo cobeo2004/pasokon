@@ -6,6 +6,13 @@ import { startWorker, stopRig, until, waitHealth, type Rig } from './testing/rig
 const NOT_FROM_PAGE = { code: 'not_from_page', message: 'Press it again in Pasokon.' }
 const NOT_FROM_PAGE_ANSWER = { ok: false, error: NOT_FROM_PAGE }
 const NOT_YET = { code: 'not_supported', message: "This isn't here yet." }
+const NEEDS_SECRETS_ANSWER = {
+  ok: false,
+  error: {
+    code: 'not_supported',
+    message: "This needs Orca to keep secrets safely on this Mac, and it can't right now."
+  }
+}
 
 let rig: Rig | null = null
 // A failing assertion must not print a page key.
@@ -24,8 +31,9 @@ async function keyOf(r: Rig): Promise<string> {
   return value
 }
 
+// These tests say for themselves which key a request carries.
 async function ready(options: Parameters<typeof startWorker>[0] = {}): Promise<Rig> {
-  rig = await startWorker(options)
+  rig = await startWorker({ keyed: false, ...options })
   await waitHealth(rig)
   return rig
 }
@@ -33,38 +41,37 @@ async function ready(options: Parameters<typeof startWorker>[0] = {}): Promise<R
 test('a worker start writes a new 64-character hex page key each time', async () => {
   const first = await ready()
   const keyOne = await keyOf(first)
-  assert.match(keyOne, /^[0-9a-f]{64}$/)
+  assert.ok(/^[0-9a-f]{64}$/.test(keyOne), 'the first key is 64 hex characters')
   await stopRig(rig)
   rig = null
 
   const second = await ready()
   const keyTwo = await keyOf(second)
-  assert.match(keyTwo, /^[0-9a-f]{64}$/)
-  assert.notEqual(keyOne, keyTwo)
+  assert.ok(/^[0-9a-f]{64}$/.test(keyTwo), 'the second key is 64 hex characters')
+  assert.ok(keyOne !== keyTwo, 'the next one is another')
 })
 
-test('soft requests accept ok and missing, and refuse wrong before the service', async () => {
+test('soft requests accept only the key, and refuse any other before the service', async () => {
   const r = await ready()
   const key = await keyOf(r)
   assert.deepEqual(
     await r.worker.request('clipboard.send', { spaceId: 'app', pageKey: key }),
     { ok: true, value: { bytes: 0 } }
   )
-  assert.deepEqual(
-    await r.worker.request('clipboard.fetch', { spaceId: 'app' }),
-    { ok: true, value: { bytes: 0 } }
-  )
-  assert.deepEqual(
-    await r.worker.request('clipboard.send', { spaceId: 'app', pageKey: null as never }),
-    { ok: true, value: { bytes: 0 } }
-  )
   const clipboards = () => r.requests().filter((request) => request.path.includes('/clipboard/')).length
-  for (const key of ['', 'wrong-key', 'k'.repeat(64), 3]) {
-    const before = clipboards()
-    const answer = await r.worker.request('clipboard.send', { spaceId: 'app', pageKey: key } as never)
-    assert.deepEqual(answer, NOT_FROM_PAGE_ANSWER, String(key))
-    assert.equal(clipboards(), before, `wrong key ${String(key)} sent a request`)
+  const before = clipboards()
+  for (const [label, input] of [
+    ['none', { spaceId: 'app' }],
+    ['null', { spaceId: 'app', pageKey: null }],
+    ['empty', { spaceId: 'app', pageKey: '' }],
+    ['wrong', { spaceId: 'app', pageKey: 'wrong-key' }],
+    ['same length', { spaceId: 'app', pageKey: 'k'.repeat(64) }],
+    ['a number', { spaceId: 'app', pageKey: 3 }]
+  ] as const) {
+    const answer = await r.worker.request('clipboard.send', input as never)
+    assert.deepEqual(answer, NOT_FROM_PAGE_ANSWER, label)
   }
+  assert.equal(clipboards(), before, 'a refused request reached the service')
 })
 
 test('strict requests accept only ok and refuse missing, null, empty and wrong keys', async () => {
@@ -89,31 +96,34 @@ test('strict requests accept only ok and refuse missing, null, empty and wrong k
   }
 })
 
-test('an unavailable page key passes soft requests and refuses strict ones', async () => {
+test('an unavailable page key passes soft requests and says why a strict one cannot run', async () => {
   const r = await ready({
     hostResults: { 'secrets.protection': { status: 'unavailable' } }
   })
-  assert.deepEqual(
-    await r.worker.request('clipboard.send', { spaceId: 'app' }),
-    { ok: true, value: { bytes: 0 } }
-  )
-  assert.deepEqual(
-    await r.worker.request('clipboard.send', { spaceId: 'app', pageKey: 'wrong' }),
-    { ok: true, value: { bytes: 0 } }
-  )
+  for (const input of [{ spaceId: 'app' }, { spaceId: 'app', pageKey: null }, { spaceId: 'app', pageKey: 'wrong' }]) {
+    assert.deepEqual(
+      await r.worker.request('clipboard.send', input as never),
+      { ok: true, value: { bytes: 0 } },
+      withoutKey(input)
+    )
+  }
   for (const [name, input] of [
-    ['project.run', { spaceId: 'app', op: 'stop', workspaceId: null, pageKey: 'wrong' }],
+    ['project.run', { spaceId: 'app', op: 'stop', workspaceId: null, pageKey: '' }],
     ['project.port', { spaceId: 'app', port: null, pageKey: 'wrong' }],
-    ['project.port', { spaceId: 'app', port: null }]
+    ['project.port', { spaceId: 'app', port: null }],
+    // Before any other check of the input.
+    ['project.run', { spaceId: 5, op: 'nothing' }],
+    ['project.port', null]
   ] as const) {
     const answer = await r.worker.request(name as 'project.run', input as never)
-    assert.deepEqual(answer, NOT_FROM_PAGE_ANSWER, name)
+    assert.deepEqual(answer, NEEDS_SECRETS_ANSWER, `${name} ${withoutKey(input)}`)
   }
 })
 
 test('a slow store holds requests at most 3 seconds, then counts unavailable', async () => {
   let release: (value: unknown) => void = () => {}
   const r = await startWorker({
+    keyed: false,
     hostResults: {
       'secrets.protection': () => new Promise((resolve) => { release = resolve })
     }
@@ -142,7 +152,7 @@ test('a slow store holds requests at most 3 seconds, then counts unavailable', a
   release({ status: 'os-keyring' })
   await settle()
   assert.deepEqual(await softRequest, { ok: true, value: { bytes: 0 } })
-  assert.deepEqual(await strictRequest, NOT_FROM_PAGE_ANSWER)
+  assert.deepEqual(await strictRequest, NEEDS_SECRETS_ANSWER)
 })
 
 test('a failing store counts unavailable and retries after 1 s, 5 s and then every 30 s', async () => {
@@ -156,7 +166,7 @@ test('a failing store counts unavailable and retries after 1 s, 5 s and then eve
   )
   assert.deepEqual(
     await r.worker.request('project.port', { spaceId: 'app', port: null } as never),
-    NOT_FROM_PAGE_ANSWER
+    NEEDS_SECRETS_ANSWER
   )
   const writes = r.host.callsOf('secrets.set').length
   await r.clock.advance(999)

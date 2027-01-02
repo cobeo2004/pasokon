@@ -92,6 +92,7 @@ export function snapshot(spaces: Space[], over: Partial<Snapshot> = {}): Snapsho
     focused: { ...APP, local: true },
     // A remote computer takes no place.
     running: { count: spaces.filter((s) => s.backend !== 'remote' && (s.status.kind === 'running' || s.status.kind === 'busy')).length, max: 3 },
+    vault: null,
     ...over
   }
 }

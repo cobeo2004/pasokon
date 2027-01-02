@@ -133,7 +133,8 @@ export function actSteps({ send, evaluate, worker, held, answer }) {
     /** The tab's file changes under it. */
     file: (text) => evaluate(`window.__pk.file(${JSON.stringify(text)})`),
     async fixture({ name, input }) {
-      const answered = await worker.request(name, input)
+      // What a test asks by hand goes with the key, as a page's would.
+      const answered = await worker.request(name, name.startsWith('fixture.') ? input : worker.withKey(input))
       if (answered && answered.ok === false) throw new Error(`${name}: ${answered.error.message}`)
     },
     hold: async (name) => void held.set(name, held.get(name) ?? []),

@@ -1,7 +1,7 @@
 ---
 summary: Copying the workspace project into /workspace: what is left out, steps, limits, errors and tests
 paths: crates/pasokon-core/src/project/**, crates/pasokon-core/tests/project/**, crates/pasokon-core/src/limits/settings.rs, crates/pasokon-core/src/shared/error.rs, crates/pasokon/src/daemon/desktop/project/**, crates/pasokon/src/daemon/desktop/files/host_dir.rs, crates/pasokon/src/daemon/server/agent/tools/project.rs, crates/pasokon/src/catalog/tool.rs, crates/pasokon/src/cli/args/project.rs, crates/pasokon/src/cli/request/project.rs, crates/pasokon/src/client/limit.rs, crates/pasokon/tests/agent/project/**, crates/pasokon/tests/live_docker/project.rs
-updated: a0cb750
+updated: dfad82b
 ---
 
 # Project sync
@@ -33,9 +33,11 @@ entry the `.gitignore` and `info/exclude` of its folder and of each folder above
 repository do not count, as in Git. A `.gitignore` that is a link or another type has no rules; one that cannot be read
 or is over 1 MiB stops the sync with `sync_failed`. An exclude file named in the repository's own `.git/config`, or
 through `include.path` in `~/.gitconfig`, is not read. The scan keeps only regular files and links, sorted by relative
-path; secret-like names become `skippedSecrets` (even when a `.gitignore` negation names them), and other types are left
-out. It stops at 200,000 entries with `more` true; a name that vanished during the walk is a change (see Retry), another
-error below the root is `local_io`, never a half list, and a workspace path that is not a folder is `path_not_allowed`.
+path; a name on the fixed secret list is named in `skippedSecrets` before ignore rules are asked, so even an ignored
+`.env` is named and not copied, an ignored folder is not entered so nothing inside it is named, a secret folder such as
+`.ssh` is named once and not entered, and other types are left out. It stops at 200,000 entries with `more` true; a name
+that vanished during the walk is a change (see Retry), another error below the root is `local_io`, never a half list,
+and a workspace path that is not a folder is `path_not_allowed`.
 Link targets are read through `host_dir::read_link`, which follows no other link. Links are kept only when their target
 is relative and resolves inside the project by parts; others count in `skippedLinks`.
 
@@ -96,9 +98,9 @@ guest step has 120 s.
 
 The whole work runs in `call.change_with_release(..., Turn::Skip, ...)`, holding the pen; Take Control cancels it with
 `human_in_control` and the running guest step is killed through the stop handle; an upload is dropped. `busy.rs` allows
-one sync per computer and a second (or another agent) gets `space_busy` at once. Step 6 runs in its own task, started
+one project job (sync, setup, start or stop) per computer and a second (or another agent) gets `space_busy` at once. Step 6 runs in its own task, started
 after a last check that the call is not cancelled and the caller is there, with no stop handle, `kill_on_disconnect` off
-and 60 s; the call waits for it and the busy guard moves into it, so a cancel during 6 lets commit finish. After a cancel
+and 60 s; the call waits for it and its share of the busy guard moves into it, so a cancel during 6 lets commit finish. After a cancel
 or error before step 6 the stage is removed in a background task (one try, 5 s, without the pen); a later `begin` removes
 one over an hour old. A change on the Mac during the sync restarts from the scan once; a second change is `sync_failed`
 "The project kept changing while it was copied. Try again." Only the single steps have time limits, not the whole
@@ -129,4 +131,5 @@ sending no parts, one edited file, Take Control during a 60 MB sync, and a 90 MB
 server's Caddy (20.66 s measured).
 
 See [agent-tools](agent-tools.md) for the tool table, [control-and-limits](control-and-limits.md) for limits,
-[cli-and-client](cli-and-client.md) for the CLI and client limit, and [cua-gotchas](cua-gotchas.md) for real desktops.
+[cli-and-client](cli-and-client.md) for the CLI and client limit, [project-setup-service](project-setup-service.md) for setup and the
+dev server, and [cua-gotchas](cua-gotchas.md) for real desktops.
