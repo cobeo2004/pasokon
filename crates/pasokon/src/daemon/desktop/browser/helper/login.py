@@ -78,10 +78,9 @@ def call_login(conn, context_id, args, timeout=LOGIN_TIMEOUT, await_promise=Fals
     return value, None
 
 
-def run_login_script(conn, context_id, args, timeout=LOGIN_TIMEOUT,
-                     await_promise=False):
+def run_login_script(conn, context_id, args):
     try:
-        return call_login(conn, context_id, args, timeout, await_promise)
+        return call_login(conn, context_id, args)
     except CdpTimeout:
         raise
     except CdpClosed:
@@ -142,6 +141,9 @@ def login_look(req):
 
 
 def login_fill(req):
+    # Never a tab of our own choosing: what is filled was allowed for one.
+    if not req.get("tabId"):
+        return error("tab_gone")
     tab, problem = active_tab(req)
     if problem is not None:
         return problem
@@ -186,9 +188,15 @@ def login_fill(req):
             None,
             None,
         ]
-        value, problem = run_login_script(
-            conn, context_id, submit_args, await_promise=True,
-        )
+        try:
+            value, problem = call_login(
+                conn, context_id, submit_args, await_promise=True,
+            )
+        except CdpTimeout:
+            raise
+        except CdpError:
+            # The page went on, or its window closed: it took what was filled.
+            return ok({"filled": filled, "submitted": True})
         if problem is not None:
             return problem
         problem = login_error(value)
@@ -218,7 +226,7 @@ def login_fill(req):
             except CdpTimeout:
                 raise
             except CdpError:
-                return ok({"filled": filled, "submitted": True})
+                pass
             return ok({"filled": filled, "submitted": True})
         submitted = value.get("submitted")
         if not isinstance(submitted, bool):

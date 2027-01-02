@@ -55,7 +55,7 @@ fn program() -> String {
     text
 }
 
-async fn healthy(raw: &SpacesdClient, port: u16) -> bool {
+pub(super) async fn healthy(raw: &SpacesdClient, port: u16) -> bool {
     let script = format!(
         "import urllib.request as u; print(u.urlopen('http://127.0.0.1:{port}/health', \
          timeout=1).status)"
@@ -143,16 +143,16 @@ async fn run_helper(raw: &SpacesdClient, request: Value) -> Value {
     serde_json::from_slice(&output.stdout).expect("helper answer json")
 }
 
-fn ok_result(answer: &Value) -> &Value {
+pub(super) fn ok_result(answer: &Value) -> &Value {
     assert_eq!(answer["ok"], json!(true), "{answer}");
     &answer["result"]
 }
 
-fn assert_error(answer: &Value, code: &str) {
+pub(super) fn assert_error(answer: &Value, code: &str) {
     assert_eq!(answer, &json!({"ok": false, "error": code}), "{answer}");
 }
 
-async fn look(
+pub(super) async fn look(
     raw: &SpacesdClient,
     tab: &str,
     username_selector: Option<&str>,
@@ -172,7 +172,7 @@ async fn look(
     .await
 }
 
-async fn fill(
+pub(super) async fn fill(
     raw: &SpacesdClient,
     tab: &str,
     origin: &str,
@@ -198,7 +198,7 @@ async fn fill(
     .await
 }
 
-async fn open(deploy: &Deploy, id: SpaceId, url: &str) -> String {
+pub(super) async fn open(deploy: &Deploy, id: SpaceId, url: &str) -> String {
     let page = open_tab(deploy, id, url, false).await;
     page["tabId"].as_str().expect("tabId").to_string()
 }

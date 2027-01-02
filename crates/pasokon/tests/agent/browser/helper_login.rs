@@ -236,6 +236,12 @@ for submitted in [True, False]:
     assert second_values[1] == "https://a.test"
     assert marker not in json.dumps(second["arguments"])
     assert marker not in second["functionDeclaration"]
+# A fill that names no tab is never done in one of our own choosing.
+conn = FakeConn([])
+holder["conn"] = conn
+answer = login_fill(fill_req(tabId=None, password="secret"))
+assert answer == {"ok": False, "error": "tab_gone"}, answer
+assert conn.methods == [], conn.methods
 # No submit keeps one script call and no awaitPromise.
 conn = FakeConn([script_result({"filled": ["username"]})])
 holder["conn"] = conn
@@ -321,7 +327,7 @@ assert answer == {"ok": False, "error": "no_answer"}, answer
 }
 
 #[test]
-fn helper_login_cdp_errors_and_lost_context_are_page_changed_without_retry() {
+fn helper_login_lost_context_is_page_changed_before_the_submit_and_success_at_it() {
     let script = r##"
 # First script loses its context: page_changed, no second call.
 conn = FakeConn([CdpError()])
@@ -337,21 +343,25 @@ holder["conn"] = conn
 answer = login_fill(fill_req(password="secret", submit=True))
 assert answer == {"ok": False, "error": "page_changed"}, answer
 assert len(conn.script_calls) == 1
-# The submit script loses its context after the first script: page_changed.
-conn = FakeConn([
-    script_result({"filled": ["password"]}),
-    CdpError(),
-])
+# The page going away, or closing its tab, as the form is sent is success.
+for failure in [CdpError(), CdpClosed()]:
+    conn = FakeConn([script_result({"filled": ["password"]}), failure])
+    holder["conn"] = conn
+    answer = login_fill(fill_req(password="secret", submit=True))
+    assert answer == {"ok": True, "result": {
+        "filled": ["password"], "submitted": True,
+    }}, answer
+    assert conn.methods == [
+        "Page.getFrameTree",
+        "Page.createIsolatedWorld",
+        "Runtime.callFunctionOn",
+        "Runtime.callFunctionOn",
+    ], conn.methods
+# No answer to it is no answer: nothing says that the form went.
+conn = FakeConn([script_result({"filled": ["password"]}), CdpTimeout()])
 holder["conn"] = conn
 answer = login_fill(fill_req(password="secret", submit=True))
-assert answer == {"ok": False, "error": "page_changed"}, answer
-assert conn.methods == [
-    "Page.getFrameTree",
-    "Page.createIsolatedWorld",
-    "Runtime.callFunctionOn",
-    "Runtime.callFunctionOn",
-], conn.methods
-assert len(conn.script_calls) == 2
+assert answer == {"ok": False, "error": "no_answer"}, answer
 # The setup calls before a script keep the existing error mapping.
 conn = FakeConn([], frame_error=CdpError())
 holder["conn"] = conn

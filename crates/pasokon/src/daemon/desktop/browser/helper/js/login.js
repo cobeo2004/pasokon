@@ -35,19 +35,27 @@
     const fields = found.fields;
     const setter = Object.getOwnPropertyDescriptor(
       HTMLInputElement.prototype, 'value');
+    // The page's own listeners run in between and may have turned the field into one that shows it.
+    const hides = (el) => el !== fields.password || attrType(el) === 'password';
     const fillOne = (el, value) => {
       try {
         el.focus();
       } catch (e) {
-        return false;
+        return 'not_text';
       }
       if (!setter || !setter.set) {
-        return false;
+        return 'not_text';
+      }
+      if (!hides(el)) {
+        return 'not_password';
+      }
+      if (!el.isConnected || !counts(el)) {
+        return 'page_changed';
       }
       try {
         setter.set.call(el, value);
       } catch (e) {
-        return false;
+        return 'not_text';
       }
       try {
         el.dispatchEvent(new InputEvent('input', {
@@ -58,50 +66,61 @@
         el.dispatchEvent(new Event('change', { bubbles: true }));
       } catch (e) {
       }
-      return el.value === value;
+      if (!hides(el)) {
+        setter.set.call(el, '');
+        return 'not_password';
+      }
+      return el.value === value ? null : 'not_text';
     };
+    // A page may send itself at the last digit. Then it is not sent a second time.
+    const state = { origin: loc, form: null, last: null, code: false, sent: false };
+    const sent = () => {
+      state.sent = true;
+    };
+    for (const field of [fields.username, fields.password].concat(fields.code)) {
+      if (field) {
+        field.getRootNode().addEventListener('submit', sent, true);
+      }
+    }
+    if (globalThis.navigation) {
+      navigation.addEventListener('navigate', sent);
+    }
     const filled = [];
     let last = null;
     if (usernameValue !== null && fields.username) {
-      if (!fillOne(fields.username, usernameValue)) {
-        return { error: 'not_text' };
+      const problem = fillOne(fields.username, usernameValue);
+      if (problem) {
+        return { error: problem };
       }
       filled.push('username');
       last = fields.username;
     }
     if (passwordValue !== null && fields.password) {
-      if (!fillOne(fields.password, passwordValue)) {
-        return { error: 'not_text' };
+      const problem = fillOne(fields.password, passwordValue);
+      if (problem) {
+        return { error: problem };
       }
       filled.push('password');
       last = fields.password;
     }
     if (codeValue !== null && fields.code.length > 0) {
-      if (fields.code.length === 1) {
-        if (!fillOne(fields.code[0], codeValue)) {
-          return { error: 'not_text' };
+      const digits = fields.code.length === 1 ? [codeValue] : Array.from(codeValue);
+      for (let i = 0; i < fields.code.length; i++) {
+        const problem = fillOne(fields.code[i], i < digits.length ? digits[i] : '');
+        if (problem) {
+          return { error: problem };
         }
-        last = fields.code[0];
-      } else {
-        const chars = Array.from(codeValue);
-        for (let i = 0; i < fields.code.length; i++) {
-          const digit = i < chars.length ? chars[i] : '';
-          if (!fillOne(fields.code[i], digit)) {
-            return { error: 'not_text' };
-          }
-          last = fields.code[i];
-        }
+        last = fields.code[i];
       }
+      state.code = true;
       filled.push('code');
     }
     if (filled.length === 0) {
       return { error: 'no_login' };
     }
-    globalThis.__pasokonLogin = {
-      origin: loc,
-      form: last.form || null,
-      last: last,
-    };
+    state.form = last.form || null;
+    state.last = last;
+    globalThis.__pasokonLogin = state;
     return { filled: filled };
   }
   if (mode === 'submit') {
@@ -113,59 +132,50 @@
     if (loc !== origin) {
       return { error: 'other_origin' };
     }
-    if (!state.form) {
-      if (document.activeElement !== state.last) {
-        return { submitted: false };
+    const root = state.last.getRootNode();
+    const ready = () => {
+      if (!state.form) {
+        // In a shadow root the document's own active element is the host.
+        return root.activeElement === state.last ? { ready: true } : { submitted: false };
       }
-      return { ready: true };
-    }
-    const form = state.form;
+      const elements = Object.getOwnPropertyDescriptor(
+        HTMLFormElement.prototype, 'elements').get.call(state.form);
+      const button = Array.from(elements).find((el) => vis(el)
+        && ['submit', 'image'].includes(el.type) && el.tagName !== 'OBJECT');
+      if (button && button.matches(':disabled')) {
+        return null;
+      }
+      // As Enter does it: the button's own click first, then the form's checks.
+      let click = null;
+      const clicked = (event) => {
+        click = event;
+      };
+      addEventListener('click', clicked, true);
+      state.sent = false;
+      if (button) {
+        HTMLElement.prototype.click.call(button);
+      } else {
+        HTMLFormElement.prototype.requestSubmit.call(state.form);
+      }
+      removeEventListener('click', clicked, true);
+      return { submitted: state.sent || (click !== null && click.defaultPrevented) };
+    };
     return new Promise((resolve) => {
       const started = Date.now();
       const step = () => {
-        let button = null;
+        let answer = null;
         try {
-          for (const el of form.elements) {
-            const tag = el.tagName;
-            const raw = (el.getAttribute('type') || '').toLowerCase();
-            const submit = (tag === 'INPUT' && raw === 'submit')
-              || (tag === 'BUTTON' && (raw === 'submit' || raw === ''));
-            if (submit && vis(el)) {
-              button = el;
-              break;
-            }
-          }
+          answer = state.sent ? { submitted: true } : ready();
         } catch (e) {
-          resolve({ error: 'backend' });
-          return;
+          answer = { error: 'backend' };
         }
-        if (!button) {
-          try {
-            form.requestSubmit();
-          } catch (e) {
-            resolve({ error: 'backend' });
-            return;
-          }
-          resolve({ submitted: true });
-          return;
-        }
-        if (!button.disabled) {
-          try {
-            form.requestSubmit(button);
-          } catch (e) {
-            resolve({ error: 'backend' });
-            return;
-          }
-          resolve({ submitted: true });
-          return;
-        }
-        if (Date.now() - started >= 1000) {
-          resolve({ submitted: false });
+        if (answer || Date.now() - started >= 1000) {
+          resolve(answer || { submitted: false });
           return;
         }
         setTimeout(step, 50);
       };
-      step();
+      setTimeout(step, state.code ? 200 : 0);
     });
   }
   return { error: 'backend' };
