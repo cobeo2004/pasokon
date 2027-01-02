@@ -2,10 +2,11 @@
 
 import type { PluginRequestInput, PluginRequestOutput, PluginRequests } from 'orca'
 import type { OrcaWorkerApi, PanelRequestContext } from 'orca/worker'
-import { done } from '../../src/ui/core/result.ts'
+import { done, fail } from '../../src/ui/core/result.ts'
 import { stale, type State, type Time } from './state.ts'
 
 const KEPT_CALLS = 5000
+const NOT_YET = "This isn't here yet."
 
 export type Call = { name: string; input: unknown }
 
@@ -37,7 +38,7 @@ export function createRequests(orca: OrcaWorkerApi, state: State) {
 export type Requests = ReturnType<typeof createRequests>
 export type Answer = Requests['answer']
 
-/** `state.get`, and setup, tab, external viewer, clipboard and teleport. */
+/** `state.get`, and setup, tab, external viewer, clipboard, teleport and project. */
 export function registerRest(answer: Answer, state: State, time: Time): void {
   answer('state.get', () => state.snapshot)
   answer('setup.recheck', () => done(null))
@@ -63,4 +64,8 @@ export function registerRest(answer: Answer, state: State, time: Time): void {
     })
   )
   answer('teleport.run', () => done(null))
+
+  answer('project.run', () => fail('not_supported', NOT_YET))
+  answer('project.output', () => fail('not_supported', NOT_YET))
+  answer('project.port', () => fail('not_supported', NOT_YET))
 }

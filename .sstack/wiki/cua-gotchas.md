@@ -1,36 +1,33 @@
 ---
 summary: What real Docker desktops taught us: stop, firewall helper, ownership, held input, screenless start, memory, pins
 paths: crates/pasokon/src/backend/cua/**, crates/pasokon/src/daemon/desktop/manage/launch.rs, crates/pasokon/tests/live_docker/**, crates/pasokon/tests/backend/create.rs, crates/pasokon/tests/backend/memory.rs, crates/pasokon/tests/backend/owned.rs, crates/pasokon/tests/backend/home/**
-updated: 51b1018
+updated: 352cf6e
 ---
 
 # Cua gotchas
 
-These are facts measured on a real Docker desktop, not guesses. The B0 spike tested macOS Apple Silicon, Docker Desktop 29.10.2 and Cua SDK 0.36.21 on 30 Dec 2026, with a private `CUA_HOME` under the temp folder and telemetry off (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:5-10`, PR #2). The backend keeps to them (PRs #7, #8,
-#11); see [daemon-server-and-tools](daemon-server-and-tools.md) for how the daemon bounds calls, [agent-tools](agent-tools.md) for tools and held
-input, [agent-browser](agent-browser.md) for our own Chromium (Cua's browser tools die after 5 idle minutes and on pause, `probe-browser.md:7-13`, `probe-browser.md:40-84`), and [control-and-limits](control-and-limits.md) for the rules above the backend.
+These are facts measured on a real Docker desktop, not guesses. The B0 spike tested macOS Apple Silicon, Docker Desktop 29.10.2 and Cua SDK 0.36.21 on 30 Dec 2026, with a private `CUA_HOME` under the temp folder and telemetry off (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:5-10`, PR #2). The backend keeps to them (PRs #7, #8, #11); see [daemon-server-and-tools](daemon-server-and-tools.md) for how the daemon bounds calls, [agent-tools](agent-tools.md) for tools and held input,
+[agent-browser](agent-browser.md) for our own Chromium (Cua's browser tools die after 5 idle minutes and on pause, `probe-browser.md:7-13`, `probe-browser.md:40-84`), and [control-and-limits](control-and-limits.md) for the rules above the backend.
 
 ## The image pin
 
-The desktop image is pinned to a digest: `ghcr.io/trycua/linux:24.04@sha256:ba25cc7555f4d8e84f4df46244ff50ed376c83de27bed8eeec04a586af7ade26` (`crates/pasokon/src/backend/cua/create.rs:16-17`). Create options ask for the local container runtime `runc`, 2 CPUs, the requested memory, a 600-second Cua timeout, `wait: true`, no reuse, and the exact container name `pasokon-<id>` (`crates/pasokon/src/backend/cua/create.rs:19-36`). A unit test holds the exact image and the options above (`crates/pasokon/tests/backend/create.rs:13-41`). The digest was accepted on the real desktop (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:76-77`).
+The desktop image is pinned to a digest: `ghcr.io/trycua/linux:24.04@sha256:ba25cc7555f4d8e84f4df46244ff50ed376c83de27bed8eeec04a586af7ade26` (`crates/pasokon/src/backend/cua/create.rs:16-17`). Create options ask for the local container runtime `runc`, 2 CPUs, the requested memory, a 600-second Cua timeout, `wait: true`, no reuse, and the exact container name `pasokon-<id>` (`crates/pasokon/src/backend/cua/create.rs:19-36`).
+A unit test holds the exact image and the options above (`crates/pasokon/tests/backend/create.rs:13-41`). The digest was accepted on the real desktop (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:76-77`).
 
 ## Container output is supervisord only
 
-Docker's log for a real `pasokon-<id>` container holds only supervisord lines, such as `2026-12-31 15:12:30,535 WARN exited: cua-spacesd (terminated by SIGKILL; not expected)`. The files inside the computer under `/var/log/supervisor` (`desktop.log` and `cua-spacesd.log`) may hold app output, page text and paths, so the logs feature never reads them and uses no exec, guest call or Cua call: it reads only the container's own console through Docker logs, with the newest 256 KiB, 200 lines, 2,000 characters per line and a 10-second timeout (`crates/pasokon/src/backend/cua/logs.rs:1-131`).
+Docker's log for a real `pasokon-<id>` container holds only supervisord lines, such as `2026-12-31 15:12:30,535 WARN exited: cua-spacesd (terminated by SIGKILL; not expected)`. The files inside the computer under `/var/log/supervisor` (`desktop.log` and `cua-spacesd.log`) may hold app output, page text and paths, so the logs feature never reads them and uses no exec, guest call or Cua call: it reads only the container's own console
+through Docker logs, with the newest 256 KiB, 200 lines, 2,000 characters per line and a 10-second timeout (`crates/pasokon/src/backend/cua/logs.rs:1-131`).
 
 ## Stop only pauses
 
-Cua's `Spaces::stop` suspended the container rather than stopping it, because a private `CUA_HOME` has no built-in Linux VM: files, window and memory stayed in use (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:137-151`). Pause uses `cua.spaces().suspend`; stop does a real Docker stop through our own client after the ownership check, unpausing first if needed, giving the container 10 seconds to stop (Docker's stop timeout), then inspecting that the state is stopped (`crates/pasokon/src/backend/cua/power.rs:19`, `crates/pasokon/src/backend/cua/power.rs:106-144`). `docker stats` printing `0B / 0B` for a stopped container is not a memory measurement (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:141-143`). Delete asks Cua to delete, forces a Docker removal only when Cua reports `NotFound`, and then verifies no owned container with that name remains (`crates/pasokon/src/backend/cua/power.rs:146-178`; PR #7).
+Cua's `Spaces::stop` suspended the container rather than stopping it, because a private `CUA_HOME` has no built-in Linux VM: files, window and memory stayed in use (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:137-151`). Pause uses `cua.spaces().suspend`; stop does a real Docker stop through our own client after the ownership check, unpausing first if needed, giving the container 10 seconds to stop (Docker's stop timeout), then inspecting that the state is stopped (`crates/pasokon/src/backend/cua/power.rs:19`, `crates/pasokon/src/backend/cua/power.rs:106-144`).
+`docker stats` printing `0B / 0B` for a stopped container is not a memory measurement (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:141-143`). Delete asks Cua to delete, forces a Docker removal only when Cua reports `NotFound`, and then verifies no owned container with that name remains (`crates/pasokon/src/backend/cua/power.rs:146-178`; PR #7).
 
 ## Firewall helper, labels and `CUA_HOME`
 
-The daemon runs with Cua's default firewall: `CuaHome::check` refuses the process unless `CUA_SECURE_DEFAULT` is unset, `DO_NOT_TRACK` is 1, `CUA_TELEMETRY` is 0, the runtime-container variables are unset, and `CUA_HOME` is absolute, has no
-`..`, equals the daemon's own `cua/` folder, and resolves outside the person's `~/.cua` and `~/.cua-local`
-(`crates/pasokon/src/backend/cua/home.rs:8-13`, `crates/pasokon/src/backend/cua/home.rs:29-83`). With the default
-firewall Cua starts one privileged, shared helper container `cua-runsc-helper` (image `cua-vmm/helper:2`, host PID and
-`/:/host`, 256 MiB limit). It outlives Spaces, is shared by every Cua home on that Docker engine, and its `ai.cua.home`
-label only names the home that created it (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:447-463`,
-`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:570-575`).
+The daemon runs with Cua's default firewall: `CuaHome::check` refuses the process unless `CUA_SECURE_DEFAULT` is unset, `DO_NOT_TRACK` is 1, `CUA_TELEMETRY` is 0, the runtime-container variables are unset, and `CUA_HOME` is absolute, has no `..`, equals the daemon's own `cua/` folder, and resolves outside the person's `~/.cua` and `~/.cua-local` (`crates/pasokon/src/backend/cua/home.rs:8-13`, `crates/pasokon/src/backend/cua/home.rs:29-83`).
+With the default firewall Cua starts one privileged, shared helper container `cua-runsc-helper` (image `cua-vmm/helper:2`, host PID and `/:/host`, 256 MiB limit). It outlives Spaces, is shared by every Cua home on that Docker engine, and its `ai.cua.home` label only names the home that created it (`.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:447-463`, `.sstack/runs/cua-orca-plugin-20261230-1622/b0-findings.md:570-575`).
 
 The daemon never stops or removes that helper: it is not ours, and removing it could interrupt another Cua desktop that
 is starting (`.sstack/runs/cua-orca-plugin-20261230-1622/backend-plan.md:211-213`). The live-test cleanup skips it too

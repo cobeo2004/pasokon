@@ -163,7 +163,8 @@ export function mapSnapshot(wire: DaemonSnapshot, previousSpaces: readonly Space
     status: mapStatus(space.status, previous.get(space.id)),
     lease: mapLease(space.lease),
     lastActiveAt: space.lastActiveAt,
-    can: { ...(space.backend === 'remote' ? CAN_REMOTE : CAN_DOCKER) }
+    can: { ...(space.backend === 'remote' ? CAN_REMOTE : CAN_DOCKER) },
+    project: null
   }))
   const orphans: Orphan[] = wire.orphans.map((orphan) => ({
     runtimeId: orphan.runtimeId,
