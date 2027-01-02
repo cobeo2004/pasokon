@@ -9,9 +9,11 @@ import { onShow } from '../view/elements/on-show.ts'
 import type { Refused } from '../view/screen/screen.ts'
 import { createSurface } from '../view/surface/surface.ts'
 import { computersModel } from './computers/computers-model.ts'
+import { createCredentials } from './credentials/credentials.ts'
 import { createAnnouncer } from './controls/announcer.ts'
 import { createLeftOver } from './left-over/left-over.ts'
 import { createLogs } from './logs/logs.ts'
+import type { LogsSource } from './logs/logs-model.ts'
 import { createComputers } from './computers/computers.ts'
 import { createRemovedQuestions } from './computers/removed-questions.ts'
 import { needsYouModel } from './needs-you/needs-you-model.ts'
@@ -51,8 +53,8 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     surface.show(spaceId)
   }
   const noRoom = createNoRoom(surface, { say: news.say, onClosed: () => rest() })
-  /** Logs stand where the computers do while they are open. */
-  const toList = () => (logs.showing ? logs.focus() : computers.focus())
+  /** Logs and credentials stand where the computers do while they are open, never both. */
+  const toList = () => (logs.showing ? logs.focus() : credentials.showing ? credentials.focus() : computers.focus())
   /** Where the focus rests when what had it goes by itself: the shown name, else Setup, else the list. */
   const rest = () => (shown.named ? shown.focus() : onShow(setup.element) ? setup.focus() : toList())
   /** Some of what a computer is asked can be refused for room. */
@@ -64,7 +66,18 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
       noRoom.offer({ kind: 'start-one', workspace, again: () => startOne.ask(workspace) }, error),
     say: news.say
   })
+  const credentials = createCredentials(surface, {
+    say: news.say,
+    unsay: news.unsay,
+    onToggle: () => {
+      if (credentials.showing) logs.close()
+      render()
+    },
+    onClosed: () => rest()
+  })
   const newComputer = createNewComputer(surface, {
+    beside: credentials.button,
+    onToggle: () => render(),
     onStarted: () => noRoom.made('form'),
     onAsk: wish.ask,
     onLeft: () => noRoom.made('form'),
@@ -76,8 +89,12 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
   const setup = createSetup(surface, { say: news.say, onGone: rest })
   const fixes = createFixes(surface, { say: news.say, onGone: toList })
   const logs = createLogs(surface, { say: news.say, onToggle: () => render(), onClosed: () => computers.focus() })
-  const shown = createShownSpace(surface, { under: startOne.element, onRefused, onLogs: logs.open })
-  const project = createProject(surface, { say: news.say, rest: () => rest(), onOutput: (spaceId) => logs.open(spaceId, 'output') })
+  const openLogs = (spaceId: string, source?: LogsSource) => {
+    logs.open(spaceId, source)
+    if (logs.showing) credentials.close()
+  }
+  const shown = createShownSpace(surface, { under: startOne.element, onRefused, onLogs: openLogs })
+  const project = createProject(surface, { say: news.say, rest: () => rest(), onOutput: (spaceId) => openLogs(spaceId, 'output') })
   const needsYou = createNeedsYou((spaceId) => {
     show(spaceId)
     // The row has gone, and its button with it: the focus goes to what was asked for.
@@ -99,11 +116,14 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
     // After Setup, which takes the focus when the section goes from under it.
     project.update(model.kind === 'space' ? space : null)
     startOne.update()
-    newComputer.update()
+    // Before New computer, which is on show for the button beside its own.
+    credentials.update(newComputer.showing)
+    newComputer.update(credentials.showing)
     noRoom.update()
     logs.update()
-    computers.update(snapshot && !logs.showing ? computersModel(snapshot, space) : null)
+    computers.update(snapshot && !logs.showing && !credentials.showing ? computersModel(snapshot, space) : null)
     fixes.update()
+    if (credentials.showing) fixes.element.hidden = true
     removed.update()
     leftOver.update()
   }
@@ -123,6 +143,7 @@ export function startPanel({ orca, document }: { orca: OrcaFrameApi; document: D
       project.element,
       computers.element,
       logs.element,
+      credentials.element,
       leftOver.element,
       newComputer.element,
       fixes.element,
