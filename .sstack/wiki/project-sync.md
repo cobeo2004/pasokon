@@ -1,7 +1,7 @@
 ---
 summary: Copying the workspace project into /workspace: what is left out, steps, limits, errors and tests
 paths: crates/pasokon-core/src/project/**, crates/pasokon-core/tests/project/**, crates/pasokon-core/src/limits/settings.rs, crates/pasokon-core/src/shared/error.rs, crates/pasokon/src/daemon/desktop/project/**, crates/pasokon/src/daemon/desktop/files/host_dir.rs, crates/pasokon/src/daemon/server/agent/tools/project.rs, crates/pasokon/src/catalog/tool.rs, crates/pasokon/src/cli/args/project.rs, crates/pasokon/src/cli/request/project.rs, crates/pasokon/src/client/limit.rs, crates/pasokon/tests/agent/project/**, crates/pasokon/tests/live_docker/project.rs
-updated: caf0cac
+updated: c9075cd
 ---
 
 # Project sync
@@ -16,9 +16,12 @@ The tool is in `crates/pasokon/src/daemon/server/agent/tools/project.rs` in the 
 
 ## What is copied
 
-The root is the canonical workspace path from `host_path::workspace_root(hub.workspace_path(id))`; a Space with no workspace
-answers `path_not_allowed` "This computer belongs to no workspace, so there is no project to copy." `source` is the hex
-SHA-256 of the workspace id, never a path.
+Whose workspace a job uses is described in [project-setup-service](project-setup-service.md): a computer with a bound
+workspace uses that one for everybody; without one (also remote) an agent may sync, set up and start only the workspace
+saved in `synced`, which a person put there, and before that answers `path_not_allowed` "This computer has no workspace
+yet. Ask the person to press Sync in Pasokon." A person's sync on a standalone computer takes any workspace. The root is
+the canonical workspace path from `host_path::workspace_root`; `source` is the hex SHA-256 of the workspace id, never a
+path.
 
 `crates/pasokon-core/src/project/exclude.rs` compares names in lower case, as files or folders: hidden are `.git` and
 `.pasokon` (either), `node_modules` and `target` (folders only); secret are `.env`, `.env.*`, `*.pem`, `*.key`, `*.p12`,
@@ -65,14 +68,17 @@ permission error `sudo -n mkdir` and `sudo -n chown uid:gid`); a link or file th
 apart from `.pasokon` with no readable `synced.json` is `not_ours`; stage folders over an hour old are removed; the stage
 is made 0700 with an empty `parts` folder.
 
-1. `begin {source, stage}`.
+1. `begin {source, stage, replace}`. `replace` is true for a sync and false for a setup; with false, a readable
+   `synced.json` whose `source` is neither empty nor ours ends with `other_project` before anything is made or removed,
+   while an empty `/workspace` is fine (`holds` for start is in [project-setup-service](project-setup-service.md)).
 2. Upload `list.json` (`{source, files, links}`) into the stage.
 3. `compare {stage}`: for every file, `lstat` and hash the real file; need when missing, not regular, another size, hash
    or x bit, or anything on its path is a link; everything when `source` differs from `synced.json`. Answers `{need}`.
 4. Pack and upload `parts/0000`, `parts/0001`, ... each with `transfer::upload` (one try, 60 s); none when nothing is needed.
 5. `unpack {stage, need}`: read the parts in order as one zlib stream, write `files/<index>`, check each size and SHA-256
    and that the stream ends there; limited to the list's total size; wrong is `damaged`.
-6. `commit {stage, source, need}`: take `lock` (`fcntl.flock`, no wait, else `busy`). Files in `/workspace` without a
+6. `commit {stage, source, need, replace}`: take `lock` (`fcntl.flock`, no wait, else `busy`). With false, another
+   non-empty marker source is `other_project` again after the lock, before anything else. Files in `/workspace` without a
    readable `synced.json` are `not_ours` here too, and a `need` that is not every file while `source` differs is `busy`:
    another sync took the folder after the comparison. When `source` differs from
    `synced.json`, write applying with the old source (an empty string when there is no old record) and the joined old
@@ -96,17 +102,22 @@ guest step has 120 s.
 
 ## Cancel, control, retry and errors
 
-The whole work runs in `call.change_with_release(..., Turn::Skip, ...)`, holding the pen; Take Control cancels it with
-`human_in_control` and the running guest step is killed through the stop handle; an upload is dropped. `busy.rs` allows
-one project job (sync, setup, start or stop) per computer and a second (or another agent) gets `space_busy` at once. Step 6 runs in its own task, started
-after a last check that the call is not cancelled and the caller is there, with no stop handle, `kill_on_disconnect` off
-and 60 s; the call waits for it and its share of the busy guard moves into it, so a cancel during 6 lets commit finish. After a cancel
-or error before step 6 the stage is removed in a background task (one try, 5 s, without the pen); a later `begin` removes
-one over an hour old. A change on the Mac during the sync restarts from the scan once; a second change is `sync_failed`
-"The project kept changing while it was copied. Try again." Only the single steps have time limits, not the whole
-call; the client gives `project_sync` 720 s in `client/limit.rs`.
+The whole work runs in the gate, holding the pen; Take Control cancels it with `human_in_control` and the running guest
+step is killed through the stop handle; an upload is dropped. `busy.rs` allows one project job (sync, setup, start or
+stop) per computer and a second (or another agent) gets `space_busy` at once. The hub registers the job with its step and
+progress ([project-setup-service](project-setup-service.md)); each job has its own token, a child of the caller's token,
+and a person's cancel cancels it. Step 6 runs in its own task, started after a last check that the call is not cancelled
+and the caller is there, with no stop handle, `kill_on_disconnect` off and 60 s; the call waits for it and its share of
+the busy guard moves into it, so a cancel during 6 lets commit finish. The commit task reports its own success or failure
+to the hub, so a Take Control during step 6 still records the copy. After a cancel or error before step 6 the stage is
+removed in a background task (one try, 5 s, without the pen); a later `begin` removes one over an hour old. A change on
+the Mac during the sync restarts from the scan once; a second change is `sync_failed` "The project kept changing while it
+was copied. Try again." Only the single steps have time limits, not the whole call; the client gives `project_sync` 720 s
+in `client/limit.rs`.
 
-Errors are all `sync_failed` unless named: `no_folder` "/workspace could not be made on this computer."; `not_ours`
+Errors are all `sync_failed` unless named: `other_project` (setup only) is "This computer holds another project. Press
+Sync to replace it." for a person and "This computer holds another project. Use project_sync to replace it." for an
+agent; `no_folder` "/workspace could not be made on this computer."; `not_ours`
 "/workspace on this computer holds files that did not come from a sync. Move them away first."; `damaged` "The copy
 arrived damaged. Try again."; disk full "The computer's disk is full."; no python3 "This computer has no python3, which
 a sync needs."; other trouble uses the existing desktop and connection errors. `busy` is `space_busy`; too large is
@@ -128,7 +139,8 @@ agent, caller gone, damaged and cut parts, wrong answers, killed commit repair, 
 and no path, name or content in the service log. Ignored live Docker tests in `crates/pasokon/tests/live_docker/project.rs`
 check a sample project with `.env`, `.git` and `node_modules`, hashes inside, `.env` nowhere in the computer, second sync
 sending no parts, one edited file, Take Control during a 60 MB sync, and a 90 MB random project through the example
-server's Caddy (20.66 s measured).
+server's Caddy (20.66 s measured). The person routes, jobs, failures, watchers, replacement rules and saved project state
+are covered in the files beside them, as [project-setup-service](project-setup-service.md) lists.
 
 See [agent-tools](agent-tools.md) for the tool table, [control-and-limits](control-and-limits.md) for limits,
 [cli-and-client](cli-and-client.md) for the CLI and client limit, [project-setup-service](project-setup-service.md) for setup and the

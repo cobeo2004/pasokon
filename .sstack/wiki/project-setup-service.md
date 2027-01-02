@@ -1,38 +1,24 @@
 ---
 summary: The .pasokon.json file, project setup and start, the dev server, ready checks, limits and errors
-paths: crates/pasokon-core/src/project/manifest.rs, crates/pasokon-core/src/project/ready_url.rs, crates/pasokon-core/tests/project/manifest.rs, crates/pasokon/src/daemon/desktop/project/**, crates/pasokon/src/daemon/server/agent/tools/project.rs, crates/pasokon/src/cli/args/project.rs, crates/pasokon/src/cli/request/project.rs, crates/pasokon/src/client/limit.rs, crates/pasokon/tests/agent/project/**, crates/pasokon/tests/live_docker/project_setup.rs
-updated: caf0cac
+paths: crates/pasokon-core/src/project/manifest.rs, crates/pasokon-core/src/project/ready_url.rs, crates/pasokon-core/tests/project/manifest.rs, crates/pasokon/src/daemon/desktop/project/**, crates/pasokon/src/daemon/project_watch/**, crates/pasokon/src/daemon/hub/project*.rs, crates/pasokon/src/daemon/server/operator/project.rs, crates/pasokon/src/daemon/server/wire/project.rs, crates/pasokon/src/daemon/server/agent/tools/project.rs, crates/pasokon/src/cli/args/project.rs, crates/pasokon/src/cli/request/project.rs, crates/pasokon/src/client/limit.rs, crates/pasokon/tests/agent/project/**, crates/pasokon/tests/live_docker/project_setup.rs
+updated: c9075cd
 ---
 
 # Project setup in the service
 
-The project section in the UI is in [project-setup](project-setup.md).
-
-On top of [project sync](project-sync.md), a workspace can carry a `.pasokon.json` that tells the
-daemon how to set the project up and run its server inside the computer. Four agent tools sit beside
-`project_sync` in the `project` category, in table order: `project_setup` (Change),
-`project_start` (Change), `project_status` (Read) and `project_stop` (Change). The CLI is
-`pasokon project setup|start|status|stop`, each sending an empty object. All five take `{}` only;
-unknown fields are `invalid_input`. Clients get `project_setup` 2400 s, `project_start` 300 s, `project_status` and `project_stop` 180 s and `project_sync` 720 s (`client/limit.rs`).
+The project section in the UI is in [project-setup](project-setup.md). On top of [project sync](project-sync.md), a `.pasokon.json` tells the daemon how to set the project up and run its server in the computer. Four agent tools sit beside `project_sync` in the `project` category, in order: `project_setup` (Change), `project_start` (Change),
+`project_status` (Read), `project_stop` (Change). The CLI is `pasokon project setup|start|status|stop`, each sending
+`{}`; all five take `{}` only, else `invalid_input`. Clients get `project_setup` 2400 s, `project_start` 300 s,
+`project_status`/`project_stop` 180 s and `project_sync` 720 s (`client/limit.rs`). A person uses
+`POST /v1/operator/spaces/{id}/project/run` and `GET .../project/output`; every snapshot Space has a `project` object,
+jobs are registered in the hub with failure and output, and two watchers keep manifest and server views fresh. Agent
+results stay as they are.
 
 ## The file and its parser
 
-`crates/pasokon-core/src/project/manifest.rs` is a pure parser over `serde_json::Value` (no file
-access, no new dependency): `parse_manifest(bytes) -> Result<Manifest, Vec<String>>` reports at
-most five plain sentences, in field order, and never repeats a value from the file (only a cleaned
-field name). A command is 1 to 4096 characters, not only white space and without NUL; a name of an
-unknown field is cut to 40 characters and control or non-printable characters become `?`.
-
-```json
-{
-  "$schema": "https://example.test/pasokon.json",
-  "setup": ["npm install", "cp .env.example .env"],
-  "start": "npm run dev",
-  "readyUrl": "http://localhost:5173/app?x=1",
-  "previewPort": 4173,
-  "credentials": ["API_TOKEN"]
-}
-```
+`crates/pasokon-core/src/project/manifest.rs` is a pure parser over `serde_json::Value` (no file access, no new dependency): `parse_manifest(bytes) -> Result<Manifest, Vec<String>>` reports at most five plain sentences, in field order, and never repeats a value from the file (only a cleaned field name). A command is 1 to 4096 characters, not only
+white space and without NUL; an unknown field name is cut to 40 characters and control or non-printable characters
+become `?`.
 
 | Field | Rule |
 |---|---|
@@ -44,107 +30,120 @@ unknown field is cut to 40 characters and control or non-printable characters be
 | `credentials` | list of at most 20 different names, each 1 to 64 of `A-Z a-z 0-9 . _ -` and inner spaces |
 | anything else | `<name> is not a known field.` |
 
-`ReadyUrl { https, host, port, path }` has `text()` which writes the address back with the default
-port (80 or 443) left out. `Manifest`'s `Debug` hides commands, the start line and credentials.
-`MAX_MANIFEST_BYTES` is 65,536. `ErrorCode::ManifestInvalid` is `manifest_invalid` and HTTP 400
-(`daemon/log.rs::code_name`, `daemon/server/error.rs`).
+`ReadyUrl { https, host, port, path }` has `text()` writing the address back with default port (80 or 443) left out. `Manifest`'s `Debug` hides commands, the start line and credentials. `MAX_MANIFEST_BYTES` is 65,536. `ErrorCode::ManifestInvalid` is `manifest_invalid` and HTTP 400 (`daemon/log.rs::code_name`, `daemon/server/error.rs`).
 
-## Reading the file and the synced marker
+## Reading the file, whose workspace and `holds`
 
-`crates/pasokon/src/daemon/desktop/project/manifest_file.rs` reads `.pasokon.json` at the top of the
-workspace on this Mac inside `spawn_blocking`, through `host_dir::open_file` (never a link, never a
-second way to open files). No file (`file_not_found`, `InvalidInput`) is `None`. A folder, a link
-or a file over 64 KiB is `manifest_invalid` "The .pasokon.json of this project could not be read.";
-invalid JSON is `manifest_invalid` "`.pasokon.json is not valid: `" followed by the sentences joined
-by spaces. Nothing is copied when the manifest is missing or wrong.
+`manifest_file.rs` reads `.pasokon.json` at the workspace top in `spawn_blocking` through `host_dir::open_file` (never a link): missing is `None`; a folder, link or file over 64 KiB is `manifest_invalid` "The .pasokon.json of this project
+could not be read."; bad JSON is `manifest_invalid` "`.pasokon.json is not valid: `" plus the sentences joined by
+spaces. Nothing is copied when the manifest is missing or wrong.
 
-Nothing our code does in the computer goes through a link: `project_start` asks the computer with
-`stat_with(..., true, ...)` (no-follow) that `/workspace` and `/workspace/.pasokon` are folders and
-`/workspace/.pasokon/synced.json` is a regular file. Not synced answers `sync_failed` "The project
-was not copied yet. Use project_setup.".
+A computer with a bound workspace uses that one for everybody. Without one (also remote) an agent may sync, set up and start only the workspace saved in `synced`, which a person put there; before that it answers `path_not_allowed` "This
+computer has no workspace yet. Ask the person to press Sync in Pasokon.". Standalone person routes: `sync` takes any;
+`setup` takes the saved one, or any when nothing was synced (another is refused at once with the replacement sentence);
+a bound computer takes only its own workspace id, else `invalid_input` "This computer belongs to another workspace.".
 
-## Steps
+**Setup never replaces another project.** `begin` and `commit` take `"replace": bool`, true for sync, false for setup (including setup's sync). With false, a marker whose `source` is neither empty nor ours ends with `other_project`
+before anything is made or removed; an empty `/workspace` is fine and `commit` checks again after its lock. Code
+`sync_failed`: for a person "This computer holds another project. Press Sync to replace it.", for an agent "This
+computer holds another project. Use project_sync to replace it.".
 
-`busy.rs` is still the one lock per computer for sync, setup, start and stop; a second job gets
-`space_busy`. A sync's commit task holds a clone of the `Arc<busy::Guard>` while the rest of the
-job holds its own, and the slot is free when both are gone. `sync.rs` exposes `sync_with(SyncJob)`
-so setup can run a sync with its already held guard, connection, stop handle and tokens.
+Start needs our project there: the guest's `holds {source}` step looks at the marker without links and answers `{"holds": "ours" | "other" | "nothing"}`; `done` with our source is `ours`, another non-empty source `other`, and a
+missing/invalid/`applying`/empty marker `nothing`. `other` gives the sentence above; `nothing` gives `sync_failed`
+"The project was not copied yet. Use project_setup." for an agent and "Press Sync first." for a person. It replaced
+the three `stat_with` checks.
 
-`project_setup` resolves the Space, workspace folder and busy guard as `project_sync` does, reads
-the manifest (no file: `manifest_invalid` "This project has no .pasokon.json, so there is nothing to
-set up. project_sync copies it without one."), then syncs. Each setup command runs under `/bin/sh
--c` with cwd `/workspace`, 600 s each and 1200 s for all together, keeping 16 KiB of each end of
-each stream; the first command that does not end with exit code 0 stops the setup. With `start` it
-stops a running server, starts the new one and waits for ready; not ready stops the server. Without
-`start` a server left from before is stopped too, because the project was set up anew.
+## Steps, setup, start, server and ready
 
-`project_start` reads the manifest, requires a `start` (else `manifest_invalid` "`.pasokon.json` has
-no start command."), checks the synced marker and runs only the start step.
+`busy.rs` is the one lock per computer for sync, setup, start and stop; a second job gets `space_busy`. A sync's commit task holds a clone of the `Arc<busy::Guard>` while the rest holds its own; `sync.rs` exposes `sync_with(SyncJob)` for
+setup. One job is registered in the hub right after the busy guard and gate admission, for agents and the person, and
+removed by a guard on every end. `project_setup` resolves Space, workspace, root and busy guard, reads the manifest (no
+file: `manifest_invalid` "This project has no .pasokon.json, so there is nothing to set up. project_sync copies it
+without one."), then syncs. Each setup command runs under `/bin/sh -c` in `/workspace`, 600 s each and 1200 s total,
+keeping 16 KiB of each stream; the first non-zero command stops setup. With `start` it stops the old server, starts the
+new and waits for ready; not ready stops it. Without `start` an old server is stopped too. A setup that ran through
+sets `ready` true. `project_start` requires a `start` (else `manifest_invalid` "`.pasokon.json` has no start
+command."), checks `holds` and runs only start. Both run in `call.change_with_release_ctx(id, Turn::Skip, ...)`. A
+failed command or server is an answer, not an error: `{ ok, failed: 'setup' | 'server' | null, sync, commands, server,
+output, truncated, missingCredentials }`; `output` is the failed command's stdout then stderr or the failed server's
+output (null when ok) and never command text; `commands` entries are `{ index, exitCode, signal, timedOut, seconds }`;
+`server` is `{ state, url, exitCode } | null`; `missingCredentials` names the manifest's `credentials`.
 
-Both run in `call.change_with_release_ctx(id, Turn::Skip, ...)`. A failed command or server is an
-answer, not an error: `{ ok, failed: 'setup' | 'server' | null, sync, commands, server, output,
-truncated, missingCredentials }`. `sync` is the `project_sync` answer, or null for `project_start`.
-`commands` entries are `{ index, exitCode, signal, timedOut, seconds }`; `server` is `{ state:
-'running' | 'exited', url, exitCode } | null`; `output` is the failed command's stdout then stderr or
-the failed server's output (`null` when ok) and is never the command text; `truncated` says bytes
-were left out; `missingCredentials` is the manifest's `credentials` names.
+`server.rs` uses tag `pasokon-dev-server`; Cua reuses a tag after its process exited and refuses it while one runs. Start runs `Command::shell(start)` in `/workspace`, no timeout, `kill_on_disconnect` false, scrollback 262,144 bytes,
+stdin closed, through `command::start::run`. Find lists processes including exited ones and takes the first with this
+tag (newest first): `State { running, exit_code }`. Stop, when running, sends `Term`, asks find every 200 ms for 5 s,
+then `Kill` for 2 s more, else `desktop_failed`; it answers whether one ran. Output attaches with
+`Replay::LastBytes(16_384)`, reads until `output_end_offset` or `Exit`, at most 3 s, into one `Captured`, then detaches;
+reading never kills. The computer's text is untrusted, bounded and never reaches a log or error.
 
-## The server's life
+With `readyUrl`, `ready.rs` runs `python3 -I -c ready.py` through `runner::run_raw` with the step stop handle and a 130 s runner timeout; it reads `{https, host, port, path, seconds = 120}` and tries every 500 ms with `http.client`,
+5 s timeout, `GET`, no redirects/proxy, accepting the desktop's loopback certificate for https; any status below 500
+is ready, it prints only `{"ready":true}`/`{"ready":false}`, and the page is never kept. Meanwhile `server::find` runs
+every second; an exited server stops the ready program. Without `readyUrl` the server is ready when it still runs 3 s
+after start.
 
-`crates/pasokon/src/daemon/desktop/project/server.rs` uses one fixed tag, `pasokon-dev-server`; Cua
-lets a tag be reused after its process exited and refuses it while one runs. Start runs
-`Command::shell(start)` in `/workspace`, no timeout, `kill_on_disconnect` false, scrollback
-262,144 bytes, stdin closed, through `command::start::run`, so a cancel during the start kills it.
-Find lists processes including exited ones within the request limit and takes the first entry with
-exactly this tag (newest first): `State { running, exit_code }`. Stop, when one is running, sends
-`Term` to the tag group, asks find every 200 ms for up to 5 s, then sends `Kill` and asks for up to
-2 s more, else answers `desktop_failed`; it answers whether one was running. Output attaches to
-the tag with `Replay::LastBytes(16_384)`, reads until the handle's offset reaches the
-`output_end_offset` that find gave or `Exit`, at most 3 s, into one `Captured` for both streams,
-then detaches; reading never kills. Everything the computer says is untrusted: bytes and time are
-bounded and its text never reaches a log or an error.
+## Jobs, failure, output and the saved copy
 
-## Ready
+Steps are `checking` (until packing starts, and manifest reading), `copying` with `done` files of `total` files to send counted per finished part, `setup`, `starting`; no files to send skips `copying`. A new job clears failure and output.
+A failure keeps: errors' code and message; `manifest_invalid` from the file's rules as "The .pasokon.json of this
+project is not valid." with parser sentences in `details`, other details empty; `setup_failed` with "Setup command 2
+of 3 failed with exit code 1." / "... was ended by a signal." / "... took too long and was stopped."; `server_failed`
+with "The server stopped with exit code 1." / "The server stopped." / "The server did not answer at its ready address
+within 2 minutes.". `output` keeps the answer's output split into lines as private data and `truncated`, only for
+`setup_failed` and `server_failed`; those codes exist only as text in `failure`, not as `ErrorCode`. Cancel, a caller
+that went away and Take Control of an agent's job keep no failure; an error before registration (busy, human in
+control, unknown computer) is only the answer.
 
-With `readyUrl`, `ready.rs` runs `python3 -I -c` with `ready.py` in the computer through
-`runner::run_raw` and the job's step stop handle, with a 130 s runner timeout. The program reads one
-JSON request from stdin (`https`, `host`, `port`, `path`, `seconds` = 120) and tries every 500 ms
-for up to `seconds`: `http.client` with a 5 s timeout, `GET`, no redirects, no proxy, and for https
-a context that does not check the computer's own loopback certificate. Any status below 500 is
-ready; it prints only `{"ready":true}` or `{"ready":false}`; the page's answer is never kept.
-Meanwhile the daemon asks `server::find` every second; if the server exited it stops the ready
-program and the answer is not ready. Without `readyUrl` the server is ready when it still runs 3 s
-after its start.
+Each job has its own token, a child of the caller's token, used wherever the caller's token was used; a person's cancel cancels it and an agent whose job was cancelled gets `backend_failed` "A person cancelled this run.". Cancel during
+the last commit step is too late: the commit task has no job token and finishes and records the copy. Take Control
+cancels the gate call and stops the running step and server through their stop handles; a person's job records
+`human_in_control` with its message, an agent's job none. Once the server is ready nothing of the job stops it.
 
-## Cancel, control and errors
+Saved in `SpaceRecord` is `synced: Option<Synced>` (workspace binding, time, files, bytes, ready); old files load, version stays 1 and old shape rules apply. The commit task reports its own success or failure, so Take Control during
+step 6 still records the copy: success sets it and keeps `ready` only for the same workspace with nothing changed or
+removed; a failed commit of another workspace clears `synced`, of the same only sets `ready` false. Setup success sets
+`ready` true; reset and delete clear everything; stop and restart clear the server view; `sync_workspaces` refreshes
+the synced workspace's name and path. Every change bumps the change number, except copy progress (at most twice a
+second; a step change at once).
 
-Taking Control or the caller going away before the server is ready kills the running step and stops
-the server this job started; an error before ready does the same. The gate's release has only
-400 ms and sends `Kill` to the tags of the step and, when started and not yet ready, the server
-through their stop handles. Once the server is ready, nothing of this job may stop it any more: it
-goes on when the call, the client or the service ends (the start handle is detached and
-`kill_on_disconnect` is false). Every end, answer or error, releases the busy slot for the next
-job. Errors are `manifest_invalid` for the file, `sync_failed` for the missing copy, `space_busy`
-for a second job and the usual desktop/connection errors.
+## The hub state, snapshot, watchers and person routes
 
-`project_status` is a `call.read` with no busy guard: it answers `{ manifest: 'none' | 'ok' |
-'invalid', details, previewPort, server, output, truncated }`, with the server's output end (16 KiB,
-`''` without a server) and the server as above. A computer that belongs to no workspace still
-answers with `manifest: 'none'`. `project_stop` is a change holding the busy guard and answers
-`{ stopped }`.
+`Inner.projects: BTreeMap<SpaceId, ProjectLive>` is never saved: manifest view (`None` unknown, `Invalid(details)`, `Ok { preview_port, start }`), job view, cancel token and who cancelled, server view, failure and output. The snapshot's
+`project` is always an object exactly the contract's `Project` without `port`: `synced` (workspace id and name only,
+no path), `manifest`, `job` (step, by, startedAt, done, total), `ready`, `server` (state, url), `failure` (code,
+message, details, output bool). Debug of new types holding private text prints `[private]`.
+
+`daemon/project_watch/` starts with the server and ends with its shutdown token. Every 2 s the file watcher looks at `.pasokon.json` of each computer with a known workspace (binding else synced) through `manifest_file`, reading it again
+only when size, change time or inode differ; without a known one manifest is null. Checks run in `spawn_blocking`, one
+round at a time with a 5 s limit; results apply as they finish, a hanging or gone folder keeps its last view and never
+holds up another, and an unchanged view never bumps. Every 5 s (remote 15 s) the server watcher checks each Running
+computer with `synced`, no operation and no job using `server::find` in its own task with a 3 s limit, never two for
+one computer; an error keeps the last state, `url` is the current file's ready address, and nothing touches
+`last_active_at` or stops an idle pause. After a service start it finds a server that still runs; a server that exits
+by itself becomes `exited`.
+
+`project_status` is a read with no busy guard: `{ manifest: 'none' | 'ok' | 'invalid', details, previewPort, server, output, truncated }`, with the server's output end (16 KiB, `''` without one), reading the bound workspace's manifest
+or the saved synced one's. `project_stop` is a change holding the busy guard, answers `{ stopped }` and updates the
+live server view. `POST /v1/operator/spaces/{id}/project/run` (operator token only) takes strict `{ op:
+sync|setup|start|stop|cancel|dismiss, workspace: { id, name, path } | null }`; workspace is needed for sync/setup and
+must be null for the others, else `invalid_input`, and resolves like other workspace bodies. `sync`/`setup`/`start`
+run in their own task and answer `{}` once let in, the error if refused before, or `{}` after 4 s when neither is
+known yet (a paused computer that starts); later state is in the snapshot. `stop` bypasses the gate so it works while
+a person has control: Running with no operation (`space_not_running`, `space_busy`), busy guard (`space_busy` during
+a job), then `server::stop` within 10 s. `cancel` cancels the running job whoever started it and `dismiss` clears
+failure and output; both are ok without one and work always. `GET .../project/output` answers `{ lines, truncated }`
+of the last failed setup or server run, else empty.
 
 ## Privacy and tests
 
-Commands, output, URLs, field names, file contents and credential names never reach a log; the privacy
-test runs a setup with marked command, output, server output, URL, an invalid manifest's field name and credential and searches the log.
-
-Core tests in `crates/pasokon-core/tests/project/manifest.rs` cover every field rule, error order,
-cleaning, privacy and good and bad `readyUrl`s. Service tests in `tests/agent/project/{setup,server,
-status}.rs` use the fake desktop (now with list, attach, group signals and long-running processes) and
-cover a whole setup with a real Python HTTP server, failed and timed-out commands, server/ready shapes,
-Take Control and caller-gone cases, two jobs, manifests, status and stop, hostile list/attach answers
-and bounded output; limits are shortened by `set_project_test_limits` (`project/timing.rs`). The ignored
-live test `tests/live_docker/project_setup.rs` runs a Python project through setup, ready, status, a second setup and stop.
-
-See [project-sync](project-sync.md), [agent-tools](agent-tools.md), [cli-and-client](cli-and-client.md),
-[control-and-limits](control-and-limits.md) and [cua-gotchas](cua-gotchas.md).
+Commands, output, URLs, paths, workspace names, field names, file contents and credential names never reach a log; `tests/agent/project/privacy.rs` covers person runs, failure, output and watchers, and new types hide private text
+behind `[private]` in `Debug`. Core manifest tests cover every field rule, order, cleaning and privacy;
+`guest_replace.rs` covers `replace` and `holds` directly. Service tests use the fake desktop for setup with a real
+Python server, failed/timed-out commands, ready shapes, Take Control, caller-gone, manifests, status, stop, hostile
+answers and bounded output, and in `routes.rs`, `person_run.rs`, `failure.rs`, `person_cancel.rs`, `replace.rs`,
+`watchers.rs` and `lifecycle.rs` for routes, steps and progress, failures and output, cancel and Take Control,
+other-project rules, watchers, ready and reset/delete/stop/close during a job. Limits are shortened by
+`set_project_test_limits`. The ignored `tests/live_docker/project_setup.rs` runs setup, ready, status, a second setup
+and stop, and through the person routes: sync, setup, ready, killing the server from inside, snapshot exited, start
+and stop. See [project-sync](project-sync.md), [agent-tools](agent-tools.md), [cli-and-client](cli-and-client.md),
+[control-and-limits](control-and-limits.md), [daemon-hub](daemon-hub.md) and [cua-gotchas](cua-gotchas.md).
