@@ -24,6 +24,8 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
 | `src/worker/state/{map,health,publisher}.ts` | wire to contract (pure); checks and `health.state` (pure); `rev` and posting |
 | `src/worker/workspaces/{list,sync}.ts` | local workspaces, focus, sync and removal |
 | `src/worker/requests/register.ts` and `{spaces,lease,setup,tab,later,viewer,clipboard,external,logs}.ts` | every contract request in one Record |
+| `src/worker/remote/store.ts` | the saved remote tokens: one `remoteTokens` secret, 3 s limits, one promise queue |
+| `src/worker/remote/tokens.ts` | sends saved remote tokens after each service start and cleans up removed ones |
 | `src/worker/requests/clipboard.ts` | the Mac <-> desktop clipboard requests: `{}` posted, `{bytes}` checked, 30 s limit |
 | `src/worker/requests/logs.ts` | `space.logs`: GET `/spaces/<encoded>/logs` with the default limit, `lines`/`truncated` checked, only those returned, lines never logged |
 | `src/worker/requests/external.ts` | the external viewer link: `{}` posted, one-time loopback URL and expiry checked, URL never logged |
@@ -82,7 +84,7 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
   anything: a symlink, directory or other file answers `backend_failed`; equal content is not rewritten.
 - **Requests never wait.** While the daemon is not ready, daemon requests answer `not_ready` at once
   instead of queueing. Every handler goes through one wrapper that turns any throw into `backend_failed`
-  and logs only the request's name. The token field of a remote create is refused before it is kept anywhere.
+  and logs only the request's name.
 - **Agents and people.** `agent.launch.before` reads only cached workspaces and spaces: a local
   workspace with a bound Space gets `PASOKON_SPACE_ID` and a cleaned `PASOKON_AGENT_LABEL` (at most 80
   characters, no control characters), and the command is never changed. One `notifications.show` per
@@ -103,6 +105,7 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
   `truncated` is a boolean, else `backend_failed`; daemon errors pass on, only `{ lines, truncated }` is returned (extra
   fields are dropped), and log lines are never logged.
 - **The external viewer link.** `external.prepare` checks `spaceId`, answers `not_ready` before the daemon is ready, else posts `{}` to `/spaces/<id>/external` with a 30 s limit. It accepts only a URL matching `^http://127\.0\.0\.1:<daemon port>/x/[0-9a-f]{64}$` and a whole non-negative `expiresAt`, else `backend_failed`; only `{ url, expiresAt }` is returned and the URL is never logged or put in an error. `state/map.ts` and `testing/wire.ts` set `can.externalViewer` true; the rest is in [external-viewer](external-viewer.md).
+- **Remote tokens.** `space.create` with `source.kind: 'remote'` trims the address and token and refuses either empty; it needs a ready service and local workspace, checks `orca.host.call('secrets.protection')` is `os-keyring` within 3 s (else the fixed "cannot keep the token safe" failure), POSTs `/spaces` with `remote: { url, token }` in 45 s, then saves the token; a failed save POSTs delete in 2 s and answers the fixed save failure. Tokens live only in the one encrypted secret `remoteTokens`, a JSON object of Space id to token (`secrets:own` in the manifest); other text counts as empty. Every read-change-write runs one promise queue at a time; `protected`, `get` and `save` give up after 3 s through the worker clock (a refusal), never log and keep tokens out of errors. On each service run `ready()` forgets which ids were sent; each snapshot with a remote Space sends its saved token once by `PUT /spaces/<id>/token`, or `{ token: null }` when none is saved, except during a create (its end looks again). An id counts as sent only after an ok answer; a created id counts as sent and fresh. Cleanup keeps the snapshot's remote ids plus fresh ids; a fresh id stops being fresh when a snapshot shows it; cleanup is skipped during a create or when `stateSetAside` is true, and the secret is deleted when empty. Deactivate stops all sends and writes; answers of an older run change nothing in a new run.
 - **Settings and agents.** `idleSuspendMinutes` (1 to 1440, else 30) and `mcpMode` (`codemode` or `direct`,
   else `codemode`) are watched together and sent as one object in the first line and every PUT; a pending
   change keeps the latest object, and a change event reads only its key. The manifest offers `pasokon mcp`
@@ -147,8 +150,9 @@ contract, and answers the UI's requests. The four real pages are `plugin/src/ui/
 ## Tests
 
 `orca plugin test plugin` covers discovery, the child pipes with a real Node child script, back-off,
-the fake HTTP daemon, mapping and health, `rev` and posting, workspaces, every request, the hook,
-attention, settings, privacy and the real daemon when `PASOKON_BIN` is set. The page test compares
+the fake HTTP daemon, mapping and health, `rev` and posting, workspaces, every request, the remote
+token store and sends, the hook, attention, settings, privacy and the real daemon when `PASOKON_BIN`
+is set. The page test compares
 each real page's stylesheet links with its fixture page after resolving paths. The fixture still builds
 and passes its page checks; the real plugin is never loaded into Orca by these tests.
 

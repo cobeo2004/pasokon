@@ -1,14 +1,15 @@
 ---
-summary: Remote computers: addresses, tokens, saved state, checks, refusals and what is not here yet
-paths: crates/pasokon/src/remote/**, crates/pasokon/src/daemon/hub/remote.rs, crates/pasokon/src/daemon/hub/remote_checks.rs, crates/pasokon/src/daemon/timers/remote.rs, crates/pasokon/src/daemon/server/operator/spaces.rs, crates/pasokon/src/daemon/server/operator/external.rs, crates/pasokon/src/daemon/process/environment.rs, crates/pasokon/src/daemon/desktop/viewer/media.rs, crates/pasokon-core/src/registry/record.rs, crates/pasokon-core/src/registry/state.rs, crates/pasokon/tests/remote/**, crates/pasokon-core/tests/registry/remote.rs, crates/pasokon/tests/live_docker/remote.rs
+summary: Remote computers: addresses, tokens, saved secrets, checks, refusals and the plugin
+paths: crates/pasokon/src/remote/**, crates/pasokon/src/daemon/hub/remote.rs, crates/pasokon/src/daemon/hub/remote_checks.rs, crates/pasokon/src/daemon/timers/remote.rs, crates/pasokon/src/daemon/server/operator/spaces.rs, crates/pasokon/src/daemon/server/operator/external.rs, crates/pasokon/src/daemon/process/environment.rs, crates/pasokon/src/daemon/desktop/viewer/media.rs, crates/pasokon-core/src/registry/record.rs, crates/pasokon-core/src/registry/state.rs, crates/pasokon/tests/remote/**, crates/pasokon-core/tests/registry/remote.rs, crates/pasokon/tests/live_docker/remote.rs, plugin/src/worker/remote/**, plugin/src/worker/requests/spaces.ts, plugin/orca-plugin.json
 updated: 51dc87f
 ---
 
 # Remote computers
 
 The service can hold, watch and drive a computer reached by address and token: a running `cua-spacesd` on
-another machine, next to its Docker computers. The plugin part is not here yet; the service, hub, HTTP routes,
-checks and tests are. Core rules are in [control-and-limits](control-and-limits.md), the hub in
+another machine, next to its Docker computers. The Orca plugin can add one from its New computer form: the
+worker sends the address and token to the service, keeps the token in Orca's encrypted secrets and gives it
+back after each service start. Core rules are in [control-and-limits](control-and-limits.md), the hub in
 [daemon-hub](daemon-hub.md), HTTP in [daemon-server-and-tools](daemon-server-and-tools.md), the viewer in
 [daemon-viewer-and-input](daemon-viewer-and-input.md), and the Cua client traps in
 [cua-gotchas](cua-gotchas.md).
@@ -51,10 +52,12 @@ never enter a message or log.
 
 ## Where the address and token live
 
-`state.json` holds the address as plain text in `remote_address`; it never holds the token. The token lives only
-in memory in the `Remotes` entry, so reopening the hub shows "Waiting for its token." until a token is set
-again. A token is never in `daemon.json`, a snapshot, an agent answer, an error or a log line. The snapshot has
-no address field.
+`state.json` holds the address as plain text in `remote_address`; it never holds the token. In the service the
+token lives only in memory in the `Remotes` entry, so reopening the hub shows "Waiting for its token." until a
+token is set again. The Orca plugin keeps it in Orca's encrypted secrets, under the one key `remoteTokens` as a
+JSON object of Space id to token (`plugin/src/worker/remote/store.ts`), and gives it to the service after each
+service run (`plugin/src/worker/remote/tokens.ts`). A token is never in `daemon.json`, a snapshot, an agent
+answer, an error or a log line. The snapshot has no address field.
 
 ## Creating, connecting and power
 
@@ -88,6 +91,23 @@ In a snapshot remote records do not count in `running`, their memory is 0, a bus
 and without a runtime the status is `Failed` with the trouble's text (not "Docker could not be checked yet." or
 "This desktop is missing."). Docker's refresh preserves every remote record's `inner.runtime` entry on success
 and leaves it alone on failure.
+
+## The plugin part
+
+`plugin/orca-plugin.json` asks for `secrets:own` as well as its four older capabilities, so the worker can use
+Orca's encrypted secrets. `space.create` with `source: { kind: 'remote', url, token }` trims both and refuses
+either empty. It needs a ready service and local workspace, then checks `secrets.protection` is `os-keyring`
+before anything is added; else it answers "Orca cannot keep the token safe on this Mac, so nothing was added."
+It POSTs `/v1/operator/spaces` with `{ name, workspace, remote: { url, token } }` within 45 s (the page waits
+60 s and the service 40 s), passes the service's refusal through, then saves the token in `remoteTokens` and
+answers `{ spaceId }`. If the save fails it POSTs `/spaces/{id}/run` `{ op: 'delete' }` in 2 s and answers "Orca
+could not save the token, so the computer was not added. Try again." Docker creation and its body are unchanged.
+After each service start the worker sends every remote Space's saved token once (or null when none is saved,
+not during a create); failed answers retry at the next snapshot. A created id counts as sent and fresh, so
+cleanup does not drop its token before a snapshot shows it. Cleanup removes tokens of remote ids no longer in
+the snapshot, skips while a create is in progress or `stateSetAside` is true, and deletes the secret when empty.
+A token is never in an answer, a log line, a post, a snapshot or an error. In mapped Spaces `can.clipboard` is
+true while teleport, external viewer, reset and suspend are false; see [orca-worker](orca-worker.md).
 
 ## Checks
 
@@ -125,5 +145,5 @@ service re-executes itself it sets `NO_PROXY` to the existing `NO_PROXY` (or els
   operations and routes belong to this Mac's Docker desktop or to Cua's own viewer page.
 - Relay addresses are refused, and plain `http://` only works for loopback addresses, so a token is never sent
   unencrypted over a network.
-- The token is not saved, so a reopened daemon waits for it again; there is no address-editing route.
-- The plugin part is not here yet: no Orca worker request or UI adds a remote computer or sets its token.
+- The service itself does not save the token, so a reopened daemon waits until the plugin or another operator
+  sets it again; there is no route or UI to edit an address.
