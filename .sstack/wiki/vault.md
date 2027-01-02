@@ -1,7 +1,7 @@
 ---
 summary: Saved logins and keys: where metadata and secrets live, the sidebar's view and form, secret fields, the draft's way
-paths: plugin/src/vault-protocol.ts, plugin/src/worker/requests/vault.ts, plugin/src/ui/panel/credentials/**, plugin/src/ui/view/surface/vault-secrets.ts, plugin/test-fixture/worker/vault.ts, plugin/test-fixture/vault-scenarios.ts
-updated: cd34d14
+paths: plugin/src/vault-protocol.ts, plugin/src/worker/requests/vault.ts, plugin/src/ui/panel/credentials/**, plugin/src/ui/view/surface/vault-secrets.ts, plugin/test-fixture/worker/vault.ts, plugin/test-fixture/vault-scenarios.ts, crates/pasokon-core/src/vault/**, crates/pasokon-core/tests/vault/**
+updated: 971d4ef
 ---
 
 # Vault (saved logins and keys)
@@ -101,6 +101,10 @@ The stand-in keeps a list and answers list, save and delete by the contract's ru
   nothing of their input, and sends `vault: null` (`plugin/src/worker/requests/vault.ts`).
 - No approval prompt, no Revoke, no question about a removed workspace's credentials: the stand-in
   answers those three "not here yet" too. No store in the worker and no agent tool.
+
+## One-time codes
+
+`crates/pasokon-core/src/vault/totp.rs` turns a saved base32 authenticator secret into the 6-digit RFC 6238 SHA-1 code and the seconds left in its 30 s window; see [agent-browser](agent-browser.md) for filling it.
 
 ## Known and accepted
 

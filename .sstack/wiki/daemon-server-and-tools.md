@@ -1,7 +1,7 @@
 ---
 summary: The daemon process, its two HTTP doors, the Mac port route, the /x viewer surface, request checks and safe errors
 paths: crates/pasokon/src/daemon/auth/**, crates/pasokon/src/daemon/log.rs, crates/pasokon/src/daemon/process/**, crates/pasokon/src/daemon/project_watch/**, crates/pasokon/src/daemon/server/*.rs, crates/pasokon/src/daemon/server/operator/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/wire/**, crates/pasokon/tests/process/**, crates/pasokon/tests/server/**, crates/pasokon/tests/external/**
-updated: ac0babd
+updated: 971d4ef
 ---
 
 # Daemon and server
@@ -73,7 +73,7 @@ key never opens `/v1`. Its answers are fixed HTML or filtered headers, and it lo
 [external-viewer](external-viewer.md).
 
 Bodies are capped at 256 KiB on every route except the agent tool route, which takes 6 MiB + 256 KiB, and a body over
-the limit is 413 `file_too_large`; bad JSON is 400 `invalid_input` "The request is not valid." Project errors use the same envelope: 413 `sync_too_large`, 500 `sync_failed`, 400 `manifest_invalid`, and the usual 400/404/409 for input, unknown Space, gate refusal; `setup_failed` and `server_failed` are only text in the snapshot's project failure; a port rule error is 409 `port_blocked` (`crates/pasokon-core/src/shared/error.rs`, `crates/pasokon/src/daemon/server/error.rs`).
+the limit is 413 `file_too_large`; bad JSON is 400 `invalid_input` "The request is not valid." Project errors use the same envelope: 413 `sync_too_large`, 500 `sync_failed`, 400 `manifest_invalid`, and the usual 400/404/409 for input, unknown Space, gate refusal; `setup_failed` and `server_failed` are only text in the snapshot's project failure; a port rule error is 409 `port_blocked`, and an origin mismatch is 403 `origin_mismatch` (`crates/pasokon-core/src/shared/error.rs`, `crates/pasokon/src/daemon/server/error.rs`).
 (`crates/pasokon/src/daemon/server/body.rs:13-14`, `body.rs:19-57`). The agent key guard runs before the tool body is
 read (`crates/pasokon/src/daemon/server/router.rs:75-80`). Path Space ids must be 16 lowercase hex, `waitMs` at most
 30,000, and unknown or duplicate query keys are refused (`crates/pasokon/src/daemon/server/body.rs:59-91`,
