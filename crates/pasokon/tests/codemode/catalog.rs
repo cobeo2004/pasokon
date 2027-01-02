@@ -2,7 +2,7 @@ use serde_json::json;
 
 use super::support::{CountingProxy, desk};
 
-const CALLS: [(&str, &str); 31] = [
+const CALLS: [(&str, &str); 35] = [
     ("space_list", "{}"),
     ("space_info", "{}"),
     ("request_human_takeover", "{ reason: '' }"),
@@ -37,6 +37,10 @@ const CALLS: [(&str, &str); 31] = [
     ("fs_copy_out", "{ from: '/a', to: '/tmp/no-such-out' }"),
     ("fs_list", "{ path: '/' }"),
     ("project_sync", "{}"),
+    ("project_setup", "{}"),
+    ("project_start", "{}"),
+    ("project_status", "{}"),
+    ("project_stop", "{}"),
 ];
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -72,7 +76,7 @@ async fn every_tool_can_be_called_and_reaches_the_daemon() {
     script.push_str("return results.length;\n");
     let value = desk.json_at(proxy.port, &script, 15).await;
     assert_eq!(value["ok"], json!(true), "{value}");
-    assert_eq!(value["callsMade"], json!(31), "{value}");
+    assert_eq!(value["callsMade"], json!(35), "{value}");
     let paths = proxy.paths();
     for info in pasokon::catalog::table() {
         let wanted = format!("/v1/agent/tools/{}", info.name);

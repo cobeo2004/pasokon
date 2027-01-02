@@ -31,6 +31,8 @@ pub enum ErrorCode {
     SyncTooLarge,
     /// A project sync failed.
     SyncFailed,
+    /// `.pasokon.json` is missing or not valid.
+    ManifestInvalid,
     /// A path is outside the allowed workspace.
     PathNotAllowed,
     /// The pasokon daemon is not running.

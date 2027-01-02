@@ -16,4 +16,16 @@ pub enum ProjectCommand {
     /// Copy the workspace's project into /workspace on the desktop; secret files are left out
     #[command(name = "sync")]
     Sync,
+    /// Copy the project, run its setup commands and start its server
+    #[command(name = "setup")]
+    Setup,
+    /// Start the project's server and wait until it answers
+    #[command(name = "start")]
+    Start,
+    /// Show the project manifest, its server and the server's output
+    #[command(name = "status")]
+    Status,
+    /// Stop the project's server
+    #[command(name = "stop")]
+    Stop,
 }

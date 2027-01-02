@@ -29,7 +29,7 @@ fn list_groups_every_tool_in_table_order() {
             {"name": "command", "tools": ["exec"]},
             {"name": "browser", "tools": ["browser_open", "browser_state", "browser_click", "browser_type", "browser_eval"]},
             {"name": "files", "tools": ["fs_read", "fs_write", "fs_copy_in", "fs_copy_out", "fs_list"]},
-            {"name": "project", "tools": ["project_sync"]}
+            {"name": "project", "tools": ["project_sync", "project_setup", "project_start", "project_status", "project_stop"]}
         ]})
     );
 }

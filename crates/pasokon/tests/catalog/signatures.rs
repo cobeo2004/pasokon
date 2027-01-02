@@ -90,7 +90,7 @@ fn cleaned_click_schema_is_written_out_in_full() {
 }
 
 #[test]
-fn every_tool_schema_cleans_and_all_31_convert() {
+fn every_tool_schema_cleans_and_all_35_convert() {
     for info in catalog::table() {
         let tool = tool(info.name);
         let schema = tool.schema.expect("schema");

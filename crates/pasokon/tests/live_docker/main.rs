@@ -20,6 +20,7 @@ mod orphan;
 #[path = "../process/support.rs"]
 mod process_support;
 mod project;
+mod project_setup;
 mod remote;
 mod screenless;
 mod setup;

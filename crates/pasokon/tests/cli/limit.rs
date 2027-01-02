@@ -22,6 +22,22 @@ fn project_sync_client_limit_is_720_seconds() {
         Duration::from_secs(720)
     );
     assert_eq!(
+        pasokon::client::limit::tool_limit("project_setup", &serde_json::json!({})),
+        Duration::from_secs(2_400)
+    );
+    assert_eq!(
+        pasokon::client::limit::tool_limit("project_start", &serde_json::json!({})),
+        Duration::from_secs(300)
+    );
+    assert_eq!(
+        pasokon::client::limit::tool_limit("project_status", &serde_json::json!({})),
+        Duration::from_secs(180)
+    );
+    assert_eq!(
+        pasokon::client::limit::tool_limit("project_stop", &serde_json::json!({})),
+        Duration::from_secs(180)
+    );
+    assert_eq!(
         pasokon::client::limit::tool_limit("fs_list", &serde_json::json!({})),
         Duration::from_secs(180)
     );

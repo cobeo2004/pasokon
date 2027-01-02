@@ -6,7 +6,7 @@ use std::process::ExitCode;
 use clap::Parser;
 use serde_json::Value;
 
-use super::args::{Cli, Command};
+use super::args::{Cli, Command, ProjectCommand};
 use super::output;
 use super::request::{self, Action, PrepareError, Prepared};
 use crate::client::{self, ClientError, DaemonClient, takeover};
@@ -34,7 +34,13 @@ pub fn run(args: Vec<OsString>) -> ExitCode {
         }
         Command::Doctor => return crate::doctor::run(cli.json),
         Command::ScriptWorker => return crate::mcp::script_worker(),
-        Command::Project(_) => request::sync_args(),
+        Command::Project(project) => match project.command {
+            ProjectCommand::Sync => request::sync_args(),
+            ProjectCommand::Setup => request::setup_args(),
+            ProjectCommand::Start => request::start_args(),
+            ProjectCommand::Status => request::status_args(),
+            ProjectCommand::Stop => request::stop_args(),
+        },
         Command::Tool(tool) => match request::prepare(tool, cli.json) {
             Ok(prepared) => prepared,
             Err(PrepareError::Usage(message)) => return output::usage_error(&message),

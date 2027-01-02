@@ -82,6 +82,7 @@ pub fn code_name(code: ErrorCode) -> &'static str {
         ErrorCode::FileTooLarge => "file_too_large",
         ErrorCode::SyncTooLarge => "sync_too_large",
         ErrorCode::SyncFailed => "sync_failed",
+        ErrorCode::ManifestInvalid => "manifest_invalid",
         ErrorCode::PathNotAllowed => "path_not_allowed",
         ErrorCode::DaemonNotRunning => "daemon_not_running",
         ErrorCode::VersionMismatch => "version_mismatch",

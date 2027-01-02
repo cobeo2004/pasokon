@@ -116,6 +116,12 @@ pub(crate) fn scan(root: &Path) -> Result<Scan, StepError> {
             return false;
         }
         let mut seen = lock(&filter_seen);
+        if matches!(choice, Choice::Secret) {
+            if let Some(path) = relative(&filter_root, entry.path()) {
+                seen.secrets.push(path);
+            }
+            return false;
+        }
         if seen.failed.is_some() {
             return false;
         }
@@ -126,12 +132,6 @@ pub(crate) fn scan(root: &Path) -> Result<Scan, StepError> {
                 seen.failed = Some(error);
                 return false;
             }
-        }
-        if matches!(choice, Choice::Secret) {
-            if let Some(path) = relative(&filter_root, entry.path()) {
-                seen.secrets.push(path);
-            }
-            return false;
         }
         true
     });
