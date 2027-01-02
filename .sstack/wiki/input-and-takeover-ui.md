@@ -1,7 +1,7 @@
 ---
 summary: Takeover and input: lease states, the request budget, held keys, lost typing, and rules that must hold
 paths: plugin/src/ui/core/input/**, plugin/src/ui/core/pacing.ts, plugin/src/ui/core/pacing.test.ts, plugin/src/ui/view/lease/**, plugin/src/ui/view/surface/input.ts, plugin/src/ui/view/surface/control.ts, plugin/src/ui/view/surface/focus-kept.ts, plugin/src/ui/view/screen/screen-input.ts, plugin/src/ui/core/agent/agent-model.ts, plugin/src/ui/view/screen/agent-pointer.css
-updated: aec2050
+updated: 32c7adc
 ---
 
 # Input and takeover
@@ -22,17 +22,17 @@ The strip is hidden when an agent owns a computer that is not running
 lease, the viewer is live (a picture is painted; a press before that is dropped, never sent later),
 health is `ok`, contact is up, the computer runs and no hand back is under way
 (`plugin/src/ui/view/surface/input.ts:112`). A hand back refuses new input, but what was already
-queued is still sent first, for up to 2 s (`plugin/src/ui/view/surface/control.ts:83`).
+queued is still sent first, for up to 2 s (`plugin/src/ui/view/surface/control.ts:82`).
 
 - The UI lays no lease change over the Snapshot until the worker answers
-  (`plugin/src/ui/view/surface/control.ts:61`). `lease.take` answers once the backend holds the lease
+  (`plugin/src/ui/view/surface/control.ts:60`). `lease.take` answers once the backend holds the lease
   (`plugin/src/protocol.ts:239`), so the UI claims no control that has not been given.
 - The click that takes control is not sent to the computer
-  (`plugin/src/ui/view/screen/screen-input.ts:70`, PR #5): it was made on a picture the person
+  (`plugin/src/ui/view/screen/screen-input.ts:69`, PR #5): it was made on a picture the person
   did not control yet. Enter on the canvas takes control the same way.
 - The strip and the line about lost typing never show `stale_lease`: the next Snapshot says who has
-  control (`plugin/src/ui/view/surface/control.ts:45`). The Clipboard menu does show it, as "Control
-  of this computer has changed." (`plugin/src/ui/tab/menus/clipboard-model.ts:36`,
+  control (`plugin/src/ui/view/surface/control.ts:44`). The Clipboard menu does show it, as "Control
+  of this computer has changed." (`plugin/src/ui/tab/menus/clipboard-model.ts:37`,
   `plugin/src/ui/core/result.ts:20`).
 - What the agent does is drawn over the picture ([actions](viewer-and-video.md#the-agents-actions)).
   It takes no click, focus or key (`plugin/src/ui/view/screen/agent-pointer.css:9`) and goes at the
@@ -68,7 +68,7 @@ its up is accepted (`plugin/src/ui/core/input/held.ts:25`).
 | A send fails | The UI owes releases and sends them at once; if those fail too, each second, up to 5 more times (`plugin/src/ui/core/input/held.ts:9`). After that, with the next send that gets through, the next press or scroll, blur or hand back |
 | The lease or viewer moves on | The backend; the UI drops its queue and owes nothing (`plugin/src/ui/view/surface/input.ts:146`) |
 | Contact is lost or the computer stops, same lease and viewer | The UI, when it can send again (`plugin/src/ui/view/surface/input.ts:154`) |
-| The canvas loses focus | The UI (`plugin/src/ui/view/screen/screen-input.ts:115`) |
+| The canvas loses focus | The UI (`plugin/src/ui/view/screen/screen-input.ts:114`) |
 
 Keys from a Mac (`plugin/src/ui/core/input/keys.ts:33`):
 
@@ -95,7 +95,7 @@ only if it held a press or a scroll, and not if it answers `stale_lease` or `vie
 
 Input dropped while it still waits is said, if it held a key press, click or scroll, when contact
 is lost, when pasokon stops being ready, and when a hand back that dropped it fails for another
-reason than `stale_lease` (`plugin/src/ui/view/surface/control.ts:91`). A computer that stops, or a
+reason than `stale_lease` (`plugin/src/ui/view/surface/control.ts:90`). A computer that stops, or a
 lease or viewer that moves on, drops it silently (`plugin/src/ui/view/surface/input.ts:138-159`).
 
 The message stays at least 3 s (`plugin/src/ui/view/surface/input.ts:12`, commit ce33123),
@@ -110,14 +110,14 @@ count (`plugin/src/ui/view/surface/input.ts:93`). A new lease removes the messag
 - **A press acts only on what it began on.** A Snapshot can swap what a button stands for
   while it is held down (`plugin/src/ui/view/elements/press.ts:1`, PR #6). Hand Back is keyed
   by computer and epoch (`plugin/src/ui/view/lease/lease-strip.ts:153`); the canvas click by
-  computer (`plugin/src/ui/view/screen/screen-input.ts:65`).
+  computer (`plugin/src/ui/view/screen/screen-input.ts:64`).
 - **While health is not `ok`, only releases go.** Anything but `ok` stops the person's input
   (`plugin/src/protocol.ts:144`), yet a key left down on the computer would outlive the fault,
   so what is held is still let go at once, however the page is drawn
   (`plugin/src/ui/view/surface/input.ts:161`, PR #9).
 - **Hand Back stays usable.** A person must not be stuck holding a computer the agents wait
   for. It works while pasokon is not ready, and goes even when the queue will not drain in
-  2 s (`plugin/src/ui/view/surface/control.ts:83`, PR #9). It is disabled only while contact
+  2 s (`plugin/src/ui/view/surface/control.ts:82`, PR #9). It is disabled only while contact
   is lost or a take or hand back is in flight (`plugin/src/ui/view/lease/lease-model.ts:39`).
 - **A repeated Enter or Space never presses a button.** A held key clicks whatever has the
   focus by then, such as a menu's first item or the neighbour of a removed button
