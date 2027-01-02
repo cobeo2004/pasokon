@@ -18,6 +18,7 @@
 - [mcp](mcp.md) — The pasokon mcp stdio server: mcp.json and --mode, code and direct tools, child scripts, limits, stopping and privacy
 - [orca-worker](orca-worker.md) — The Orca plugin worker: daemon child, state, workspaces, requests, viewer pointer, hook and attention
 - [plugin-testing](plugin-testing.md) — UI tests: fakes, stand-in worker, headless Chrome checks, shots, random sessions, and the traps in each
+- [project-setup](project-setup.md) — The .pasokon.json file, project setup and start, the dev server, ready checks, limits and errors
 - [project-sync](project-sync.md) — Copying the workspace project into /workspace: what is left out, steps, limits, errors and tests
 - [remote-computers](remote-computers.md) — Remote computers: addresses, tokens, saved secrets, checks, refusals and the plugin, and the example server
 - [setup-and-doctor](setup-and-doctor.md) — What pasokon needs on this Mac, the doctor command, and the panel's update, restart and doctor rows

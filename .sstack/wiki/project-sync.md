@@ -1,7 +1,7 @@
 ---
 summary: Copying the workspace project into /workspace: what is left out, steps, limits, errors and tests
 paths: crates/pasokon-core/src/project/**, crates/pasokon-core/tests/project/**, crates/pasokon-core/src/limits/settings.rs, crates/pasokon-core/src/shared/error.rs, crates/pasokon/src/daemon/desktop/project/**, crates/pasokon/src/daemon/desktop/files/host_dir.rs, crates/pasokon/src/daemon/server/agent/tools/project.rs, crates/pasokon/src/catalog/tool.rs, crates/pasokon/src/cli/args/project.rs, crates/pasokon/src/cli/request/project.rs, crates/pasokon/src/client/limit.rs, crates/pasokon/tests/agent/project/**, crates/pasokon/tests/live_docker/project.rs
-updated: e113d7b
+updated: b5201fc
 ---
 
 # Project sync
@@ -96,9 +96,9 @@ guest step has 120 s.
 
 The whole work runs in `call.change_with_release(..., Turn::Skip, ...)`, holding the pen; Take Control cancels it with
 `human_in_control` and the running guest step is killed through the stop handle; an upload is dropped. `busy.rs` allows
-one sync per computer and a second (or another agent) gets `space_busy` at once. Step 6 runs in its own task, started
+one project job (sync, setup, start or stop) per computer and a second (or another agent) gets `space_busy` at once. Step 6 runs in its own task, started
 after a last check that the call is not cancelled and the caller is there, with no stop handle, `kill_on_disconnect` off
-and 60 s; the call waits for it and the busy guard moves into it, so a cancel during 6 lets commit finish. After a cancel
+and 60 s; the call waits for it and its share of the busy guard moves into it, so a cancel during 6 lets commit finish. After a cancel
 or error before step 6 the stage is removed in a background task (one try, 5 s, without the pen); a later `begin` removes
 one over an hour old. A change on the Mac during the sync restarts from the scan once; a second change is `sync_failed`
 "The project kept changing while it was copied. Try again." Only the single steps have time limits, not the whole
@@ -129,4 +129,5 @@ sending no parts, one edited file, Take Control during a 60 MB sync, and a 90 MB
 server's Caddy (20.66 s measured).
 
 See [agent-tools](agent-tools.md) for the tool table, [control-and-limits](control-and-limits.md) for limits,
-[cli-and-client](cli-and-client.md) for the CLI and client limit, and [cua-gotchas](cua-gotchas.md) for real desktops.
+[cli-and-client](cli-and-client.md) for the CLI and client limit, [project-setup](project-setup.md) for setup and the
+dev server, and [cua-gotchas](cua-gotchas.md) for real desktops.
