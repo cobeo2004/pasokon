@@ -61,7 +61,8 @@ const PHASES: Record<string, string> = {
   ready: 'Ready'
 }
 
-const CAN = { teleport: false, clipboard: true, externalViewer: true, reset: true, suspend: true }
+const CAN_DOCKER = { teleport: false, clipboard: true, externalViewer: true, reset: true, suspend: true }
+const CAN_REMOTE = { teleport: false, clipboard: true, externalViewer: false, reset: false, suspend: false }
 
 function mapDetail(detail: DaemonProgress | null | undefined): string | undefined {
   if (!detail || typeof detail.phase !== 'string') return undefined
@@ -162,7 +163,7 @@ export function mapSnapshot(wire: DaemonSnapshot, previousSpaces: readonly Space
     status: mapStatus(space.status, previous.get(space.id)),
     lease: mapLease(space.lease),
     lastActiveAt: space.lastActiveAt,
-    can: { ...CAN }
+    can: { ...(space.backend === 'remote' ? CAN_REMOTE : CAN_DOCKER) }
   }))
   const orphans: Orphan[] = wire.orphans.map((orphan) => ({
     runtimeId: orphan.runtimeId,
