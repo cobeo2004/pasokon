@@ -1,7 +1,7 @@
 ---
 summary: Saved logins and keys: where metadata and secrets live, the draft's way to the worker, soft and strict
 paths: plugin/src/vault-protocol.ts, plugin/src/worker/requests/vault.ts, plugin/test-fixture/worker/vault.ts
-updated: bad94ef
+updated: 0758228
 ---
 
 # Vault (saved logins and keys)
