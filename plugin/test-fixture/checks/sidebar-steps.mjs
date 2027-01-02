@@ -39,3 +39,10 @@ export const active = (page) =>
 
 export const onShow = (page, selector) =>
   page.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].filter((n) => n.getClientRects().length).map((n) => n.textContent)`)
+
+/** More, then Logs, of the computer on show. */
+export const openLogs = async (page) => {
+  await page.act({ click: '.pk-menu > button' })
+  await page.evaluate(`[...document.querySelectorAll('.pk-menu-item')].find((n) => n.firstElementChild.textContent === 'Logs').click()`)
+  await page.waitFor(`document.querySelector('.pk-logs-box').textContent !== ''`, { what: 'the lines' })
+}

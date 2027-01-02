@@ -44,6 +44,7 @@ impl Job {
         let total = commands.len();
         let total_deadline = tokio::time::Instant::now() + timing.command_all;
         for (index, line) in commands.iter().enumerate() {
+            self.check_caller()?;
             let remaining = total_deadline.saturating_duration_since(tokio::time::Instant::now());
             if remaining.is_zero() {
                 out.push(answer::command_json(index, None, None, true, 0.0));

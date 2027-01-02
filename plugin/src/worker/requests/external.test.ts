@@ -92,7 +92,9 @@ test('external.prepare checks its input and answers not_ready before the daemon 
   assert.equal(r.requests().length, before)
   for (const input of [null, {}, { spaceId: '' }, { spaceId: 1 }]) {
     const answer = await r.worker.request('external.prepare', input as never)
-    assert.deepEqual(answer, failure('invalid_input', errorText('invalid_input')))
+    // Null carries no key, so it is refused before it is read.
+    const code = input === null ? 'not_from_page' : 'invalid_input'
+    assert.deepEqual(answer, failure(code, errorText(code)))
   }
   assert.equal(r.requests().length, before)
 })

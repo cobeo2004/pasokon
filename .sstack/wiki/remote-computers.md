@@ -74,7 +74,8 @@ and leaves it alone on failure.
 ## The plugin part
 
 `plugin/orca-plugin.json` adds `secrets:own` to its four older capabilities so the worker can use Orca's secrets. `space.create` with `source:`
-`{ kind: 'remote', url, token }` trims both, refuses either empty, needs a ready service and local workspace, and checks
+`{ kind: 'remote', url, token }` needs the [page key](orca-worker.md#who-may-act-as-the-person): without it the request
+is refused before the address is looked at and no token is kept. It then trims both, refuses either empty, needs a ready service and local workspace, and checks
 `secrets.protection` is `os-keyring`; else it answers "Orca cannot keep the token safe on this Mac, so nothing was added." It
 POSTs `/v1/operator/spaces` with `{ name, workspace, remote: { url, token } }` within 45 s (the service 40 s); the page must
 wait 60 s, set in the pages' bridge (Orca's default is 30 s; see [sidebar-and-tab](sidebar-and-tab.md#remote-computers)). It passes the service's refusal through, saves the token

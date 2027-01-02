@@ -3,11 +3,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use cua_spacesd_client::{Command, ProcessEvent, ProcessRef, Replay, pb};
+use cua_spacesd_client::{Command, Error as ClientError, ProcessEvent, ProcessRef, Replay, pb};
 use pasokon_core::CoreError;
 use tokio_util::sync::CancellationToken;
 
+use super::busy;
 use super::errors;
+use super::sweep;
 use super::timing;
 use crate::daemon::desktop::command::output::Captured;
 use crate::daemon::desktop::command::start as command_start;
@@ -29,15 +31,20 @@ pub(crate) struct State {
 /// A server found by the tag, with the output offsets of that moment.
 #[derive(Clone, Copy)]
 pub(crate) struct Found {
+    pub(crate) pid: u32,
     pub(crate) state: State,
     pub(crate) output_end_offset: u64,
     pub(crate) scrollback_start_offset: u64,
 }
 
 /// Starts the dev server under its fixed tag and leaves it running.
+///
+/// The start holds the busy place until the computer has answered: a start nobody wants any more
+/// is killed by the tag, which must not belong to a later job's server by then.
 pub(crate) async fn start(
     connection: &Connection,
     shared: StopHandle,
+    busy: Arc<busy::Guard>,
     caller_gone: &CancellationToken,
     line: &str,
 ) -> Result<(), CoreError> {
@@ -48,13 +55,11 @@ pub(crate) async fn start(
         .stdin(false);
     command.kill_on_disconnect = false;
     let tag = TAG.to_string();
-    let start_shared = Arc::clone(&shared);
-    let mut task = tokio::spawn(command_start::run(
-        command,
-        connection.clone(),
-        tag,
-        start_shared,
-    ));
+    let started = command_start::run(command, connection.clone(), tag, Arc::clone(&shared));
+    let mut task = tokio::spawn(async move {
+        let _busy = busy;
+        started.await
+    });
     let outcome = tokio::select! {
         biased;
         _ = caller_gone.cancelled() => {
@@ -85,10 +90,6 @@ pub(crate) async fn find(connection: &Connection) -> Result<Option<State>, CoreE
 /// Reads the tagged server's state and output offsets.
 pub(crate) async fn find_info(connection: &Connection) -> Result<Option<Found>, CoreError> {
     let limit = connection.timeouts().request;
-    find_with(connection, limit).await
-}
-
-async fn find_with(connection: &Connection, limit: Duration) -> Result<Option<Found>, CoreError> {
     let client = connection.client().clone();
     let list = connection
         .request(limit, || async move { client.list_processes(true).await })
@@ -105,6 +106,7 @@ async fn find_with(connection: &Connection, limit: Duration) -> Result<Option<Fo
             info.end.as_ref().and_then(|end| end.exit_code)
         };
         return Ok(Some(Found {
+            pid: info.pid,
             state: State { running, exit_code },
             output_end_offset: info.output_end_offset,
             scrollback_start_offset: info.scrollback_start_offset,
@@ -113,46 +115,47 @@ async fn find_with(connection: &Connection, limit: Duration) -> Result<Option<Fo
     Ok(None)
 }
 
-/// Stops the tagged server, answering whether one was running.
+/// Stops the tagged server and what its shell left behind, answering whether any of it was running.
 pub(crate) async fn stop(connection: &Connection) -> Result<bool, CoreError> {
     let Some(found) = find_info(connection).await? else {
         return Ok(false);
     };
-    if !found.state.running {
-        return Ok(false);
+    let began = tokio::time::Instant::now();
+    let term_wait = timing::current().stop_term_wait;
+    if found.state.running {
+        signal(connection, pb::Signal::Term).await?;
+        if !wait_stopped(connection, term_wait).await? {
+            signal(connection, pb::Signal::Kill).await?;
+            if !wait_stopped(connection, timing::current().stop_kill_wait).await? {
+                return Err(errors::desktop_failed());
+            }
+        }
     }
-    signal(connection, pb::Signal::Term).await?;
-    if wait_stopped(connection, timing::current().stop_term_wait).await? {
-        return Ok(true);
-    }
-    signal(connection, pb::Signal::Kill).await?;
-    if wait_stopped(connection, timing::current().stop_kill_wait).await? {
-        return Ok(true);
-    }
-    Err(errors::desktop_failed())
+    let rest = term_wait.saturating_sub(began.elapsed());
+    let left = sweep::run(connection, found.pid, found.state.running, rest).await?;
+    Ok(found.state.running || left)
 }
 
 async fn signal(connection: &Connection, signal: pb::Signal) -> Result<(), CoreError> {
     let client = connection.client().clone();
     let limit = connection.timeouts().request;
     let selector = ProcessRef::Tag(TAG.to_string());
-    connection
-        .request(limit, || async move {
+    let sent = connection
+        .request_client(limit, || async move {
             client.signal_group(selector, signal).await
         })
-        .await?;
-    Ok(())
+        .await;
+    match sent {
+        // It ended by itself after we last asked.
+        Ok(()) | Err(ClientError::ProcessNotFound(_)) => Ok(()),
+        Err(error) => Err(connection.fail(error)),
+    }
 }
 
 async fn wait_stopped(connection: &Connection, wait: Duration) -> Result<bool, CoreError> {
     let deadline = tokio::time::Instant::now() + wait;
     loop {
-        let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());
-        if remaining.is_zero() {
-            return Ok(false);
-        }
-        let limit = connection.timeouts().request.min(remaining);
-        match find_with(connection, limit).await? {
+        match find_info(connection).await? {
             Some(found) if found.state.running => {}
             _ => return Ok(true),
         }
@@ -166,21 +169,22 @@ async fn wait_stopped(connection: &Connection, wait: Duration) -> Result<bool, C
 
 /// Reads the end of the server's output without ever signalling it.
 pub(crate) async fn output(connection: &Connection, found: &Found) -> (String, bool) {
+    let target = found.output_end_offset;
+    let from = target
+        .saturating_sub(REPLAY_BYTES)
+        .max(found.scrollback_start_offset);
     let client = connection.client().clone();
     let limit = connection.timeouts().request;
     let selector = ProcessRef::Tag(TAG.to_string());
     let attached = connection
         .request(limit, || async move {
-            client
-                .attach(selector, Replay::LastBytes(REPLAY_BYTES))
-                .await
+            client.attach(selector, Replay::FromOffset(from)).await
         })
         .await;
     let Ok(mut handle) = attached else {
-        return (String::new(), false);
+        return (String::new(), target > 0);
     };
     let mut captured = Captured::new(REPLAY_BYTES as usize);
-    let target = found.output_end_offset;
     let deadline = tokio::time::Instant::now() + timing::current().attach_timeout;
     loop {
         let offset = handle.output_offset();
@@ -203,8 +207,8 @@ pub(crate) async fn output(connection: &Connection, found: &Found) -> (String, b
         }
     }
     handle.detach();
+    let whole = captured.total() >= target.saturating_sub(from);
     let (text, cut) = captured.finish();
-    let truncated =
-        cut || found.output_end_offset > REPLAY_BYTES || found.scrollback_start_offset > 0;
+    let truncated = cut || from > 0 || !whole;
     (text, truncated)
 }

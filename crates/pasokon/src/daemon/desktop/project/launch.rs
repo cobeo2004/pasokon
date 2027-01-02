@@ -1,5 +1,6 @@
 //! Starting the dev server and waiting until it is ready or gone.
 
+use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
 use pasokon_core::{CoreError, ReadyUrl};
@@ -11,6 +12,7 @@ use super::outcome::{self, JobAnswer, ServerCause};
 use super::ready;
 use super::server;
 use super::timing;
+use crate::daemon::desktop::command::stop_process;
 use crate::daemon::hub::ServerView;
 
 enum ReadyOutcome {
@@ -33,16 +35,19 @@ impl Job {
         url: Option<String>,
         missing: Vec<String>,
     ) -> Result<JobAnswer, super::outcome::JobError> {
+        self.check_caller()?;
         server::stop(&self.connection).await?;
+        self.check_caller()?;
         if let Err(error) = server::start(
             &self.connection,
             self.server_stop.clone(),
+            Arc::clone(&self.busy),
             &self.caller_gone,
             start,
         )
         .await
         {
-            let _ = server::stop(&self.connection).await;
+            self.end_server().await;
             self.hub.project_set_server(self.id, None);
             return Err(error.into());
         }
@@ -106,10 +111,17 @@ impl Job {
                 })
             }
             Err(error) => {
-                let _ = server::stop(&self.connection).await;
+                self.end_server().await;
                 self.hub.project_set_server(self.id, None);
                 Err(error.into())
             }
+        }
+    }
+
+    /// Ends the server this job started; when the computer cannot be asked, by its tag at once.
+    async fn end_server(&self) {
+        if server::stop(&self.connection).await.is_err() {
+            stop_process(&self.server_stop).await;
         }
     }
 
@@ -121,7 +133,11 @@ impl Job {
             None => self.wait_stable().await?,
         };
         if ready {
-            return Ok(ReadyOutcome::Ready);
+            let state = server::find(&self.connection).await?;
+            self.check_caller()?;
+            if state.is_some_and(|state| state.running) {
+                return Ok(ReadyOutcome::Ready);
+            }
         }
         self.not_ready().await
     }
@@ -162,29 +178,31 @@ impl Job {
                 truncated: false,
             });
         };
+        let running_at_found = found.state.running;
+        let exit_code = found.state.exit_code;
         let (output, truncated) = server::output(&self.connection, &found).await;
-        if found.state.running {
-            let _ = server::stop(&self.connection).await;
-            let state = match server::find_info(&self.connection).await? {
+        server::stop(&self.connection).await?;
+        let state = if running_at_found {
+            match server::find_info(&self.connection).await? {
                 Some(after) => after.state,
                 None => server::State {
                     running: false,
                     exit_code: None,
                 },
-            };
-            Ok(ReadyOutcome::NotReady {
-                cause: ServerCause::Timeout,
-                state,
-                output,
-                truncated,
-            })
+            }
         } else {
-            Ok(ReadyOutcome::NotReady {
-                cause: ServerCause::Exited(found.state.exit_code),
-                state: found.state,
-                output,
-                truncated,
-            })
-        }
+            found.state
+        };
+        let cause = if running_at_found {
+            ServerCause::Timeout
+        } else {
+            ServerCause::Exited(exit_code)
+        };
+        Ok(ReadyOutcome::NotReady {
+            cause,
+            state,
+            output,
+            truncated,
+        })
     }
 }

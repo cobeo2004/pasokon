@@ -4,10 +4,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
-use pasokon_core::{Binding, Limits, SpaceId};
+use pasokon_core::{Binding, CoreError, Limits, SpaceId};
 use tokio_util::sync::CancellationToken;
 
 use super::busy;
+use super::errors;
 use super::sync::SyncJob;
 use crate::daemon::Hub;
 use crate::daemon::desktop::command::StopHandle;
@@ -52,5 +53,15 @@ impl std::fmt::Debug for SyncJob {
             .field("replace", &self.replace)
             .field("person", &self.person)
             .finish_non_exhaustive()
+    }
+}
+
+impl Job {
+    /// Refuses to go on for a caller that has left.
+    pub(crate) fn check_caller(&self) -> Result<(), CoreError> {
+        if self.caller_gone.is_cancelled() {
+            return Err(errors::caller_gone_error());
+        }
+        Ok(())
     }
 }

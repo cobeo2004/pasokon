@@ -21,6 +21,7 @@ mod scan;
 pub(crate) mod server;
 mod setup;
 mod status;
+mod sweep;
 mod sync;
 #[cfg(feature = "testing")]
 mod test_limits;

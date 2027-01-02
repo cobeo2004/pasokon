@@ -1,12 +1,14 @@
 import { afterEach, assert, mountWorker, test, type TestWorker } from 'orca/testing'
 import activate, { deactivate } from './worker.ts'
+import type { KeylessWorker } from '../src/ui/testing/keyless-worker.ts'
+import { withPageKey } from './worker/rig.ts'
 
 let worker: TestWorker | undefined
 afterEach(() => worker?.deactivate())
 
 async function start(scenario = 'bot-suspended') {
-  worker = await mountWorker({ default: (orca) => activate(orca), deactivate })
-  const w = worker
+  worker = await mountWorker({ default: (orca) => activate(withPageKey(orca)), deactivate })
+  const w = worker as KeylessWorker
   await w.request('fixture.set', { name: scenario })
   const bot = async () => (await w.request('state.get')).spaces[0]!
   const refuse = (code: 'space_limit_reached' | 'not_enough_memory' | 'backend_failed') =>

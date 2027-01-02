@@ -13,6 +13,7 @@ import { createControl } from './control.ts'
 import { BLANK, createFollow } from './follow.ts'
 import { createIdleSetting } from './idle-setting.ts'
 import { createInput } from './input.ts'
+import { createPageKeyRequest } from './page-key.ts'
 import { createPicture } from './picture.ts'
 import { createSelectedSpace } from './selected-space.ts'
 import { createSettling } from './settling.ts'
@@ -41,8 +42,8 @@ export function createSurface({
   const view = document.defaultView!
   const now = () => view.performance.now()
   const setTimer = timerOn(view)
-  const bridge = createBridge(orca)
-  const { request } = bridge
+  const bridge = createBridge(orca, setTimer)
+  const request = createPageKeyRequest(bridge)
 
   const canvas = document.createElement('canvas')
   canvas.width = BLANK.width

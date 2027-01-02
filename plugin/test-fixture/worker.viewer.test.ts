@@ -1,6 +1,7 @@
 import { afterEach, assert, mountWorker, test, type TestWorker } from 'orca/testing'
 import activate, { deactivate } from './worker.ts'
-import { start, stopWorker, withPanelIds } from './worker/rig.ts'
+import type { KeylessWorker } from '../src/ui/testing/keyless-worker.ts'
+import { start, stopWorker, withPageKey, withPanelIds } from './worker/rig.ts'
 
 afterEach(stopWorker)
 
@@ -23,7 +24,7 @@ test('fixture.act ends a viewer, and its heartbeat then answers gone', async () 
   assert.equal(f.frames().length, count)
 })
 
-const ask = (w: TestWorker, takeOver: boolean, panel: 'panel' | 'tab' = 'tab') =>
+const ask = (w: KeylessWorker, takeOver: boolean, panel: 'panel' | 'tab' = 'tab') =>
   w.request('viewer.open', { spaceId: 'app', profile: 'tab', codecs: ['h264'], takeOver }, { panel })
 const idOf = (answer: Awaited<ReturnType<typeof ask>>) => {
   assert.ok(answer.ok)
@@ -71,14 +72,15 @@ test('a viewer silent for viewerSilenceMs does not hold the slot', async () => {
   let at = 1000
   // No timer runs, so nothing but the open itself can notice the silence.
   worker = await mountWorker({
-    default: (orca) => activate(withPanelIds(orca), { now: () => at, setTimer: () => () => {} }),
+    default: (orca) => activate(withPageKey(withPanelIds(orca)), { now: () => at, setTimer: () => () => {} }),
     deactivate
   })
-  assert.ok((await ask(worker, false, 'panel')).ok)
+  const w = worker as KeylessWorker
+  assert.ok((await ask(w, false, 'panel')).ok)
   at += 6999
-  assert.equal((await ask(worker, false, 'tab')).ok, false)
+  assert.equal((await ask(w, false, 'tab')).ok, false)
   at += 1
-  assert.ok((await ask(worker, false, 'tab')).ok)
+  assert.ok((await ask(w, false, 'tab')).ok)
   const whys = worker.posts.filter((p) => p.event === 'viewer.ended').map((p) => (p.payload as { why: string }).why)
   assert.deepEqual(whys, ['timed_out'])
 })

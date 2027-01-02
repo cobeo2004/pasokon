@@ -6,10 +6,7 @@ updated: c9075cd
 
 # Project setup in the service
 
-The project section in the UI is in [project-setup](project-setup.md). On top of [project sync](project-sync.md), a `.pasokon.json` tells the daemon how to set the project up and run its server in the computer. Four agent tools sit beside `project_sync` in the `project` category, in order: `project_setup` (Change), `project_start` (Change),
-`project_status` (Read), `project_stop` (Change). The CLI is `pasokon project setup|start|status|stop`, each sending
-`{}`; all five take `{}` only, else `invalid_input`. Clients get `project_setup` 2400 s, `project_start` 300 s,
-`project_status`/`project_stop` 180 s and `project_sync` 720 s (`client/limit.rs`). A person uses
+The project section in the UI is in [project-setup](project-setup.md). On top of [project sync](project-sync.md), a `.pasokon.json` tells the daemon how to set the project up and run its server in the computer. Four agent tools sit beside `project_sync` in the `project` category, in order: `project_setup` (Change), `project_start` (Change), `project_status` (Read), `project_stop` (Change). The CLI is `pasokon project setup|start|status|stop`, each sending `{}`; all five take `{}` only, else `invalid_input`. Clients get `project_setup` 2400 s, `project_start` 300 s, `project_status`/`project_stop` 180 s and `project_sync` 720 s (`client/limit.rs`). A person uses
 `POST /v1/operator/spaces/{id}/project/run` and `GET .../project/output`; every snapshot Space has a `project` object,
 jobs are registered in the hub with failure and output, and two watchers keep manifest and server views fresh. Agent
 results stay as they are.
@@ -29,6 +26,8 @@ become `?`.
 | `previewPort` | whole number 1024 to 49151 |
 | `credentials` | list of at most 20 different names, each 1 to 64 of `A-Z a-z 0-9 . _ -` and inner spaces |
 | anything else | `<name> is not a known field.` |
+
+Files named `.env` or `.env.*` are never copied, `.env.example` included, so a setup command cannot use them.
 
 `ReadyUrl { https, host, port, path }` has `text()` writing the address back with default port (80 or 443) left out. `Manifest`'s `Debug` hides commands, the start line and credentials. `MAX_MANIFEST_BYTES` is 65,536. `ErrorCode::ManifestInvalid` is `manifest_invalid` and HTTP 400 (`daemon/log.rs::code_name`, `daemon/server/error.rs`).
 
@@ -79,7 +78,8 @@ reading never kills. The computer's text is untrusted, bounded and never reaches
 With `readyUrl`, `ready.rs` runs `python3 -I -c ready.py` through `runner::run_raw` with the step stop handle and a 130 s runner timeout; it reads `{https, host, port, path, seconds = 120}` and tries every 500 ms with `http.client`,
 5 s timeout, `GET`, no redirects/proxy, accepting the desktop's loopback certificate for https; any status below 500
 is ready, it prints only `{"ready":true}`/`{"ready":false}`, and the page is never kept. Meanwhile `server::find` runs
-every second; an exited server stops the ready program. Without `readyUrl` the server is ready when it still runs 3 s
+every second; an exited server stops the ready program, and after the wait the launch rechecks the server is running
+and the caller is still there before calling it ready. Without `readyUrl` the server is ready when it still runs 3 s
 after start.
 
 ## Jobs, failure, output and the saved copy

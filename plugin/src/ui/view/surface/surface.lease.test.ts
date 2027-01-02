@@ -73,7 +73,7 @@ test('hand back sends the releases before lease.handBack, with the note and the 
   assert.deepEqual(r.typed(), ['ShiftLeft+', 'button@2', 'button@2', 'ShiftLeft-'])
   const names = r.calls.map((call) => call.name)
   assert.ok(names.lastIndexOf('viewer.input') < names.indexOf('lease.handBack'))
-  assert.deepEqual(r.sent('lease.handBack'), [{ spaceId: 'app', epoch: 2, note: 'signed in' }])
+  assert.deepEqual(r.sent('lease.handBack'), [{ spaceId: 'app', epoch: 2, note: 'signed in', pageKey: null }])
   assert.equal(r.surface.space!.lease.owner, 'agent')
   assert.equal(r.surface.externalOpened, false)
 })

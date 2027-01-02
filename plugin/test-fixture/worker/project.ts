@@ -125,10 +125,10 @@ function workspaceOf(state: State, space: Space, id: string): Workspace | 'inval
 }
 
 export function registerProject(answer: Answer, state: State, time: Time): void {
-  answer('project.run', ({ spaceId, op, workspaceId, pageKey }): Result => {
+  answer('project.run', ({ spaceId, op, workspaceId }): Result => {
     const needsWorkspace = op === 'sync' || op === 'setup'
     const fits = needsWorkspace ? Boolean(workspaceId) : workspaceId === null
-    if (!spaceId || !OPS.includes(op) || !fits || !pageKey) return no('invalid_input')
+    if (!spaceId || !OPS.includes(op) || !fits) return no('invalid_input')
     const space = state.find(spaceId)
     if (!space) return unknown()
     const project = space.project
@@ -155,9 +155,9 @@ export function registerProject(answer: Answer, state: State, time: Time): void 
     return done({ lines, truncated: false })
   })
 
-  answer('project.port', ({ spaceId, port, pageKey }): Result => {
+  answer('project.port', ({ spaceId, port }): Result => {
     const inRange = port === null || (Number.isInteger(port) && port >= 1024 && port <= 49151)
-    if (!spaceId || !inRange || !pageKey) return no('invalid_input')
+    if (!spaceId || !inRange) return no('invalid_input')
     const space = state.find(spaceId)
     if (!space) return unknown()
     if (space.backend !== 'docker' || !space.project) return no('not_supported')

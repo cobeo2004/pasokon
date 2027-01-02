@@ -100,6 +100,7 @@ impl Job {
             )
             .await
         } else {
+            self.check_caller()?;
             let url = manifest.ready_url.as_ref().map(ReadyUrl::text);
             let stopped = server::stop(&self.connection).await?;
             self.hub.project_set_server(
