@@ -1,15 +1,14 @@
 ---
 summary: The .pasokon.json file, project setup and start, the dev server, ready checks, limits and errors
 paths: crates/pasokon-core/src/project/manifest.rs, crates/pasokon-core/src/project/ready_url.rs, crates/pasokon-core/tests/project/manifest.rs, crates/pasokon/src/daemon/desktop/project/**, crates/pasokon/src/daemon/server/agent/tools/project.rs, crates/pasokon/src/cli/args/project.rs, crates/pasokon/src/cli/request/project.rs, crates/pasokon/src/client/limit.rs, crates/pasokon/tests/agent/project/**, crates/pasokon/tests/live_docker/project_setup.rs
-updated: caf0cac
+updated: bfe5359
 ---
 
 # Project setup in the service
 
 The project section in the UI is in [project-setup](project-setup.md).
 
-On top of [project sync](project-sync.md), a workspace can carry a `.pasokon.json` that tells the
-daemon how to set the project up and run its server inside the computer. Four agent tools sit beside
+On top of [project sync](project-sync.md), a workspace can carry a `.pasokon.json` that tells the daemon how to set the project up and run its server inside the computer. Four agent tools sit beside
 `project_sync` in the `project` category, in table order: `project_setup` (Change),
 `project_start` (Change), `project_status` (Read) and `project_stop` (Change). The CLI is
 `pasokon project setup|start|status|stop`, each sending an empty object. All five take `{}` only;
@@ -26,7 +25,7 @@ unknown field is cut to 40 characters and control or non-printable characters be
 ```json
 {
   "$schema": "https://example.test/pasokon.json",
-  "setup": ["npm install", "cp .env.example .env"],
+  "setup": ["npm install", "npm run build"],
   "start": "npm run dev",
   "readyUrl": "http://localhost:5173/app?x=1",
   "previewPort": 4173,
@@ -44,8 +43,9 @@ unknown field is cut to 40 characters and control or non-printable characters be
 | `credentials` | list of at most 20 different names, each 1 to 64 of `A-Z a-z 0-9 . _ -` and inner spaces |
 | anything else | `<name> is not a known field.` |
 
-`ReadyUrl { https, host, port, path }` has `text()` which writes the address back with the default
-port (80 or 443) left out. `Manifest`'s `Debug` hides commands, the start line and credentials.
+Files named `.env` or `.env.*` are never copied, `.env.example` included, so a setup command can't use them.
+
+`ReadyUrl { https, host, port, path }` has `text()` which writes the address back with the default port (80 or 443) left out. `Manifest`'s `Debug` hides commands, the start line and credentials.
 `MAX_MANIFEST_BYTES` is 65,536. `ErrorCode::ManifestInvalid` is `manifest_invalid` and HTTP 400
 (`daemon/log.rs::code_name`, `daemon/server/error.rs`).
 
@@ -139,8 +139,7 @@ answers with `manifest: 'none'`. `project_stop` is a change holding the busy gua
 Commands, output, URLs, field names, file contents and credential names never reach a log; the privacy
 test runs a setup with marked command, output, server output, URL, an invalid manifest's field name and credential and searches the log.
 
-Core tests in `crates/pasokon-core/tests/project/manifest.rs` cover every field rule, error order,
-cleaning, privacy and good and bad `readyUrl`s. Service tests in `tests/agent/project/{setup,server,
+Core tests in `crates/pasokon-core/tests/project/manifest.rs` cover every field rule, error order, cleaning, privacy and good and bad `readyUrl`s. Service tests in `tests/agent/project/{setup,server,
 status}.rs` use the fake desktop (now with list, attach, group signals and long-running processes) and
 cover a whole setup with a real Python HTTP server, failed and timed-out commands, server/ready shapes,
 Take Control and caller-gone cases, two jobs, manifests, status and stop, hostile list/attach answers
