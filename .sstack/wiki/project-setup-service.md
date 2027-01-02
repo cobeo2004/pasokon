@@ -1,7 +1,7 @@
 ---
 summary: The .pasokon.json file, project setup and start, the dev server, ready checks, limits and errors
 paths: crates/pasokon-core/src/project/manifest.rs, crates/pasokon-core/src/project/ready_url.rs, crates/pasokon-core/tests/project/manifest.rs, crates/pasokon/src/daemon/desktop/project/**, crates/pasokon/src/daemon/project_watch/**, crates/pasokon/src/daemon/hub/project*.rs, crates/pasokon/src/daemon/server/operator/project.rs, crates/pasokon/src/daemon/server/wire/project.rs, crates/pasokon/src/daemon/server/agent/tools/project.rs, crates/pasokon/src/cli/args/project.rs, crates/pasokon/src/cli/request/project.rs, crates/pasokon/src/client/limit.rs, crates/pasokon/tests/agent/project/**, crates/pasokon/tests/live_docker/project_setup.rs
-updated: 5d7ddb1
+updated: ac0babd
 ---
 
 # Project setup in the service
@@ -96,11 +96,11 @@ control, unknown computer) is only the answer.
 Each job has its own token, a child of the caller's token, used wherever the caller's token was used; a person's cancel cancels it and an agent whose job was cancelled gets `backend_failed` "A person cancelled this run.". Cancel during
 the last commit step is too late: the commit task has no job token and finishes and records the copy. Take Control
 cancels the gate call and stops the running step and server through their stop handles; a person's job records
-`human_in_control` with its message, an agent's job none. It also carries its serial in `JobAccess`, `Job` and `SyncJob`: step, copy progress, setup success, commit results and a job's server view apply only while that serial is current, and only a new job or a clear raises it, so cancel or Take Control does not stop a late commit from being recorded (a new job cannot begin while the commit holds the busy place). Once the server is ready nothing of the job stops it.
+`human_in_control` with its message, an agent's job none. It also carries its job serial in `JobAccess`, `Job` and `SyncJob`: step, copy progress, setup success, commit results and a job's server view apply only while that job serial is current, and only a new job or a clear raises it, so cancel or Take Control does not stop a late commit from being recorded (a new job cannot begin while the commit holds the busy place). The server has its own serial: a stop or restart raises it without raising the job serial, a job's server view applies while its job serial is current, and the watcher requires both unchanged. Once the server is ready nothing of the job stops it.
 
 Saved in `SpaceRecord` is `synced: Option<Synced>` (workspace binding, time, files, bytes, ready); old files load, version stays 1 and old shape rules apply. The commit task reports its own success or failure, so Take Control during
 step 6 still records the copy: success sets it and keeps `ready` only for the same workspace with nothing changed or
-removed; a failed commit of another workspace clears `synced`, of the same only sets `ready` false. Setup success sets `ready` true; reset clears everything after its delete worked (a failed delete keeps the state), delete removes it, stop and restart clear the server view at the power change, and `sync_workspaces` refreshes the synced workspace's name and path. Every change bumps the change number, except copy progress (at most twice a
+removed; a failed commit of another workspace clears `synced`, of the same only sets `ready` false. Setup success sets `ready` true; reset clears everything after its delete worked (a failed delete keeps the state) and closes the Mac port, delete removes it and closes the Mac port, stop and restart close the Mac port and clear the server view at the power change, and `sync_workspaces` refreshes the synced workspace's name and path. Every change bumps the change number, except copy progress (at most twice a
 second; a step change at once).
 
 ## The hub state, snapshot, watchers and person routes
@@ -115,7 +115,7 @@ only when size, change time or inode differ; without a known one manifest is nul
 round at a time with a 5 s limit; results apply as they finish, a hanging or gone folder keeps its last view and never
 holds up another, and an unchanged view never bumps. Every 5 s (remote 15 s) the server watcher checks each Running
 computer with `synced`, no operation and no job using `server::find` in its own task with a 3 s limit, never two for
-one computer; it remembers the job serial when scheduling and drops an answer if it changed, an error keeps the last state, `url` is the current file's ready address, and nothing touches `last_active_at` or stops an idle pause. The person's stop and the agent stop tool also raise the serial when they stopped the server. After a service start it finds a server that still runs; a server that exits
+one computer; it remembers the job and server serials when scheduling and drops an answer if either changed, an error keeps the last state, `url` is the current file's ready address, and nothing touches `last_active_at` or stops an idle pause. The person's stop and the agent stop tool also raise the server serial. After a service start it finds a server that still runs; a server that exits
 by itself becomes `exited`.
 
 `project_status` is a read with no busy guard: `{ manifest: 'none' | 'ok' | 'invalid', details, previewPort, server, output, truncated }`, with the server's output end (16 KiB, `''` without one), reading the bound workspace's manifest

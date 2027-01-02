@@ -1,13 +1,12 @@
 ---
 summary: The daemon process, its two HTTP doors, the Mac port route, the /x viewer surface, request checks and safe errors
 paths: crates/pasokon/src/daemon/auth/**, crates/pasokon/src/daemon/log.rs, crates/pasokon/src/daemon/process/**, crates/pasokon/src/daemon/project_watch/**, crates/pasokon/src/daemon/server/*.rs, crates/pasokon/src/daemon/server/operator/**, crates/pasokon/src/daemon/server/external/**, crates/pasokon/src/daemon/external/**, crates/pasokon/src/daemon/server/wire/**, crates/pasokon/tests/process/**, crates/pasokon/tests/server/**, crates/pasokon/tests/external/**
-updated: 3e8b440
+updated: ac0babd
 ---
 
 # Daemon and server
 
-The `pasokon daemon` process starts the [hub](daemon-hub.md) and serves it on loopback for two callers, plus the external viewer's own `/x` surface ([external-viewer](external-viewer.md)). Core rules are in [control-and-limits](control-and-limits.md); Cua behaviour is in [cua-gotchas](cua-gotchas.md); the agent tool route,
-its cached connection, input, commands and desktop files are in [agent-tools](agent-tools.md).
+The `pasokon daemon` process starts the [hub](daemon-hub.md) and serves it on loopback for two callers, plus the external viewer's own `/x` surface ([external-viewer](external-viewer.md)). Core rules are in [control-and-limits](control-and-limits.md); Cua behaviour is in [cua-gotchas](cua-gotchas.md); the agent tool route, its cached connection, input, commands and desktop files are in [agent-tools](agent-tools.md).
 
 ## Start order and why
 
@@ -144,8 +143,7 @@ The tool table and catalog, cached connection, input turn, held input, time limi
 
 ## Remote computers
 
-`POST /v1/operator/spaces` takes an optional `remote: { url, token }` (unknown fields denied; left out means Docker as today). With it the route calls `Hub::create_remote` and answers the same `{ spaceId }` after the check. A new
-`PUT /v1/operator/spaces/{id}/token` takes `{ "token": string | null }` (the field must be there) and answers `{}`;
+`POST /v1/operator/spaces` takes an optional `remote: { url, token }` (unknown fields denied; left out means Docker as today). With it the route calls `Hub::create_remote` and answers the same `{ spaceId }` after the check. A new `PUT /v1/operator/spaces/{id}/token` takes `{ "token": string | null }` (the field must be there) and answers `{}`;
 it is operator-only. No body holding a token derives `Debug`. `POST /spaces/{id}/external` refuses a remote record
 with `invalid_input` "The browser view only works for computers on this Mac." before a nonce is made. Agent routes
 never show an address or token, and agents cannot add a computer or set a token. The rules, state and checks are in
