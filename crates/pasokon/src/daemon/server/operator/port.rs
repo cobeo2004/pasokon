@@ -8,7 +8,8 @@ use axum::extract::State;
 use super::super::body::{JsonBody, SpaceIdParam};
 use super::super::error::{ApiError, spawn_work};
 use super::super::router::AppState;
-use super::super::wire::requests::{Empty, PortBody};
+use super::super::wire::port::PortBody;
+use super::super::wire::requests::Empty;
 
 pub(crate) async fn put_port(
     State(state): State<AppState>,

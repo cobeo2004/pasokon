@@ -144,6 +144,7 @@ impl Session {
             self.idle.notify_waiters();
         }
     }
+
     /// Remembers a media session, returning the oldest id pushed out at 16.
     pub(crate) fn add_media(&self, id: String, ticket: String) -> Option<String> {
         let mut media = self.lock_media();
@@ -157,6 +158,7 @@ impl Session {
         });
         evicted
     }
+
     /// Returns the id of the media session a socket ticket belongs to.
     pub(crate) fn media_of_ticket(&self, candidate: &str) -> Option<String> {
         let media = self.lock_media();
@@ -169,12 +171,14 @@ impl Session {
             })
             .map(|entry| entry.id.clone())
     }
+
     pub(crate) fn has_media(&self, id: &str) -> bool {
         let media = self.lock_media();
         media
             .iter()
             .any(|entry| bool::from(entry.id.as_bytes().ct_eq(id.as_bytes())))
     }
+
     /// Forgets a media session's socket ticket while keeping its id for closing.
     pub(crate) fn drop_ticket(&self, id: &str) {
         let mut media = self.lock_media();
@@ -185,6 +189,7 @@ impl Session {
             entry.ticket = None;
         }
     }
+
     /// Removes one media session by id, saying whether it was still there.
     pub(crate) fn remove_media(&self, id: &str) -> bool {
         let mut media = self.lock_media();
@@ -197,14 +202,17 @@ impl Session {
         media.remove(index);
         true
     }
+
     /// Takes every media session id out for closing.
     pub(crate) fn take_media(&self) -> Vec<String> {
         let mut media = self.lock_media();
         media.drain(..).map(|entry| entry.id).collect()
     }
+
     pub(crate) fn active_count(&self) -> usize {
         self.active.load(Ordering::SeqCst)
     }
+
     /// Waits until every call and socket has ended, or the deadline passes.
     pub(crate) async fn wait_idle(&self, deadline: Instant) -> bool {
         loop {
@@ -220,6 +228,7 @@ impl Session {
             }
         }
     }
+
     fn lock_media(&self) -> MutexGuard<'_, VecDeque<MediaSession>> {
         match self.media.lock() {
             Ok(guard) => guard,
@@ -227,19 +236,23 @@ impl Session {
         }
     }
 }
+
 /// One call in flight for a session.
 pub(crate) struct ActiveGuard {
     session: Arc<Session>,
 }
+
 impl Drop for ActiveGuard {
     fn drop(&mut self) {
         self.session.finish_active();
     }
 }
+
 /// One open WebSocket for a session.
 pub(crate) struct SocketGuard {
     session: Arc<Session>,
 }
+
 impl Drop for SocketGuard {
     fn drop(&mut self) {
         self.session.sockets.fetch_sub(1, Ordering::SeqCst);

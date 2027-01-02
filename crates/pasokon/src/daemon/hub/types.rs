@@ -213,36 +213,46 @@ pub struct HubSnapshot {
     /// Whether a refused state file was set aside at startup.
     pub state_set_aside: bool,
 }
+
 pub(crate) fn save_failed() -> CoreError {
     CoreError::new(ErrorCode::BackendFailed, "The change could not be saved.")
 }
+
 pub(crate) fn space_not_found_error() -> CoreError {
     CoreError::new(ErrorCode::SpaceNotFound, "Space not found.")
 }
+
 pub(crate) fn space_not_running_error() -> CoreError {
     CoreError::new(ErrorCode::SpaceNotRunning, "The space is not running.")
 }
+
 pub(crate) fn person_paused_error() -> CoreError {
     CoreError::new(ErrorCode::SpaceNotRunning, "A person paused this desktop.")
 }
+
 pub(crate) fn space_busy_error() -> CoreError {
     CoreError::new(ErrorCode::SpaceBusy, "The space is busy.")
 }
+
 pub(crate) fn human_in_control_error() -> CoreError {
     CoreError::new(ErrorCode::HumanInControl, "Human is in control.")
 }
+
 pub(crate) fn daemon_not_running_error() -> CoreError {
     CoreError::new(ErrorCode::DaemonNotRunning, "pasokon is closing.")
 }
+
 pub(crate) fn operation_panicked() -> CoreError {
     CoreError::new(
         ErrorCode::BackendFailed,
         "The operation stopped unexpectedly.",
     )
 }
+
 pub(crate) fn cancelled_create_error() -> CoreError {
     CoreError::new(ErrorCode::BackendFailed, "The create was cancelled.")
 }
+
 pub(crate) fn missing_desktop_message() -> &'static str {
     "This desktop is missing. Reset or delete it."
 }
