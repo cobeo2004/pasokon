@@ -6,6 +6,7 @@ import { answered, done, fail } from '../../core/result.ts'
 import { createConfirm } from '../elements/confirm.ts'
 import { el, setText } from '../elements/el.ts'
 import { createMenu } from '../elements/menu.ts'
+import { timerOn } from '../elements/timer.ts'
 import type { Refused, SpaceRun } from '../screen/screen.ts'
 import type { Surface } from '../surface/surface.ts'
 import { confirmText } from '../words.ts'
@@ -41,10 +42,7 @@ export function createSpaceMenu(
   const external = createExternalViewer({
     request: surface.request,
     now: () => Date.now(),
-    setTimer: (run, ms) => {
-      const timer = view.setTimeout(run, ms)
-      return () => view.clearTimeout(timer)
-    },
+    setTimer: timerOn(view),
     onChange: render
   })
 

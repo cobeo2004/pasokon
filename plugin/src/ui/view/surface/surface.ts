@@ -6,6 +6,7 @@ import type { Failure, Snapshot } from '../../../protocol.ts'
 import type { Selection } from '../../core/state/selection.ts'
 import { createStore } from '../../core/state/store.ts'
 import { stopHeldKeys } from '../elements/held-keys.ts'
+import { timerOn } from '../elements/timer.ts'
 import { createAgentPosts } from './agent-posts.ts'
 import { createBridge } from './bridge.ts'
 import { createControl } from './control.ts'
@@ -40,10 +41,7 @@ export function createSurface({
 }) {
   const view = document.defaultView!
   const now = () => view.performance.now()
-  const setTimer = (run: () => void, ms: number) => {
-    const timer = view.setTimeout(run, ms)
-    return () => view.clearTimeout(timer)
-  }
+  const setTimer = timerOn(view)
   const bridge = createBridge(orca)
   const { request } = bridge
 
