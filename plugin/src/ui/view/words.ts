@@ -32,6 +32,8 @@ export const DESKTOP_HELD_LABEL = 'Desktop. Press Control+Option to leave'
 export const SHOW_HERE = 'Show here'
 export const TRY_AGAIN = 'Try again'
 export const START = 'Start'
+/** What brings back a remote computer that failed. It is a start. */
+export const CONNECT_AGAIN = 'Connect again'
 export const STOP = 'Stop'
 export const RESUME = 'Resume'
 export const RESTART = 'Restart'
